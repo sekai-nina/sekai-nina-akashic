@@ -114,6 +114,10 @@ export async function saveReviewedBlog(clearance: string, assetId: string, items
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`discovery:${assetId}`}))`;
     const asset = await tx.asset.findFirst({ where: { id: assetId, ...discoveryBlogWhere }, select: { id: true } });
     if (!asset) throw new Error("今日の発見のブログが見つかりません");
+    // 棄却したブログを保存で上書きすると、棄却が黙って外れ元の下書きも消える。先に棄却を取り消してもらう
+    const rejected = await tx.discovery.count({ where: { assetId, rejectedAt: { not: null } } });
+    if (rejected > 0) throw new Error("棄却済みのブログです。「棄却済み」タブで取り消してから直してください");
+    // ここでは棄却済みの行は無い (上で止める)。ブログの行を丸ごと消して作り直す
     // 下書きしたモデルは残す (人が確かめたかは reviewedAt で分かる)。id と createdAt は作り直しで変わる
     const before = await tx.discovery.findFirst({ where: { assetId }, select: { draftModel: true } });
     await tx.discovery.deleteMany({ where: { assetId } });
@@ -302,7 +306,7 @@ export interface RejectedBlog {
   assetId: string;
   title: string;
   date: string;
-  /** 棄却した時刻 (ISO) */
+  /** 棄却した日 (JST, YYYY-MM-DD) */
   rejectedAt: string;
   /** 棄却した下書きの見出し (ブログ内の順) */
   headings: string[];
@@ -320,6 +324,8 @@ export async function listRejectedBlogs(clearance: string): Promise<RejectedBlog
         asset: { select: { title: true, canonicalDate: true, createdAt: true } },
       },
       orderBy: [{ rejectedAt: "desc" }, { assetId: "asc" }, { position: "asc" }],
+      // 行の上限 (ブログ 1 本に数行なので、新しく棄却したものから 50 本ほど)
+      take: 200,
     }),
   );
   const blogs = new Map<string, RejectedBlog>();
@@ -330,7 +336,7 @@ export async function listRejectedBlogs(clearance: string): Promise<RejectedBlog
         assetId: r.assetId,
         title: r.asset.title,
         date: toJstDateOnly(r.asset.canonicalDate ?? r.asset.createdAt)!,
-        rejectedAt: r.rejectedAt!.toISOString(),
+        rejectedAt: toJstDateOnly(r.rejectedAt!)!,
         headings: [],
       };
       blogs.set(r.assetId, b);

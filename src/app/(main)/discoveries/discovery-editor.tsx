@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Ban, ExternalLink, Plus, Trash2 } from "lucide-react";
 import type { DiscoveryConfidenceValue as Confidence } from "@/lib/discoveries/core";
 import { DISCOVERY_CONFIDENCE_LABELS } from "@/lib/utils";
@@ -67,6 +68,7 @@ export function DiscoveryEditor({ blog, mode, canEdit }: { blog: EditorBlog; mod
       confidence: d.confidence,
     })),
   );
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
   const mountedAt = useRef(0);
@@ -100,7 +102,13 @@ export function DiscoveryEditor({ blog, mode, canEdit }: { blog: EditorBlog; mod
     setMsg("棄却中…");
     startTransition(async () => {
       const res = await rejectBlogAction(blog.assetId);
-      setMsg(res.ok ? "棄却しました (「棄却済み」から戻せます)" : `エラー: ${res.error}`);
+      if (!res.ok) {
+        setMsg(`エラー: ${res.error}`);
+        return;
+      }
+      // 確認待ちでは次のブログに切り替わる。すべてから開いたときは、同じ画面に棄却前の行が残って保存できてしまうので、棄却済みへ移る
+      if (mode === "edit") router.push("/discoveries?tab=rejected");
+      else setMsg("棄却しました (「棄却済み」から戻せます)");
     });
   }
 

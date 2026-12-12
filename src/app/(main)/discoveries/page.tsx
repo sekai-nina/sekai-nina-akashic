@@ -39,9 +39,10 @@ export default async function DiscoveriesPage({ searchParams }: { searchParams: 
   const tab: Tab = params.tab === "foods" || params.tab === "all" || params.tab === "rejected" ? params.tab : "review";
 
   // あきらめたブログは確認待ちタブだけで使うが、一覧と独立なので並べて読む
-  const [all, givenUp] = await Promise.all([
+  const [all, givenUp, rejected] = await Promise.all([
     listDiscoveries(clearance),
     tab === "review" ? listGivenUpBlogs(clearance) : Promise.resolve([]),
+    tab === "rejected" ? listRejectedBlogs(clearance) : Promise.resolve([]),
   ]);
   const queue = reviewQueue(all);
   const reviewedCount = all.filter((d) => d.reviewed).length;
@@ -82,7 +83,7 @@ export default async function DiscoveriesPage({ searchParams }: { searchParams: 
       )}
       {tab === "foods" && <FoodsTab all={all} canEdit={canEdit} />}
       {tab === "all" && <AllTab rows={newestFirst(all)} />}
-      {tab === "rejected" && <RejectedTab clearance={clearance} canEdit={canEdit} />}
+      {tab === "rejected" && <RejectedTab blogs={rejected} canEdit={canEdit} />}
     </div>
   );
 }
@@ -147,8 +148,7 @@ async function FoodsTab({ all, canEdit }: { all: Discoveries; canEdit: boolean }
   return <FoodsTable rows={rows} canEdit={canEdit} />;
 }
 
-async function RejectedTab({ clearance, canEdit }: { clearance: string; canEdit: boolean }) {
-  const blogs = await listRejectedBlogs(clearance);
+function RejectedTab({ blogs, canEdit }: { blogs: Awaited<ReturnType<typeof listRejectedBlogs>>; canEdit: boolean }) {
   if (blogs.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center text-slate-500">
@@ -164,6 +164,7 @@ async function RejectedTab({ clearance, canEdit }: { clearance: string; canEdit:
             <th className="text-left px-3 py-2 font-medium">日付</th>
             <th className="text-left px-3 py-2 font-medium">ブログ</th>
             <th className="text-left px-3 py-2 font-medium">棄却した下書き</th>
+            <th className="text-left px-3 py-2 font-medium">棄却日</th>
             <th className="text-left px-3 py-2 font-medium" />
           </tr>
         </thead>
@@ -175,6 +176,7 @@ async function RejectedTab({ clearance, canEdit }: { clearance: string; canEdit:
                 <a href={`/assets/${b.assetId}`} className="text-sky-700 hover:underline">{b.title}</a>
               </td>
               <td className="px-3 py-2 text-slate-600">{b.headings.join(" / ")}</td>
+              <td className="px-3 py-2 tabular-nums text-slate-500 whitespace-nowrap">{b.rejectedAt}</td>
               <td className="px-3 py-2 whitespace-nowrap">{canEdit && <RestoreButton assetId={b.assetId} />}</td>
             </tr>
           ))}
