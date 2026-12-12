@@ -99,7 +99,7 @@ export async function loadIngredientVocabulary(db: PrismaClient): Promise<string
   const rows = await db.$queryRaw<{ name: string }[]>`
     SELECT name FROM (
       SELECT unnest(d.ingredients) AS name FROM "Discovery" d JOIN "Asset" a ON a.id = d."assetId"
-      WHERE ${classificationFilterSql(MAX_EXTERNAL_AI_CLEARANCE, "a")}
+      WHERE d."rejectedAt" IS NULL AND ${classificationFilterSql(MAX_EXTERNAL_AI_CLEARANCE, "a")}
     ) t
     GROUP BY name ORDER BY COUNT(*) DESC, name`;
   return rows.map((r) => r.name);
@@ -143,10 +143,10 @@ export async function loadUncategorizedFoods(db: PrismaClient, extra: string[] =
   const rows = await db.$queryRaw<{ name: string }[]>`
     SELECT DISTINCT name FROM (
       SELECT unnest(d.ingredients) AS name FROM "Discovery" d JOIN "Asset" a ON a.id = d."assetId"
-      WHERE ${classificationFilterSql(MAX_EXTERNAL_AI_CLEARANCE, "a")}
+      WHERE d."rejectedAt" IS NULL AND ${classificationFilterSql(MAX_EXTERNAL_AI_CLEARANCE, "a")}
       UNION
       SELECT d.result FROM "Discovery" d JOIN "Asset" a ON a.id = d."assetId"
-      WHERE d.result IS NOT NULL AND ${classificationFilterSql(MAX_EXTERNAL_AI_CLEARANCE, "a")}
+      WHERE d.result IS NOT NULL AND d."rejectedAt" IS NULL AND ${classificationFilterSql(MAX_EXTERNAL_AI_CLEARANCE, "a")}
     ) t`;
   return withoutCategory(db, [...rows.map((r) => r.name), ...extra]);
 }
@@ -323,10 +323,11 @@ export async function listFoodRows(): Promise<{ name: string; category: FoodCate
   return prisma.discoveryFood.findMany({ select: { name: true, category: true, iconKey: true } });
 }
 
-/** 通し番号付きの全件 (古い順)。RLS 越しに読む */
+/** 通し番号付きの全件 (古い順)。棄却した行は出さない (番号も振らない)。RLS 越しに読む */
 export async function listDiscoveries(clearance: string): Promise<DiscoveryView[]> {
   const rows = await withClearance(clearance, (tx) =>
     tx.discovery.findMany({
+      where: { rejectedAt: null },
       select: {
         id: true,
         assetId: true,

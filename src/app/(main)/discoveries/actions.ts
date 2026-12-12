@@ -6,7 +6,9 @@ import {
   FoodCategorySchema,
   FoodNameSchema,
   SaveBlogSchema,
+  rejectBlog,
   renameFood,
+  restoreRejectedBlog,
   retryGivenUpBlog,
   saveReviewedBlog,
   setFoodCategory,
@@ -89,6 +91,30 @@ export async function retryGivenUpAction(assetId: string) {
   const user = await requireMember();
   try {
     await retryGivenUpBlog(user.clearance, assetId);
+    revalidatePath("/discoveries");
+    return { ok: true as const };
+  } catch (e) {
+    return { ok: false as const, error: errorMessage(e) };
+  }
+}
+
+/** ブログの下書きを棄却する (載せる発見が無いとき)。行は残すので取り消せる */
+export async function rejectBlogAction(assetId: string) {
+  const user = await requireMember();
+  try {
+    await rejectBlog(user.clearance, assetId);
+    revalidatePath("/discoveries");
+    return { ok: true as const };
+  } catch (e) {
+    return { ok: false as const, error: errorMessage(e) };
+  }
+}
+
+/** 棄却を取り消す (下書きは棄却する前のまま戻る) */
+export async function restoreRejectedBlogAction(assetId: string) {
+  const user = await requireMember();
+  try {
+    await restoreRejectedBlog(user.clearance, assetId);
     revalidatePath("/discoveries");
     return { ok: true as const };
   } catch (e) {

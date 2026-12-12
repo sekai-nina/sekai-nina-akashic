@@ -5,6 +5,7 @@
  * - ブログ単位で保存: そのブログの発見を丸ごと置き換え、すべてに `reviewedAt` を立てる (cron はもう触らない)
  * - 材料と分類: 名前の一覧 (回数・分類)。分類の変更と、名前の変更 (全部の発見で書き換え・統合)
  * - cron があきらめたブログ (`DiscoveryDraftAttempt.attempts` が上限以上で行が無い) を出し、やり直させる
+ * - 棄却: 載せる発見が無いブログの下書きに `rejectedAt` を立てて一覧から外す (行は残すので取り消せる)
  *
  * 保護テーブル (`Discovery` / `DiscoveryDraftAttempt` / `Asset`) は `withClearance` を通す。
  * `DiscoveryFood` は非保護だが、名前の変更は発見の書き換えと 1 トランザクションにしたいので同じ tx で触る
@@ -271,6 +272,72 @@ export async function listGivenUpBlogs(clearance: string): Promise<GivenUpBlog[]
 /** cron にもう一度試させる (試した記録を消す) */
 export async function retryGivenUpBlog(clearance: string, assetId: string) {
   await withClearance(clearance, (tx) => tx.discoveryDraftAttempt.deleteMany({ where: { assetId } }));
+}
+
+/**
+ * ブログの下書きを棄却する (bot の抜き出しミスなどで載せる発見が無いとき)。そのブログの行すべてに `rejectedAt` を立てる。
+ * 行は消さないので `restoreRejectedBlog` で元に戻せる。行が残るので cron も下書きし直さない。棄却した行の数を返す
+ */
+export async function rejectBlog(clearance: string, assetId: string, now = new Date()): Promise<number> {
+  return withClearance(clearance, async (tx) => {
+    // 保存 (`saveReviewedBlog`)・下書きの保存と同じロック
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`discovery:${assetId}`}))`;
+    const { count } = await tx.discovery.updateMany({ where: { assetId, rejectedAt: null }, data: { rejectedAt: now } });
+    if (count === 0) throw new Error("棄却できる発見がありません");
+    return count;
+  });
+}
+
+/** 棄却を取り消す。行は棄却する前のまま (確かめる前の下書きなら確認待ちに戻る) */
+export async function restoreRejectedBlog(clearance: string, assetId: string): Promise<number> {
+  return withClearance(clearance, async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`discovery:${assetId}`}))`;
+    const { count } = await tx.discovery.updateMany({ where: { assetId, rejectedAt: { not: null } }, data: { rejectedAt: null } });
+    if (count === 0) throw new Error("棄却した発見がありません");
+    return count;
+  });
+}
+
+export interface RejectedBlog {
+  assetId: string;
+  title: string;
+  date: string;
+  /** 棄却した時刻 (ISO) */
+  rejectedAt: string;
+  /** 棄却した下書きの見出し (ブログ内の順) */
+  headings: string[];
+}
+
+/** 棄却したブログ (新しく棄却した順) */
+export async function listRejectedBlogs(clearance: string): Promise<RejectedBlog[]> {
+  const rows = await withClearance(clearance, (tx) =>
+    tx.discovery.findMany({
+      where: { rejectedAt: { not: null } },
+      select: {
+        assetId: true,
+        heading: true,
+        rejectedAt: true,
+        asset: { select: { title: true, canonicalDate: true, createdAt: true } },
+      },
+      orderBy: [{ rejectedAt: "desc" }, { assetId: "asc" }, { position: "asc" }],
+    }),
+  );
+  const blogs = new Map<string, RejectedBlog>();
+  for (const r of rows) {
+    let b = blogs.get(r.assetId);
+    if (!b) {
+      b = {
+        assetId: r.assetId,
+        title: r.asset.title,
+        date: toJstDateOnly(r.asset.canonicalDate ?? r.asset.createdAt)!,
+        rejectedAt: r.rejectedAt!.toISOString(),
+        headings: [],
+      };
+      blogs.set(r.assetId, b);
+    }
+    b.headings.push(r.heading);
+  }
+  return [...blogs.values()];
 }
 
 /** 「すべて」タブの並び (新しい順) */

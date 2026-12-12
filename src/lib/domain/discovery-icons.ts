@@ -38,10 +38,10 @@ export interface FoodIconTarget {
 function sendableNamesSql() {
   return Prisma.sql`
     SELECT unnest(d.ingredients) AS name FROM "Discovery" d JOIN "Asset" a ON a.id = d."assetId"
-    WHERE ${classificationFilterSql(MAX_EXTERNAL_AI_CLEARANCE, "a")}
+    WHERE d."rejectedAt" IS NULL AND ${classificationFilterSql(MAX_EXTERNAL_AI_CLEARANCE, "a")}
     UNION
     SELECT d.result FROM "Discovery" d JOIN "Asset" a ON a.id = d."assetId"
-    WHERE d.result IS NOT NULL AND ${classificationFilterSql(MAX_EXTERNAL_AI_CLEARANCE, "a")}`;
+    WHERE d.result IS NOT NULL AND d."rejectedAt" IS NULL AND ${classificationFilterSql(MAX_EXTERNAL_AI_CLEARANCE, "a")}`;
 }
 
 /** 外部 AI に出してよいブログに出てくる名前の集合 (確認ページで「機密のため作らない」を出すのに使う) */
@@ -140,7 +140,7 @@ export async function autoGenerateFoodIcons(
 export async function regenerateFoodIcon(clearance: string, name: string, note: string): Promise<string> {
   // 見えない名前かどうかを、エラーの違いで知られないよう最初に確かめる
   const visible = await withClearance(clearance, (tx) =>
-    tx.discovery.count({ where: { OR: [{ ingredients: { has: name } }, { result: name }] } }),
+    tx.discovery.count({ where: { rejectedAt: null, OR: [{ ingredients: { has: name } }, { result: name }] } }),
   );
   if (visible === 0) throw new Error("この名前を使う発見がありません");
   const db = prismaInternal;

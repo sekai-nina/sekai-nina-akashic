@@ -2712,7 +2712,7 @@ for item in results["items"]:
 ## 今日の発見 (Discoveries)
 
 坂井新奈ブログの「今日の発見」を、発見 1 件ごとに返す（#432）。1 本のブログに発見が 2 つあれば 2 件。サイトの「今日の発見ノート」と一覧記事がビルド時に読む。
-行は LLM の下書き（`pnpm cli:draft-discoveries`）が作り、人が確かめて直す。読める範囲はキーの持ち主のクリアランスで決まる（RLS。親アセットの classification に従う）。
+行は LLM の下書き（`pnpm cli:draft-discoveries`）が作り、人が確かめて直す。読める範囲はキーの持ち主のクリアランスで決まる（RLS。親アセットの classification に従う）。人が確認ページで「発見なしで棄却」した下書きは返さない（通し番号も振らない。取り消すと戻る）。
 
 ### GET /discoveries
 
