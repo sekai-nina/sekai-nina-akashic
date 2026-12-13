@@ -154,7 +154,7 @@ export interface FoodRow {
   iconFailures: number;
   /** 機密のブログにしか出てこない名前なので、アイコンを作らない (外部 AI に送れない) */
   iconBlocked: boolean;
-  /** 名前が加わった日 (分類が付いた日。JST, YYYY-MM-DD)。分類がまだなら null */
+  /** 名前が登録された日 (`DiscoveryFood` の行ができた日。たいてい下書きの cron が分類した日。JST, YYYY-MM-DD)。分類がまだなら null */
   addedOn: string | null;
 }
 

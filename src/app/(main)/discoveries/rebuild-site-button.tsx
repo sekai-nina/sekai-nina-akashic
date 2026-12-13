@@ -24,7 +24,7 @@ export function RebuildSiteButton() {
               setMsg(`エラー: ${res.error}`);
               return;
             }
-            setMsg("ビルドを頼みました。数分でサイトに出ます");
+            setMsg("ビルドを頼みました (数分かかります)");
             setCooling(true);
             setTimeout(() => setCooling(false), COOLDOWN_MS);
           })
