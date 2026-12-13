@@ -15,6 +15,7 @@ import {
 } from "@/lib/domain/discovery-review";
 import { regenerateFoodIcon } from "@/lib/domain/discovery-icons";
 import { getR2PublicUrl } from "@/lib/r2";
+import { triggerSiteRebuild } from "@/lib/site/rebuild";
 import { formatZodError } from "@/lib/zod-error";
 import { z } from "zod";
 
@@ -116,6 +117,17 @@ export async function restoreRejectedBlogAction(assetId: string) {
   try {
     await restoreRejectedBlog(user.clearance, assetId);
     revalidatePath("/discoveries");
+    return { ok: true as const };
+  } catch (e) {
+    return { ok: false as const, error: errorMessage(e) };
+  }
+}
+
+/** 公開サイトのビルドを頼む (確定した発見・分類・アイコンは、サイトのビルドで出る)。結果は待たない */
+export async function rebuildSiteAction() {
+  await requireMember();
+  try {
+    await triggerSiteRebuild();
     return { ok: true as const };
   } catch (e) {
     return { ok: false as const, error: errorMessage(e) };

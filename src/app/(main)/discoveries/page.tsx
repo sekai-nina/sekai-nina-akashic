@@ -7,6 +7,7 @@ import { getReviewBlog, listFoods, listGivenUpBlogs, listRejectedBlogs, newestFi
 import { DISCOVERY_CONFIDENCE_LABELS } from "@/lib/utils";
 import { DiscoveryEditor } from "./discovery-editor";
 import { FoodsTable } from "./foods-table";
+import { RebuildSiteButton } from "./rebuild-site-button";
 import { RestoreButton } from "./restore-button";
 import { RetryButton } from "./retry-button";
 
@@ -28,7 +29,7 @@ const TABS: [Tab, string][] = [
  * - 材料と分類: 名前の一覧。分類の変更と、名前の変更 (全部の発見で書き換え)
  * - すべて: 確定済みも含めた一覧から開いて直す (`?asset=`)
  * - 棄却済み: 「発見なしで棄却」したブログ。取り消すと下書きが元に戻る
- * 直した値は、サイトの「今日の発見ノート」と一覧記事の次のビルドに出る
+ * 確定した発見だけが、サイトの「今日の発見ノート」と一覧記事の次のビルドに出る (「サイトを再ビルド」で頼める)
  */
 export default async function DiscoveriesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const session = await auth();
@@ -55,8 +56,8 @@ export default async function DiscoveriesPage({ searchParams }: { searchParams: 
           今日の発見
         </h1>
         <p className="text-sm text-slate-500 mt-1">
-          Claude が下書きした材料・できあがる味・確信度を確かめて直します。直した値はサイトの「今日の発見ノート」の次のビルドに出ます。
-          確定した発見は、自動の下書きがもう上書きしません。
+          Claude が下書きした材料・できあがる味・確信度を確かめて直します。サイトの「今日の発見ノート」に出るのは確定した発見だけで、
+          サイトをビルドしたときに反映されます (「サイトを再ビルド」で頼めます)。確定した発見は、自動の下書きがもう上書きしません。
         </p>
       </div>
 
@@ -76,6 +77,11 @@ export default async function DiscoveriesPage({ searchParams }: { searchParams: 
         <span className="text-sm text-slate-500 tabular-nums">
           発見 {all.length} 件 / 確定済み {reviewedCount} 件
         </span>
+        {canEdit && (
+          <span className="ml-auto">
+            <RebuildSiteButton />
+          </span>
+        )}
       </div>
 
       {tab === "review" && (

@@ -2712,11 +2712,11 @@ for item in results["items"]:
 ## 今日の発見 (Discoveries)
 
 坂井新奈ブログの「今日の発見」を、発見 1 件ごとに返す（#432）。1 本のブログに発見が 2 つあれば 2 件。サイトの「今日の発見ノート」と一覧記事がビルド時に読む。
-行は LLM の下書き（`pnpm cli:draft-discoveries`）が作り、人が確かめて直す。読める範囲はキーの持ち主のクリアランスで決まる（RLS。親アセットの classification に従う）。人が確認ページで「発見なしで棄却」した下書きは返さない（通し番号も振らない。取り消すと戻る）。
+行は LLM の下書き（`pnpm cli:draft-discoveries`）が作り、人が確かめて直す。**返すのは人が確認ページで確定したものだけ**（下書きのままの発見はサイトに出さない）。読める範囲はキーの持ち主のクリアランスで決まる（RLS。親アセットの classification に従う）。人が確認ページで「発見なしで棄却」した下書きは返さない（通し番号も振らない。取り消すと戻る）。
 
 ### GET /discoveries
 
-全件を古い順に返す。数百件なのでページングしない。
+確定した発見を古い順に返す。数百件なのでページングしない。
 
 **レスポンス:**
 
@@ -2734,7 +2734,7 @@ for item in results["items"]:
       "ingredients": [],
       "result": null,
       "confidence": "certain",
-      "reviewed": false,
+      "reviewed": true,
       "date": "2025-10-19",
       "blogTitle": "坂井新奈ブログ「きょう！」",
       "url": "https://www.hinatazaka46.com/s/official/diary/detail/…"
@@ -2748,14 +2748,14 @@ for item in results["items"]:
 
 | フィールド | 説明 |
 |---|---|
-| `no` | 通し番号（1 始まり）。ブログの日付（JST）→ 公式ブログの記事番号 → ブログ内の順（`position`）で振る。保存していないので、並びが変われば振り直る |
+| `no` | 通し番号（1 始まり）。確定した発見の中で、ブログの日付（JST）→ 公式ブログの記事番号 → ブログ内の順（`position`）で振る。保存していないので、並びが変われば振り直る（確認ページの番号は下書きも含めて振るので、古いブログが下書きのままだとずれる） |
 | `heading` | 一覧に出す見出し。発見が 1 件の回は bot の見出し（`annotation`）と同じ |
 | `excerpt` | ブログ本文のうち、その発見の部分（改行込み） |
 | `isFood` | 食べ物の発見か。`false` なら `ingredients` は空、`result` は `null` |
 | `ingredients` | 材料。本人が書いたとおりの名前で、表記ゆれだけ揃える |
 | `result` | 「〇〇になる」型の発見のできあがる味（例: バナナ＋マヨネーズ → `プリン`）。それ以外は `null` |
 | `confidence` | `certain`（言い切り）/ `maybe`（かも）/ `hearsay`（らしい） |
-| `reviewed` | 人が確かめたか。`false` は LLM の下書きのまま |
+| `reviewed` | 人が確かめたか。確定したものだけを返すので常に `true` |
 | `date` | ブログの日付（JST, `YYYY-MM-DD`） |
 | `url` | 公式ブログの URL。無ければ `null` |
 | `foods` | 材料・できあがる味の名前 → 分類。`fruit`（果物）/ `vegetable`（野菜）/ `sweet`（甘いもの）/ `dish`（主食・おかず）/ `dairy`（乳製品）/ `seasoning`（調味料）/ `drink`（飲み物）。返した発見に出てくる名前だけ。分類がまだの名前は入らない |
