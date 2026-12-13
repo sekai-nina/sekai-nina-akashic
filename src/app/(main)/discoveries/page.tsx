@@ -3,21 +3,23 @@ import { notFound } from "next/navigation";
 import { Lightbulb } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { AUTO_DRAFT_MAX_ATTEMPTS, listDiscoveries } from "@/lib/domain/discoveries";
-import { getReviewBlog, listFoods, listGivenUpBlogs, newestFirst, reviewQueue } from "@/lib/domain/discovery-review";
+import { getReviewBlog, listFoods, listGivenUpBlogs, listRejectedBlogs, newestFirst, reviewQueue } from "@/lib/domain/discovery-review";
 import { DISCOVERY_CONFIDENCE_LABELS } from "@/lib/utils";
 import { DiscoveryEditor } from "./discovery-editor";
 import { FoodsTable } from "./foods-table";
+import { RestoreButton } from "./restore-button";
 import { RetryButton } from "./retry-button";
 
 // 「材料と分類」のアイコンの作り直し (Server Action) は OpenAI の画像生成で 15〜20 秒、最悪 90 秒かかる
 export const maxDuration = 300;
 
-type Tab = "review" | "foods" | "all";
+type Tab = "review" | "foods" | "all" | "rejected";
 
 const TABS: [Tab, string][] = [
   ["review", "確認待ち"],
   ["foods", "材料と分類"],
   ["all", "すべて"],
+  ["rejected", "棄却済み"],
 ];
 
 /**
@@ -25,6 +27,7 @@ const TABS: [Tab, string][] = [
  * - 確認待ち: 人が確かめていない発見のあるブログを 1 本ずつ。直して確定すると次へ
  * - 材料と分類: 名前の一覧。分類の変更と、名前の変更 (全部の発見で書き換え)
  * - すべて: 確定済みも含めた一覧から開いて直す (`?asset=`)
+ * - 棄却済み: 「発見なしで棄却」したブログ。取り消すと下書きが元に戻る
  * 直した値は、サイトの「今日の発見ノート」と一覧記事の次のビルドに出る
  */
 export default async function DiscoveriesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -33,12 +36,13 @@ export default async function DiscoveriesPage({ searchParams }: { searchParams: 
   const canEdit = ["admin", "member"].includes(session.user.role);
   const clearance = session.user.clearance;
   const params = await searchParams;
-  const tab: Tab = params.tab === "foods" || params.tab === "all" ? params.tab : "review";
+  const tab: Tab = params.tab === "foods" || params.tab === "all" || params.tab === "rejected" ? params.tab : "review";
 
   // あきらめたブログは確認待ちタブだけで使うが、一覧と独立なので並べて読む
-  const [all, givenUp] = await Promise.all([
+  const [all, givenUp, rejected] = await Promise.all([
     listDiscoveries(clearance),
     tab === "review" ? listGivenUpBlogs(clearance) : Promise.resolve([]),
+    tab === "rejected" ? listRejectedBlogs(clearance) : Promise.resolve([]),
   ]);
   const queue = reviewQueue(all);
   const reviewedCount = all.filter((d) => d.reviewed).length;
@@ -79,6 +83,7 @@ export default async function DiscoveriesPage({ searchParams }: { searchParams: 
       )}
       {tab === "foods" && <FoodsTab all={all} canEdit={canEdit} />}
       {tab === "all" && <AllTab rows={newestFirst(all)} />}
+      {tab === "rejected" && <RejectedTab blogs={rejected} canEdit={canEdit} />}
     </div>
   );
 }
@@ -141,6 +146,44 @@ async function ReviewTab({
 async function FoodsTab({ all, canEdit }: { all: Discoveries; canEdit: boolean }) {
   const rows = await listFoods(all);
   return <FoodsTable rows={rows} canEdit={canEdit} />;
+}
+
+function RejectedTab({ blogs, canEdit }: { blogs: Awaited<ReturnType<typeof listRejectedBlogs>>; canEdit: boolean }) {
+  if (blogs.length === 0) {
+    return (
+      <div className="rounded-lg border border-dashed border-slate-300 bg-white p-8 text-center text-slate-500">
+        棄却したブログはありません。
+      </div>
+    );
+  }
+  return (
+    <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+      <table className="w-full text-sm">
+        <thead className="bg-slate-50 text-xs text-slate-500">
+          <tr>
+            <th className="text-left px-3 py-2 font-medium">日付</th>
+            <th className="text-left px-3 py-2 font-medium">ブログ</th>
+            <th className="text-left px-3 py-2 font-medium">棄却した下書き</th>
+            <th className="text-left px-3 py-2 font-medium">棄却日</th>
+            <th className="text-left px-3 py-2 font-medium" />
+          </tr>
+        </thead>
+        <tbody>
+          {blogs.map((b) => (
+            <tr key={b.assetId} className="border-t border-slate-100 align-top">
+              <td className="px-3 py-2 tabular-nums text-slate-500 whitespace-nowrap">{b.date}</td>
+              <td className="px-3 py-2">
+                <a href={`/assets/${b.assetId}`} className="text-sky-700 hover:underline">{b.title}</a>
+              </td>
+              <td className="px-3 py-2 text-slate-600">{b.headings.join(" / ")}</td>
+              <td className="px-3 py-2 tabular-nums text-slate-500 whitespace-nowrap">{b.rejectedAt}</td>
+              <td className="px-3 py-2 whitespace-nowrap">{canEdit && <RestoreButton assetId={b.assetId} />}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 function AllTab({ rows }: { rows: Discoveries }) {

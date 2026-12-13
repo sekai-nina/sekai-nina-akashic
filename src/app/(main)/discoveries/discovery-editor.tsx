@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { ExternalLink, Plus, Trash2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Ban, ExternalLink, Plus, Trash2 } from "lucide-react";
 import type { DiscoveryConfidenceValue as Confidence } from "@/lib/discoveries/core";
 import { DISCOVERY_CONFIDENCE_LABELS } from "@/lib/utils";
-import { saveBlogAction } from "./actions";
+import { rejectBlogAction, saveBlogAction } from "./actions";
 
 const inputCls =
   "w-full px-2 py-1 rounded-md border border-slate-200 bg-white text-sm text-slate-900 outline-none focus:border-slate-400";
@@ -67,6 +68,7 @@ export function DiscoveryEditor({ blog, mode, canEdit }: { blog: EditorBlog; mod
       confidence: d.confidence,
     })),
   );
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
   const mountedAt = useRef(0);
@@ -93,6 +95,20 @@ export function DiscoveryEditor({ blog, mode, canEdit }: { blog: EditorBlog; mod
         })),
       );
       setMsg(res.ok ? (mode === "review" ? "確定しました" : "保存しました") : `エラー: ${res.error}`);
+    });
+  }
+
+  function reject() {
+    setMsg("棄却中…");
+    startTransition(async () => {
+      const res = await rejectBlogAction(blog.assetId);
+      if (!res.ok) {
+        setMsg(`エラー: ${res.error}`);
+        return;
+      }
+      // 確認待ちでは次のブログに切り替わる。すべてから開いたときは、同じ画面に棄却前の行が残って保存できてしまうので、棄却済みへ移る
+      if (mode === "edit") router.push("/discoveries?tab=rejected");
+      else setMsg("棄却しました (「棄却済み」から戻せます)");
     });
   }
 
@@ -218,6 +234,13 @@ export function DiscoveryEditor({ blog, mode, canEdit }: { blog: EditorBlog; mod
               className="inline-flex items-center gap-1 px-3 py-2 rounded-md border border-slate-200 bg-white text-sm text-slate-700 hover:bg-slate-50">
               <Plus className="h-4 w-4" /> 発見を足す
             </button>
+            {blog.discoveries.length > 0 && (
+              <button type="button" onClick={reject} disabled={pending}
+                title="載せる発見が無いブログの下書きを一覧・サイトから外します。「棄却済み」タブから戻せます"
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-md border border-rose-200 bg-white text-sm text-rose-700 hover:bg-rose-50 disabled:opacity-50">
+                <Ban className="h-4 w-4" /> 発見なしで棄却
+              </button>
+            )}
             {msg && <span className="text-sm text-slate-600" role="status">{msg}</span>}
           </div>
         )}

@@ -2236,6 +2236,9 @@ model Discovery {
   draftModel  String?
   /// 人が確かめた (直した) 時刻。立っていれば自動処理は触らない
   reviewedAt  DateTime?
+  /// 人が棄却した時刻 (ブログ単位で、そのブログの行すべてに立てる)。立っていれば一覧・API・サイトに出さない。
+  /// 行は消さずに残すので、外せば元の下書きに戻る。行が残るので cron も下書きし直さない
+  rejectedAt  DateTime?
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
 
