@@ -13,6 +13,7 @@ export interface FoodTableRow {
   iconNote: string;
   iconFailures: number;
   iconBlocked: boolean;
+  addedOn: string | null;
 }
 
 /**
@@ -36,6 +37,7 @@ export function FoodsTable({ rows, canEdit }: { rows: FoodTableRow[]; canEdit: b
         />
         <span className="text-sm text-slate-500">
           {rows.length} 個{uncategorized > 0 && <span className="text-amber-700"> / 分類がまだ {uncategorized} 個 (上に並べています)</span>}
+          <span> / 新しく加わった順</span>
         </span>
       </div>
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
@@ -123,7 +125,10 @@ function FoodRow({ row, canEdit }: { row: FoodTableRow; canEdit: boolean }) {
             </div>
           </div>
         ) : (
-          <span className="text-slate-900">{row.name}</span>
+          <>
+            <span className="text-slate-900">{row.name}</span>
+            {row.addedOn && <div className="text-[11px] text-slate-400 tabular-nums">{row.addedOn} 追加</div>}
+          </>
         )}
         {msg && <div className="text-xs text-slate-500 mt-1" role="status">{msg}</div>}
       </td>

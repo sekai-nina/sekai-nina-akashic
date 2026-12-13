@@ -154,13 +154,18 @@ export interface FoodRow {
   iconFailures: number;
   /** 機密のブログにしか出てこない名前なので、アイコンを作らない (外部 AI に送れない) */
   iconBlocked: boolean;
+  /** 名前が加わった日 (分類が付いた日。JST, YYYY-MM-DD)。分類がまだなら null */
+  addedOn: string | null;
 }
 
-/** 見える発見 (`all`) に出てくる名前の一覧 (分類がまだのもの → 回数の多い順) */
+/**
+ * 見える発見 (`all`) に出てくる名前の一覧。分類がまだのもの → 新しく加わった順 (`DiscoveryFood.createdAt`)。
+ * 新しい名前のアイコンを確かめやすいように新しい順にする。名前を変えると行を作り直すので、変えた名前も上に来る
+ */
 export async function listFoods(all: DiscoveryView[]): Promise<FoodRow[]> {
   const [foods, sendable] = await Promise.all([
     prisma.discoveryFood.findMany({
-      select: { name: true, category: true, iconKey: true, iconNote: true, iconFailures: true },
+      select: { name: true, category: true, iconKey: true, iconNote: true, iconFailures: true, createdAt: true },
     }),
     loadSendableFoodNames(),
   ]);
@@ -179,6 +184,7 @@ export async function listFoods(all: DiscoveryView[]): Promise<FoodRow[]> {
         iconNote: f?.iconNote ?? "",
         iconFailures: f?.iconFailures ?? 0,
         iconBlocked: !sendable.has(name),
+        addedOn: f ? toJstDateOnly(f.createdAt) : null,
       };
       rows.set(name, r);
     }
@@ -188,10 +194,11 @@ export async function listFoods(all: DiscoveryView[]): Promise<FoodRow[]> {
     for (const i of d.ingredients) row(i).asIngredient++;
     if (d.result) row(d.result).asResult++;
   }
+  const addedAt = (r: FoodRow) => byName.get(r.name)?.createdAt.getTime() ?? Infinity;
   return [...rows.values()].sort(
     (a, b) =>
       Number(a.category !== null) - Number(b.category !== null) ||
-      b.asIngredient + b.asResult - (a.asIngredient + a.asResult) ||
+      addedAt(b) - addedAt(a) ||
       a.name.localeCompare(b.name, "ja"),
   );
 }
