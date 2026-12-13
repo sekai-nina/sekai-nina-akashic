@@ -323,11 +323,17 @@ export async function listFoodRows(): Promise<{ name: string; category: FoodCate
   return prisma.discoveryFood.findMany({ select: { name: true, category: true, iconKey: true } });
 }
 
-/** 通し番号付きの全件 (古い順)。棄却した行は出さない (番号も振らない)。RLS 越しに読む */
-export async function listDiscoveries(clearance: string): Promise<DiscoveryView[]> {
+/**
+ * 通し番号付きの全件 (古い順)。棄却した行は出さない (番号も振らない)。RLS 越しに読む。
+ * `reviewedOnly` なら人が確定した行だけを返し、番号もその中で振る (サイトに出すのは確定したものだけ。番号を飛ばさない)
+ */
+export async function listDiscoveries(
+  clearance: string,
+  opts: { reviewedOnly?: boolean } = {},
+): Promise<DiscoveryView[]> {
   const rows = await withClearance(clearance, (tx) =>
     tx.discovery.findMany({
-      where: { rejectedAt: null },
+      where: { rejectedAt: null, ...(opts.reviewedOnly ? { reviewedAt: { not: null } } : {}) },
       select: {
         id: true,
         assetId: true,
