@@ -36,7 +36,8 @@ class PlanTests(unittest.TestCase):
         meta, desc = sample(times=times, similarity=similarity, size=.02)
         meta["trackingVersion"] = "test"
         for fr in meta["frames"]:
-            fr["faces"][0].update(trackId="one", runnerUp=.30, det=.55)
+            # 単発の下限（検出0.55）未満にして、隣のコマの裏付けだけで残るかを見る
+            fr["faces"][0].update(trackId="one", runnerUp=.30, det=.52)
         return meta, desc
 
     def test_temporal_keeps_small_reaction_with_two_same_person_frames(self):
@@ -60,13 +61,25 @@ class PlanTests(unittest.TestCase):
         for fr in meta["frames"]:
             fr["faces"][0]["runnerUp"] = .42
         self.assertEqual(trial.make_plan(meta, desc, [], [])["clips"], [])
+        meta, desc = self.temporal(similarity=.41, times=(20,))
+        meta["frames"][0]["faces"][0]["det"] = .55
+        self.assertEqual(trial.make_plan(meta, desc, [], [])["clips"], [])
         meta, desc = self.temporal(times=(20,))
+        meta["frames"][0]["faces"][0]["det"] = .54
         self.assertEqual(trial.make_plan(meta, desc, [], [])["clips"], [])
 
     def test_temporal_preserves_strong_brief_appearance(self):
         meta, desc = self.temporal(similarity=.6, times=(20,))
         meta["frames"][0]["faces"][0]["det"] = .8
         self.assertEqual(len(trial.make_plan(meta, desc, [], [])["clips"]), 1)
+
+    def test_single_hit_at_lower_bound_is_kept(self):
+        # ライブの手切りクリップの評価で選んだ下限ちょうど（類似度0.42・検出0.55）
+        meta, desc = self.temporal(similarity=.42, times=(20,))
+        meta["frames"][0]["faces"][0]["det"] = .55
+        self.assertEqual(len(trial.make_plan(meta, desc, [], [])["clips"]), 1)
+        meta["frames"][0]["faces"][0]["runnerUp"] = .38
+        self.assertEqual(trial.make_plan(meta, desc, [], [])["clips"], [])
 
     def test_compact_descriptors_preserve_selection_without_float_copies(self):
         meta, desc = sample(times=(20, 20.5, 40, 40.5))

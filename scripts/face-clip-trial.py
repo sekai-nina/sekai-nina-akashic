@@ -19,6 +19,10 @@ import numpy as np
 NINA = "cmmtp8vrg0004mo381neyztvn"
 TITLES = {"A": "トーク 10/30（2 人）", "B": "他のメンバーのトーク", "C": "2 人の TikTok", "D": "番組のリアクション", "E": "画伯 No.1 決定戦"}
 SHORT_SECONDS = 180
+# 1コマだけの顔を候補に残す下限。ライブ3本・手切り810本で、0.5・0.65の74%から88%へ取りこぼしが減った
+# （確認する映像は動画の27%→38%）。docs/video-evidence-evaluation.md「ライブの手切りクリップ」
+SINGLE_HIT_SIM = .42
+SINGLE_HIT_DET = .55
 
 
 def command(*args):
@@ -35,14 +39,14 @@ def face_at(frame):
 
 
 def temporal_support(frames, index, face):
-    """自動タグより広い候補用: 強い単発か、同じ顔の連続2コマ。顔の大きさは問わない。"""
+    """自動タグより広い候補用: 単発の下限を超える顔か、同じ顔の連続2コマ。顔の大きさは問わない。"""
     def eligible(f):
         return (f is not None and f["who"] == NINA and f.get("trackId") == face.get("trackId") and
                 f["det"] >= .5 and f["sim"] >= .4 and
                 (f.get("runnerUp") is None or f["sim"] - f["runnerUp"] >= .05 - 1e-6))
     if not face.get("trackId") or not eligible(face):
         return False
-    if face["det"] >= .65 and face["sim"] >= .5:
+    if face["det"] >= SINGLE_HIT_DET and face["sim"] >= SINGLE_HIT_SIM:
         return True
     for direction in (-1, 1):
         other = index + direction
