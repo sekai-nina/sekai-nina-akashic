@@ -137,10 +137,13 @@ export function Sidebar({ user, clipCount = 0 }: SidebarProps) {
   return (
     <>
       {/* モバイルヘッダー */}
-      <header className="md:hidden fixed top-0 left-0 right-0 z-40 flex items-center gap-2 border-b border-slate-200 bg-white px-4 py-2.5">
+      <header className="md:hidden fixed top-0 left-0 right-0 z-40 flex h-[calc(3rem+env(safe-area-inset-top))] items-center gap-2 border-b border-slate-200 bg-white pt-[env(safe-area-inset-top)] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
         <button
+          type="button"
           onClick={() => setOpen(!open)}
-          className="p-1 -ml-1 text-slate-600 hover:text-slate-900"
+          aria-label={open ? "メニューを閉じる" : "メニューを開く"}
+          aria-expanded={open}
+          className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 active:bg-slate-100"
         >
           {open ? <X size={20} /> : <Menu size={20} />}
         </button>
@@ -151,7 +154,7 @@ export function Sidebar({ user, clipCount = 0 }: SidebarProps) {
       {/* オーバーレイ */}
       {open && (
         <div
-          className="md:hidden fixed inset-0 z-40 bg-black/30"
+          className="md:hidden fixed inset-0 z-40 bg-black/30 touch-none"
           onClick={() => setOpen(false)}
         />
       )}
@@ -159,7 +162,7 @@ export function Sidebar({ user, clipCount = 0 }: SidebarProps) {
       {/* サイドバー本体 */}
       <aside
         className={`
-          fixed md:static z-50 top-0 left-0 h-dvh md:h-full w-56
+          fixed md:static z-50 top-0 left-0 h-dvh md:h-full w-64 md:w-56 pt-[env(safe-area-inset-top)] md:pt-0 pl-[env(safe-area-inset-left)]
           flex flex-col border-r border-slate-200 bg-white
           transition-transform duration-200 ease-in-out
           ${open ? "translate-x-0" : "-translate-x-full"} md:translate-x-0
@@ -224,7 +227,7 @@ export function Sidebar({ user, clipCount = 0 }: SidebarProps) {
             </>
           )}
         </nav>
-        <div className="shrink-0 border-t border-slate-200 px-4 py-3">
+        <div className="shrink-0 border-t border-slate-200 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
           <div className="flex items-center gap-2">
             {user.avatarUrl ? (
               <img src={user.avatarUrl} alt="" className="w-6 h-6 rounded-full" />
