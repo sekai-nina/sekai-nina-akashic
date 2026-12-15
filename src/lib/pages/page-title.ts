@@ -111,8 +111,21 @@ export function extractTitle(html: string): string | null {
     .replace(/\s+/g, " ")
     .trim();
   if (!title || title.includes("\uFFFD") || USELESS_TITLE.test(title)) return null;
-  const chars = [...title];
-  return chars.length > MAX_TITLE_LENGTH ? `${chars.slice(0, MAX_TITLE_LENGTH).join("")}…` : title;
+  const trimmed = trimAmazonTitle(title);
+  const chars = [...trimmed];
+  return chars.length > MAX_TITLE_LENGTH ? `${chars.slice(0, MAX_TITLE_LENGTH).join("")}…` : trimmed;
+}
+
+/**
+ * Amazon の `<title>` は「Amazon.co.jp: 商品名 : カテゴリ」の形なので、商品名だけにする。
+ * 前に `Amazon.co.jp:` が付いているときだけ触る (商品名の中の ` : ` を誤って切らないように、後ろは最後の 1 つだけ)
+ */
+export function trimAmazonTitle(title: string): string {
+  const m = title.match(/^Amazon(?:\.co\.jp|\.com)?\s*[:：]\s*(.+)$/i);
+  if (!m) return title;
+  const rest = m[1];
+  const cut = rest.lastIndexOf(" : ");
+  return (cut > 0 ? rest.slice(0, cut) : rest).trim() || title;
 }
 
 async function readHead(res: Response): Promise<Uint8Array> {
@@ -141,7 +154,11 @@ export function decodeHtml(bytes: Uint8Array, contentType: string): string {
   }
 }
 
-export async function fetchPageTitle(rawUrl: string): Promise<string | null> {
+/**
+ * リンク先のページの HTML を取る (先頭 `MAX_BYTES` まで)。サーバーの内側には行かず、リダイレクトも 1 回ごとに見直す。
+ * HTML でない・取れないときは null
+ */
+export async function fetchPageHtml(rawUrl: string): Promise<string | null> {
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   try {
     let url = new URL(rawUrl);
@@ -159,10 +176,15 @@ export async function fetchPageTitle(rawUrl: string): Promise<string | null> {
         await res.body?.cancel();
         return null;
       }
-      return extractTitle(decodeHtml(await readHead(res), contentType));
+      return decodeHtml(await readHead(res), contentType);
     }
     return null;
   } catch {
     return null;
   }
+}
+
+export async function fetchPageTitle(rawUrl: string): Promise<string | null> {
+  const html = await fetchPageHtml(rawUrl);
+  return html === null ? null : extractTitle(html);
 }

@@ -25,6 +25,7 @@ import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import type { PlaceVisitCertainty } from "@/lib/article-workflow/templates/types";
 import { prisma, withClearance, withSession, type TransactionClient } from "@/lib/db";
+import { addAmazonCardImages } from "@/lib/pages/amazon-card";
 import { addCardPreviews } from "@/lib/places/google-maps-preview";
 import { EXCLUSION_KIND_LABELS, todayJst } from "@/lib/utils";
 import { canEditDossier } from "@/lib/auth/dossier-permissions";
@@ -79,6 +80,15 @@ import {
 } from "./dossier-article";
 import { MeetGreetInputError } from "./meetgreets";
 import { logAudit } from "./audit";
+
+/**
+ * 書く直前にカードの画像を足す: 聖地の写真と住所 (Google マップ)・Amazon の商品画像。
+ * `before` (書き換える前の本文) にあったカードは触らない
+ */
+async function addLinkCardPreviews(body: string, before?: string): Promise<string> {
+  const withPlaces = (await addCardPreviews(body, { before })).body;
+  return (await addAmazonCardImages(withPlaces, { before })).body;
+}
 
 /** プレビューした内容と保存する内容が同じかを見るための指紋 */
 export function bodyDigest(body: string): string {
@@ -797,7 +807,7 @@ export async function saveArticle(
     const today = todayJst();
     // 聖地のカードにお店の写真と住所を足す。指紋の照合のあと (写真の URL は取るたびに変わる)、
     // 記事を作る前 (取得に時間がかかっても、本文の空な記事を残さない)
-    const body = (await addCardPreviews(rendered.body)).body;
+    const body = await addLinkCardPreviews(rendered.body);
     // AI が書いた本文は人が見るまで「AI 書きたて (未確認)」にする (#169 → #327)。push 画面で選べない。
     // サイトに出すかどうか (draft) とは分け、作る記事は下書きにしない (未 push の間が未公開)。
     // 機械で完成する型 (テンプレートが draft: false) は確認済みで作る
@@ -999,7 +1009,7 @@ export async function saveArticle(
       type: article.type,
       tags: Array.isArray(article.tags) ? (article.tags as string[]) : [],
       // 写真を足すのは追記で増えたカードだけ (既存のカードは人が差分で見ていないので触らない)
-      body: (await addCardPreviews(plan.body, { before: article.body })).body,
+      body: await addLinkCardPreviews(plan.body, article.body),
       date: article.date,
       dateDisplay: article.dateDisplay,
       dateMode: article.dateMode,
@@ -1343,7 +1353,7 @@ export async function saveMerge(
   }
   const merged = finalizeMerge(body, plan.newSources, new Set([...sourceNos, ...bodyNos]));
   // 聖地のカードにお店の写真と住所を足す (書く直前だけ。差分の提示には混ぜない。組み込みで増えたカードだけ)
-  const final = { ...merged, body: (await addCardPreviews(merged.body, { before: article.body })).body };
+  const final = { ...merged, body: await addLinkCardPreviews(merged.body, article.body) };
   // 使わなかった出典のうち、差分で「足すもの」に出ていたもの (出典だけの提示) を除外にする
   const offered = new Set(plan.additions.map((a) => a.key));
   // 機械で足した行 (画像・トーク・購入リンク) を人が消したものも除外にする (消しても反映待ちに残り続けないように)

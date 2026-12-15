@@ -10,6 +10,7 @@ import { prisma, withSession } from "@/lib/db";
 import { ARTICLE_TEMPLATE_LABELS, todayJst } from "@/lib/utils";
 import { canEditDossier } from "@/lib/auth/dossier-permissions";
 import { fetchPageTitle } from "@/lib/pages/page-title";
+import { isStoreOnlyCaption } from "@/lib/pages/store-caption";
 import { MAX_ARTICLE_CLEARANCE, MAX_EXTERNAL_AI_CLEARANCE } from "@/lib/meetgreet/config";
 import type { RenderedArticle } from "@/lib/article-workflow/render";
 import {
@@ -240,6 +241,7 @@ export async function buildDossierArticle(
  *
  * **組み立ての中で取らない。** 取るたびに結果が変わると、プレビューと保存の本文が食い違って保存が止まる。
  * DB に書いておけば保存は同じ題を読み、人が企画でキャプションを直すこともできる。
+ * 店の名前だけのキャプション (「アマゾン」など) も空と同じに扱う。
  * 1 アイテムに複数の URL があるものは題を 1 つに決められないので触らない。取れなければ空のまま (物の名前になる)
  */
 export async function fillDossierLinkTitles(
@@ -259,20 +261,25 @@ export async function fillDossierLinkTitles(
 async function writeLinkTitles(user: ActingUser, dossierId: string): Promise<void> {
   const items = await withSession(user, (tx) =>
     tx.dossierItem.findMany({
-      where: { dossierId, kind: "external_link", caption: "" },
-      select: { id: true, externalUrl: true },
+      where: { dossierId, kind: "external_link" },
+      select: { id: true, externalUrl: true, caption: true },
     })
   );
   const targets = items.flatMap((item) => {
+    const caption = item.caption.trim();
+    if (caption && !isStoreOnlyCaption(caption)) return [];
     const lines = (item.externalUrl ?? "").split("\n").filter((l) => l.trim());
     const url = lines.length === 1 && !lines[0].includes("tiktok.com") ? linkUrl(lines[0].trim()) : null;
-    return url ? [{ id: item.id, url }] : [];
+    return url ? [{ id: item.id, caption: item.caption, url }] : [];
   });
   if (targets.length === 0) return;
-  const titled = await Promise.all(targets.map(async (t) => ({ id: t.id, title: await fetchPageTitle(t.url) })));
+  const titled = await Promise.all(targets.map(async (t) => ({ ...t, title: await fetchPageTitle(t.url) })));
+  const updates = titled.filter((t) => t.title);
+  if (updates.length === 0) return;
+  // 取っている間に人がキャプションを書き換えたら、そちらを残す (読んだときのキャプションのままの行だけ書く)
   await withSession(user, async (tx) => {
-    for (const { id, title } of titled) {
-      if (title) await tx.dossierItem.updateMany({ where: { id, caption: "" }, data: { caption: title } });
+    for (const { id, caption, title } of updates) {
+      await tx.dossierItem.updateMany({ where: { id, caption }, data: { caption: title! } });
     }
   });
 }
