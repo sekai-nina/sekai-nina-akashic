@@ -1340,11 +1340,13 @@ body は省略可（`subject` を省くと既定のコミットメッセージ�
 ```json
 {
   "items": [
-    { "id": "cm...", "kind": "image", "mimeType": "image/jpeg", "fileSize": 812345, "thumbnailUrl": "https://r2.sekai-nina.com/thumbnails/cm.../gallery.webp", "createdAt": "2026-11-08T14:06:41.920Z" }
+    { "id": "cm...", "kind": "image", "mimeType": "image/jpeg", "fileSize": 812345, "thumbnailUrl": "https://r2.sekai-nina.com/thumbnails/cm.../gallery.webp", "createdAt": "2026-11-08T14:06:41.920Z", "driveFileId": "1AbC..." }
   ],
   "remaining": null
 }
 ```
+
+`driveFileId` は元ファイルの Google Drive のファイル ID。ワーカーは自分の `drive.readonly` の認証で Drive から直接取る（`/faces/assets/:id/original` を使うと Vercel の Fast Origin Transfer で課金される。2026-11 に約 257 GB かかった）。queue の候補は 5 分使い回すので、その間に上のクリアランスへ変えられた画像も取れてしまうが、結果の書き込み（`PUT /faces/assets/:id`）は RLS で 404 になる。
 
 ### GET /faces/assets/:id/original
 

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import time
 import types
 import unittest
 from unittest.mock import patch, Mock
@@ -30,7 +31,7 @@ class SyncTests(unittest.TestCase):
             marker = entry / ".continuing"
             marker.touch()
             argv = ["sync", "--omokage-root", str(root), "--out", str(out),
-                    "--continuation-cache-dir", str(cache)]
+                    "--continuation-cache-dir", str(cache), "--max-age-hours", "0"]
             with patch.object(sync.sys, "argv", argv), patch.dict(os.environ, {"AKASHIC_FACE_KEY": "ak_test"}), \
                     patch.object(sync, "references", return_value=[]) as fetch, \
                     patch.object(sync, "arrays", return_value={"ids": [], "negative_ids": []}), \
@@ -44,6 +45,43 @@ class SyncTests(unittest.TestCase):
                 (entry / ".scene-cache").unlink()
                 sync.main()
                 self.assertEqual(fetch.call_count, 2)
+
+    def test_recent_success_skips_reference_api_for_max_age(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            out = root / "refs.npz"
+            argv = ["sync", "--omokage-root", str(root), "--out", str(out)]
+            def fake_save(path, values):
+                path.write_bytes(b"saved")
+            with patch.object(sync.sys, "argv", argv), patch.dict(os.environ, {"AKASHIC_FACE_KEY": "ak_test"}), \
+                    patch.object(sync, "references", return_value=[]) as fetch, \
+                    patch.object(sync, "arrays", return_value={"ids": [], "negative_ids": []}), \
+                    patch.object(sync, "save", side_effect=fake_save), patch("builtins.print"):
+                sync.main()
+                self.assertEqual(fetch.call_count, 1)
+                sync.main()
+                self.assertEqual(fetch.call_count, 1)
+                stamp = sync.synced_stamp(out)
+                os.utime(stamp, (time.time() - 7 * 3600,) * 2)
+                sync.main()
+                self.assertEqual(fetch.call_count, 2)
+                out.unlink()
+                sync.main()
+                self.assertEqual(fetch.call_count, 3)
+                with patch.object(sync.sys, "argv", argv + ["--max-age-hours", "0"]):
+                    sync.main()
+                self.assertEqual(fetch.call_count, 4)
+
+    def test_failed_sync_does_not_mark_success(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "refs.npz"
+            out.write_bytes(b"old")
+            argv = ["sync", "--omokage-root", d, "--out", str(out)]
+            with patch.object(sync.sys, "argv", argv), patch.dict(os.environ, {"AKASHIC_FACE_KEY": "ak_test"}), \
+                    patch.object(sync, "references", side_effect=TimeoutError()):
+                with self.assertRaises(TimeoutError):
+                    sync.main()
+            self.assertFalse(sync.synced_stamp(out).exists())
 
     def test_save_is_private_atomic_and_stable_for_identical_content(self):
         values = dict(ids=np.array(["nina"]), matrix=np.ones((1, 512)),
