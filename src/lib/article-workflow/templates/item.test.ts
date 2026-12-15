@@ -209,6 +209,12 @@ describe("物の記事のサムネと購入リンク", () => {
     expect(r.frontmatterExtra).not.toHaveProperty("thumbnail");
   });
 
+  it("キャプションが店の名前だけ (「アマゾン」) なら、カードの題は物の名前にする", () => {
+    const r = renderItemArticle({ ...input([blog]), links: [{ url: AMAZON, caption: "アマゾン" }] }, draft);
+    expect(r.body).toContain('title: "赤い服を着たカンガルーのぬいぐるみ"');
+    expect(r.body).not.toContain('title: "アマゾン"');
+  });
+
   it("購入リンクは本文と関連メディアの間にカードで置く。題はキャプション、無ければ物の名前", () => {
     const r = renderItemArticle({ ...withExtras, assets: [blog, imageTalk] }, draft);
     expect(r.body).toContain(

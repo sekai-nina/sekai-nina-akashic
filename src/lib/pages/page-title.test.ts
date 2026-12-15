@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { decodeHtml, extractTitle, isBlockedAddress } from "./page-title";
+import { decodeHtml, extractTitle, isBlockedAddress, trimAmazonTitle } from "./page-title";
+import { isStoreOnlyCaption } from "./store-caption";
 
 describe("extractTitle", () => {
   it("og:title を <title> より優先し、実体参照を戻す", () => {
@@ -66,5 +67,29 @@ describe("isBlockedAddress", () => {
 
   it("公開のアドレスは通す", () => {
     for (const ip of ["8.8.8.8", "172.32.0.1", "2606:4700::1111"]) expect(isBlockedAddress(ip)).toBe(false);
+  });
+});
+
+describe("trimAmazonTitle", () => {
+  it("「Amazon.co.jp: 商品名 : カテゴリ」から商品名だけにする", () => {
+    expect(trimAmazonTitle("Amazon.co.jp: Beats Flex ワイヤレスイヤホン - ブラック : 家電＆カメラ")).toBe(
+      "Beats Flex ワイヤレスイヤホン - ブラック"
+    );
+    expect(extractTitle("<head><title>Amazon.co.jp: くま : おもちゃ</title></head>")).toBe("くま");
+  });
+
+  it("本などの「商品名 | 著者 |本 | 通販 | Amazon」は最初の | より前", () => {
+    expect(trimAmazonTitle("紅葉の棋節 2 (ジャンプコミックス) | 里庄 真芳 |本 | 通販 | Amazon")).toBe("紅葉の棋節 2 (ジャンプコミックス)");
+  });
+
+  it("前に Amazon.co.jp が無い題は触らない", () => {
+    expect(trimAmazonTitle("靴下 : 白")).toBe("靴下 : 白");
+  });
+});
+
+describe("isStoreOnlyCaption", () => {
+  it("店の名前だけのキャプション (全角・大文字小文字・空白の違いも同じ)", () => {
+    for (const c of ["アマゾン", "Amazon", "ＡＭＡＺＯＮ", " amazon.co.jp ", "楽天市場"]) expect(isStoreOnlyCaption(c)).toBe(true);
+    for (const c of ["アマゾンで買ったくま", "白い靴下", ""]) expect(isStoreOnlyCaption(c)).toBe(false);
   });
 });

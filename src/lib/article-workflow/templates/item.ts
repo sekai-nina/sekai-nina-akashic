@@ -16,6 +16,7 @@
  * AI が使えないときは骨組み (出典と関連メディアだけ、本文はプレースホルダ) を返し、人が書く。
  */
 
+import { isStoreOnlyCaption } from "@/lib/pages/store-caption";
 import { buildMaterialsText } from "../materials";
 import {
   buildParts,
@@ -153,7 +154,8 @@ export function renderItemArticle(input: DossierRenderInput, draft?: AiDraft | n
   const used = written ? draft : null;
   const links = (input.links ?? []).map((l) => ({
     url: l.url,
-    card: linkCard(l.url, l.caption.trim() || input.dossier.title),
+    // 店の名前だけのキャプション (「アマゾン」) は題にしても何の物か分からないので、物の名前にする
+    card: linkCard(l.url, (isStoreOnlyCaption(l.caption) ? "" : l.caption.trim()) || input.dossier.title),
   }));
   const body: string[] = [
     ...(input.thumbnailUrl ? [`<img src="${input.thumbnailUrl}" alt="${input.dossier.title.replace(/"/g, "”")} サムネイル" width="600">`, ""] : []),
