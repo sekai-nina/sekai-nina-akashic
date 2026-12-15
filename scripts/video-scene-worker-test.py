@@ -292,6 +292,31 @@ class CheckpointTests(unittest.TestCase):
             self.assertEqual(worker.cached_json(path, lambda: self.fail("recomputed")), [1, 2])
             self.assertEqual(list(Path(d).glob("*.tmp")), [])
 
+    def test_plan_rule_change_keeps_face_checkpoint_and_redoes_render(self):
+        # #468 で候補の条件を鍵に足したら、顔の走査の途中保存まで別扱いになり頭から走査し直した
+        trial = worker.load_trial()
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            source = root / "source.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=160x90:rate=10:duration=2", "-c:v", "libx264", "-threads", "1", str(source)], check=True)
+            checkpoint = root / "checkpoints"
+            with patch.object(worker, "load_trial", lambda: trial):
+                worker.render_local(source, root / "out", "export", start=0, end=1, checkpoint=checkpoint)
+                [base] = list(checkpoint.iterdir())
+                (base / "faces-000000.json").write_text("[]")
+                self.assertEqual("render cached" in self.run_capture(worker.render_local, source, root / "out", "export", 0, 1, checkpoint), True)
+                with patch.object(trial, "SINGLE_HIT_SIM", trial.SINGLE_HIT_SIM - .02):
+                    log = self.run_capture(worker.render_local, source, root / "out", "export", 0, 1, checkpoint)
+            self.assertNotIn("render cached", log)
+            self.assertEqual(list(checkpoint.iterdir()), [base])
+            self.assertTrue((base / "faces-000000.json").is_file())
+            self.assertEqual(len(list(base.glob("plan-*/render.json"))), 2)
+
+    def run_capture(self, render, source, out, kind, start, end, checkpoint):
+        with patch("sys.stdout", new_callable=io.StringIO) as stdout:
+            render(source, out, kind, start=start, end=end, checkpoint=checkpoint)
+        return stdout.getvalue()
+
     def test_failed_stage_does_not_look_completed(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "stage.json"

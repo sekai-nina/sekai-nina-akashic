@@ -407,16 +407,21 @@ def render_local(source, target, kind, refs=None, frames=None, start=None, end=N
     target.mkdir(parents=True, exist_ok=True)
     files = []
     output_size = 0
+    rendered = None
     if checkpoint:
+        # 顔の走査・画面比較・無音（checkpoint 直下）は候補の条件に依存しない。条件を変えても使い回す
         identity = {"version": ANALYSIS_VERSION, "source": digest(source), "refs": digest(refs) if refs else None,
-                    "frames": digest(frames) if frames else None, "kind": kind, "start": start, "end": end,
-                    # 候補の条件が変われば場面の番号と区間も変わる。顔の走査は使い回し、書き出しだけやり直す
-                    "singleHit": [trial.SINGLE_HIT_SIM, trial.SINGLE_HIT_DET]}
+                    "frames": digest(frames) if frames else None, "kind": kind, "start": start, "end": end}
         checkpoint = checkpoint / hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
         checkpoint.mkdir(parents=True, exist_ok=True, mode=0o700)
         identity_path = checkpoint / "identity.json"
         write_json(identity_path, identity)
-        complete = checkpoint / "render.json"
+        # 候補の条件が変われば場面の番号と区間も変わる。書き出した素材の記録だけを条件ごとに分ける
+        plan_rule = {"singleHit": [trial.SINGLE_HIT_SIM, trial.SINGLE_HIT_DET]}
+        rendered = checkpoint / ("plan-" + hashlib.sha256(json.dumps(plan_rule, sort_keys=True).encode()).hexdigest()[:16])
+        rendered.mkdir(exist_ok=True, mode=0o700)
+        write_json(rendered / "rule.json", plan_rule)
+        complete = rendered / "render.json"
         if complete.exists():
             saved = json.loads(complete.read_text())
             if all(Path(f["path"]).is_file() and digest(Path(f["path"])) == f.get("sha256") for f in saved["files"]):
@@ -435,12 +440,12 @@ def render_local(source, target, kind, refs=None, frames=None, start=None, end=N
             raise ValueError("生成した素材の合計が 10 GB を超えました")
         record = {"slot": slot, "path": str(path), "mimeType": mime, "sha256": digest(path)}
         files.append(record)
-        if checkpoint:
-            write_json(checkpoint / f"media-{slot}.json", record)
+        if rendered:
+            write_json(rendered / f"media-{slot}.json", record)
         return slot
 
     def reusable(slot, path):
-        saved = checkpoint / f"media-{slot}.json" if checkpoint else None
+        saved = rendered / f"media-{slot}.json" if rendered else None
         return bool(saved and saved.is_file() and path.is_file() and
                     json.loads(saved.read_text()).get("sha256") == digest(path))
 
@@ -539,8 +544,8 @@ def render_local(source, target, kind, refs=None, frames=None, start=None, end=N
         result = clamp_manifest({"duration": meta["duration"], "scenes": scenes})
     output = {"files": files, "result": result}
     (target / "render.json").write_text(json.dumps(output, ensure_ascii=False))
-    if checkpoint:
-        write_json(checkpoint / "render.json", output)
+    if rendered:
+        write_json(rendered / "render.json", output)
     return output
 
 
