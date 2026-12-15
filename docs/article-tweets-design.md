@@ -7,7 +7,8 @@
 1. **キューに入る**: `pushDirtyArticles` (`src/lib/domain/articles.ts`) が GitHub にコミットした後、`enqueueArticleTweets` が push した記事のうち **公開状態 (draft でも unlisted でもない) で、まだ `ArticleTweet` の行が無いもの** を `queued` で入れる。push の入口はここだけなので、画面の push・bot の 📤 (`discord-bot-articles` キー)・「サイトに公開する」(#327) のどれでも入る
 2. **出す**: `GET /api/cron/article-tweets` (`vercel.json` で `5,20,35,50 * * * *`。他の 15 分 cron と重ねない) が `processArticleTweetQueue` を呼ぶ
    - 前の投稿 (`status = posted` の最新 `postedAt`) から 3 時間たっていなければ何もしない。夜間も止めない
-   - 古い順 (`createdAt`) に最大 5 件見て (サイトの確認は並べて 1 件 5 秒まで)、`https://sekai-nina.com/articles/{shortId}` が 200 を返す (Cloudflare Pages のビルドが終わった) 最初の 1 件を投稿する。まだ出ていない記事は飛ばして次を見る
+   - 古い順 (`createdAt`) に最大 5 件見て (サイトの確認は並べて 1 件 5 秒まで)、記事ページが 200 を返す (Cloudflare Pages のビルドが終わった) 最初の 1 件を投稿する。まだ出ていない記事は飛ばして次を見る
+   - 確認は `https://sekai-nina.com/articles/{shortId}/` を見て、通らなければ `https://sekai-nina-site.pages.dev/articles/{shortId}/` (同じデプロイの別名) を見る。sekai-nina.com はボット対策で Vercel (AWS) からの取得を弾くことがあるため (2026-12-16、手元と sakura からは 200 なのに cron だけが「ビルド待ち」のままだった)。どちらもキャッシュよけのクエリを付けて `no-store` で取る。見えなかったときは各ホストのステータスを `[article-tweets]` のログに出す
    - 1 回の呼び出しで投稿を試すのは 1 件だけ。行を取るのは 1 文の `UPDATE` で、「まだ queued・文面が読んだときのまま・投稿中の行が無い・3 時間以内に投稿していない」を同時に確かめる。cron が重なっても (手で叩いても) 2 件目は出ない
    - X がはっきり断った (4xx) ときだけ 15 分後に試し直す (3 回まで)。時間切れ・通信エラー・5xx は X に載ったか分からないので、二重に出さないよう `failed` で止めて人に確かめてもらう
 3. **知らせ**: 未設定でも cron はハートビートを `ok` で残す (メッセージが「未設定」)。投稿した・失敗した・止めたを `DISCORD_TWEET_WEBHOOK_URL` に流す。止まった (`failed`) ものは `/status` の「止まった告知ツイート」(`articles.tweet_failed`) に出る。cron のハートビートは `cron.article_tweet`
