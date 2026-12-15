@@ -1,22 +1,9 @@
 "use client";
 
-import { useState, useRef, useCallback, useEffect } from "react";
-import { useSwipeable } from "react-swipeable";
-import { Loader2, X, ChevronLeft, ChevronRight, Download, ExternalLink } from "lucide-react";
-import Link from "next/link";
-import { AddToDossier, QuickAddToLastDossier } from "@/components/add-to-dossier";
-import { formatDate } from "@/lib/utils";
-
-interface GalleryItem {
-  id: string;
-  title: string;
-  kind: string;
-  thumbnailUrl: string | null;
-  storageKey: string | null;
-  storageProvider: string | null;
-  canonicalDate: string | null;
-  createdAt: string;
-}
+import { memo, useState, useRef, useCallback, useEffect } from "react";
+import { Loader2, Play } from "lucide-react";
+import { GalleryViewer } from "./gallery-viewer";
+import type { GalleryItem } from "./gallery-types";
 
 type FilterKey = "all" | "blog" | "talk" | "image" | "video";
 
@@ -146,35 +133,33 @@ export function GalleryGrid({
     return () => observer.disconnect();
   }, [loadMore]);
 
-  // Lightbox keyboard navigation
-  useEffect(() => {
-    if (lightbox === null) return;
-    function handleKey(e: KeyboardEvent) {
-      // 企画ピッカーの検索欄で打っている矢印キーで画像を送らない
-      const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
-      if (e.key === "Escape") setLightbox(null);
-      if (e.key === "ArrowRight") setLightbox((i) => i !== null && i < items.length - 1 ? i + 1 : i);
-      if (e.key === "ArrowLeft") setLightbox((i) => i !== null && i > 0 ? i - 1 : i);
+  // ビューアは履歴を 1 つ積んで開く。戻る (Android の戻る・iOS のスワイプバック) で閉じるため。
+  // 積んだかどうかは ref で覚える: 企画への追加 (Server Action) の後は Next が履歴の state を書き換えるので、
+  // history.state の目印は当てにならない
+  const pushedHistory = useRef(false);
+  const openViewer = useCallback((i: number) => {
+    window.history.pushState({ akashicGalleryViewer: true }, "");
+    pushedHistory.current = true;
+    setLightbox(i);
+  }, []);
+  const closeViewer = useCallback(() => {
+    if (pushedHistory.current) {
+      window.history.back(); // popstate で閉じる
+    } else {
+      setLightbox(null);
     }
-    document.addEventListener("keydown", handleKey);
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.removeEventListener("keydown", handleKey);
-      document.body.style.overflow = "";
+  }, []);
+  const viewerOpen = lightbox !== null;
+  useEffect(() => {
+    if (!viewerOpen) return;
+    const onPop = () => {
+      pushedHistory.current = false;
+      setLightbox(null);
     };
-  }, [lightbox, items.length]);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [viewerOpen]);
 
-  const swipeHandlers = useSwipeable({
-    onSwipedLeft: () =>
-      setLightbox((i) => (i !== null && i < items.length - 1 ? i + 1 : i)),
-    onSwipedRight: () => setLightbox((i) => (i !== null && i > 0 ? i - 1 : i)),
-    trackTouch: true,
-    trackMouse: false,
-    delta: 40,
-  });
-
-  const groups = groupByMonth(items);
   const hasBlog = !!filterOptions.blogEntityId;
   const hasTalk = !!filterOptions.talkEntityId;
   const visibleChips = FILTER_CHIPS.filter((c) => {
@@ -183,38 +168,20 @@ export function GalleryGrid({
     return true;
   });
 
-  function getGalleryImageUrl(item: GalleryItem): string {
-    // R2 サムネイルがあればそれを使う
-    if (item.thumbnailUrl?.includes("/thumbnails/")) return item.thumbnailUrl;
-    // Drive 画像はプロキシ経由で表示。
-    // 動画は除外する: storageKey は mp4 本体の fileId なので、プロキシは video/mp4 を
-    // 返し <img> では表示できない。動画は R2 サムネイル（上の分岐）に一本化した
-    if (item.kind === "image" && item.storageProvider === "gdrive" && item.storageKey) {
-      return `/api/drive-image/${item.storageKey}`;
-    }
-    return item.thumbnailUrl ?? "";
-  }
-
-  function getDownloadUrl(item: GalleryItem): string | null {
-    if (item.storageProvider === "gdrive" && item.storageKey) {
-      return `/api/drive-image/${item.storageKey}?download=1`;
-    }
-    return null;
-  }
-
   return (
     <>
       {/* Filter chips */}
-      <div className="mb-4 flex gap-1.5 flex-wrap">
+      <div className="mb-3 -mx-4 px-4 flex gap-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] md:mx-0 md:px-0 md:flex-wrap">
         {visibleChips.map((chip) => (
           <button
             key={chip.key}
             type="button"
             onClick={() => setFilter(chip.key)}
-            className={`px-3 py-1.5 rounded-full text-sm transition-colors ${
+            aria-pressed={filter === chip.key}
+            className={`shrink-0 px-3.5 py-1.5 rounded-full text-sm transition-colors ${
               filter === chip.key
                 ? "bg-blue-600 text-white"
-                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                : "bg-slate-100 text-slate-600 active:bg-slate-300 [@media(hover:hover)]:hover:bg-slate-200"
             }`}
           >
             {chip.label}
@@ -231,42 +198,7 @@ export function GalleryGrid({
           <p>画像がありません</p>
         </div>
       ) : (
-        <div className="space-y-8">
-          {[...groups.entries()].map(([month, groupItems]) => (
-            <div key={month}>
-              <h2 className="text-sm font-semibold text-slate-500 mb-3 sticky top-0 bg-slate-50 py-1 z-[1] backdrop-blur-sm border-b border-slate-200/50">
-                {month}
-              </h2>
-              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-1.5">
-                {groupItems.map((item) => {
-                  const idx = items.indexOf(item);
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => setLightbox(idx)}
-                      className="aspect-square overflow-hidden rounded bg-slate-100 hover:opacity-80 transition-opacity relative group"
-                    >
-                      {item.thumbnailUrl && (
-                        <img
-                          src={item.thumbnailUrl}
-                          alt={item.title}
-                          loading="lazy"
-                          className="w-full h-full object-cover"
-                        />
-                      )}
-                      {item.kind === "video" && (
-                        <span className="absolute bottom-1 right-1 bg-black/60 text-white text-xs px-1 rounded">
-                          動画
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
+        <MonthGrid items={items} onOpen={openViewer} />
       )}
 
       {/* Load more trigger */}
@@ -274,101 +206,76 @@ export function GalleryGrid({
         {loading && items.length > 0 && <Loader2 size={20} className="animate-spin text-slate-400" />}
       </div>
 
-      {/* Lightbox */}
       {lightbox !== null && items[lightbox] && (
-        <div
-          {...swipeHandlers}
-          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center select-none touch-pan-y"
-        >
-          {/* Close */}
-          <button
-            type="button"
-            onClick={() => setLightbox(null)}
-            aria-label="閉じる"
-            className="absolute top-4 right-4 text-white/70 hover:text-white z-10 p-2 -m-2"
-          >
-            <X size={28} />
-          </button>
-
-          {/* Nav (desktop) */}
-          {lightbox > 0 && (
-            <button
-              type="button"
-              onClick={() => setLightbox(lightbox - 1)}
-              aria-label="前へ"
-              className="hidden sm:block absolute left-4 text-white/50 hover:text-white z-10 p-2"
-            >
-              <ChevronLeft size={32} />
-            </button>
-          )}
-          {lightbox < items.length - 1 && (
-            <button
-              type="button"
-              onClick={() => setLightbox(lightbox + 1)}
-              aria-label="次へ"
-              className="hidden sm:block absolute right-4 text-white/50 hover:text-white z-10 p-2"
-            >
-              <ChevronRight size={32} />
-            </button>
-          )}
-
-          {/* Image */}
-          <img
-            src={getGalleryImageUrl(items[lightbox])}
-            alt={items[lightbox].title}
-            className="max-h-[90vh] max-w-[90vw] object-contain pointer-events-none"
-            draggable={false}
-          />
-
-          {/* Info bar */}
-          <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-14">
-            <p className="text-white text-sm font-medium truncate">
-              {items[lightbox].title || "(無題)"}
-            </p>
-            <p className="text-white/60 text-xs mt-0.5">
-              {formatDate(items[lightbox].canonicalDate ?? items[lightbox].createdAt)}
-            </p>
-            <div className="flex flex-wrap items-center gap-2 mt-3">
-              <Link
-                href={`/assets/${items[lightbox].id}`}
-                className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 active:bg-white/30 text-white text-sm font-medium rounded-full px-4 py-2 transition-colors"
-                onClick={() => setLightbox(null)}
-              >
-                <ExternalLink size={16} />
-                詳細を見る
-              </Link>
-              {getDownloadUrl(items[lightbox]) && (
-                <a
-                  href={getDownloadUrl(items[lightbox])!}
-                  className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 active:bg-white/30 text-white text-sm font-medium rounded-full px-4 py-2 transition-colors"
-                  download
-                >
-                  <Download size={16} />
-                  原寸DL
-                </a>
-              )}
-              {editableDossiers.length > 0 && (
-                <>
-                  <QuickAddToLastDossier
-                    key={`quick-${items[lightbox].id}`}
-                    assetId={items[lightbox].id}
-                    dossiers={editableDossiers}
-                    defaultCaption={items[lightbox].title}
-                  />
-                  <AddToDossier
-                    // 画像を送ったら追加済みの表示を持ち越さない
-                    key={items[lightbox].id}
-                    assetId={items[lightbox].id}
-                    dossiers={editableDossiers}
-                    defaultCaption={items[lightbox].title}
-                    size="md"
-                  />
-                </>
-              )}
-            </div>
-          </div>
-        </div>
+        <GalleryViewer
+          items={items}
+          index={lightbox}
+          onIndexChange={setLightbox}
+          onClose={closeViewer}
+          onNearEnd={loadMore}
+          editableDossiers={editableDossiers}
+        />
       )}
     </>
   );
 }
+
+/**
+ * 月ごとのサムネイルの一覧。ビューアで写真を送るたびに親が描き直されても、
+ * items が変わらなければ何千枚のタイルを描き直さない
+ */
+const MonthGrid = memo(function MonthGrid({
+  items,
+  onOpen,
+}: {
+  items: GalleryItem[];
+  onOpen: (index: number) => void;
+}) {
+  const groups = groupByMonth(items);
+  const indexById = new Map(items.map((it, i) => [it.id, i]));
+  return (
+    // スマホでは左右の余白を詰めて端まで写真を並べる (写真アプリと同じ)
+    <div className="-mx-4 md:mx-0 space-y-4 md:space-y-8">
+      {[...groups.entries()].map(([month, groupItems]) => (
+        // 画面外の月は描画を省く (枚数が増えてもスクロールが重くならない)
+        <section key={month} className="[content-visibility:auto] [contain-intrinsic-size:auto_320px]">
+          <h2 className="text-sm font-semibold text-slate-600 sticky top-0 z-[1] px-4 md:px-0 py-1.5 mb-1 md:mb-3 bg-slate-50/85 backdrop-blur-md">
+            {month}
+          </h2>
+          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-0.5 md:gap-1.5">
+            {groupItems.map((item) => {
+              const idx = indexById.get(item.id) ?? 0;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-gallery-tile
+                  onClick={() => onOpen(idx)}
+                  aria-label={item.title || "写真を開く"}
+                  className="aspect-square overflow-hidden md:rounded bg-slate-200 relative transition-[opacity,transform] duration-150 active:opacity-70 [@media(hover:hover)]:hover:opacity-85 [-webkit-touch-callout:none]"
+                >
+                  {item.thumbnailUrl && (
+                    <img
+                      src={item.thumbnailUrl}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      draggable={false}
+                      className="w-full h-full object-cover"
+                    />
+                  )}
+                  {item.kind === "video" && (
+                    <span className="absolute bottom-1 right-1 flex items-center gap-0.5 bg-black/55 text-white text-[10px] leading-none px-1.5 py-1 rounded-full">
+                      <Play size={10} className="fill-current" />
+                      動画
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+});

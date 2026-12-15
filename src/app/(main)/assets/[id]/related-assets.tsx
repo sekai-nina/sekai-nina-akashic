@@ -177,7 +177,8 @@ export function ChildAssets({
                 )}
                 <OcrStateBadge state={ocrStates[rel.asset.id]} />
               </div>
-              <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity">
+              {/* マウスのある端末だけ乗せたときに出す。タッチ端末では常に出す (hover が無いので押せなくなる) */}
+              <div className="absolute top-1 right-1 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100">
                 <RemoveButton relationId={rel.id} assetId={currentAssetId} />
               </div>
               {editable && ninaStates[rel.asset.id] && (

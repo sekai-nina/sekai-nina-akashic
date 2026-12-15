@@ -1,1 +1,50 @@
 @import "tailwindcss";
+
+/*
+ * スマホで「Web サイトっぽく」見える挙動を抑える (ネイティブアプリに寄せる)。
+ * ピンチでの拡大は残す (文字を大きくして読みたい人のため。maximum-scale は付けない)
+ */
+@layer base {
+  html {
+    /* タップした所に出る灰色の四角 */
+    -webkit-tap-highlight-color: transparent;
+    /* 横向きにしたとき iOS が勝手に文字を大きくする */
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  html,
+  body {
+    /* 画面全体のバウンス・引っ張って再読み込み。スクロールは main の中で起きる */
+    overscroll-behavior: none;
+  }
+
+  /* ダブルタップでの拡大 (と、それを待つタップの遅れ) を止める。ピンチとスクロールは残る */
+  *,
+  ::before,
+  ::after {
+    touch-action: manipulation;
+  }
+
+  /* ボタン・タブを長押ししたときに文字が選択されたり、リンクのプレビューが出たりしない */
+  button,
+  [role="button"],
+  [role="tab"],
+  nav a {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+
+/*
+ * iOS は 16px 未満の入力欄にフォーカスすると画面を勝手に拡大する。指で操作する端末だけ 16px にそろえる。
+ * 層の外に置く: @layer の中だと text-sm などのユーティリティ (utilities 層) に負けて 14px のまま残る
+ */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
+}
