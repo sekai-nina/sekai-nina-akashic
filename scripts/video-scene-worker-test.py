@@ -35,6 +35,22 @@ class CheckpointTests(unittest.TestCase):
         run.assert_called_once()
         self.assertEqual(run.call_args.args[0], ["systemctl", "--user", "start", "video-scenes-references.service"])
 
+    def test_reference_sync_failure_returns_to_queue_with_bounded_retries(self):
+        # 手本の同期が一度 HTTP エラーになっただけで、動画を「失敗」のまま止めない。
+        with tempfile.TemporaryDirectory() as d:
+            task={"id":"task","assetId":"asset","leaseToken":"token","kind":"analyze",
+                  "asset":{"fileSize":6,"sourceRevision":"rev","sourceSha256":"a"*64}}
+            api=Mock()
+            failed=subprocess.CalledProcessError(1,["systemctl"])
+            with patch.object(worker.subprocess,"run",side_effect=failed) as run:
+                for _ in range(3):
+                    self.assertFalse(worker.process(api,task,None,60,Path(d),sync_references=True))
+                with self.assertRaises(worker.ReferenceSyncFailed):
+                    worker.process(api,task,None,60,Path(d),sync_references=True)
+            self.assertEqual(run.call_count,4)
+            api.download.assert_not_called()
+            self.assertEqual([c.args[0] for c in api.post.call_args_list],["yield","yield","yield","fail"])
+
     def test_drive_actual_size_is_used_when_database_int_size_is_null(self):
         task = {"id": "task", "asset": {"sourceRevision": "rev", "sourceSha256": "a"*64,
                                           "fileSize": None, "sourceBytes": 2_200_000_000}}

@@ -47,6 +47,10 @@ class SourceStagingRequired(Exception):
     """大容量の元動画をVercel経由で取得しない。直接取得を待つ。"""
 
 
+class ReferenceSyncFailed(Exception):
+    """手本の同期に失敗した。原因の多くは一時的な HTTP エラーなので、失敗にせず次回やり直す。"""
+
+
 def slice_boundary(deadline):
     if deadline is not None and time.monotonic() >= deadline:
         raise SliceYield()
@@ -684,14 +688,18 @@ def process(api, task, refs, timeout, cache_dir=None, slice_seconds=1200, source
         if drive:
             api.post("heartbeat", **lease)  # 直接取得の直前にも現在のRLS/leaseを確認。
         check_active()
-        if sync_references and task["kind"] == "analyze":
-            # 空の待ち行列では呼ばない。face keyは専用サービスだけが持つ。
-            subprocess.run(["systemctl", "--user", "start", "video-scenes-references.service"],
-                           check=True, timeout=min(300, max(1, deadline-time.monotonic())))
-            check_active()
         if source_bytes(task) and source_bytes(task) > MAX_SOURCE:
             raise ValueError("元動画は 20 GB までです")
         with workspace(task, cache_dir) as root:
+            if sync_references and task["kind"] == "analyze":
+                # 空の待ち行列では呼ばない。face keyは専用サービスだけが持つ。
+                # 作業フォルダの中で呼ぶので、一時的な失敗は下の再試行 (最大3回) で待ち行列へ戻る。
+                try:
+                    subprocess.run(["systemctl", "--user", "start", "video-scenes-references.service"],
+                                   check=True, timeout=min(300, max(1, deadline-time.monotonic())))
+                except subprocess.CalledProcessError as error:
+                    raise ReferenceSyncFailed() from error
+                check_active()
             source = root / "source.mp4"
             expected_hash = task["asset"].get("sourceSha256")
             if source_cache_dir and expected_hash and re.fullmatch(r"[a-f0-9]{64}", expected_hash):
@@ -783,7 +791,7 @@ def process(api, task, refs, timeout, cache_dir=None, slice_seconds=1200, source
             raise
         return False
     except Exception as error:
-        transient = isinstance(error, (urllib.error.URLError, TimeoutError, subprocess.TimeoutExpired))
+        transient = isinstance(error, (urllib.error.URLError, TimeoutError, subprocess.TimeoutExpired, ReferenceSyncFailed))
         if isinstance(error, urllib.error.HTTPError):
             transient = error.code in (429, 500, 502, 503, 504)
         if transient and resumable and task["kind"] == "analyze" and root and root.is_dir():
