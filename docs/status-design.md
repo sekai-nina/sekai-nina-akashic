@@ -87,6 +87,13 @@
 | `CRON_SECRET` | Vercel が cron 呼び出しの `Authorization: Bearer` に載せる。`openssl rand -hex 32` |
 | `DISCORD_STATUS_WEBHOOK_URL` | 通知先の Incoming Webhook。未設定なら通知しない（評価はする） |
 | `AUTH_URL` | 通知に載せる `/status` へのリンクの元 |
+| `VERCEL_API_TOKEN` / `VERCEL_TEAM_ID` / `VERCEL_PROJECT_ID` | Vercel の転送量の見張り（下の「Vercel の転送量」）。トークンはこのチームだけに絞る（Sensitive） |
+
+### Vercel の転送量 (`cron.vercel_transfer`)
+
+`GET /api/cron/vercel-transfer`（毎日 01:40 JST）が、前の日（JST）の Fast Origin Transfer（`vercel.function_invocation.fot_total_bytes`）を Vercel の Observability の API から経路ごとに取る。合計が 1 GB を超えたら error にし、多い経路 3 つをメッセージに出す。Discord への通知はほかのジョブと同じく `/api/cron/status` が出す。
+
+2026-11 に、顔認識ワーカーが元ファイルを `/faces/assets/:id/original` で取り続け（Drive → Vercel → sekai の中継）、280 GB・約 $76 かかった。請求を見るまで誰も気づけなかったため置いた（#465 で Drive から直接取るように直した）。設定が無いときも error にする（見張れていないことに気づけるように）。支出の上限は Vercel の Spend Management で $50。
 
 ## 7. 既知の限界・今後
 
