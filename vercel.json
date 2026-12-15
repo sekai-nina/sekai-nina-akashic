@@ -5,6 +5,10 @@
   ],
   "crons": [
     {
+      "path": "/api/cron/vercel-transfer",
+      "schedule": "40 16 * * *"
+    },
+    {
       "path": "/api/cron/status",
       "schedule": "7,22,37,52 * * * *"
     },

@@ -75,6 +75,9 @@ export const OCR_JOB_KEY = "cron.ocr";
 /** 動画の長さを Drive から埋める (`/api/cron/video-durations`) */
 export const VIDEO_DURATION_JOB_KEY = "cron.video_duration";
 
+/** Vercel の転送量 (Fast Origin Transfer) の見張り (`/api/cron/vercel-transfer`) */
+export const VERCEL_TRANSFER_JOB_KEY = "cron.vercel_transfer";
+
 /** 新しい記事の告知ツイート (`/api/cron/article-tweets`、#463) */
 export const ARTICLE_TWEET_JOB_KEY = "cron.article_tweet";
 
@@ -101,6 +104,7 @@ export const EXPECTED_JOBS: { key: string; name: string; group: CheckGroup }[] =
   { key: DISCOVERY_JOB_KEY, name: "今日の発見の下書き (15 分)", group: "process" },
   { key: DISCOVERY_ICON_JOB_KEY, name: "今日の発見のアイコン (15 分)", group: "process" },
   { key: ARTICLE_TWEET_JOB_KEY, name: "記事の告知ツイート (15 分)", group: "process" },
+  { key: VERCEL_TRANSFER_JOB_KEY, name: "Vercel の転送量 (毎日)", group: "process" },
   { key: "worker.stats", name: "stats-worker (ダッシュボード集計)", group: "workers" },
   { key: "worker.drive_backup", name: "Drive バックアップ", group: "workers" },
   { key: "worker.sync", name: "sekai-nina-sync", group: "workers" },
