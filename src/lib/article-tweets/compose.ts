@@ -7,9 +7,23 @@ import { ARTICLE_TYPE_LABELS } from "@/lib/utils";
 
 export const SITE_ORIGIN = "https://sekai-nina.com";
 
+/**
+ * Cloudflare Pages の本番の別名。中身は sekai-nina.com と同じデプロイ。
+ * sekai-nina.com のゾーンはボット対策で Vercel (AWS) からの取得を弾くことがあるので、公開の確認はこちらでも見る
+ */
+export const PAGES_ORIGIN = "https://sekai-nina-site.pages.dev";
+
 /** サイトの記事ページ (`/articles/{short_id}`。sekai-nina-site の getArticleSlug) */
 export function articleSiteUrl(shortId: string): string {
   return `${SITE_ORIGIN}/articles/${shortId}`;
+}
+
+/**
+ * 公開の確認に見る URL。末尾の / まで付けた正規の URL (付けないと 308 で寄り道する)。
+ * キャッシュを通らないよう、毎回違うクエリを付ける
+ */
+export function siteCheckUrls(shortId: string, nonce: string): string[] {
+  return [SITE_ORIGIN, PAGES_ORIGIN].map((o) => `${o}/articles/${shortId}/?check=${nonce}`);
 }
 
 /** 前の投稿からこれだけ空ける */

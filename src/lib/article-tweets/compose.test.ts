@@ -4,6 +4,7 @@ import {
   TWEET_MAX_WEIGHT,
   canPostNow,
   composeTweetText,
+  siteCheckUrls,
   tweetWeight,
   validateTweetText,
 } from "./compose";
@@ -55,5 +56,14 @@ describe("canPostNow", () => {
   it("前の投稿から 3 時間たつまでは出さない", () => {
     expect(canPostNow(new Date(now.getTime() - TWEET_INTERVAL_MS + 60_000), now)).toBe(false);
     expect(canPostNow(new Date(now.getTime() - TWEET_INTERVAL_MS), now)).toBe(true);
+  });
+});
+
+describe("siteCheckUrls", () => {
+  it("本番ドメインと pages.dev の正規の URL に、キャッシュよけのクエリを付ける", () => {
+    expect(siteCheckUrls("abcdefg", "1")).toEqual([
+      "https://sekai-nina.com/articles/abcdefg/?check=1",
+      "https://sekai-nina-site.pages.dev/articles/abcdefg/?check=1",
+    ]);
   });
 });
