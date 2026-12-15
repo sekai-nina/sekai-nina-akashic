@@ -75,6 +75,9 @@ export const OCR_JOB_KEY = "cron.ocr";
 /** 動画の長さを Drive から埋める (`/api/cron/video-durations`) */
 export const VIDEO_DURATION_JOB_KEY = "cron.video_duration";
 
+/** 新しい記事の告知ツイート (`/api/cron/article-tweets`、#463) */
+export const ARTICLE_TWEET_JOB_KEY = "cron.article_tweet";
+
 /**
  * ハートビートを期待するジョブ。報告が一度も無ければ「未報告」(unknown) と出す。
  * 報告側の key と一致させる (sekai-nina-discord-bot#30)。
@@ -97,6 +100,7 @@ export const EXPECTED_JOBS: { key: string; name: string; group: CheckGroup }[] =
   { key: VIDEO_DURATION_JOB_KEY, name: "動画の長さ (15 分)", group: "process" },
   { key: DISCOVERY_JOB_KEY, name: "今日の発見の下書き (15 分)", group: "process" },
   { key: DISCOVERY_ICON_JOB_KEY, name: "今日の発見のアイコン (15 分)", group: "process" },
+  { key: ARTICLE_TWEET_JOB_KEY, name: "記事の告知ツイート (15 分)", group: "process" },
   { key: "worker.stats", name: "stats-worker (ダッシュボード集計)", group: "workers" },
   { key: "worker.drive_backup", name: "Drive バックアップ", group: "workers" },
   { key: "worker.sync", name: "sekai-nina-sync", group: "workers" },

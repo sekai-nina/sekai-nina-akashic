@@ -9,6 +9,7 @@ import {
   type AnnouncementKind,
   type ArticleTemplate,
   type ArticleType,
+  type ArticleTweetStatus,
   type ClearanceLevel,
   type InstaStoryJobStatus,
   type InstaWatchTier,
@@ -324,6 +325,25 @@ export const ARTICLE_TYPE_LABELS: Record<ArticleType, string> = {
   quote: "言葉",
   column: "コラム",
   item: "物",
+};
+
+/** 記事の告知ツイートの状態 (#463) */
+export const ARTICLE_TWEET_STATUS_LABELS: Record<ArticleTweetStatus, string> = {
+  queued: "投稿待ち",
+  posting: "投稿中",
+  posted: "投稿済み",
+  failed: "止まった",
+  canceled: "取り消し",
+  skipped: "告知しない",
+};
+
+export const ARTICLE_TWEET_STATUS_BADGE: Record<ArticleTweetStatus, string> = {
+  queued: "bg-blue-100 text-blue-700",
+  posting: "bg-amber-100 text-amber-700",
+  posted: "bg-green-100 text-green-700",
+  failed: "bg-red-100 text-red-700",
+  canceled: "bg-slate-100 text-slate-600",
+  skipped: "bg-slate-100 text-slate-500",
 };
 
 /** 記事の追記で「足さない」と決めるものの種別 (#134)。除外キーの接頭辞と同じ */

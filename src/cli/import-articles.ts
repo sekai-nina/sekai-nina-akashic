@@ -363,6 +363,8 @@ async function main() {
   const overwritten: string[] = [];
   /** akashic で applied にしたが上流に無かったので pending に戻した出典 */
   const demoted: string[] = [];
+  /** 取り込んだ記事 (告知ツイートしない印を付ける。#463) */
+  const importedIds: string[] = [];
   const dossierSync: string[] = [];
 
   /**
@@ -650,6 +652,7 @@ async function main() {
       update: data,
       select: { id: true },
     });
+    importedIds.push(article.id);
 
     // frontmatter 由来の出典だけを全置換する。
     //
@@ -786,6 +789,22 @@ async function main() {
       linked++;
     }
     if (linked) console.log(`記事出典の参照先を埋めた: ${linked} 件`);
+  }
+
+  // ファイルから入った記事はもうサイトに出ているので、後で akashic から push しても告知しない (#463)。
+  // 下書きは印を付けない (akashic で公開したときに新しい記事として告知する)
+  if (importedIds.length) {
+    const unmarked = await prisma.article.findMany({
+      where: { id: { in: importedIds }, draft: false, tweet: null },
+      select: { id: true },
+    });
+    if (unmarked.length) {
+      await prisma.articleTweet.createMany({
+        data: unmarked.map((a) => ({ articleId: a.id, status: "skipped" as const })),
+        skipDuplicates: true,
+      });
+      console.log(`告知ツイートしない印を付けた記事: ${unmarked.length} 件`);
+    }
   }
 
   console.log(
