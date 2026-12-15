@@ -409,7 +409,9 @@ def render_local(source, target, kind, refs=None, frames=None, start=None, end=N
     output_size = 0
     if checkpoint:
         identity = {"version": ANALYSIS_VERSION, "source": digest(source), "refs": digest(refs) if refs else None,
-                    "frames": digest(frames) if frames else None, "kind": kind, "start": start, "end": end}
+                    "frames": digest(frames) if frames else None, "kind": kind, "start": start, "end": end,
+                    # 候補の条件が変われば場面の番号と区間も変わる。顔の走査は使い回し、書き出しだけやり直す
+                    "singleHit": [trial.SINGLE_HIT_SIM, trial.SINGLE_HIT_DET]}
         checkpoint = checkpoint / hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
         checkpoint.mkdir(parents=True, exist_ok=True, mode=0o700)
         identity_path = checkpoint / "identity.json"
