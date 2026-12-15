@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { addAmazonCardImages, extractAmazonImage, isAmazonUrl } from "./amazon-card";
+import { addAmazonCardImages, applyAmazonCardImages, extractAmazonImage, fetchAmazonCardImages, isAmazonUrl } from "./amazon-card";
 
 describe("isAmazonUrl", () => {
   it("Amazon と短縮 URL だけ", () => {
@@ -8,6 +8,7 @@ describe("isAmazonUrl", () => {
     expect(isAmazonUrl("https://www.amazon.co.jp/dp/B08QB5344N")).toBe(true);
     expect(isAmazonUrl("https://amazon.co.jp.example.com/dp/x")).toBe(false);
     expect(isAmazonUrl("https://item.rakuten.co.jp/x")).toBe(false);
+    expect(isAmazonUrl("http://www.amazon.co.jp/dp/x")).toBe(false);
     expect(isAmazonUrl("壊れた")).toBe(false);
   });
 });
@@ -65,5 +66,22 @@ describe("addAmazonCardImages", () => {
     const r = await addAmazonCardImages(`${old}\n\n${card("https://amzn.asia/d/new")}`, { before: old, fetchImage: fake });
     expect(fetched).toEqual(["https://amzn.asia/d/new"]);
     expect(r.added).toBe(1);
+  });
+
+  it("1 件ずつ取る (同時に取ると Amazon が 503 を返す)", async () => {
+    let running = 0;
+    let maxRunning = 0;
+    const slow = async () => {
+      running++;
+      maxRunning = Math.max(maxRunning, running);
+      await new Promise((r) => setTimeout(r, 5));
+      running--;
+      return IMG;
+    };
+    const body = [card("https://amzn.asia/d/a"), card("https://amzn.asia/d/b"), card("https://amzn.asia/d/c")].join("\n\n");
+    const images = await fetchAmazonCardImages(body, { fetchImage: slow });
+    expect(images.size).toBe(3);
+    expect(maxRunning).toBe(1);
+    expect(applyAmazonCardImages(body, images).added).toBe(3);
   });
 });

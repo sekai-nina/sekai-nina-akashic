@@ -117,10 +117,15 @@ export function extractTitle(html: string): string | null {
 }
 
 /**
- * Amazon の `<title>` は「Amazon.co.jp: 商品名 : カテゴリ」の形なので、商品名だけにする。
- * 前に `Amazon.co.jp:` が付いているときだけ触る (商品名の中の ` : ` を誤って切らないように、後ろは最後の 1 つだけ)
+ * Amazon の `<title>` から商品名だけにする。形は 2 つある:
+ * - 「Amazon.co.jp: 商品名 : カテゴリ」。後ろは最後の ` : ` の 1 つだけ切る (商品名の中の ` : ` を誤って切らないように)
+ * - 本などの「商品名 | 著者 |本 | 通販 | Amazon」。最初の ` | ` より前
  */
 export function trimAmazonTitle(title: string): string {
+  if (/\|\s*通販\s*\|\s*Amazon\s*$/i.test(title)) {
+    const head = title.split(/\s*\|\s*/)[0].trim();
+    return head || title;
+  }
   const m = title.match(/^Amazon(?:\.co\.jp|\.com)?\s*[:：]\s*(.+)$/i);
   if (!m) return title;
   const rest = m[1];
@@ -156,10 +161,9 @@ export function decodeHtml(bytes: Uint8Array, contentType: string): string {
 
 /**
  * リンク先のページの HTML を取る (先頭 `MAX_BYTES` まで)。サーバーの内側には行かず、リダイレクトも 1 回ごとに見直す。
- * HTML でない・取れないときは null
+ * HTML でない・取れないときは null。`signal` を渡すと、その上限で止める (呼び出し側が後続の取得と上限を共有する)
  */
-export async function fetchPageHtml(rawUrl: string): Promise<string | null> {
-  const signal = AbortSignal.timeout(TIMEOUT_MS);
+export async function fetchPageHtml(rawUrl: string, signal: AbortSignal = AbortSignal.timeout(TIMEOUT_MS)): Promise<string | null> {
   try {
     let url = new URL(rawUrl);
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {

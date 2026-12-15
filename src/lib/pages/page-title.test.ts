@@ -78,6 +78,10 @@ describe("trimAmazonTitle", () => {
     expect(extractTitle("<head><title>Amazon.co.jp: くま : おもちゃ</title></head>")).toBe("くま");
   });
 
+  it("本などの「商品名 | 著者 |本 | 通販 | Amazon」は最初の | より前", () => {
+    expect(trimAmazonTitle("紅葉の棋節 2 (ジャンプコミックス) | 里庄 真芳 |本 | 通販 | Amazon")).toBe("紅葉の棋節 2 (ジャンプコミックス)");
+  });
+
   it("前に Amazon.co.jp が無い題は触らない", () => {
     expect(trimAmazonTitle("靴下 : 白")).toBe("靴下 : 白");
   });

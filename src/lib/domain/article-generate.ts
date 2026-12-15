@@ -25,7 +25,7 @@ import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import type { PlaceVisitCertainty } from "@/lib/article-workflow/templates/types";
 import { prisma, withClearance, withSession, type TransactionClient } from "@/lib/db";
-import { addAmazonCardImages } from "@/lib/pages/amazon-card";
+import { applyAmazonCardImages, fetchAmazonCardImages } from "@/lib/pages/amazon-card";
 import { addCardPreviews } from "@/lib/places/google-maps-preview";
 import { EXCLUSION_KIND_LABELS, todayJst } from "@/lib/utils";
 import { canEditDossier } from "@/lib/auth/dossier-permissions";
@@ -86,8 +86,12 @@ import { logAudit } from "./audit";
  * `before` (書き換える前の本文) にあったカードは触らない
  */
 async function addLinkCardPreviews(body: string, before?: string): Promise<string> {
-  const withPlaces = (await addCardPreviews(body, { before })).body;
-  return (await addAmazonCardImages(withPlaces, { before })).body;
+  // 対象のカードは重ならないので、取得は同時に行い、書き込みだけ順に当てる (待ちは長い方だけ)
+  const [withPlaces, amazonImages] = await Promise.all([
+    addCardPreviews(body, { before }),
+    fetchAmazonCardImages(body, { before }),
+  ]);
+  return applyAmazonCardImages(withPlaces.body, amazonImages).body;
 }
 
 /** プレビューした内容と保存する内容が同じかを見るための指紋 */
@@ -805,7 +809,7 @@ export async function saveArticle(
       };
     }
     const today = todayJst();
-    // 聖地のカードにお店の写真と住所を足す。指紋の照合のあと (写真の URL は取るたびに変わる)、
+    // 聖地のカードにお店の写真と住所、Amazon のカードに商品画像を足す。指紋の照合のあと (写真の URL は取るたびに変わる)、
     // 記事を作る前 (取得に時間がかかっても、本文の空な記事を残さない)
     const body = await addLinkCardPreviews(rendered.body);
     // AI が書いた本文は人が見るまで「AI 書きたて (未確認)」にする (#169 → #327)。push 画面で選べない。
@@ -1352,7 +1356,7 @@ export async function saveMerge(
     return { ok: false, error: "この記事には閲覧できない出典があり、番号がぶつかるため保存できません。クリアランスの高い人が保存してください" };
   }
   const merged = finalizeMerge(body, plan.newSources, new Set([...sourceNos, ...bodyNos]));
-  // 聖地のカードにお店の写真と住所を足す (書く直前だけ。差分の提示には混ぜない。組み込みで増えたカードだけ)
+  // 聖地のカードにお店の写真と住所、Amazon のカードに商品画像を足す (書く直前だけ。差分の提示には混ぜない。組み込みで増えたカードだけ)
   const final = { ...merged, body: await addLinkCardPreviews(merged.body, article.body) };
   // 使わなかった出典のうち、差分で「足すもの」に出ていたもの (出典だけの提示) を除外にする
   const offered = new Set(plan.additions.map((a) => a.key));

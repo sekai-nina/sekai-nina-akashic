@@ -274,12 +274,13 @@ async function writeLinkTitles(user: ActingUser, dossierId: string): Promise<voi
   });
   if (targets.length === 0) return;
   const titled = await Promise.all(targets.map(async (t) => ({ ...t, title: await fetchPageTitle(t.url) })));
-  const updates = titled.filter((t) => t.title);
+  // ロボットチェックのページは題が「Amazon.co.jp」だけになる。店の名前だけの題は書かない (毎回取り直しになる)
+  const updates = titled.filter((t): t is typeof t & { title: string } => !!t.title && !isStoreOnlyCaption(t.title));
   if (updates.length === 0) return;
   // 取っている間に人がキャプションを書き換えたら、そちらを残す (読んだときのキャプションのままの行だけ書く)
   await withSession(user, async (tx) => {
     for (const { id, caption, title } of updates) {
-      await tx.dossierItem.updateMany({ where: { id, caption }, data: { caption: title! } });
+      await tx.dossierItem.updateMany({ where: { id, caption }, data: { caption: title } });
     }
   });
 }

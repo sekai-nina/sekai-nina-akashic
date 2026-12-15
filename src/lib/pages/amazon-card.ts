@@ -17,12 +17,15 @@ const AMAZON_HOSTS = /^(?:www\.)?(?:amazon\.co\.jp|amazon\.com|amzn\.asia|amzn\.
 const IMAGE_HOSTS = /^(?:m\.media-amazon\.com|images-(?:na|fe)\.ssl-images-amazon\.com)$/;
 /** 画像の大きさ。カードの画像枠 (100×100) の 2 倍 (原寸の 1500px だと 1 枚 100KB を超える) */
 const THUMB_SIZE = 200;
+/** 1 回の取得 (ページと画像の確認を合わせて) の上限。保存の待ち時間をこれ以上延ばさない */
 const TIMEOUT_MS = 5_000;
+/** Amazon は続けて取ると 503 を返すことがあるので、取れなかったら 1 回だけ間を空けて取り直す */
+const RETRY_DELAY_MS = 1_000;
 
 export function isAmazonUrl(raw: string): boolean {
   try {
     const u = new URL(raw);
-    return (u.protocol === "https:" || u.protocol === "http:") && AMAZON_HOSTS.test(u.hostname);
+    return u.protocol === "https:" && AMAZON_HOSTS.test(u.hostname);
   } catch {
     return false;
   }
@@ -67,15 +70,23 @@ export function extractAmazonImage(html: string): string | null {
   return null;
 }
 
-/** 商品画像を取る。読めることまで確かめる (壊れた画像のカードにしない)。取れなければ null */
+/** 商品画像を取る。読めることまで確かめる (壊れた画像のカードにしない)。取れなければ 1 回だけ取り直し、だめなら null */
 export async function fetchAmazonImage(url: string): Promise<string | null> {
   if (!isAmazonUrl(url)) return null;
-  const html = await fetchPageHtml(url);
+  const first = await fetchAmazonImageOnce(url);
+  if (first) return first;
+  await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+  return fetchAmazonImageOnce(url);
+}
+
+async function fetchAmazonImageOnce(url: string): Promise<string | null> {
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  const html = await fetchPageHtml(url, signal);
   const image = html ? extractAmazonImage(html) : null;
   if (!image) return null;
   try {
     // リダイレクトは追わない (画像は直接 200 で返る。IMAGE_HOSTS 以外へ行かない)
-    const res = await fetch(image, { redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const res = await fetch(image, { redirect: "manual", signal });
     await res.body?.cancel();
     return res.ok && (res.headers.get("content-type") ?? "").startsWith("image/") ? image : null;
   } catch {
@@ -101,6 +112,18 @@ export async function addAmazonCardImages(
   body: string,
   options: { before?: string; fetchImage?: (url: string) => Promise<string | null> } = {},
 ): Promise<{ body: string; added: number }> {
+  const images = await fetchAmazonCardImages(body, options);
+  return applyAmazonCardImages(body, images);
+}
+
+/**
+ * 本文の Amazon のカード (画像の無いもの・`before` に無いもの) の商品画像を取る。URL → 画像 (取れなければ null)。
+ * **1 件ずつ取る** (同時に取ると Amazon が 503 を返して一部のカードが抜ける)
+ */
+export async function fetchAmazonCardImages(
+  body: string,
+  options: { before?: string; fetchImage?: (url: string) => Promise<string | null> } = {},
+): Promise<Map<string, string | null>> {
   const fetchImage = options.fetchImage ?? fetchAmazonImage;
   const existing = new Set([...(options.before ?? "").matchAll(CARD)].map((m) => cardUrl(m[1])));
   const targets = new Set<string>();
@@ -108,15 +131,18 @@ export async function addAmazonCardImages(
     const url = cardUrl(m[1]);
     if (url && !existing.has(url) && !/^image:/m.test(m[1]) && isAmazonUrl(url)) targets.add(url);
   }
-  if (targets.size === 0) return { body, added: 0 };
-
   const images = new Map<string, string | null>();
-  await Promise.all([...targets].map(async (u) => images.set(u, await fetchImage(u))));
+  for (const u of targets) images.set(u, await fetchImage(u));
+  return images;
+}
 
+/** `fetchAmazonCardImages` で取った画像をカードに書く (純粋)。取れたものだけ、画像の無いカードにだけ足す */
+export function applyAmazonCardImages(body: string, images: Map<string, string | null>): { body: string; added: number } {
+  if (images.size === 0) return { body, added: 0 };
   let added = 0;
   const out = body.replace(CARD, (whole, inner: string) => {
     const url = cardUrl(inner);
-    const image = url && targets.has(url) ? images.get(url) : null;
+    const image = url ? images.get(url) : null;
     if (!image || /^image:/m.test(inner)) return whole;
     added++;
     return `\`\`\`cardlink\n${inner}image: ${image}\n\`\`\``;
