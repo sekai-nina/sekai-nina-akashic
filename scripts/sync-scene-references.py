@@ -112,12 +112,24 @@ def save(path, values):
             temporary.unlink()
 
 
+def synced_stamp(out):
+    """最後に同期に成功した時刻の印。refs.npz は内容が同じならバイト列も時刻も変えないので、別のファイルに持つ"""
+    return out.with_name(out.name + ".synced")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--omokage-root", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--continuation-cache-dir", type=Path)
+    parser.add_argument("--max-age-hours", type=float, default=6,
+                        help="前に成功してからこの時間は取り直さない (0 で毎回)。全件で約78MBあり、Vercelの転送が課金されるため")
     args = parser.parse_args()
+    stamp = synced_stamp(args.out)
+    if args.max_age_hours > 0 and args.out.is_file() and stamp.is_file() and \
+            0 <= time.time() - stamp.stat().st_mtime < args.max_age_hours * 3600:
+        print("前回の同期から間もないので省略")
+        return
     if args.out.is_file() and args.continuation_cache_dir and args.continuation_cache_dir.is_dir():
         for entry in args.continuation_cache_dir.iterdir():
             marker = entry / ".continuing"
@@ -131,6 +143,7 @@ def main():
         raise ValueError("顔ワーカーの専用鍵が必要です")
     values = arrays(args.omokage_root, references(os.environ.get("AKASHIC_BASE_URL", ""), key))
     save(args.out, values)
+    stamp.touch()
     print(f"手本を同期: 確定・公式 {len(values['ids'])} / 却下 {len(values['negative_ids'])}")
 
 

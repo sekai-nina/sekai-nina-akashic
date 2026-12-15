@@ -67,6 +67,11 @@ type QueueItem = {
   fileSize: number | null;
   thumbnailUrl: string | null;
   createdAt: Date;
+  /**
+   * 元ファイルの Google Drive のファイル ID (Asset.storageKey)。ワーカーは自分の drive.readonly の認証で直接取る。
+   * Vercel (`/faces/assets/:id/original`) を中継すると Fast Origin Transfer で課金され、2026-11 に 257 GB かかった
+   */
+  driveFileId: string;
 };
 
 /**
@@ -128,7 +133,7 @@ function queueWhere(clearance: string, modelVersion: string, videoModelVersion: 
 
 async function fetchQueueCandidates(clearance: string, modelVersion: string, videoModelVersion: string) {
   const items = await prismaInternal.$queryRaw<QueueItem[]>(Prisma.sql`
-    SELECT a.id, a.kind::text AS kind, a."mimeType", a."fileSize", a."thumbnailUrl", a."createdAt"
+    SELECT a.id, a.kind::text AS kind, a."mimeType", a."fileSize", a."thumbnailUrl", a."createdAt", a."storageKey" AS "driveFileId"
     FROM "Asset" a WHERE ${queueWhere(clearance, modelVersion, videoModelVersion)}
     ORDER BY a."createdAt" DESC LIMIT ${QUEUE_CANDIDATES}`);
   return { at: Date.now(), items, full: items.length === QUEUE_CANDIDATES };
