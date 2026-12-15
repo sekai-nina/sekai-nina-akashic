@@ -79,6 +79,7 @@ ARTICLES_DIR=<sekai-nina-public のパス> pnpm test              # 実記事 33
 
 記事の実体は別リポジトリなので、`ARTICLES_DIR` が未設定なら実記事のテストは skip される（CI はこの状態で回る）。**記事の push まわり（`src/lib/articles/`、`src/lib/domain/articles.ts`、`src/cli/import-articles.ts`）を触ったら `ARTICLES_DIR` 付きで緑にし、`pnpm cli:verify-article-push --dir <path>` で DB から生成した Markdown が実ファイルと食い違っていないことも確認する**（frontmatter に載るのは `pending` 以外かつ `public` の `ArticleSource` と、`Place` が `public` / `internal` の `ArticlePlace` だけ。詳細は `docs/security-dev.md`）。
 
+- **初めて公開状態で push された記事は告知ツイートのキュー (`ArticleTweet`) に入る** (#463)。1 記事 1 行で、行がある記事は二度と入らない → `docs/article-tweets-design.md`
 - **push の出力に影響する書き込みは `Article.dirty = true` を立てる。** `dirty` は「DB の出力 ≠ GitHub」の意味で、`/articles/push` はこれしか見ない
 - **`Article.githubSha` は取り込みが埋める git blob SHA。** push の衝突検出に使う。`pnpm cli:import-articles --apply` は checkout が origin/main と一致しないと止まる（pull し忘れで DB が巻き戻るのを防ぐ）
 - GitHub への書き込みは `ARTICLES_GITHUB_TOKEN`（fine-grained PAT）。`src/lib/github/` は素の `fetch`。1 push = 1 コミット
@@ -173,7 +174,7 @@ src/
 
 ## データモデル
 
-`prisma/schema.prisma`（48 モデル）。`Asset` がハブ。
+`prisma/schema.prisma`（49 モデル）。`Asset` がハブ。
 
 - `Entity` は `type`（person/place/source/event/tag）で 1 テーブル統合、`@@unique([type, canonicalName])`
 - `DossierItem` は `kind` で `asset_ref` / `external_link` / `external_image` の多態。**意図的に `@@unique([dossierId, assetId])` を持たない**（同一アセットを抜粋ごとに複数回追加できる）
@@ -211,7 +212,7 @@ src/
 - **Web: Vercel**。`vercel.json` で **region `hnd1` 固定**（Supabase ap-northeast-1 とのコロケーション。既定の iad1 だとページ読み込みが 5-8 秒かかった）
 - **CI**: `.github/workflows/ci.yml` が push to `main` で `pnpm typecheck` を回すだけ（Discord bot は撤去済み）
 - **PR の Discord 通知**: `.github/workflows/pr-discord.yml` が PR の作成・下書き解除・マージを #akashic に流す（secret `DISCORD_WEBHOOK_URL`、Webhook 名「Akashic PR」）
-- **Vercel Cron**: `vercel.json` の `7,22,37,52 * * * *` が `GET /api/cron/status`（他の 15 分 cron と重ねない。#433）、`*/10 * * * *` が `GET /api/cron/insta-jobs`（story ジョブの失効回収と再送）、`*/15 * * * *` が `GET /api/cron/nina-mentions`（本文が新奈に言及しているアセットに `Asset.mentionsNina` を付け外し）、`*/15 * * * *` が `GET /api/cron/transcribe`（坂井新奈のトークを OpenAI の gpt-transcribe で文字起こし。`docs/transcribe-design.md`）、`*/15 * * * *` が `GET /api/cron/ocr`（子アセット一覧の「選択して OCR」で頼まれた画像だけを Claude で OCR。`docs/ocr-design.md`）、`11,26,41,56 * * * *` が `GET /api/cron/discoveries`（登録から 30 日以内の今日の発見のブログに、発見ごとの行 (`Discovery`) と食べ物の分類を Claude で下書きする。3 回試してだめなブログは `DiscoveryDraftAttempt` に残して外し、`/status` に出す。他の 15 分 cron と重ねない。#432）、`9,24,39,54 * * * *` が `GET /api/cron/video-durations`（長さが空の動画に Google Drive の videoMediaMetadata から `Asset.durationSec` を埋める。取れなければ 1 日おきに 3 回まで。`/video-scenes` の長さの絞り込み用）、`3,18,33,48 * * * *` が `GET /api/cron/discovery-icons`（今日の発見の食べ物のうちアイコンがまだの名前に、OpenAI の画像 API でイラストのアイコンを 4 枚ずつ作る。3 回作れない名前は外して `/status` に出す。#436）、`0 3 * * *`（UTC = 12:00 JST）が `GET /api/cron/costs`、`0 0 * * *`（09:00 JST）が `GET /api/cron/mentions` を呼ぶ（すべて `CRON_SECRET` 必須。未設定なら 503 で何もしない。認証は `src/lib/cron/auth.ts`）
+- **Vercel Cron**: `vercel.json` の `7,22,37,52 * * * *` が `GET /api/cron/status`（他の 15 分 cron と重ねない。#433）、`*/10 * * * *` が `GET /api/cron/insta-jobs`（story ジョブの失効回収と再送）、`*/15 * * * *` が `GET /api/cron/nina-mentions`（本文が新奈に言及しているアセットに `Asset.mentionsNina` を付け外し）、`*/15 * * * *` が `GET /api/cron/transcribe`（坂井新奈のトークを OpenAI の gpt-transcribe で文字起こし。`docs/transcribe-design.md`）、`*/15 * * * *` が `GET /api/cron/ocr`（子アセット一覧の「選択して OCR」で頼まれた画像だけを Claude で OCR。`docs/ocr-design.md`）、`11,26,41,56 * * * *` が `GET /api/cron/discoveries`（登録から 30 日以内の今日の発見のブログに、発見ごとの行 (`Discovery`) と食べ物の分類を Claude で下書きする。3 回試してだめなブログは `DiscoveryDraftAttempt` に残して外し、`/status` に出す。他の 15 分 cron と重ねない。#432）、`9,24,39,54 * * * *` が `GET /api/cron/video-durations`（長さが空の動画に Google Drive の videoMediaMetadata から `Asset.durationSec` を埋める。取れなければ 1 日おきに 3 回まで。`/video-scenes` の長さの絞り込み用）、`3,18,33,48 * * * *` が `GET /api/cron/discovery-icons`（今日の発見の食べ物のうちアイコンがまだの名前に、OpenAI の画像 API でイラストのアイコンを 4 枚ずつ作る。3 回作れない名前は外して `/status` に出す。#436）、`5,20,35,50 * * * *` が `GET /api/cron/article-tweets`（初めて公開した記事を世界新奈の X アカウントで古い順に 1 件ずつ告知する。前の投稿から 3 時間空け、サイトにページが出てから出す。`docs/article-tweets-design.md`。#463）、`0 3 * * *`（UTC = 12:00 JST）が `GET /api/cron/costs`、`0 0 * * *`（09:00 JST）が `GET /api/cron/mentions` を呼ぶ（すべて `CRON_SECRET` 必須。未設定なら 503 で何もしない。認証は `src/lib/cron/auth.ts`）
 - `instrumentation.ts` が起動時に Prisma を事前接続（pooler の ~800ms コールドコネクト回避）
 
 ## ドキュメント
@@ -230,6 +231,7 @@ src/
 | `docs/ocr-design.md` | 画像の OCR（Claude・15 分 cron・アセット詳細のボタン・子アセットの子アセット一覧の「選択して OCR」・機密は送らない）設計書 |
 | `docs/face-design.md` | 顔認識（推論ワーカー sekai-nina-omokage・`/api/v1/faces/*`・閾値以上は `AssetEntity` を自動で付与・人の確認を優先する規則）設計書 |
 | `docs/tiktok-design.md` | TikTok 監視（`/admin/tiktok`・tiktok-watch bot・台帳 API・Discord 通知）設計書 |
+| `docs/article-tweets-design.md` | 新しい記事の告知ツイート（`/articles/tweets`・3 時間おきのキュー・OAuth 1.0a・`pnpm cli:x-authorize`）設計書 |
 | `docs/costs-design.md` | LLM コスト管理（`/costs`・利用量の自己申告・プロバイダ取り込み・残クレジット判定）設計書 |
 | `docs/security.md` / `docs/security-admin.md` | 非エンジニア / 管理者向け |
 | `docs/architecture.md` | 設計の「なぜ」（RLS を中心に据えた理由、Asset/AssetText の分離、PGroonga 採用の理由） |
