@@ -17,6 +17,7 @@ import {
   TWEET_INTERVAL_MS,
   articleSiteUrl,
   canPostNow,
+  siteCheckUrls,
   composeTweetText,
   nextPostAllowedAt,
   validateTweetText,
@@ -77,12 +78,25 @@ async function notify(content: string): Promise<void> {
 
 /** サイトに記事ページが出ているか (Cloudflare Pages のビルドが終わったか) */
 async function isLiveOnSite(shortId: string): Promise<boolean> {
-  try {
-    const res = await fetch(articleSiteUrl(shortId), { method: "GET", signal: AbortSignal.timeout(SITE_CHECK_TIMEOUT_MS) });
-    return res.ok;
-  } catch {
-    return false;
+  const nonce = String(Date.now());
+  const results: string[] = [];
+  // sekai-nina.com が通らなければ pages.dev (同じデプロイ) で確かめる。どちらかが 200 なら出ている
+  for (const url of siteCheckUrls(shortId, nonce)) {
+    try {
+      const res = await fetch(url, {
+        method: "GET",
+        cache: "no-store",
+        signal: AbortSignal.timeout(SITE_CHECK_TIMEOUT_MS),
+      });
+      if (res.ok) return true;
+      results.push(`${new URL(url).host} ${res.status}${res.headers.get("cf-mitigated") ? ` (cf-mitigated: ${res.headers.get("cf-mitigated")})` : ""}`);
+    } catch (e) {
+      results.push(`${new URL(url).host} ${e instanceof Error ? e.name : "error"}`);
+    }
   }
+  // 404 が続くのはビルド待ちで正常。それ以外 (403 など) が出ていたら取得が弾かれている
+  console.log(`[article-tweets] ${shortId} はまだ見えない: ${results.join(" / ")}`);
+  return false;
 }
 
 export type ProcessResult =
