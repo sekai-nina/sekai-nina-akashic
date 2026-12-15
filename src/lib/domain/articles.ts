@@ -33,6 +33,7 @@ import { parseFrontmatterDate, renderArticleMarkdown, type ArticlePlaceRow } fro
 import { buildCommitMessage, planPush, type PushPlan, type RenderedArticle } from "@/lib/articles/push";
 import { gitBlobSha } from "@/lib/github/blob";
 import { todayJst } from "@/lib/utils";
+import { enqueueArticleTweets } from "@/lib/domain/article-tweets";
 import {
   commitFiles,
   getArticlesRepo,
@@ -1858,6 +1859,14 @@ export async function pushDirtyArticles(
   } catch (e) {
     if (!result.commit) throw e;
     result.dbError = e instanceof Error ? e.message : String(e);
+  }
+
+  // 初めて公開状態で push された記事を告知ツイートのキューに入れる (#463)。
+  // push は済んでいるので、失敗しても push の結果は変えずにログだけ残す
+  if (result.commit) {
+    await enqueueArticleTweets(plan.ok.map((item) => item.article.id)).catch((e) =>
+      console.error(`[article-tweets] キューに入れられませんでした: ${e instanceof Error ? e.message : e}`),
+    );
   }
   return result;
 }

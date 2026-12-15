@@ -3,6 +3,7 @@ import { isArticlePath } from "@/lib/articles/files";
 import { classificationFilterSql } from "@/lib/classification";
 import { prisma, prismaInternal } from "@/lib/db";
 import { sourcePatternConds } from "@/lib/domain/coverage";
+import { listFailedArticleTweets } from "@/lib/domain/article-tweets";
 import { getBranchHead, getTreeBlobs, isGithubConfigured } from "@/lib/github/client";
 import { ALL_PROVIDERS, getProviderSummaries } from "@/lib/costs/report";
 import { isR2Configured } from "@/lib/r2";
@@ -177,6 +178,21 @@ const inboxBacklog: CheckDefinition = {
 // ---------------------------------------------------------------------------
 // 記事 (Article は非保護テーブル)
 // ---------------------------------------------------------------------------
+
+const articleTweetsFailed: CheckDefinition = {
+  key: "articles.tweet_failed",
+  group: "articles",
+  name: "止まった告知ツイート",
+  description: "新しい記事の告知ツイート (#463) のうち、3 回失敗した・サイトにページが出ないなどで止まったもの。/articles/tweets で直す",
+  notify: true,
+  async run() {
+    const { rows, count } = await listFailedArticleTweets(DETAIL_LIMIT);
+    // 記事の一覧は既存の描き方 (articles: shortId / title) に乗せる
+    const articles = rows.map((r) => ({ shortId: r.article.shortId, title: r.article.title || r.article.shortId }));
+    if (count === 0) return { status: "ok", summary: "止まった告知なし", detail: { count, articles } };
+    return { status: "warn", summary: `止まった告知 ${count} 件 (/articles/tweets): ${rows[0].lastError}`, detail: { count, articles } };
+  },
+};
 
 const articlesDirty: CheckDefinition = {
   key: "articles.dirty",
@@ -359,6 +375,7 @@ export async function getCheckDefinitions(): Promise<CheckDefinition[]> {
     thumbnailsPending,
     inboxBacklog,
     articlesDirty,
+    articleTweetsFailed,
     articlesPending,
     articlesGithubDrift,
     internalDbAccess,

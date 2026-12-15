@@ -71,6 +71,14 @@ export default async function ArticlesPage({
               )}
             </>
           )}
+          {session.user.role === "admin" && (
+            <>
+              {" / "}
+              <Link href="/articles/tweets" className="text-blue-700 hover:underline">
+                告知ツイート
+              </Link>
+            </>
+          )}
         </p>
       </div>
 
