@@ -16,16 +16,18 @@
  *     --concurrency N    同時に処理する本数 (既定 2)
  *     --retry-failed     作れなかった (playbackError のある) ものもやり直す
  *     --count-only       下見で変換を試さず、数えるだけ
+ *     --heartbeat        終わったら /status にハートビート (worker.video_playback) を送る。sekai の毎日の timer が付ける
  *
  * 要るもの: ffmpeg / ffprobe (libx264 入り。FFMPEG_PATH / FFPROBE_PATH で差し替え可)、DIRECT_URL、
- * Drive の認証 (GOOGLE_*)、--apply では R2_* と R2_VIDEO_BUCKET_NAME
+ * Drive の認証 (GOOGLE_*。読むだけなので drive.readonly で足りる)、--apply では R2_* と R2_VIDEO_BUCKET_NAME、
+ * --heartbeat では DATABASE_URL (Job は非保護テーブルで、素の prisma で書く)
  */
 import { spawn } from "child_process";
 import { mkdtemp, rm, stat } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
-import type { Prisma } from "@prisma/client";
-import { prismaInternal } from "@/lib/db";
+import type { ClearanceLevel, Prisma } from "@prisma/client";
+import { prisma, prismaInternal } from "@/lib/db";
 import { downloadDriveFileToPath, getDriveFileMeta } from "@/lib/drive";
 import { NINA_ENTITY_ID } from "@/lib/nina";
 import {
@@ -35,6 +37,8 @@ import {
   uploadPlaybackFile,
   videoPlaybackBucket,
 } from "@/lib/r2/videos";
+import { recordJobRun } from "@/lib/status/jobs";
+import { VIDEO_PLAYBACK_JOB_KEY, VIDEO_PLAYBACK_JOB_NAME } from "@/lib/status/types";
 import { PLAYBACK_MAX_SOURCE_BYTES, decidePlan, ffmpegArgs, parseProbe } from "@/lib/video-playback/plan";
 
 const argv = process.argv.slice(2);
@@ -42,6 +46,7 @@ const APPLY = argv.includes("--apply");
 const COUNT_ONLY = argv.includes("--count-only");
 const GALLERY = argv.includes("--gallery");
 const RETRY_FAILED = argv.includes("--retry-failed");
+const HEARTBEAT = argv.includes("--heartbeat");
 function argValue(name: string): string | undefined {
   const i = argv.indexOf(name);
   return i >= 0 ? argv[i + 1] : undefined;
@@ -63,10 +68,23 @@ const CONCURRENCY = intArg("--concurrency", 2);
 const FFMPEG = process.env.FFMPEG_PATH || "ffmpeg";
 const FFPROBE = process.env.FFPROBE_PATH || "ffprobe";
 
-/** Ctrl-C を押した。途中の 1 本は失敗として書かずに次回へ回す */
+/** Ctrl-C を押した・systemd が止めた。途中の 1 本は失敗として書かずに次回へ回す */
 let aborted = false;
 
-type Target = { id: string; title: string; storageKey: string; sha256: string | null; fileSize: number | null };
+type Target = {
+  id: string;
+  title: string;
+  storageKey: string;
+  sha256: string | null;
+  fileSize: number | null;
+  classification: ClearanceLevel;
+};
+
+/** /status はログインした全員に見えるので、ハートビートの件数は internal 以下の動画だけで数える (docs/status-design.md) */
+const STATUS_VISIBLE: ReadonlySet<ClearanceLevel> = new Set<ClearanceLevel>(["public", "internal"]);
+
+/** 止めるときに子へも届くシグナル。これで終わった ffmpeg は動画のせいではない */
+const STOP_SIGNALS: ReadonlySet<string> = new Set(["SIGINT", "SIGTERM", "SIGHUP"]);
 
 function run(cmd: string, args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
@@ -77,8 +95,12 @@ function run(cmd: string, args: string[]): Promise<{ code: number; stdout: strin
     p.stderr.on("data", (d) => (stderr += d));
     p.on("error", reject);
     p.on("close", (code, signal) => {
-      // Ctrl-C は子の ffmpeg にも届く。止められたのは動画のせいではないので、失敗として記録しない
-      if (signal || aborted) reject(new Error(`${cmd} が止められた (${signal ?? "中断"})`));
+      // Ctrl-C / systemd の停止は子の ffmpeg にも届く。止められたのは動画のせいではないので、失敗として記録しない
+      // (親より先に子の終了を受け取ることがあるので、aborted だけでなくシグナルの種類でも見る)
+      if (aborted || (signal && STOP_SIGNALS.has(signal))) reject(new Error(`${cmd} が止められた (${signal ?? "中断"})`));
+      // メモリの上限で殺された (SIGKILL)・落ちた (SIGSEGV など) ものは、その動画の失敗として記録する
+      // (次回扱いにすると毎日同じ動画で殺され続ける)
+      else if (signal) resolve({ code: 1, stdout, stderr: `${stderr}\n${cmd} がシグナル ${signal} で終了した` });
       else resolve({ code: code ?? 1, stdout, stderr });
     });
   });
@@ -87,9 +109,13 @@ function run(cmd: string, args: string[]): Promise<{ code: number; stdout: strin
 /** 作り直しても直らない失敗 (記録して次からは外す)。それ以外の throw は一時的な失敗として記録しない */
 class PermanentError extends Error {}
 
-function isTransientDriveError(err: unknown): boolean {
+function driveStatus(err: unknown): number {
   const e = err as { status?: number; code?: number | string };
-  const status = Number(e.status ?? e.code);
+  return Number(e.status ?? e.code);
+}
+
+function isTransientDriveError(err: unknown): boolean {
+  const status = driveStatus(err);
   // 400 / 401 は認証 (refresh token の失効など)、403 は Drive の流量制限 (userRateLimitExceeded) でも返る。
   // どれも動画のせいではないので記録しない。記録するのは 404 などファイル側の失敗だけ
   return !Number.isFinite(status) || status === 400 || status === 401 || status === 403 || status === 429 || status >= 500;
@@ -129,7 +155,7 @@ type Outcome =
   | { kind: "reused"; bytes: number }
   | { kind: "previewed"; bytes: number; plan: string }
   | { kind: "failed"; reason: string }
-  | { kind: "retry"; reason: string };
+  | { kind: "retry"; reason: string; auth?: boolean };
 
 /** 1 本ぶん。apply でなければ R2 にも DB にも触らない */
 async function processOne(t: Target, work: string): Promise<Outcome> {
@@ -153,7 +179,7 @@ async function processOne(t: Target, work: string): Promise<Outcome> {
     try {
       meta = await getDriveFileMeta(t.storageKey);
     } catch (err) {
-      if (isTransientDriveError(err)) return { kind: "retry", reason: `Drive: ${(err as Error).message}` };
+      if (isTransientDriveError(err)) return driveRetry(err);
       throw new PermanentError(`Drive: ${(err as Error).message}`);
     }
     if (!meta || meta.trashed) throw new PermanentError("Drive にファイルがない");
@@ -164,7 +190,7 @@ async function processOne(t: Target, work: string): Promise<Outcome> {
     try {
       await downloadDriveFileToPath(t.storageKey, input);
     } catch (err) {
-      if (isTransientDriveError(err)) return { kind: "retry", reason: `Drive: ${(err as Error).message}` };
+      if (isTransientDriveError(err)) return driveRetry(err);
       throw new PermanentError(`Drive: ${(err as Error).message}`);
     }
 
@@ -207,22 +233,56 @@ async function processOne(t: Target, work: string): Promise<Outcome> {
   }
 }
 
-async function main() {
-  if (!process.env.DIRECT_URL?.trim()) {
-    console.error("DIRECT_URL が未設定です (prismaInternal が DATABASE_URL に無言でフォールバックする)");
+/** Drive の一時的な失敗。400 / 401 は認証 (refresh token の失効など) で、全部の動画が同じ理由で止まる */
+function driveRetry(err: unknown): Outcome {
+  const status = driveStatus(err);
+  return { kind: "retry", reason: `Drive: ${(err as Error).message}`, auth: status === 400 || status === 401 };
+}
+
+/** 毎日の timer から 1 日 1 回送る。3 日 (×3) 成功が無ければ /status が途絶として error にする */
+const HEARTBEAT_INTERVAL_SEC = 86_400;
+
+async function reportHeartbeat(status: "ok" | "error", message: string, count: number, startedAt: number) {
+  if (!HEARTBEAT) return;
+  try {
+    await recordJobRun(VIDEO_PLAYBACK_JOB_KEY, {
+      status,
+      message: message.slice(0, 2000),
+      count,
+      durationMs: Date.now() - startedAt,
+      intervalSec: HEARTBEAT_INTERVAL_SEC,
+      name: VIDEO_PLAYBACK_JOB_NAME,
+    });
+  } catch (err) {
+    // 送れなくても本体の結果は変えない (途絶は 3 日後に /status が拾う)
+    console.error("ハートビートを送れませんでした:", (err as Error).message);
+  }
+}
+
+/**
+ * 戻り値は「置いた・使い回した」本数と、/status に載せる要約。
+ * Drive の認証で止まって 1 本も進まなければ error。流量制限など個々の動画の一時的な失敗は ok のまま次回へ回す
+ * (ずっと 403 のファイルが 1 本あるだけで毎日 error にしない)
+ */
+async function main(): Promise<{ status: "ok" | "error"; message: string; count: number }> {
+  if (HEARTBEAT && (!APPLY || !process.env.DATABASE_URL?.trim())) {
+    // ハートビートを送れないので、ここだけは送らずに止める
+    console.error("--heartbeat は --apply と DATABASE_URL が要る");
     process.exit(1);
+  }
+  // 以下の設定漏れは throw して、--heartbeat なら理由を /status に送る
+  if (!process.env.DIRECT_URL?.trim()) {
+    throw new Error("DIRECT_URL が未設定です (prismaInternal が DATABASE_URL に無言でフォールバックする)");
   }
   // 認証が無いと getDriveFileMeta が null を返し、全部「Drive にファイルがない」と記録してしまう
   const hasDriveAuth =
     !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_REFRESH_TOKEN) ||
     !!process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
   if (!hasDriveAuth) {
-    console.error("Drive の認証情報がありません (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REFRESH_TOKEN)");
-    process.exit(1);
+    throw new Error("Drive の認証情報がありません (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / GOOGLE_REFRESH_TOKEN)");
   }
   if (APPLY && !isVideoPlaybackConfigured()) {
-    console.error("R2 の再生用バケットが未設定です (R2_ACCOUNT_ID / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY / R2_VIDEO_BUCKET_NAME)");
-    process.exit(1);
+    throw new Error("R2 の再生用バケットが未設定です (R2_ACCOUNT_ID / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY / R2_VIDEO_BUCKET_NAME)");
   }
 
   let where = targetWhere(true);
@@ -243,26 +303,37 @@ async function main() {
       `${((agg._sum.durationSec ?? 0) / 3600).toFixed(1)} 時間${GALLERY ? " (ギャラリーに出るものだけ)" : ""}` +
       (APPLY ? ` → バケット ${videoPlaybackBucket()}` : "")
   );
-  if (!APPLY && COUNT_ONLY) return;
+  if (!APPLY && COUNT_ONLY) return { status: "ok", message: "数えるだけ", count: 0 };
 
   await checkTools();
   const rows = await prismaInternal.asset.findMany({
     where,
     orderBy: [{ canonicalDate: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
     take: Number.isFinite(LIMIT) ? LIMIT : undefined,
-    select: { id: true, title: true, storageKey: true, sha256: true, fileSize: true },
+    select: { id: true, title: true, storageKey: true, sha256: true, fileSize: true, classification: true },
   });
   const targets = rows.filter((r): r is Target => !!r.storageKey);
 
   const work = await mkdtemp(join(tmpdir(), "akashic-playback-"));
   const cleanup = () => rm(work, { recursive: true, force: true });
-  process.once("SIGINT", () => {
+  // SIGTERM は systemd の stop / 時間切れ。どちらも Ctrl-C と同じく、途中の 1 本は記録せずに次回へ回す
+  let stoppedBy = null as NodeJS.Signals | null;
+  // ここでは止めない。今の 1 本 (子の ffmpeg も同じシグナルで止まる) を次回に回し、集計とハートビートを送ってから終わる
+  // (systemd は TimeoutStopSec の 90 秒後に SIGKILL する)
+  const onSignal = (signal: NodeJS.Signals) => {
+    if (aborted) return;
     aborted = true;
-    console.log("\n中断しました (置き終えた分は残る。もう一度流すと続きから)");
-    void cleanup().finally(() => process.exit(130));
-  });
+    stoppedBy = signal;
+    process.exitCode = signal === "SIGINT" ? 130 : 143;
+    console.log(`\n中断しました (${signal}。置き終えた分は残る。もう一度流すと続きから)`);
+  };
+  process.once("SIGINT", onSignal);
+  process.once("SIGTERM", onSignal);
 
   const tally = { uploaded: 0, reused: 0, previewed: 0, failed: 0, retry: 0, outBytes: 0, inBytes: 0 };
+  /** /status に出す件数 (internal 以下だけ) */
+  const visible = { uploaded: 0, reused: 0, failed: 0, retry: 0 };
+  let authRetry = 0;
   let next = 0;
   let done = 0;
   const started = Date.now();
@@ -277,6 +348,8 @@ async function main() {
       }
       done++;
       tally[o.kind]++;
+      if (o.kind !== "previewed" && STATUS_VISIBLE.has(t.classification)) visible[o.kind]++;
+      if (o.kind === "retry" && o.auth) authRetry++;
       if ("bytes" in o) {
         tally.outBytes += o.bytes;
         tally.inBytes += t.fileSize ?? 0;
@@ -295,16 +368,30 @@ async function main() {
 
   const min = ((Date.now() - started) / 60000).toFixed(1);
   const ratio = tally.inBytes ? ` (元の ${((tally.outBytes / tally.inBytes) * 100).toFixed(0)}%)` : "";
-  console.log(
-    `終わり (${min} 分): 置いた ${tally.uploaded} / 使い回し ${tally.reused} / 下見 ${tally.previewed} / ` +
-      `作れない ${tally.failed} / 次回 ${tally.retry}・出力 ${mb(tally.outBytes)}${ratio}`
-  );
+  const summary =
+    `置いた ${tally.uploaded} / 使い回し ${tally.reused} / 下見 ${tally.previewed} / ` +
+    `作れない ${tally.failed} / 次回 ${tally.retry}・出力 ${mb(tally.outBytes)}${ratio}`;
+  console.log(`終わり (${min} 分): ${summary}`);
   if (!APPLY) console.log("下見のみ。R2 には上げず、DB にも書いていない。--apply で実行する");
+  // 「作れない」は動画のせい (記録して次から外す) なので ok。Drive の認証切れで 1 本も進まなかったら error
+  const progressed = tally.uploaded + tally.reused;
+  const stuck = authRetry > 0 && progressed === 0;
+  const message =
+    (stuck ? "Drive の認証で止まった。" : "") +
+    (stoppedBy ? `途中で止めた (${stoppedBy})。` : "") +
+    `置いた ${visible.uploaded} / 使い回し ${visible.reused} / 作れない ${visible.failed} / 次回 ${visible.retry} (internal 以下の本数)`;
+  return { status: stuck ? "error" : "ok", message, count: visible.uploaded + visible.reused };
 }
 
+const startedAt = Date.now();
 main()
-  .catch((error) => {
-    console.error(error);
-    process.exit(1);
+  .then(async (r) => {
+    await reportHeartbeat(r.status, r.message, r.count, startedAt);
+    if (r.status === "error") process.exitCode = 1;
   })
-  .finally(() => prismaInternal.$disconnect());
+  .catch(async (error) => {
+    console.error(error);
+    await reportHeartbeat("error", String((error as Error)?.message ?? error), 0, startedAt);
+    process.exitCode = 1;
+  })
+  .finally(() => Promise.all([prismaInternal.$disconnect(), prisma.$disconnect()]));
