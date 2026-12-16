@@ -198,62 +198,66 @@ export async function getDossierSummary(user: ActingUser, id: string) {
  * クリップのプール (`kind = clips`) は専用画面で扱うので、アイテムを読む前に種類だけ見て返す (#41)
  */
 export async function getDossierPage(user: ActingUser, id: string, opts: { withNinaMedia: boolean }) {
-  return withSession(user, async (tx) => {
-    const head = await tx.dossier.findUnique({ where: { id }, select: { kind: true } });
-    if (!head) return null;
-    if (head.kind === "clips") return { kind: "clips" as const };
-    const dossier = await findDossierDetail(tx, user, id);
-    if (!dossier) return null;
-    const ninaMedia = opts.withNinaMedia
-      ? await findClipMedia(tx, dossier.items.flatMap((i) => (i.asset ? [i.asset.id] : [])))
-      : new Map<string, ClipMedia>();
-    return { kind: "detail" as const, dossier, ninaMedia };
-  });
+  return withSession(
+    user,
+    async (tx) => {
+      const head = await tx.dossier.findUnique({ where: { id }, select: { kind: true } });
+      if (!head) return null;
+      if (head.kind === "clips") return { kind: "clips" as const };
+      const dossier = await findDossierDetail(tx, user, id);
+      if (!dossier) return null;
+      const assetIds = [...new Set(dossier.items.flatMap((i) => (i.asset ? [i.asset.id] : [])))];
+      const ninaMedia = opts.withNinaMedia ? await findClipMedia(tx, assetIds) : new Map<string, ClipMedia>();
+      return { kind: "detail" as const, dossier, ninaMedia };
+    },
+    // 3 本を 1 本にまとめたので、別々だった頃の上限 (15 秒ずつ) の合計に近い余裕を持たせる。
+    // 混んでいるときに遅いだけで済んでいたページが P2028 で落ちないように
+    { timeout: 30_000 }
+  );
 }
 
 function findDossierDetail(tx: TransactionClient, user: ActingUser, id: string) {
   return tx.dossier.findUnique({
-      where: { id },
-      include: {
-        owner: { select: { id: true, name: true, avatarUrl: true } },
-        // このドシエを素材にした記事 (#41)。Article は非保護なので RLS で落ちない
-        articles: { select: { shortId: true, title: true, path: true }, orderBy: { title: "asc" } },
-        items: {
-          orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-          include: {
-            asset: {
-              select: {
-                id: true,
-                kind: true,
-                title: true,
-                canonicalDate: true,
-                thumbnailUrl: true,
-                storageProvider: true,
-                storageUrl: true,
-                storageKey: true,
-                classification: true,
-                // 本文 (トークは全文、ブログは窓の中で読む)。トークかどうかは先頭の出典で見る
-                texts: {
-                  where: { textType: { in: [...DOSSIER_BODY_TEXT_TYPES] } },
-                  orderBy: { createdAt: "asc" },
-                  select: { textType: true, content: true },
-                },
-                sourceRecords: {
-                  orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-                  take: 1,
-                  select: { sourceKind: true, title: true, url: true },
-                },
-                // アセットに結びついた聖地 (場所候補に自動で出す)。上位機密の聖地は名前も出さない
-                entities: {
-                  where: { entity: { AND: [{ type: "place" }, entityClearanceWhere(user.clearance)] } },
-                  orderBy: { createdAt: "asc" },
-                  select: {
-                    entity: {
-                      select: {
-                        canonicalName: true,
-                        place: {
-                          select: { id: true, latitude: true, longitude: true, address: true, googleMapsUrl: true },
-                        },
+    where: { id },
+    include: {
+      owner: { select: { id: true, name: true, avatarUrl: true } },
+      // このドシエを素材にした記事 (#41)。Article は非保護なので RLS で落ちない
+      articles: { select: { shortId: true, title: true, path: true }, orderBy: { title: "asc" } },
+      items: {
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        include: {
+          asset: {
+            select: {
+              id: true,
+              kind: true,
+              title: true,
+              canonicalDate: true,
+              thumbnailUrl: true,
+              storageProvider: true,
+              storageUrl: true,
+              storageKey: true,
+              classification: true,
+              // 本文 (トークは全文、ブログは窓の中で読む)。トークかどうかは先頭の出典で見る
+              texts: {
+                where: { textType: { in: [...DOSSIER_BODY_TEXT_TYPES] } },
+                orderBy: { createdAt: "asc" },
+                select: { textType: true, content: true },
+              },
+              sourceRecords: {
+                orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+                take: 1,
+                select: { sourceKind: true, title: true, url: true },
+              },
+              // アセットに結びついた聖地 (場所候補に自動で出す)。上位機密の聖地は名前も出さない
+              entities: {
+                where: { entity: { AND: [{ type: "place" }, entityClearanceWhere(user.clearance)] } },
+                orderBy: { createdAt: "asc" },
+                select: {
+                  entity: {
+                    select: {
+                      canonicalName: true,
+                      place: {
+                        select: { id: true, latitude: true, longitude: true, address: true, googleMapsUrl: true },
                       },
                     },
                   },
@@ -262,14 +266,15 @@ function findDossierDetail(tx: TransactionClient, user: ActingUser, id: string) 
             },
           },
         },
-        placeCandidates: {
-          orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-          include: {
-            place: { include: { entity: true } },
-          },
+      },
+      placeCandidates: {
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        include: {
+          place: { include: { entity: true } },
         },
       },
-    });
+    },
+  });
 }
 
 /**
