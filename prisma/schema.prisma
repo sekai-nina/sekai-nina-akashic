@@ -367,6 +367,14 @@ model VideoSceneFile {
   filename    String
   mimeType    String
   fileSize    Int?
+  /// ギャラリーで見せるためのコピーの、非公開 R2 バケット (R2_VIDEO_BUCKET_NAME) での key。
+  /// 長い動画の切り抜き (mp4) とその表紙の縮小画像だけを、sekai の `pnpm cli:scene-clips` が Drive から写して置く。
+  /// 配るときは閲覧者の RLS を通して読んだうえで署名付き URL にする。docs/video-scenes-design.md
+  playbackKey   String?
+  /// コピーを置いた・置けないと決めた時刻
+  playbackAt    DateTime?
+  /// コピーを置けなかった理由 (Drive に無い・大きすぎる など)。置けたら null に戻す
+  playbackError String?
   createdAt   DateTime @default(now())
 
   @@unique([taskId, slot])
