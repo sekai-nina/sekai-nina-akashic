@@ -81,6 +81,10 @@ export const VERCEL_TRANSFER_JOB_KEY = "cron.vercel_transfer";
 /** 新しい記事の告知ツイート (`/api/cron/article-tweets`、#463) */
 export const ARTICLE_TWEET_JOB_KEY = "cron.article_tweet";
 
+/** 動画の再生用コピーを毎日置く (sekai の `video-playback.timer` → `pnpm cli:video-playback --gallery --apply --heartbeat`) */
+export const VIDEO_PLAYBACK_JOB_KEY = "worker.video_playback";
+export const VIDEO_PLAYBACK_JOB_NAME = "動画の再生用コピー (毎日)";
+
 /**
  * ハートビートを期待するジョブ。報告が一度も無ければ「未報告」(unknown) と出す。
  * 報告側の key と一致させる (sekai-nina-discord-bot#30)。
@@ -108,6 +112,7 @@ export const EXPECTED_JOBS: { key: string; name: string; group: CheckGroup }[] =
   { key: "worker.stats", name: "stats-worker (ダッシュボード集計)", group: "workers" },
   { key: "worker.drive_backup", name: "Drive バックアップ", group: "workers" },
   { key: "worker.sync", name: "sekai-nina-sync", group: "workers" },
+  { key: VIDEO_PLAYBACK_JOB_KEY, name: VIDEO_PLAYBACK_JOB_NAME, group: "workers" },
 ];
 
 /** ハートビートが途絶えたと判定するまでの倍率 (intervalSec × 3) と下限 */

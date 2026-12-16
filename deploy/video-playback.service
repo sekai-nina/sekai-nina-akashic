@@ -1,0 +1,18 @@
+[Unit]
+Description=Akashic 新しい動画の再生用コピーを R2 に置く
+# ユーザーユニットからは network-online.target を待てないので、起動直後の取り戻し (Persistent) は ExecStartPre で名前解決を待つ
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/akashic-video-playback
+EnvironmentFile=%h/.config/akashic-video-playback/playback.env
+Environment=PATH=%h/.nvm/versions/node/v22.23.0/bin:/usr/local/bin:/usr/bin:/bin
+ExecStartPre=/bin/sh -c 'for i in $(seq 60); do getent hosts oauth2.googleapis.com >/dev/null && exit 0; sleep 5; done; echo "ネットワークにつながらない" >&2; exit 1'
+ExecStart=%h/akashic-video-playback/node_modules/.bin/tsx src/cli/prepare-video-playback.ts --gallery --apply --heartbeat --concurrency 1
+TimeoutStartSec=3h
+Nice=15
+CPUQuota=100%
+MemoryMax=1500M
+UMask=0077
+PrivateTmp=true
+NoNewPrivileges=true
