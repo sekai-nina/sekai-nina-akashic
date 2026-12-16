@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Download, ExternalLink, Loader2, Pause, Play, Volume2, VolumeX, X, ZoomIn } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, ExternalLink, Film, Loader2, Pause, Play, Volume2, VolumeX, X, ZoomIn } from "lucide-react";
 import { AddToDossier, QuickAddToLastDossier } from "@/components/add-to-dossier";
 import { formatDate } from "@/lib/utils";
 import type { GalleryItem } from "./gallery-types";
@@ -791,8 +791,19 @@ const InfoBar = memo(function InfoBar({
             Drive で再生
           </a>
         )}
+        {item.clip && (
+          <Link
+            href={`/video-scenes/${item.assetId}?t=${Math.floor(item.clip.startSec)}`}
+            // ビューアの分の履歴を置き換える (戻ったら一覧に戻る)
+            replace
+            className="inline-flex items-center gap-1.5 bg-white/15 active:bg-white/30 [@media(hover:hover)]:hover:bg-white/25 text-white text-sm font-medium rounded-full px-4 py-2 transition-colors"
+          >
+            <Film size={16} />
+            元動画を開く
+          </Link>
+        )}
         <Link
-          href={`/assets/${item.id}`}
+          href={`/assets/${item.assetId}`}
           // ビューアの分の履歴を詳細で置き換える (戻ったら一覧に戻る)
           replace
           className="inline-flex items-center gap-1.5 bg-white/15 active:bg-white/30 [@media(hover:hover)]:hover:bg-white/25 text-white text-sm font-medium rounded-full px-4 py-2 transition-colors"
@@ -825,14 +836,14 @@ const InfoBar = memo(function InfoBar({
           <>
             <QuickAddToLastDossier
               key={`quick-${item.id}`}
-              assetId={item.id}
+              assetId={item.assetId}
               dossiers={editableDossiers}
               defaultCaption={item.title}
             />
             <AddToDossier
               // 写真を送ったら追加済みの表示を持ち越さない
               key={item.id}
-              assetId={item.id}
+              assetId={item.assetId}
               dossiers={editableDossiers}
               defaultCaption={item.title}
               size="md"
