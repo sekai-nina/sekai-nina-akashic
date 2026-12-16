@@ -3,12 +3,11 @@ import type { ClearanceLevel } from "@prisma/client";
 import { ArrowLeft, FileText, MapPin } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { getDossier, getDossierKind } from "@/lib/domain/dossiers";
+import { getDossierPage } from "@/lib/domain/dossiers";
 import { canEditDossier, canManageDossier } from "@/lib/auth/dossier-permissions";
 import { accessibleClassifications } from "@/lib/classification";
 import { ARTICLE_WORKFLOW_LABELS as L, formatDate } from "@/lib/utils";
 import { getR2PublicUrl } from "@/lib/r2";
-import { getClipMedia } from "@/lib/domain/nina-appearance";
 import { deriveAssetPlaceSuggestions, toDossierRows } from "@/lib/domain/dossier-view";
 import { toVisibleCandidate } from "@/lib/domain/place-candidate-location";
 import { DossierItemRow } from "./item-row";
@@ -26,22 +25,19 @@ export default async function DossierDetailPage({ params }: DossierDetailProps) 
   const session = await auth();
   if (!session?.user) notFound();
 
-  // クリップのプールは専用画面で扱う (#41)。ここで開くと削除・共有設定のボタンが出てしまう。
-  // アイテム全件を読む前に kind だけ見る
-  if ((await getDossierKind(session.user, id)) === "clips") redirect("/clips");
-
-  const dossier = await getDossier(session.user, id);
-  if (!dossier) notFound();
+  // 画像・動画に坂井新奈が出ているか (#261)。おでかけ記事の関連メディアを分ける印で、付け外しは admin / member
+  const canMarkNina = session.user.role === "admin" || session.user.role === "member";
+  // 種類・本体・出演を 1 本のトランザクションで読む (DB が混んでいても接続待ちが重ならない)
+  const page = await getDossierPage(session.user, id, { withNinaMedia: canMarkNina });
+  if (!page) notFound();
+  // クリップのプールは専用画面で扱う (#41)。ここで開くと削除・共有設定のボタンが出てしまう
+  if (page.kind === "clips") redirect("/clips");
+  const { dossier, ninaMedia } = page;
 
   const editable = canEditDossier(session.user, dossier);
   const manageable = canManageDossier(session.user, dossier);
   // 記事の入口は種類によらず共通。見えない器は記事画面側で拒否する。
   const canMakeArticle = dossier.kind === "general";
-  // 画像・動画に坂井新奈が出ているか (#261)。おでかけ記事の関連メディアを分ける印で、付け外しは admin / member
-  const canMarkNina = session.user.role === "admin" || session.user.role === "member";
-  const ninaMedia = canMarkNina
-    ? await getClipMedia(session.user.clearance, dossier.items.flatMap((i) => (i.asset ? [i.asset.id] : [])))
-    : new Map();
   const placeSuggestions = deriveAssetPlaceSuggestions(dossier.items, dossier.placeCandidates);
   const rows = toDossierRows(dossier.items);
 
