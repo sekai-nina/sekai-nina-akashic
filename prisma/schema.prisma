@@ -276,6 +276,14 @@ model Asset {
   /// 長さを Drive に問い合わせた最後の時刻と回数。取れなければ 1 日おきに 3 回までやり直す
   durationProbedAt   DateTime?
   durationProbeCount Int             @default(0)
+  /// ビューアで再生する動画のコピー (720p・faststart の mp4) の、非公開 R2 バケット (R2_VIDEO_BUCKET_NAME) での key。
+  /// Drive の元動画とは別に、手元の `pnpm cli:video-playback` が ffmpeg で作って置く。null なら Drive で再生する。
+  /// 配るときは閲覧者の RLS を通して読んだうえで署名付き URL にする (公開 URL にしない)。docs/video-playback-design.md
+  playbackKey        String?
+  /// 再生用コピーを作り終えた・作れないと決めた時刻
+  playbackAt         DateTime?
+  /// 再生用コピーを作れなかった理由 (100 MB 超・ffmpeg が読めない など)。作れたら null に戻す
+  playbackError      String?
 
   // Discord metadata
   discordGuildId    String?
