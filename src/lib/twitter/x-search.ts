@@ -1,8 +1,13 @@
 /**
- * X (Twitter) API v2 recent search — curepo (Python) からの TS 移植。
+ * X (Twitter) API v2 search — curepo (Python) からの TS 移植。
  *
- * recent search は「直近7日間」しか遡れないため、ミーグリ開催日直後の実行を前提とする。
- * search エンドポイントは X API の Basic 以上の有料プランが必要。
+ * 2 本のエンドポイントを使い分ける:
+ * - recent search (`/2/tweets/search/recent`): 直近 7 日だけ。X 言及監視 (毎日の差分) が使う
+ * - full-archive search (`/2/tweets/search/all`): 2006 年 3 月以降の全期間。レポ収集が使う
+ *
+ * どちらも X API の従量課金 (pay-per-usage) で、取得したポスト 1 件ごとに課金される
+ * (同じポストを同じ日に何度取っても 1 件。エンドポイントの違いでは単価は変わらない)。
+ * full-archive は 1 ページ 500 件まで・1 秒 1 リクエスト (15 分 300 回) の制限がある。
  *
  * 元実装: sekai-nina-project/curepo/app.py の x_search_recent / build_query 等。
  * twscrape（全期間スクレイピング）は移植しない（Python 専用・ToS リスクのため curepo に残置）。
@@ -50,7 +55,15 @@ export class XApiError extends Error {
 
 // recent search の 1 回の収集で辿るページ数の上限（100件/ページ）。暴走防止。
 export const DEFAULT_MAX_PAGES = 10;
-export const HARD_MAX_PAGES = 30;
+
+/**
+ * full-archive search の 1 回の収集で取るポスト数の上限。暴走と課金の上限。
+ * recent 時代の 10 ページ × 100 件と同じ件数。500 件/ページなので 2 リクエスト。
+ */
+export const DEFAULT_ARCHIVE_MAX_TWEETS = 1000;
+
+/** full-archive search が遡れる最古の時刻。start_time を省くと API は「30 日前」にするので明示する */
+export const ARCHIVE_START = "2006-03-21T00:00:00Z";
 
 // --- query helpers ---
 
@@ -117,6 +130,26 @@ export function jstDateToUtcRfc3339(dateStr: string, endOfDay: boolean): string 
   return d.toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
+const toRfc3339 = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+
+/**
+ * full-archive search に渡す窓。start が無ければ ARCHIVE_START (省くと API が 30 日前に絞る)、
+ * end は無ければ・未来なら現在の少し前 (未来・直前の end_time は 400)。start >= end なら呼び出し側で止める。
+ */
+export function clampArchiveWindow(
+  startRfc: string | null,
+  endRfc: string | null,
+  now = Date.now()
+): { start: string; end: string } {
+  const floor = new Date(ARCHIVE_START).getTime();
+  const ceil = now - 15 * 1000;
+  let s = startRfc ? new Date(startRfc).getTime() : floor;
+  if (s < floor) s = floor;
+  let e = endRfc ? new Date(endRfc).getTime() : ceil;
+  if (e > ceil) e = ceil;
+  return { start: toRfc3339(s), end: toRfc3339(e) };
+}
+
 /** recent search は直近7日間のみ。範囲を API が許す窓にクランプする。 */
 export function clampRecentWindow(
   startRfc: string | null,
@@ -158,6 +191,20 @@ export interface XSearchOptions {
   bearerToken?: string;
 }
 
+export interface XSearchResult {
+  tweets: XTweet[];
+  /** 上限 (ページ数・件数) で打ち切り、まだ古い側に続きがある */
+  truncated: boolean;
+}
+
+type SearchEndpoint = "recent" | "all";
+
+const ENDPOINTS: Record<SearchEndpoint, { path: string; pageSize: number; minIntervalMs: number }> = {
+  recent: { path: "/tweets/search/recent", pageSize: 100, minIntervalMs: 0 },
+  // full-archive は 1 秒 1 リクエスト。余裕を見て 1.1 秒あける
+  all: { path: "/tweets/search/all", pageSize: 500, minIntervalMs: 1100 },
+};
+
 /**
  * recent search を maxPages 分ページングして取得。
  * 写真は url、動画/GIF は preview_image_url（サムネ）を画像として扱う。
@@ -169,6 +216,33 @@ export async function xSearchRecent(
   maxPages: number,
   opts: XSearchOptions = {}
 ): Promise<XTweet[]> {
+  const r = await xSearch("recent", query, startTime, endTime, maxPages * ENDPOINTS.recent.pageSize, opts);
+  return r.tweets;
+}
+
+/**
+ * full-archive search で新しい順に最大 maxTweets 件取る。startTime は必須
+ * (省くと API が 30 日前に絞るので、全期間なら ARCHIVE_START を渡す。clampArchiveWindow が埋める)。
+ */
+export async function xSearchArchive(
+  query: string,
+  startTime: string,
+  endTime: string | null,
+  maxTweets: number,
+  opts: Omit<XSearchOptions, "sinceId"> = {}
+): Promise<XSearchResult> {
+  return xSearch("all", query, startTime, endTime, maxTweets, opts);
+}
+
+async function xSearch(
+  endpoint: SearchEndpoint,
+  query: string,
+  startTime: string | null,
+  endTime: string | null,
+  maxTweets: number,
+  opts: XSearchOptions
+): Promise<XSearchResult> {
+  const { path, pageSize, minIntervalMs } = ENDPOINTS[endpoint];
   const bearerToken = opts.bearerToken ?? process.env.X_BEARER_TOKEN ?? "";
   if (!bearerToken) {
     throw new XApiError(500, "X_BEARER_TOKEN が未設定です (.env を確認)");
@@ -177,7 +251,6 @@ export async function xSearchRecent(
   const headers = { Authorization: `Bearer ${bearerToken}` };
   const baseParams: Record<string, string> = {
     query,
-    max_results: "100",
     // note_tweet: 280 文字超のロングポストの全文 (無いと text が切れて返る)
     "tweet.fields": "created_at,public_metrics,author_id,lang,attachments,note_tweet",
     expansions: "author_id,attachments.media_keys",
@@ -190,13 +263,26 @@ export async function xSearchRecent(
 
   const tweets: XTweet[] = [];
   let nextToken: string | undefined;
-  let pages = 0;
+  let lastRequestAt = 0;
+  let truncated = false;
 
-  while (pages < maxPages) {
+  while (true) {
+    const remaining = maxTweets - tweets.length;
+    if (remaining <= 0) {
+      truncated ||= nextToken !== undefined;
+      break;
+    }
     const params = new URLSearchParams(baseParams);
+    // max_results は 10 以上。残りが少なくても 10 件取り、超えた分は捨てる
+    params.set("max_results", String(Math.min(pageSize, Math.max(10, remaining))));
     if (nextToken) params.set("next_token", nextToken);
 
-    const resp = await fetch(`${BASE_URL}/tweets/search/recent?${params.toString()}`, {
+    const sinceLast = Date.now() - lastRequestAt;
+    if (minIntervalMs > 0 && sinceLast < minIntervalMs) {
+      await new Promise((r) => setTimeout(r, minIntervalMs - sinceLast));
+    }
+    lastRequestAt = Date.now();
+    const resp = await fetch(`${BASE_URL}${path}?${params.toString()}`, {
       headers,
     });
 
@@ -204,7 +290,10 @@ export async function xSearchRecent(
       const reset = Number(resp.headers.get("x-rate-limit-reset")) || Math.floor(Date.now() / 1000) + 60;
       const wait = Math.max(reset - Math.floor(Date.now() / 1000), 1);
       // 長時間待ちは避け、ここまでの取得分を返す
-      if (wait > 90) break;
+      if (wait > 90) {
+        truncated = true;
+        break;
+      }
       await new Promise((r) => setTimeout(r, wait * 1000));
       continue;
     }
@@ -214,7 +303,9 @@ export async function xSearchRecent(
     if (resp.status === 401 || resp.status === 403) {
       throw new XApiError(
         resp.status,
-        "X API 認証/権限エラー。Bearer Token と API プラン (search は Basic 以上) を確認してください。"
+        endpoint === "all"
+          ? "X API 認証/権限エラー。Bearer Token と、アプリが全期間検索 (search/all) を使えるプランかを確認してください。"
+          : "X API 認証/権限エラー。Bearer Token と API プラン (search は Basic 以上) を確認してください。"
       );
     }
     if (!resp.ok) {
@@ -231,6 +322,10 @@ export async function xSearchRecent(
     );
 
     for (const t of data.data ?? []) {
+      if (tweets.length >= maxTweets) {
+        truncated = true; // max_results の下限 10 で余分に取った分を捨てた
+        break;
+      }
       const m = t.public_metrics ?? {};
       const author: XUser = users.get(t.author_id) ?? { id: t.author_id };
       const uname = author.username ?? "";
@@ -266,12 +361,11 @@ export async function xSearchRecent(
       });
     }
 
-    pages += 1;
     nextToken = data.meta?.next_token;
     if (!nextToken) break;
   }
 
-  return tweets;
+  return { tweets, truncated };
 }
 
 /** 写真の高解像度を要求する URL を返す（curepo の name=large 付与）。 */

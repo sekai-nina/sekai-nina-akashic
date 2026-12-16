@@ -201,7 +201,7 @@ src/
 | Supabase | Auth + Postgres | `src/lib/supabase/{client,server,admin}.ts` |
 | Cloudflare R2 | サムネイル等 (公開バケット)・動画の再生用コピー (非公開バケット `R2_VIDEO_BUCKET_NAME`、署名付き URL) | S3 互換。`isR2Configured()` / `isVideoPlaybackConfigured()` で任意化 → `docs/video-playback-design.md` |
 | Google Drive | 画像ソース | OAuth2（個人）/ サービスアカウント（共有ドライブ）の 2 方式 |
-| X (Twitter) | recent search | 有料プラン必須 |
+| X (Twitter) | レポ収集は full-archive search (`/2/tweets/search/all`・全期間)、言及監視は recent search (直近 7 日) | 従量課金。取得したポスト数で課金 (同じ日の重複は 1 件) |
 | OpenAI | 口コミ抽出（Structured Outputs）・ミーグリのスケッチ・今日の発見の食べ物アイコン（画像 API）・音声・動画の文字起こし（gpt-transcribe。`internal` 以下だけ送る） | 利用量は `/costs` に自己申告する（文字起こしは課金秒数） |
 
 環境変数は `.env.example` 参照。必須は `DATABASE_URL` / `DIRECT_URL` / `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` / `SUPABASE_SECRET_KEY`。

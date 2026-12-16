@@ -102,7 +102,7 @@ export function NewCollectionForm() {
       if (!fetched.ok) {
         setMsg(`収集を作成しましたが取得に失敗: ${fetched.error}`);
       } else {
-        setMsg(`${fetched.added} 件取得しました（一覧に追加）`);
+        setMsg(`${fetched.added} 件取得しました（一覧に追加）${fetched.truncated ? "（上限 1000 件で打ち切り。古い側は取れていないので、期間を絞った収集を作ってください）" : ""}`);
       }
       router.refresh();
     });
@@ -222,7 +222,7 @@ export function NewCollectionForm() {
         </code>
       </div>
       <p className="text-xs text-slate-400 mt-1">
-        公式 API（recent search）は直近7日のみ遡れます。開催日直後の実行が前提です。
+        公式 API の全期間検索で取ります。期間が空なら 2006 年から今まで。1 回の収集は新しい順に 1000 件までで、取得した件数ぶん X API の課金がかかります。
       </p>
 
       <div className="flex items-center gap-3 mt-4">

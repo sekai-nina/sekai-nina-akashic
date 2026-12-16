@@ -14,11 +14,11 @@ import { withClearance } from "@/lib/db";
 import { uploadToR2, deleteFromR2, getR2PublicUrl, isR2Configured } from "@/lib/r2";
 import {
   buildQuery,
-  clampRecentWindow,
+  clampArchiveWindow,
   jstDateToUtcRfc3339,
   highResImageUrl,
-  xSearchRecent,
-  DEFAULT_MAX_PAGES,
+  xSearchArchive,
+  DEFAULT_ARCHIVE_MAX_TWEETS,
   type HashtagGroup,
 } from "@/lib/twitter/x-search";
 
@@ -283,11 +283,18 @@ export interface FetchResult {
   fetched: number;
   added: number;
   mediaSaved: number;
+  /** 上限 (1 回 DEFAULT_ARCHIVE_MAX_TWEETS 件) で打ち切り、期間の古い側を取り切れていない */
+  truncated: boolean;
 }
 
 /**
  * 収集を実行: X API でツイート取得 → 画像を軽量化して R2 → DB へ upsert。
  * 既存ツイートは status/note を保持しつつメトリクスのみ更新。
+ *
+ * X の full-archive search で、収集の期間 (startDate〜endDate、JST) を毎回まるごと新しい順に取り直す。
+ * 期間が空なら全期間 (2006 年〜今)。差分取得 (since_id) はしない: 取り直しで既存ツイートの
+ * いいね数等も更新するため。重複は (collectionId, tweetId) の unique で弾く。
+ * 1 回 maxTweets 件までで、超えたら truncated を返す (古い側が欠ける。期間を絞って作り直す)。
  *
  * ネットワーク重処理（画像 DL/変換/アップロード）はトランザクション外で行い、
  * DB 書き込みのみ短いトランザクションに収める。maxPages で有界（暴走防止）。
@@ -295,7 +302,7 @@ export interface FetchResult {
 export async function fetchCollection(
   collectionId: string,
   clearance: string,
-  maxPages = DEFAULT_MAX_PAGES
+  maxTweets = DEFAULT_ARCHIVE_MAX_TWEETS
 ): Promise<FetchResult> {
   const collection = await getCollection(collectionId, clearance);
   if (!collection) throw new Error("collection not found");
@@ -306,9 +313,12 @@ export async function fetchCollection(
   const endRfc = collection.endDate
     ? jstDateToUtcRfc3339(collection.endDate, true)
     : null;
-  const { start, end } = clampRecentWindow(startRfc, endRfc);
+  const { start, end } = clampArchiveWindow(startRfc, endRfc);
+  if (end <= start) {
+    throw new Error("収集の終了日が開始日より前か、まだ来ていません");
+  }
 
-  const tweets = await xSearchRecent(collection.query, start, end, maxPages);
+  const { tweets, truncated } = await xSearchArchive(collection.query, start, end, maxTweets);
 
   // 既存メディア（imageKey 済み）を把握して再アップロードを避ける
   const existingMedia = await withClearance(clearance, (tx) =>
@@ -414,5 +424,5 @@ export async function fetchCollection(
     });
   });
 
-  return { fetched: tweets.length, added, mediaSaved };
+  return { fetched: tweets.length, added, mediaSaved, truncated };
 }

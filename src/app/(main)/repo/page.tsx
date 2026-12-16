@@ -6,7 +6,7 @@ import { CollectionList } from "./collection-list";
 
 /**
  * レポ収集 — Twitter からミーグリレポを収集 → 選別 → リンクセットを書き出し。
- * 公式 X API v2 recent search（直近7日）を使用（curepo 由来）。
+ * 公式 X API v2 full-archive search（全期間）を使用（curepo 由来）。
  */
 export default async function RepoPage() {
   const session = await auth();
@@ -31,7 +31,7 @@ export default async function RepoPage() {
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">レポ収集</h1>
         <p className="text-slate-500 text-sm mt-1">
-          Twitter からミーグリレポを収集 → 選別 → 書き出し（X API v2 recent search / 直近7日）
+          Twitter からミーグリレポを収集 → 選別 → 書き出し（X API v2 全期間検索）
         </p>
       </div>
 

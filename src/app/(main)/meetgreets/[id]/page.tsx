@@ -181,7 +181,7 @@ export default async function MeetGreetDetailPage({ params, searchParams }: Prop
         <p className="text-xs text-slate-500 mb-3">
           {mg.repoCollection?.lastFetchedAt
             ? `${REPORT_WINDOW_DAYS === 1 ? "翌日" : `${REPORT_WINDOW_DAYS} 日後`}以降の投稿を拾うときは再収集してください。`
-            : "まだ収集していません。X の recent search は直近 7 日までなので、開催から日が経っている回は取得できません。"}
+            : "まだ収集していません。X の全期間検索で取るので、開催から日が経った回も取得できます。"}
           採用にしたツイートは記事生成がそのまま読みます。
         </p>
         <ReportCollectionLink
