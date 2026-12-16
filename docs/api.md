@@ -1724,7 +1724,7 @@ Discord で 1 顔ずつ確認してもらう顔（#441）。`createdAfter` 以�
 
 ### POST /meetgreets/:id/reports
 
-X レポを収集する（作成時には走らないので、**最初の 1 回もこれで実行する**）。ボディ無し。成功で `{"fetched": n, "added": n, "mediaSaved": n}`。収集が紐づいていなければ 409、X API 側の失敗（トークン未設定・レート制限・7 日より前の日付）は 502。**数十秒かかる**（X API のページングと、取得した画像を 1 枚ずつ縮小して R2 に上げるため。実測で最大 80 秒程度）。bot から呼ぶときは先に deferred ack すること。
+X レポを収集する（作成時には走らないので、**最初の 1 回もこれで実行する**）。ボディ無し。成功で `{"fetched": n, "added": n, "mediaSaved": n, "truncated": bool}`。X の全期間検索 (`/2/tweets/search/all`) で収集の期間を新しい順に取り直す（1 回 1000 件まで。超えたら `truncated: true` で、古い側が欠けている）。収集が紐づいていなければ 409、X API 側の失敗（トークン未設定・レート制限・プランが全期間検索に対応していない）は 502。**数十秒かかる**（X API のページングと、取得した画像を 1 枚ずつ縮小して R2 に上げるため。実測で最大 80 秒程度）。bot から呼ぶときは先に deferred ack すること。
 
 keep / total は `GET /meetgreets/:id` の `repoCollection` で読む。判定（keep / reject）自体の API は無い（画面 `/repo/:id` で人が行う）。
 
@@ -2012,7 +2012,7 @@ X レポ・スケッチはミーグリと同じ仕組み（#150）。記事生�
 
 ### POST /lives/:id/reports
 
-`POST /meetgreets/:id/reports` と同じ（X レポの (再) 収集。収集が紐づいていなければ 409、X API の失敗は 502）。作成時には走らせないので、最初の収集もここ。X の recent search は直近 7 日までなので、ツアーは公演のたびに呼ぶ。
+`POST /meetgreets/:id/reports` と同じ（X レポの (再) 収集。収集が紐づいていなければ 409、X API の失敗は 502）。作成時には走らせないので、最初の収集もここ。X の全期間検索で取るので、日が経ってからでも取れる。
 
 ### POST /lives/:id/sketch
 

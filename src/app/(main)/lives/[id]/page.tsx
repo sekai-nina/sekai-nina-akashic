@@ -180,7 +180,7 @@ export default async function LiveDetailPage({ params }: Props) {
           期間は初日〜最終日{REPORT_WINDOW_DAYS === 1 ? "の翌日" : `+${REPORT_WINDOW_DAYS} 日`} (公演を直すと追随)。
           {live.repoCollection?.lastFetchedAt
             ? "公演のたびに再収集すると、その週の投稿を拾えます。"
-            : "まだ収集していません。X の recent search は直近 7 日までなので、終わって日が経ったライブは取得できません。"}
+            : "まだ収集していません。X の全期間検索で取るので、終わって日が経ったライブも取得できます。"}
           採用にしたツイートは記事生成がそのまま読みます。
         </p>
         <ReportsStep

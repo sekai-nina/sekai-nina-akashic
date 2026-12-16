@@ -109,7 +109,10 @@ export function RepoCuration({
       const r = await fetchCollectionAction(collection.id);
       setFetching(false);
       if (!r.ok) showToast(`エラー: ${r.error}`);
-      else showToast(`${r.added} 件追加 / 画像 ${r.mediaSaved} 枚`);
+      else
+        showToast(
+          `${r.added} 件追加 / 画像 ${r.mediaSaved} 枚${r.truncated ? "（上限 1000 件で打ち切り。古い側は取れていないので、期間を絞った収集を作ってください）" : ""}`
+        );
       router.refresh();
     });
   }, [collection.id, router, showToast]);

@@ -10,7 +10,7 @@ import { WORKFLOW_OWNER_NOUN, type WorkflowOwnerKind } from "./owner";
 
 /** 再収集の Server Action の返り (ミーグリ / ライブで同じ形) */
 export type RefetchResult =
-  | { ok: true; fetched: number; added: number }
+  | { ok: true; fetched: number; added: number; truncated?: boolean }
   | { ok: false; error: string };
 
 export function ReportsStep({
@@ -43,7 +43,11 @@ export function ReportsStep({
         ok: false as const,
         error: e instanceof Error ? e.message : "通信に失敗しました",
       }));
-      setMsg(res.ok ? `${res.fetched} 件取得、${res.added} 件追加` : `エラー: ${res.error}`);
+      setMsg(
+        res.ok
+          ? `${res.fetched} 件取得、${res.added} 件追加${res.truncated ? "（上限 1000 件で打ち切り。古い側が欠けています）" : ""}`
+          : `エラー: ${res.error}`
+      );
       router.refresh();
     });
   }
