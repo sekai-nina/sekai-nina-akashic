@@ -46,6 +46,7 @@
     "cli:draft-discoveries": "tsx src/cli/draft-discoveries.ts",
     "cli:food-icons": "tsx src/cli/food-icons.ts",
     "cli:fill-video-durations": "tsx src/cli/fill-video-durations.ts",
+    "cli:video-playback": "tsx src/cli/prepare-video-playback.ts",
     "cli:x-authorize": "tsx src/cli/x-authorize.ts"
   },
   "prisma": {
@@ -58,6 +59,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^0.127.0",
     "@aws-sdk/client-s3": "^3.1042.0",
+    "@aws-sdk/s3-request-presigner": "3.1042.0",
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.1",
     "@codemirror/lang-markdown": "^6.5.2",

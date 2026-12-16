@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { listEditableDossiers } from "@/lib/domain/dossiers";
 import { getCachedEntityList } from "@/lib/cache";
 import { GalleryGrid } from "./gallery-grid";
+import { GALLERY_SELECT, toGalleryItems } from "@/lib/gallery/items";
 import type { ClearanceLevel } from "@prisma/client";
 
 const PAGE_SIZE = 40;
@@ -28,16 +29,7 @@ export default async function GalleryPage() {
           { createdAt: "desc" },
         ],
         take: PAGE_SIZE + 1,
-        select: {
-          id: true,
-          title: true,
-          kind: true,
-          thumbnailUrl: true,
-          storageKey: true,
-          storageProvider: true,
-          canonicalDate: true,
-          createdAt: true,
-        },
+        select: GALLERY_SELECT,
       })
     ),
     getCachedEntityList(session.user.clearance as ClearanceLevel),
@@ -52,11 +44,7 @@ export default async function GalleryPage() {
   );
 
   const hasMore = assets.length > PAGE_SIZE;
-  const items = assets.slice(0, PAGE_SIZE).map((a) => ({
-    ...a,
-    canonicalDate: a.canonicalDate?.toISOString() ?? null,
-    createdAt: a.createdAt.toISOString(),
-  }));
+  const items = await toGalleryItems(assets.slice(0, PAGE_SIZE));
   const nextCursor = hasMore ? items[items.length - 1].id : null;
 
   return (

@@ -62,6 +62,10 @@ const clearance = auth.clearance;
 
 `VideoSceneTask` と `VideoSceneFile` も保護テーブル。Task → 親 Asset、File → Task の存在チェックを 4 操作の RLS で行い、元動画の現在の機密で絞る。汎用 Asset に生成時点の機密を写す方式にはしない。読み書きは `withClearance`、依頼とワーカーの操作は admin / member。生成物は anyone / domain 公開のない専用 Drive フォルダに置き、公開 R2 や `finalizeDriveUpload` を通さない。配信はセッションまたは read キーによる認証と RLS を通した Range 応答だけ。アップロードしたファイルは Drive の appProperties と有効な lease の両方で検査する → [設計](./video-scenes-design.md)。
 
+## 動画の再生用コピー（R2 の非公開バケット）
+
+ギャラリーのビューアで再生する動画のコピー（720p・faststart の mp4）は、サムネイルの公開バケットではなく、**公開ドメインも r2.dev も付けない別のバケット**（`R2_VIDEO_BUCKET_NAME`）に置く。配るときは、閲覧者のクリアランスで `withClearance` を通して読めたアセットの `Asset.playbackKey` にだけ署名付き URL（6 時間）を付ける（`signPlaybackUrl`、`src/lib/r2/videos.ts`）。key そのものはクライアントに渡さない。ブラウザは署名付き URL で R2 に直接 Range 要求するので Vercel を通らない。URL を他人に渡すと期限まではその人も見られる（Drive の閲覧リンクと同じ程度の性質）。コピーは手元の `pnpm cli:video-playback` が作る → [設計](./video-playback-design.md)。
+
 ## 保護テーブル一覧
 
 以下のテーブルに RLS が設定されています。素の `prisma` でアクセスすると 0 行が返ります。

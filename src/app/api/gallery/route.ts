@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import { withClearance } from "@/lib/db";
 import { NextResponse } from "next/server";
+import { GALLERY_SELECT, toGalleryItems } from "@/lib/gallery/items";
 
 const PAGE_SIZE = 40;
 
@@ -44,21 +45,12 @@ export async function GET(request: Request) {
       ],
       take: PAGE_SIZE + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-      select: {
-        id: true,
-        title: true,
-        kind: true,
-        thumbnailUrl: true,
-        storageKey: true,
-        storageProvider: true,
-        canonicalDate: true,
-        createdAt: true,
-      },
+      select: GALLERY_SELECT,
     })
   );
 
   const hasMore = assets.length > PAGE_SIZE;
-  const items = assets.slice(0, PAGE_SIZE);
+  const items = await toGalleryItems(assets.slice(0, PAGE_SIZE));
   const nextCursor = hasMore ? items[items.length - 1].id : null;
 
   return NextResponse.json({ items, nextCursor });

@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Download, ExternalLink, Play, X, ZoomIn } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, ExternalLink, Loader2, Pause, Play, Volume2, VolumeX, X, ZoomIn } from "lucide-react";
 import { AddToDossier, QuickAddToLastDossier } from "@/components/add-to-dossier";
 import { formatDate } from "@/lib/utils";
 import type { GalleryItem } from "./gallery-types";
@@ -54,6 +54,14 @@ function downloadUrl(item: GalleryItem): string | null {
   return null;
 }
 
+/**
+ * ビューアの中で再生できるか。再生用コピー (非公開 R2 の 720p mp4) があるものだけ。
+ * ブラウザは署名付き URL で R2 に直接 Range 要求するので、Vercel の関数は中継しない
+ */
+function inlinePlayable(item: GalleryItem, failed: Set<string>): boolean {
+  return item.kind === "video" && !!item.playbackUrl && !failed.has(item.id);
+}
+
 function driveViewUrl(item: GalleryItem): string | null {
   if (item.storageProvider === "gdrive" && item.storageKey) {
     return `https://drive.google.com/file/d/${item.storageKey}/view`;
@@ -95,6 +103,8 @@ function newGesture(): Gesture {
  * - ピンチ・ダブルタップで拡大 (ビューアの中だけ。ページ全体は拡大しない)。拡大したら原寸に差し替える
  * - 1 回タップで上下の帯 (ボタン類) を隠す / 出す
  * - 戻る (Android の戻る・スワイプバック) で閉じる。履歴は開く側 (gallery-grid) が積む
+ * - 再生用コピーのある動画はその場で再生する。タップで再生 / 一時停止、シークは下の帯 (指の操作の外) で行う。
+ *   ほかの写真へ送ったら止める (今の 1 枚にしか <video> を置かない)
  */
 export function GalleryViewer({
   items,
@@ -124,6 +134,11 @@ export function GalleryViewer({
   const [fullLoaded, setFullLoaded] = useState<Set<string>>(() => new Set());
   const [natural, setNatural] = useState<Record<string, { w: number; h: number }>>({});
   const [vp, setVp] = useState({ w: 0, h: 0 });
+  /** 再生が始まった動画 (それまではサムネイルを見せておく) と、再生できなかった動画 */
+  const [videoShown, setVideoShown] = useState<string | null>(null);
+  const [videoPlaying, setVideoPlaying] = useState(false);
+  const [videoFailed, setVideoFailed] = useState<Set<string>>(() => new Set());
+  const videoRef = useRef<HTMLVideoElement>(null);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -172,10 +187,26 @@ export function GalleryViewer({
     return () => prev?.focus?.({ preventScroll: true });
   }, []);
 
-  // 写真を替えたら拡大を戻す
-  useEffect(() => {
+  // 写真を替えたら拡大を戻す。動画は前の 1 枚の <video> が外れるので止まる
+  // (描く前に戻す。次の 1 枚に前の動画の「読み込み中」が一瞬出ないように)
+  useLayoutEffect(() => {
     setZoom(NO_ZOOM);
+    setVideoShown(null);
+    setVideoPlaying(false);
   }, [index]);
+
+  /** タップで再生 / 一時停止。play() は指を離したその場で呼ぶ (iOS は遅らせると音付きで再生させない) */
+  const togglePlay = useCallback(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.paused || v.ended) {
+      v.play().catch(() => {
+        // 自動再生の制限などで断られたら、もう一度タップしてもらう
+      });
+    } else {
+      v.pause();
+    }
+  }, []);
 
   // 続きの読み込みと、前後 2 枚のサムネイルの先読み (R2 のものだけ。中継の転送量を増やさない)
   useEffect(() => {
@@ -209,6 +240,7 @@ export function GalleryViewer({
     (dir: 1 | -1) => {
       // 連打・キーの押しっぱなし: 前の送りを終えてから次へ (途中で消すと 1 枚も進まない)
       finishSlide();
+      videoRef.current?.pause();
       const { index: i, count, vp: v } = state.current;
       const target = i + dir;
       if (target < 0 || target >= count) return;
@@ -261,6 +293,13 @@ export function GalleryViewer({
     const my = Math.max(0, (f.h * s - v.h) / 2);
     return { s, x: Math.max(-mx, Math.min(mx, z.x)), y: Math.max(-my, Math.min(my, z.y)) };
   }, [fitted]);
+
+  /** 画面に収めた今の写真 (動画) の上を指したか。大きさが分からないうちは全体を写真とみなす */
+  function insideFitted(id: string, x: number, y: number): boolean {
+    const f = fitted(id);
+    const { cx, cy } = stageCenter();
+    return Math.abs(x - cx) <= f.w / 2 && Math.abs(y - cy) <= f.h / 2;
+  }
 
   const wantFull = useCallback((it: GalleryItem | undefined) => {
     if (!it || !fullUrl(it)) return;
@@ -410,6 +449,17 @@ export function GalleryViewer({
       return;
     }
     if (mode === "pending" && e.timeStamp - gs.startT < 400) {
+      // 再生できる動画は、動画の上のタップならダブルタップを待たずにその場で再生 / 一時停止する。
+      // 動画の外 (上下・左右の黒い所) のタップはこれまでどおり帯の出し入れ
+      const cur = items[i];
+      if (cur && inlinePlayable(cur, videoFailed) && z.s <= 1 && insideFitted(cur.id, e.clientX, e.clientY)) {
+        lastTap.current = null;
+        if (tapTimer.current) clearTimeout(tapTimer.current);
+        togglePlay();
+        // 帯を隠したまま動画に来たら、タップで帯 (シークバー・閉じる) も戻す
+        if (!uiVisible) setUiVisible(true);
+        return;
+      }
       handleTap(e.clientX, e.clientY, e.timeStamp);
     }
   }
@@ -558,7 +608,38 @@ export function GalleryViewer({
                     onLoad={() => setFullLoaded((s) => new Set(s).add(it.id))}
                   />
                 )}
-                {it.kind === "video" && isCurrent && (
+                {/* 動画: サムネイルの上に重ね、再生が始まったら見せる (それまではサムネイルのまま) */}
+                {isCurrent && inlinePlayable(it, videoFailed) && (
+                  <video
+                    key={it.id}
+                    ref={videoRef}
+                    src={it.playbackUrl!}
+                    playsInline
+                    preload="metadata"
+                    className="absolute max-w-full max-h-full object-contain pointer-events-none"
+                    style={{
+                      opacity: videoShown === it.id ? 1 : 0,
+                      width: natural[it.id] ? fitted(it.id).w : undefined,
+                      height: natural[it.id] ? fitted(it.id).h : undefined,
+                    }}
+                    onPlay={() => setVideoPlaying(true)}
+                    onPlaying={() => setVideoShown(it.id)}
+                    onPause={() => setVideoPlaying(false)}
+                    onEnded={() => setVideoPlaying(false)}
+                    onError={() => {
+                      // 署名の期限切れ・コピーが消えた: Drive で再生に戻す
+                      setVideoPlaying(false);
+                      setVideoShown(null);
+                      setVideoFailed((s) => new Set(s).add(it.id));
+                    }}
+                  />
+                )}
+                {isCurrent && videoPlaying && videoShown !== it.id && (
+                  <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                    <Loader2 size={36} className="animate-spin text-white/80" />
+                  </span>
+                )}
+                {it.kind === "video" && isCurrent && !videoPlaying && (
                   <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
                     <span className="flex h-16 w-16 items-center justify-center rounded-full bg-black/50 text-white backdrop-blur-sm">
                       <Play size={30} className="ml-1" />
@@ -620,6 +701,9 @@ export function GalleryViewer({
         fullState={!full ? "none" : fullLoaded.has(item.id) ? "loaded" : fullWanted.has(item.id) ? "loading" : "idle"}
         onWantFull={wantFull}
         editableDossiers={editableDossiers}
+        inlineVideo={inlinePlayable(item, videoFailed)}
+        videoRef={videoRef}
+        onTogglePlay={togglePlay}
       />
     </div>
   );
@@ -631,12 +715,19 @@ const InfoBar = memo(function InfoBar({
   fullState,
   onWantFull,
   editableDossiers,
+  inlineVideo,
+  videoRef,
+  onTogglePlay,
 }: {
   item: GalleryItem;
   visible: boolean;
   fullState: "none" | "idle" | "loading" | "loaded";
   onWantFull: (item: GalleryItem) => void;
   editableDossiers: EditableDossier[];
+  /** ビューアの中で再生している動画か (再生用コピーがあり、読み込みに失敗していない) */
+  inlineVideo: boolean;
+  videoRef: React.RefObject<HTMLVideoElement | null>;
+  onTogglePlay: () => void;
 }) {
   const dl = downloadUrl(item);
   const drive = driveViewUrl(item);
@@ -648,8 +739,9 @@ const InfoBar = memo(function InfoBar({
     >
       <p className="text-white text-sm font-medium line-clamp-2">{item.title || "(無題)"}</p>
       <p className="text-white/60 text-xs mt-0.5">{formatDate(item.canonicalDate ?? item.createdAt)}</p>
+      {inlineVideo && <VideoControls key={item.id} videoRef={videoRef} onTogglePlay={onTogglePlay} />}
       <div className="flex flex-wrap items-center gap-2 mt-3">
-        {item.kind === "video" && drive && (
+        {item.kind === "video" && !inlineVideo && drive && (
           <a
             href={drive}
             target="_blank"
@@ -712,3 +804,99 @@ const InfoBar = memo(function InfoBar({
     </div>
   );
 });
+
+function formatTime(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return "0:00";
+  const s = Math.floor(sec);
+  const m = Math.floor(s / 60);
+  const h = Math.floor(m / 60);
+  const ss = String(s % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m % 60).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
+
+/**
+ * 動画の再生ボタン・シークバー・音。写真の帯 (指で送る・閉じる) の外に置き、シークの横なぞりで写真が送られないようにする。
+ * 進み具合で描き直すのはこの部品だけ (下の帯全体は描き直さない)
+ */
+function VideoControls({
+  videoRef,
+  onTogglePlay,
+}: {
+  videoRef: React.RefObject<HTMLVideoElement | null>;
+  onTogglePlay: () => void;
+}) {
+  const [t, setT] = useState(0);
+  const [dur, setDur] = useState(0);
+  const [paused, setPaused] = useState(true);
+  const [muted, setMuted] = useState(false);
+  const [buffering, setBuffering] = useState(false);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const sync = () => {
+      setT(v.currentTime);
+      setDur(Number.isFinite(v.duration) ? v.duration : 0);
+      setPaused(v.paused || v.ended);
+      setMuted(v.muted);
+    };
+    const onWaiting = () => setBuffering(true);
+    const onReady = () => setBuffering(false);
+    sync();
+    const events = ["timeupdate", "durationchange", "loadedmetadata", "play", "pause", "ended", "volumechange", "seeked"];
+    for (const ev of events) v.addEventListener(ev, sync);
+    v.addEventListener("waiting", onWaiting);
+    v.addEventListener("playing", onReady);
+    v.addEventListener("canplay", onReady);
+    return () => {
+      for (const ev of events) v.removeEventListener(ev, sync);
+      v.removeEventListener("waiting", onWaiting);
+      v.removeEventListener("playing", onReady);
+      v.removeEventListener("canplay", onReady);
+    };
+  }, [videoRef]);
+
+  return (
+    <div className="flex items-center gap-2 mt-3 text-white">
+      <button
+        type="button"
+        onClick={onTogglePlay}
+        aria-label={paused ? "再生" : "一時停止"}
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 active:bg-white/30 [@media(hover:hover)]:hover:bg-white/25"
+      >
+        {paused ? <Play size={18} className="ml-0.5" /> : <Pause size={18} />}
+      </button>
+      <span className="w-10 shrink-0 text-right text-xs tabular-nums text-white/80">{formatTime(t)}</span>
+      <input
+        type="range"
+        min={0}
+        max={dur || 0}
+        step={0.1}
+        value={Math.min(t, dur || 0)}
+        disabled={!dur}
+        onChange={(e) => {
+          const v = videoRef.current;
+          if (!v) return;
+          v.currentTime = Number(e.target.value);
+          setT(v.currentTime);
+        }}
+        aria-label="再生位置"
+        className="h-1 min-w-0 flex-1 accent-white disabled:opacity-40"
+      />
+      <span className="w-10 shrink-0 text-xs tabular-nums text-white/60">
+        {buffering && !paused ? "…" : formatTime(dur)}
+      </span>
+      <button
+        type="button"
+        onClick={() => {
+          const v = videoRef.current;
+          if (v) v.muted = !v.muted;
+        }}
+        aria-label={muted ? "音を出す" : "消音"}
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full active:bg-white/20 [@media(hover:hover)]:hover:bg-white/10"
+      >
+        {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+      </button>
+    </div>
+  );
+}
