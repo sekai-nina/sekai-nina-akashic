@@ -46,6 +46,27 @@ pnpm cli:video-playback --apply               # 全部置く (--limit N / --asse
 
 下見の実測（ギャラリーの新しい 10 本）: 8 本は詰め直し、2 本は HEVC 1080x1920 で作り直し。出力は元の 115%（HEVC → H.264 は大きくなる）。
 
+## 毎日の自動実行（sekai の `video-playback.timer`）
+
+後から入った動画は、`sekai` のユーザーユニットが毎日 04:30 JST ごろ（最大 10 分ずらす）に `--gallery --apply --heartbeat --concurrency 1` で置く。対象はこれまでと同じ（ギャラリーに出る 100 MB 以下の動画）。
+
+- ユニットは `deploy/video-playback.service` / `.timer`（`~/.config/systemd/user/` に置く）。コードは専用のチェックアウト `~/akashic-video-playback`（`main`）、Node は nvm の v22.23.0
+- 鍵は `~/.config/akashic-video-playback/playback.env`（0600）。`DIRECT_URL`（`akashic_cli`。DDL 不可）・`DATABASE_URL`（`app_runtime`。ハートビートの `Job` を書く）・`R2_*` と `R2_VIDEO_BUCKET_NAME`・Drive は場面ワーカーと同じ `drive.readonly` の OAuth（`~/.config/akashic-video-scenes/drive-readonly.json` の値。読むだけで足りる）
+- **同時実行**: `Type=oneshot` なので、前の回が走っている間は timer が次を起こさない。手で `systemctl --user start video-playback` しても同じユニットなので重ならない（手元の Mac から同時に流しても、同じ key に同じ中身を上書きするだけ）
+- **失敗の残し方**: 出力は journald（`journalctl --user -u video-playback`。1 本 1 行と最後の「終わり」の集計）。終わりに `/status` の外部ワーカー `worker.video_playback` にハートビートを送る。要約の本数は **internal 以下の動画だけ**で数える（`/status` はログインした全員に見えるため。タイトルは載せない）。Drive の認証切れ（400 / 401）で 1 本も進まなかったとき・設定漏れ・DB や R2 の例外は error を送って終了コード 1（ユニットも failed）。error は `/status` で約 1 日、成功が 3 日無ければ途絶として error になり、Discord に流れる
+- **再試行**: Drive の一時的な失敗（400 / 401 / 403 / 429 / 5xx・通信）と中断は記録しないので、次の日に自動でやり直す。個々の動画のこの失敗だけなら ok のまま（ずっと 403 の動画が 1 本あるだけで毎日 error にしない）。100 MB 超・Drive に無い・ffmpeg が読めない・ffmpeg がメモリの上限などで殺されたものは `playbackError` を書いて外し、毎日はやり直さない（直したら手で `--retry-failed`）
+- 制限: `Nice=15`・`CPUQuota=100%`・`MemoryMax=1500M`（sekai の user@ は cpu / memory を委譲済みなので効く）・3 時間で打ち切り（SIGTERM。今の 1 本は記録せず次回へ回し、集計とハートビートを送ってから終わる）。作業ファイルは `PrivateTmp` に 1 本ずつ（100 MB 以下）落として消す
+
+```bash
+ssh sekai
+systemctl --user list-timers video-playback.timer     # 次の実行
+journalctl --user -u video-playback -n 50 --no-pager  # 直近のログ
+systemctl --user start video-playback                 # 今すぐ 1 回 (終わるまで戻らない)
+systemctl --user disable --now video-playback.timer   # 止める (再開は enable --now)
+# コードの更新 (main がこの CLI を変えたとき)
+cd ~/akashic-video-playback && git pull --ff-only && PATH=~/.nvm/versions/node/v22.23.0/bin:$PATH corepack pnpm install --frozen-lockfile && PATH=~/.nvm/versions/node/v22.23.0/bin:$PATH corepack pnpm db:generate
+```
+
 ## ビューア（`src/app/(main)/gallery/gallery-viewer.tsx`）
 
 - 再生用コピーのある動画は、今の 1 枚にだけ `<video playsInline preload="metadata">` をサムネイルの上に重ねる。再生が始まるまではサムネイル（= ポスター）を見せ、読み込み中はくるくるを出す
@@ -74,6 +95,6 @@ pnpm cli:video-playback --apply               # 全部置く (--limit N / --asse
 
 ## 残っていること
 
-- **新しく入った動画は自動では置かれない。** 今は CLI を流し直す。`sekai` の cron で `--apply` を回すか、取り込み時に置く仕組みは別途
+- 新しく入った動画は毎日 1 回置く（上の「毎日の自動実行」）。入ってから置かれるまで最大 1 日は「Drive で再生」のまま
 - アセットを消しても R2 のコピーは残る（サムネイルと同じ）。同じ SHA-256 を別のアセットが使っていることがあるので、消すなら参照が無いことを確かめてから
 - ギャラリー以外（アセット詳細・検索）の動画はまだ Drive で再生
