@@ -5,6 +5,7 @@ import { listEditableDossiers } from "@/lib/domain/dossiers";
 import { getCachedEntityList } from "@/lib/cache";
 import { GalleryGrid } from "./gallery-grid";
 import { GALLERY_SELECT, toGalleryItems } from "@/lib/gallery/items";
+import { galleryWhere } from "@/lib/gallery/filters";
 import type { ClearanceLevel } from "@prisma/client";
 
 const PAGE_SIZE = 40;
@@ -19,11 +20,8 @@ export default async function GalleryPage() {
   const [assets, entities, editableDossiers] = await Promise.all([
     withClearance(session.user.clearance, (tx) =>
       tx.asset.findMany({
-        where: {
-          kind: { in: ["image", "video"] },
-          thumbnailUrl: { not: null },
-          entities: { some: { entityId: NINA_ENTITY_ID } },
-        },
+        // 顔認識の絞り込みは既定でオン (ギャラリーは顔を見るためのもの。人物タグだけだと写っていない動画も出る)
+        where: galleryWhere({ entityIds: [NINA_ENTITY_ID], faceEntityId: NINA_ENTITY_ID }),
         orderBy: [
           { canonicalDate: { sort: "desc", nulls: "last" } },
           { createdAt: "desc" },

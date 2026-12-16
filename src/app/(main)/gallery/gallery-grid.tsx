@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useState, useRef, useCallback, useEffect } from "react";
-import { Loader2, Play } from "lucide-react";
+import { Loader2, Play, ScanFace } from "lucide-react";
 import { GalleryViewer } from "./gallery-viewer";
 import type { GalleryItem } from "./gallery-types";
 
@@ -55,6 +55,8 @@ export function GalleryGrid({
   const [loading, setLoading] = useState(false);
   const [lightbox, setLightbox] = useState<number | null>(null);
   const [filter, setFilter] = useState<FilterKey>("all");
+  // 顔認識で判定した顔があるものだけ。既定でオン (ページの初回の一覧も同じ条件で読んでいる)
+  const [faceOnly, setFaceOnly] = useState(true);
   const observerRef = useRef<HTMLDivElement>(null);
 
   const buildParams = useCallback(
@@ -67,12 +69,13 @@ export function GalleryGrid({
       if (entityIds.length > 0) params.set("entityIds", entityIds.join(","));
       if (filter === "image") params.set("kind", "image");
       if (filter === "video") params.set("kind", "video");
+      if (faceOnly && entityId) params.set("face", entityId);
       if (extra) {
         for (const [k, v] of Object.entries(extra)) params.set(k, v);
       }
       return params;
     },
-    [entityId, filter, filterOptions.blogEntityId, filterOptions.talkEntityId]
+    [entityId, faceOnly, filter, filterOptions.blogEntityId, filterOptions.talkEntityId]
   );
 
   const loadMore = useCallback(async () => {
@@ -117,7 +120,7 @@ export function GalleryGrid({
     return () => {
       cancelled = true;
     };
-  }, [filter, buildParams]);
+  }, [buildParams]);
 
   // Infinite scroll
   useEffect(() => {
@@ -172,6 +175,25 @@ export function GalleryGrid({
     <>
       {/* Filter chips */}
       <div className="mb-3 -mx-4 px-4 flex gap-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] md:mx-0 md:px-0 md:flex-wrap">
+        {entityId && (
+          <>
+            <button
+              type="button"
+              onClick={() => setFaceOnly((v) => !v)}
+              aria-pressed={faceOnly}
+              title={faceOnly ? "顔認識で判定したものだけ表示中 (押すとタグの付いたものすべて)" : "タグの付いたものすべてを表示中 (押すと顔認識で判定したものだけ)"}
+              className={`shrink-0 inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-sm transition-colors ${
+                faceOnly
+                  ? "bg-emerald-600 text-white"
+                  : "bg-slate-100 text-slate-600 active:bg-slate-300 [@media(hover:hover)]:hover:bg-slate-200"
+              }`}
+            >
+              <ScanFace size={15} />
+              顔認識
+            </button>
+            <span aria-hidden className="shrink-0 w-px my-1.5 bg-slate-300" />
+          </>
+        )}
         {visibleChips.map((chip) => (
           <button
             key={chip.key}
