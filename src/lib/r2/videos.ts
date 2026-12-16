@@ -1,0 +1,100 @@
+/**
+ * 動画の再生用コピーを置く、非公開の R2 バケット (docs/video-playback-design.md)。
+ *
+ * サムネイルのバケット (R2_BUCKET_NAME) は独自ドメインで誰にでも公開されている。動画はログインした人の
+ * クリアランスで絞りたいので、公開ドメインを付けない別のバケットに置き、配るときは RLS を通して読んだ
+ * アセットにだけ署名付き URL を付ける。ブラウザはその URL から R2 に直接 Range 要求するので、
+ * Vercel の関数は 1 バイトも中継しない (Fast Origin Transfer に課金されない)。
+ */
+import { createReadStream } from "fs";
+import { stat } from "fs/promises";
+import { S3Client, GetObjectCommand, HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+
+const R2_ACCOUNT_ID = process.env.R2_ACCOUNT_ID ?? "";
+const R2_ACCESS_KEY_ID = process.env.R2_ACCESS_KEY_ID ?? "";
+const R2_SECRET_ACCESS_KEY = process.env.R2_SECRET_ACCESS_KEY ?? "";
+const R2_VIDEO_BUCKET_NAME = process.env.R2_VIDEO_BUCKET_NAME ?? "";
+
+/** 署名した URL が使える長さ。ビューアを開いたまま置いておいても切れにくいように長めにとる */
+const SIGNED_URL_TTL_SEC = 6 * 60 * 60;
+/**
+ * 署名の時刻をこの幅で切り捨てる。同じ時間帯に開き直しても URL が変わらないので、
+ * ブラウザのキャッシュに残った分をもう一度取らずに済む。URL は少なくとも TTL − 幅 (5 時間) は使える
+ */
+const SIGNING_WINDOW_SEC = 60 * 60;
+
+let client: S3Client | null = null;
+
+function getClient(): S3Client {
+  if (!client) {
+    client = new S3Client({
+      region: "auto",
+      endpoint: `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+      credentials: { accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY },
+    });
+  }
+  return client;
+}
+
+/** 再生用バケットが使えるか。バケット名を決めていなければ、どの動画も Drive で再生する */
+export function isVideoPlaybackConfigured(): boolean {
+  return !!(R2_ACCOUNT_ID && R2_ACCESS_KEY_ID && R2_SECRET_ACCESS_KEY && R2_VIDEO_BUCKET_NAME);
+}
+
+export function videoPlaybackBucket(): string {
+  return R2_VIDEO_BUCKET_NAME;
+}
+
+/**
+ * 再生用コピーの key。中身 (元動画の SHA-256) で決めるので、同じ動画が複数のアセットにあっても 1 つで済み、
+ * 作り直しても同じ場所に上書きされる。SHA-256 が無い古いアセットはアセットの id を使う
+ */
+export function playbackKeyFor(asset: { id: string; sha256: string | null }): string {
+  const sha = asset.sha256?.trim().toLowerCase();
+  return sha && /^[0-9a-f]{64}$/.test(sha) ? `videos/sha256/${sha}.mp4` : `videos/asset/${asset.id}.mp4`;
+}
+
+/**
+ * 再生用コピーの署名付き URL。呼ぶ側は**閲覧者のクリアランスで読めたアセットにだけ**付けること
+ * (`withClearance` の中で読んだ行の playbackKey を渡す)。署名は手元の計算だけで、R2 には問い合わせない
+ */
+export async function signPlaybackUrl(key: string | null | undefined): Promise<string | null> {
+  if (!key || !isVideoPlaybackConfigured()) return null;
+  const nowSec = Math.floor(Date.now() / 1000);
+  const signingDate = new Date((nowSec - (nowSec % SIGNING_WINDOW_SEC)) * 1000);
+  return getSignedUrl(
+    getClient(),
+    new GetObjectCommand({ Bucket: R2_VIDEO_BUCKET_NAME, Key: key }),
+    { expiresIn: SIGNED_URL_TTL_SEC, signingDate }
+  );
+}
+
+/** 置いてある大きさ (バイト)。無ければ null */
+export async function headPlaybackObject(key: string): Promise<number | null> {
+  try {
+    const res = await getClient().send(new HeadObjectCommand({ Bucket: R2_VIDEO_BUCKET_NAME, Key: key }));
+    return res.ContentLength ?? 0;
+  } catch (err) {
+    const e = err as { name?: string; $metadata?: { httpStatusCode?: number } };
+    if (e.name === "NotFound" || e.$metadata?.httpStatusCode === 404) return null;
+    throw err;
+  }
+}
+
+/** 手元のファイルを再生用バケットに置く (CLI から。Vercel では使わない) */
+export async function uploadPlaybackFile(key: string, path: string): Promise<number> {
+  const { size } = await stat(path);
+  await getClient().send(
+    new PutObjectCommand({
+      Bucket: R2_VIDEO_BUCKET_NAME,
+      Key: key,
+      Body: createReadStream(path),
+      ContentLength: size,
+      ContentType: "video/mp4",
+      // 署名付き URL ごとにキャッシュされる。共有キャッシュには載せない
+      CacheControl: "private, max-age=86400",
+    })
+  );
+  return size;
+}

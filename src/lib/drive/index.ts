@@ -1,5 +1,7 @@
 import { google } from "googleapis";
 import { Readable } from "stream";
+import { pipeline } from "stream/promises";
+import { createWriteStream } from "fs";
 
 interface DriveUploadResult {
   fileId: string;
@@ -192,6 +194,18 @@ export async function downloadFromDrive(fileId: string, opts: { timeoutMs?: numb
     { responseType: "arraybuffer", ...(opts.timeoutMs ? { timeout: opts.timeoutMs } : {}) }
   );
   return Buffer.from(res.data as ArrayBuffer);
+}
+
+/**
+ * Drive のファイルを手元のファイルに書き出す (メモリに載せない)。手元で回す CLI 用で、Vercel では使わない
+ * (関数が中継すると Fast Origin Transfer に課金される。docs/performance.md)
+ */
+export async function downloadDriveFileToPath(fileId: string, path: string): Promise<void> {
+  const auth = getAuth();
+  if (!auth) throw new Error("Drive の認証情報がありません");
+  const drive = google.drive({ version: "v3", auth: auth as Parameters<typeof google.drive>[0]["auth"] });
+  const res = await drive.files.get({ fileId, alt: "media", supportsAllDrives: true }, { responseType: "stream" });
+  await pipeline(res.data as Readable, createWriteStream(path));
 }
 
 /**

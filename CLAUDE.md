@@ -199,7 +199,7 @@ src/
 | サービス | 用途 | 備考 |
 |---|---|---|
 | Supabase | Auth + Postgres | `src/lib/supabase/{client,server,admin}.ts` |
-| Cloudflare R2 | サムネイル等 | S3 互換。`isR2Configured()` で任意化 |
+| Cloudflare R2 | サムネイル等 (公開バケット)・動画の再生用コピー (非公開バケット `R2_VIDEO_BUCKET_NAME`、署名付き URL) | S3 互換。`isR2Configured()` / `isVideoPlaybackConfigured()` で任意化 → `docs/video-playback-design.md` |
 | Google Drive | 画像ソース | OAuth2（個人）/ サービスアカウント（共有ドライブ）の 2 方式 |
 | X (Twitter) | recent search | 有料プラン必須 |
 | OpenAI | 口コミ抽出（Structured Outputs）・ミーグリのスケッチ・今日の発見の食べ物アイコン（画像 API）・音声・動画の文字起こし（gpt-transcribe。`internal` 以下だけ送る） | 利用量は `/costs` に自己申告する（文字起こしは課金秒数） |
@@ -230,6 +230,7 @@ src/
 | `docs/ipad-instagram-worker.md` | Instagram story を iPad（Pushcut + Shortcuts）で取る仕組みと、ラッパー Shortcut の作り方 |
 | `docs/transcribe-design.md` | 音声・動画の文字起こし（OpenAI gpt-transcribe・15 分 cron・アセット詳細のボタン・機密は送らない）設計書 |
 | `docs/ocr-design.md` | 画像の OCR（Claude・15 分 cron・アセット詳細のボタン・子アセットの子アセット一覧の「選択して OCR」・機密は送らない）設計書 |
+| `docs/video-playback-design.md` | 動画のビューア内再生（720p のコピーを非公開 R2 に置き署名付き URL で直接再生・100 MB 以下だけ・`pnpm cli:video-playback`）設計書 |
 | `docs/face-design.md` | 顔認識（推論ワーカー sekai-nina-omokage・`/api/v1/faces/*`・閾値以上は `AssetEntity` を自動で付与・人の確認を優先する規則）設計書 |
 | `docs/tiktok-design.md` | TikTok 監視（`/admin/tiktok`・tiktok-watch bot・台帳 API・Discord 通知）設計書 |
 | `docs/article-tweets-design.md` | 新しい記事の告知ツイート（`/articles/tweets`・3 時間おきのキュー・OAuth 1.0a・`pnpm cli:x-authorize`）設計書 |
