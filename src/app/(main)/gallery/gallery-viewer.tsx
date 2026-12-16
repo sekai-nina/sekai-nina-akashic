@@ -105,6 +105,10 @@ function newGesture(): Gesture {
  * - 戻る (Android の戻る・スワイプバック) で閉じる。履歴は開く側 (gallery-grid) が積む
  * - 再生用コピーのある動画はその場で再生する。タップで再生 / 一時停止、シークは下の帯 (指の操作の外) で行う。
  *   ほかの写真へ送ったら止める (今の 1 枚にしか <video> を置かない)
+ * - 再生している間は上下の帯・前後のボタンをすべて隠し、動画だけを見せる。どこをタップしても一時停止して帯を戻す
+ *   (最後まで再生したときも戻す)。左右の送り・下に引いて閉じるは再生中もそのまま使える。
+ *   拡大したまま再生していても、タップは一時停止になる (止めてからダブルタップで戻す)。PC は Space / K でも止める。
+ *   iOS の全画面プレイヤー (webkitEnterFullscreen) は使わない。スワイプで次へ送れなくなるため
  */
 export function GalleryViewer({
   items,
@@ -138,6 +142,8 @@ export function GalleryViewer({
   const [videoShown, setVideoShown] = useState<string | null>(null);
   const [videoPlaying, setVideoPlaying] = useState(false);
   const [videoFailed, setVideoFailed] = useState<Set<string>>(() => new Set());
+  /** 再生の途中で読み込みを待っている (帯を隠している間はシークバーの「…」が見えないので、真ん中に出す) */
+  const [videoWaiting, setVideoWaiting] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
 
   const stageRef = useRef<HTMLDivElement>(null);
@@ -193,6 +199,7 @@ export function GalleryViewer({
     setZoom(NO_ZOOM);
     setVideoShown(null);
     setVideoPlaying(false);
+    setVideoWaiting(false);
   }, [index]);
 
   /** タップで再生 / 一時停止。play() は指を離したその場で呼ぶ (iOS は遅らせると音付きで再生させない) */
@@ -201,7 +208,9 @@ export function GalleryViewer({
     if (!v) return;
     if (v.paused || v.ended) {
       v.play().catch(() => {
-        // 自動再生の制限などで断られたら、もう一度タップしてもらう
+        // 自動再生の制限などで断られたら、帯を戻してもう一度タップしてもらう
+        setVideoPlaying(false);
+        setUiVisible(true);
       });
     } else {
       v.pause();
@@ -267,12 +276,17 @@ export function GalleryViewer({
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
       if (e.key === "Escape") close();
+      // 再生中は帯 (再生ボタン) が隠れるので、キーでも止められるようにする。ボタンの上の Space はボタンに任せる
+      if ((e.key === " " || e.key === "k") && !t?.closest("button, a") && videoRef.current) {
+        e.preventDefault();
+        togglePlay();
+      }
       if (e.key === "ArrowRight") go(1);
       if (e.key === "ArrowLeft") go(-1);
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [close, go]);
+  }, [close, go, togglePlay]);
 
   /** 今の写真が画面に収まったときの大きさ */
   const fitted = useCallback((id: string | undefined) => {
@@ -448,16 +462,23 @@ export function GalleryViewer({
       setZoom(clampZoom(z, id));
       return;
     }
+    const cur = items[i];
+    // 再生中は帯が無いので、どこをタップしても (長押しでも) 一時停止して帯を戻す (ダブルタップは待たない)
+    if (mode === "pending" && cur && inlinePlayable(cur, videoFailed) && videoPlaying) {
+      lastTap.current = null;
+      if (tapTimer.current) clearTimeout(tapTimer.current);
+      videoRef.current?.pause();
+      setUiVisible(true);
+      return;
+    }
     if (mode === "pending" && e.timeStamp - gs.startT < 400) {
       // 再生できる動画は、動画の上のタップならダブルタップを待たずにその場で再生 / 一時停止する。
       // 動画の外 (上下・左右の黒い所) のタップはこれまでどおり帯の出し入れ
-      const cur = items[i];
       if (cur && inlinePlayable(cur, videoFailed) && z.s <= 1 && insideFitted(cur.id, e.clientX, e.clientY)) {
         lastTap.current = null;
         if (tapTimer.current) clearTimeout(tapTimer.current);
+        // 再生が始まると帯は隠れる (showChrome)。止めたら onPause で戻る
         togglePlay();
-        // 帯を隠したまま動画に来たら、タップで帯 (シークバー・閉じる) も戻す
-        if (!uiVisible) setUiVisible(true);
         return;
       }
       handleTap(e.clientX, e.clientY, e.timeStamp);
@@ -530,7 +551,16 @@ export function GalleryViewer({
   const transition = animating ? `transform ${ANIM_MS}ms cubic-bezier(0.2, 0.8, 0.2, 1)` : "none";
   const slideStep = vp.w + SLIDE_GAP;
   const full = fullUrl(item);
-  const showChrome = uiVisible && zoom.s <= 1 && dy === 0 && !closing;
+  /** 今の 1 枚の動画を再生している (読み込み中を含む)。帯をすべて隠して動画だけを見せる */
+  const immersive = videoPlaying && inlinePlayable(item, videoFailed);
+  const showChrome = uiVisible && !immersive && zoom.s <= 1 && dy === 0 && !closing;
+  const pointerHandlers = { onPointerDown, onPointerMove, onPointerUp, onPointerCancel };
+  /** 動画を止めた・終わった・再生できなかったら情報とボタンを戻す */
+  const onVideoStopped = () => {
+    setVideoPlaying(false);
+    setVideoWaiting(false);
+    setUiVisible(true);
+  };
 
   return (
     <div
@@ -540,14 +570,11 @@ export function GalleryViewer({
       aria-modal="true"
       aria-label={item.title || "写真"}
     >
-      {/* 写真の帯 */}
+      {/* 写真の帯。左右はノッチ (横向き) を避ける。上下は縦長の写真・動画を画面いっぱいに出すため避けない */}
       <div
         ref={stageRef}
-        className="absolute inset-0 overflow-hidden touch-none"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerCancel}
+        className="absolute inset-y-0 left-[env(safe-area-inset-left)] right-[env(safe-area-inset-right)] overflow-hidden touch-none"
+        {...pointerHandlers}
         onWheel={onWheel}
         onContextMenu={(e) => e.preventDefault()}
       >
@@ -623,18 +650,23 @@ export function GalleryViewer({
                       height: natural[it.id] ? fitted(it.id).h : undefined,
                     }}
                     onPlay={() => setVideoPlaying(true)}
-                    onPlaying={() => setVideoShown(it.id)}
-                    onPause={() => setVideoPlaying(false)}
-                    onEnded={() => setVideoPlaying(false)}
+                    onPlaying={() => {
+                      setVideoShown(it.id);
+                      setVideoWaiting(false);
+                    }}
+                    onWaiting={() => setVideoWaiting(true)}
+                    onPause={onVideoStopped}
+                    // 最後まで再生したときに pause が来ないブラウザもあるので ended でも戻す
+                    onEnded={onVideoStopped}
                     onError={() => {
-                      // 署名の期限切れ・コピーが消えた: Drive で再生に戻す
-                      setVideoPlaying(false);
+                      // 署名の期限切れ・コピーが消えた: Drive で再生に戻す (帯の「Drive で再生」を見せる)
+                      onVideoStopped();
                       setVideoShown(null);
                       setVideoFailed((s) => new Set(s).add(it.id));
                     }}
                   />
                 )}
-                {isCurrent && videoPlaying && videoShown !== it.id && (
+                {isCurrent && videoPlaying && (videoShown !== it.id || videoWaiting) && (
                   <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
                     <Loader2 size={36} className="animate-spin text-white/80" />
                   </span>
@@ -651,10 +683,14 @@ export function GalleryViewer({
           );
         })}
       </div>
+      {/* 写真の帯の左右 (横向きのノッチの所)。ここから始めた指の操作も写真の帯と同じに扱う (ページの拡大もさせない) */}
+      <div className="absolute inset-y-0 left-0 w-[env(safe-area-inset-left)] touch-none" {...pointerHandlers} />
+      <div className="absolute inset-y-0 right-0 w-[env(safe-area-inset-right)] touch-none" {...pointerHandlers} />
 
-      {/* 上の帯 */}
+      {/* 上の帯。隠している間は inert にして、見えないボタンにフォーカスが残らないようにする */}
       <div
-        className={`absolute top-0 inset-x-0 flex items-center justify-between gap-2 bg-gradient-to-b from-black/60 to-transparent px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-8 transition-opacity duration-200 ${
+        inert={!showChrome}
+        className={`absolute top-0 inset-x-0 flex items-center justify-between gap-2 bg-gradient-to-b from-black/60 to-transparent pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-[max(0.5rem,env(safe-area-inset-top))] pb-8 transition-opacity duration-200 ${
           showChrome ? "opacity-100" : "opacity-0 pointer-events-none"
         }`}
       >
@@ -676,6 +712,7 @@ export function GalleryViewer({
       {hasPrev && (
         <button
           type="button"
+          inert={!showChrome}
           onClick={() => go(-1)}
           aria-label="前へ"
           className={`hidden [@media(hover:hover)]:flex absolute left-3 top-1/2 -translate-y-1/2 h-12 w-12 items-center justify-center rounded-full text-white/60 hover:text-white hover:bg-white/10 transition-opacity ${showChrome ? "" : "opacity-0 pointer-events-none"}`}
@@ -686,6 +723,7 @@ export function GalleryViewer({
       {hasNext && (
         <button
           type="button"
+          inert={!showChrome}
           onClick={() => go(1)}
           aria-label="次へ"
           className={`hidden [@media(hover:hover)]:flex absolute right-3 top-1/2 -translate-y-1/2 h-12 w-12 items-center justify-center rounded-full text-white/60 hover:text-white hover:bg-white/10 transition-opacity ${showChrome ? "" : "opacity-0 pointer-events-none"}`}
@@ -733,7 +771,8 @@ const InfoBar = memo(function InfoBar({
   const drive = driveViewUrl(item);
   return (
     <div
-      className={`absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/80 via-black/50 to-transparent px-4 pt-12 pb-[max(1rem,env(safe-area-inset-bottom))] transition-opacity duration-200 ${
+      inert={!visible}
+      className={`absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/80 via-black/50 to-transparent pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-12 pb-[max(1rem,env(safe-area-inset-bottom))] transition-opacity duration-200 ${
         visible ? "opacity-100" : "opacity-0 pointer-events-none"
       }`}
     >
