@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ARCHIVE_START, clampArchiveWindow, xSearchArchive, xSearchRecent } from "./x-search";
+import { ARCHIVE_MAX_REQUESTS, ARCHIVE_START, clampArchiveWindow, xSearchArchive, xSearchRecent } from "./x-search";
 
 describe("clampArchiveWindow", () => {
   const now = Date.parse("2026-12-16T00:00:00Z");
@@ -92,5 +92,24 @@ describe("xSearchRecent", () => {
     expect(u.pathname).toBe("/2/tweets/search/recent");
     expect(u.searchParams.get("max_results")).toBe("100");
     expect(u.searchParams.get("since_id")).toBe("123");
+  });
+});
+
+describe("xSearchArchive のリクエスト上限", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it("空のページが next_token 付きで続いても上限で止め、truncated にする", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => page([], "more"));
+    vi.stubGlobal("fetch", fetchMock);
+    const promise = xSearchArchive("#レポ", ARCHIVE_START, null, 1000, { bearerToken: "x" });
+    await vi.runAllTimersAsync();
+    const r = await promise;
+    expect(fetchMock).toHaveBeenCalledTimes(ARCHIVE_MAX_REQUESTS);
+    expect(r.tweets).toHaveLength(0);
+    expect(r.truncated).toBe(true);
   });
 });

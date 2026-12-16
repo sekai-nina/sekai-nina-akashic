@@ -65,6 +65,12 @@ export const DEFAULT_ARCHIVE_MAX_TWEETS = 1000;
 /** full-archive search が遡れる最古の時刻。start_time を省くと API は「30 日前」にするので明示する */
 export const ARCHIVE_START = "2006-03-21T00:00:00Z";
 
+/**
+ * full-archive search の 1 回の収集で叩くリクエスト数の上限。
+ * 期間が長く該当が疎だと、数件や 0 件のページが next_token 付きで続くことがあるため、件数とは別に止める。
+ */
+export const ARCHIVE_MAX_REQUESTS = 10;
+
 // --- query helpers ---
 
 function normalizeHashtags(raw: string[]): string[] {
@@ -216,7 +222,7 @@ export async function xSearchRecent(
   maxPages: number,
   opts: XSearchOptions = {}
 ): Promise<XTweet[]> {
-  const r = await xSearch("recent", query, startTime, endTime, maxPages * ENDPOINTS.recent.pageSize, opts);
+  const r = await xSearch("recent", query, startTime, endTime, maxPages * ENDPOINTS.recent.pageSize, maxPages, opts);
   return r.tweets;
 }
 
@@ -231,7 +237,7 @@ export async function xSearchArchive(
   maxTweets: number,
   opts: Omit<XSearchOptions, "sinceId"> = {}
 ): Promise<XSearchResult> {
-  return xSearch("all", query, startTime, endTime, maxTweets, opts);
+  return xSearch("all", query, startTime, endTime, maxTweets, ARCHIVE_MAX_REQUESTS, opts);
 }
 
 async function xSearch(
@@ -240,6 +246,7 @@ async function xSearch(
   startTime: string | null,
   endTime: string | null,
   maxTweets: number,
+  maxRequests: number,
   opts: XSearchOptions
 ): Promise<XSearchResult> {
   const { path, pageSize, minIntervalMs } = ENDPOINTS[endpoint];
@@ -264,11 +271,12 @@ async function xSearch(
   const tweets: XTweet[] = [];
   let nextToken: string | undefined;
   let lastRequestAt = 0;
+  let requests = 0;
   let truncated = false;
 
   while (true) {
     const remaining = maxTweets - tweets.length;
-    if (remaining <= 0) {
+    if (remaining <= 0 || requests >= maxRequests) {
       truncated ||= nextToken !== undefined;
       break;
     }
@@ -282,6 +290,7 @@ async function xSearch(
       await new Promise((r) => setTimeout(r, minIntervalMs - sinceLast));
     }
     lastRequestAt = Date.now();
+    requests += 1;
     const resp = await fetch(`${BASE_URL}${path}?${params.toString()}`, {
       headers,
     });

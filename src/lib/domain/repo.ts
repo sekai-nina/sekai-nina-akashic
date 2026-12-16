@@ -297,7 +297,7 @@ export interface FetchResult {
  * 1 回 maxTweets 件までで、超えたら truncated を返す (古い側が欠ける。期間を絞って作り直す)。
  *
  * ネットワーク重処理（画像 DL/変換/アップロード）はトランザクション外で行い、
- * DB 書き込みのみ短いトランザクションに収める。maxPages で有界（暴走防止）。
+ * DB 書き込みのみ短いトランザクションに収める。件数とリクエスト数で有界（暴走防止）。
  */
 export async function fetchCollection(
   collectionId: string,
