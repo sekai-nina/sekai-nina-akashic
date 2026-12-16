@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { withClearance } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { GALLERY_SELECT, toGalleryItems } from "@/lib/gallery/items";
+import { galleryWhere, parseGalleryParams } from "@/lib/gallery/filters";
 
 const PAGE_SIZE = 40;
 
@@ -13,28 +14,7 @@ export async function GET(request: Request) {
 
   const url = new URL(request.url);
   const cursor = url.searchParams.get("cursor");
-  const entityIdsParam =
-    url.searchParams.get("entityIds") ?? url.searchParams.get("entityId");
-  const entityIds = entityIdsParam
-    ? entityIdsParam.split(",").filter(Boolean)
-    : [];
-  const kindParam = url.searchParams.get("kind");
-
-  const where: Record<string, unknown> = {
-    thumbnailUrl: { not: null },
-  };
-
-  if (kindParam === "image" || kindParam === "video") {
-    where.kind = kindParam;
-  } else {
-    where.kind = { in: ["image", "video"] };
-  }
-
-  if (entityIds.length > 0) {
-    where.AND = entityIds.map((id) => ({
-      entities: { some: { entityId: id } },
-    }));
-  }
+  const where = galleryWhere(parseGalleryParams(url.searchParams));
 
   const assets = await withClearance(session.user.clearance, (tx) =>
     tx.asset.findMany({
