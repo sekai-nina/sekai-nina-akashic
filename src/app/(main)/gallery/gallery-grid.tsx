@@ -289,7 +289,7 @@ const MonthGrid = memo(function MonthGrid({
                   {item.kind === "video" && (
                     <span className="absolute bottom-1 right-1 flex items-center gap-0.5 bg-black/55 text-white text-[10px] leading-none px-1.5 py-1 rounded-full">
                       <Play size={10} className="fill-current" />
-                      動画
+                      {item.clip ? "切り抜き" : "動画"}
                     </span>
                   )}
                 </button>

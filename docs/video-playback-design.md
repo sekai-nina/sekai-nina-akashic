@@ -48,7 +48,7 @@ pnpm cli:video-playback --apply               # 全部置く (--limit N / --asse
 
 ## 毎日の自動実行（sekai の `video-playback.timer`）
 
-後から入った動画は、`sekai` のユーザーユニットが毎日 04:30 JST ごろ（最大 10 分ずらす）に `--gallery --apply --heartbeat --concurrency 1` で置く。対象はこれまでと同じ（ギャラリーに出る 100 MB 以下の動画）。
+後から入った動画は、`sekai` のユーザーユニットが毎日 04:30 JST ごろ（最大 10 分ずらす）に `--gallery --apply --heartbeat --concurrency 1` で置く。対象はこれまでと同じ（ギャラリーに出る 100 MB 以下の動画）。同じユニットの 2 つ目の `ExecStart` で、長い動画の場面の切り抜きも写す（`pnpm cli:scene-clips --apply`。[動画の場面の設計](./video-scenes-design.md#ギャラリーで切り抜きを見せる)）。
 
 - ユニットは `deploy/video-playback.service` / `.timer`（`~/.config/systemd/user/` に置く）。コードは専用のチェックアウト `~/akashic-video-playback`（`main`）、Node は nvm の v22.23.0
 - 鍵は `~/.config/akashic-video-playback/playback.env`（0600）。`DIRECT_URL`（`akashic_cli`。DDL 不可）・`DATABASE_URL`（`app_runtime`。ハートビートの `Job` を書く）・`R2_*` と `R2_VIDEO_BUCKET_NAME`・Drive は場面ワーカーと同じ `drive.readonly` の OAuth（`~/.config/akashic-video-scenes/drive-readonly.json` の値。読むだけで足りる）

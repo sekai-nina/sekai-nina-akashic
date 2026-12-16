@@ -82,8 +82,8 @@ export async function headPlaybackObject(key: string): Promise<number | null> {
   }
 }
 
-/** 手元のファイルを再生用バケットに置く (CLI から。Vercel では使わない) */
-export async function uploadPlaybackFile(key: string, path: string): Promise<number> {
+/** 手元のファイルを再生用バケットに置く (CLI から。Vercel では使わない)。場面の切り抜きの表紙 (jpeg) も置く */
+export async function uploadPlaybackFile(key: string, path: string, contentType = "video/mp4"): Promise<number> {
   const { size } = await stat(path);
   await getClient().send(
     new PutObjectCommand({
@@ -91,7 +91,7 @@ export async function uploadPlaybackFile(key: string, path: string): Promise<num
       Key: key,
       Body: createReadStream(path),
       ContentLength: size,
-      ContentType: "video/mp4",
+      ContentType: contentType,
       // 署名付き URL ごとにキャッシュされる。共有キャッシュには載せない
       CacheControl: "private, max-age=86400",
     })

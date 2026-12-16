@@ -9,6 +9,8 @@ EnvironmentFile=%h/.config/akashic-video-playback/playback.env
 Environment=PATH=%h/.nvm/versions/node/v22.23.0/bin:/usr/local/bin:/usr/bin:/bin
 ExecStartPre=/bin/sh -c 'for i in $(seq 60); do getent hosts oauth2.googleapis.com >/dev/null && exit 0; sleep 5; done; echo "ネットワークにつながらない" >&2; exit 1'
 ExecStart=%h/akashic-video-playback/node_modules/.bin/tsx src/cli/prepare-video-playback.ts --gallery --apply --heartbeat --concurrency 1
+# 長い動画の場面の切り抜きと表紙をギャラリー用に写す (作り直さずにそのまま写すだけ。docs/video-scenes-design.md)
+ExecStart=%h/akashic-video-playback/node_modules/.bin/tsx src/cli/prepare-scene-clips.ts --apply --concurrency 2
 TimeoutStartSec=3h
 Nice=15
 CPUQuota=100%

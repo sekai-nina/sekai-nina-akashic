@@ -99,6 +99,21 @@ python scripts/video-scene-worker.py --refs /path/to/refs-full.npz --max-jobs 1 
 
 `Asset.durationSec` は `GET /api/cron/video-durations`（`9,24,39,54 * * * *`）が、長さが空の gdrive の動画を 400 本ずつ Google Drive の `videoMediaMetadata.durationMillis` から埋める。ダウンロードせず、取り込み側（bot）も触らない。Drive が長さを持っていないもの（処理待ち・作れない形式、ファイルが無い）は 1 日おきに 3 回まで問い合わせ直し、それでも無ければ「長さ不明」のまま。一時的な失敗（5xx / 429）は回数に数えない。件数は `/status` の `cron.video_duration` のメッセージ（「長さ不明 N」）に出る。既存の動画は `pnpm cli:fill-video-durations --apply` で一度に埋める（既定は 50 本だけ問い合わせる下見）。多くが「長さ不明」に残るなら、sekai の場面ワーカーと同じ環境で ffprobe して埋める経路を足す。
 
+## ギャラリーで切り抜きを見せる
+
+ギャラリーは坂井新奈の顔を見るためのもので、3 分を超える動画（番組・配信）は大半の時間に本人が映っていない。そこで、場面の切り抜き（mp4）を非公開 R2 に写した動画は、ギャラリーでは元動画の 1 枚の代わりに**切り抜きを場面の順に並べる**（タイルの印は「切り抜き」）。ビューアの「元動画を開く」で `/video-scenes/:assetId?t=<場面の開始秒>` に飛ぶ。「詳細」と企画への追加は元動画のアセットに対して行う。
+
+- 写すのは `pnpm cli:scene-clips`（`src/cli/prepare-scene-clips.ts`。既定は下見、`--apply` で写す）。対象はギャラリーに出る動画（坂井新奈の人物タグとサムネイルがある）の、ready の分析の場面の切り抜き mp4 と、その表紙のスクショの縮小（`thumb-S…`、640px）。作り直さずに Drive から落として R2 の `scenes/<VideoSceneFile の id>.mp4|jpg` に PUT し、`VideoSceneFile.playbackKey` を書く。Vercel は通らない
+- バケットは動画の再生用コピーと同じ `R2_VIDEO_BUCKET_NAME`。配るときは `withClearance` で読めた行にだけ 6 時間の署名付き URL を付ける（`src/lib/gallery/items.ts`）。key は画面に渡さない
+- 毎日の実行は `deploy/video-playback.service` の 2 つ目の `ExecStart`（再生用コピーの後）。新しい場面は翌日の 04:30 JST ごろに写る。写す前の動画はギャラリーで元動画のまま出る
+- 写せなかった（Drive に無い・200 MB 超）ものは `playbackError` を書いて外す（`--retry-failed` でやり直す）。Drive の認証切れ・流量制限・5xx は書かずに次回へ回す
+- 顔認識の絞り込み（`docs/face-design.md`）は、切り抜きを写した動画も通す。長い動画は顔認識ワーカー（omokage）の対象外で FaceDetection がほぼ無い（切り抜きのある 97 本のうち 1 本）が、切り抜きは場面ワーカーが本人の顔を追って切り出したものなので。RLS 越しの一覧の中で場面の表を EXISTS で引くと 13〜52 秒かかったため、写した動画の id（約 100 個）を `prismaInternal` で読み（`src/lib/gallery/scene-clip-assets.ts`、1 時間キャッシュ）、一覧では `id IN (...)` にする。id 以外は返さず、一覧は閲覧者の RLS を通る
+- ページ送りはアセット単位のまま。切り抜きに開いた分だけ 1 ページの項目は 40 を超える
+
+2026-12-16 時点（本番を読むだけで数えた）: 切り抜きのある動画 97 本・切り抜き 3,088 本（15 GB、最大 63 MB）・表紙の縮小 3,088 枚（239 MB）。R2 は約 15.3 GB 増え、再生用コピーと合わせて月 $0.2〜0.3 程度（無料枠 10 GB を超えた分が $0.015 / GB・月）。取り出しは無料。
+
+出す順番: (1) 本番にマイグレーション `20261218000000_video_scene_file_playback` を当てる（**コードより先**。ギャラリーが `playbackKey` を select する） (2) コードを出す（写すまでは今までどおり元動画が出る） (3) sekai の `~/akashic-video-playback` を pull し、ユニットを入れ替えて `pnpm cli:scene-clips` で下見 → `--apply`。
+
 ## 適用順と検証
 
 1. migration `20261116000000_video_scene_tasks` と両テーブルへの GRANT を、承認後に適用する。

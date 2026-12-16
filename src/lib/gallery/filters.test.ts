@@ -19,6 +19,28 @@ describe("galleryWhere", () => {
     ]);
   });
 
+  it("切り抜きを写した動画は顔認識の結果が無くても通す", () => {
+    const where = galleryWhere({ entityIds: ["nina"], faceEntityId: "nina", sceneClipAssetIds: ["v1", "v2"] });
+    expect(where.AND).toEqual([
+      { entities: { some: { entityId: "nina" } } },
+      {
+        OR: [
+          {
+            faceDetections: {
+              some: {
+                OR: [
+                  { status: "auto", predictedEntityId: "nina" },
+                  { status: "confirmed", confirmedEntityId: "nina" },
+                ],
+              },
+            },
+          },
+          { id: { in: ["v1", "v2"] } },
+        ],
+      },
+    ]);
+  });
+
   it("顔認識を切ればタグだけで絞る", () => {
     const where = galleryWhere({ entityIds: ["nina", "blog"], kind: "video" });
     expect(where.kind).toBe("video");

@@ -47,6 +47,7 @@
     "cli:food-icons": "tsx src/cli/food-icons.ts",
     "cli:fill-video-durations": "tsx src/cli/fill-video-durations.ts",
     "cli:video-playback": "tsx src/cli/prepare-video-playback.ts",
+    "cli:scene-clips": "tsx src/cli/prepare-scene-clips.ts",
     "cli:x-authorize": "tsx src/cli/x-authorize.ts"
   },
   "prisma": {

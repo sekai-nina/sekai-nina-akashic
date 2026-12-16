@@ -14,14 +14,24 @@ export interface GalleryFilter {
   entityIds: string[];
   kind?: "image" | "video" | null;
   faceEntityId?: string | null;
+  /**
+   * 顔認識の絞り込みで、FaceDetection が無くても通す動画 (場面の切り抜きを写したもの。`getSceneClipAssetIds`)。
+   * 長い動画は顔認識ワーカーの対象外なので、これが無いと切り抜きがほぼ出ない
+   */
+  sceneClipAssetIds?: string[];
 }
 
-export function galleryWhere({ entityIds, kind, faceEntityId }: GalleryFilter): Prisma.AssetWhereInput {
+export function galleryWhere({
+  entityIds,
+  kind,
+  faceEntityId,
+  sceneClipAssetIds = [],
+}: GalleryFilter): Prisma.AssetWhereInput {
   const and: Prisma.AssetWhereInput[] = entityIds.map((id) => ({
     entities: { some: { entityId: id } },
   }));
   if (faceEntityId) {
-    and.push({
+    const byFace: Prisma.AssetWhereInput = {
       faceDetections: {
         some: {
           OR: [
@@ -30,7 +40,8 @@ export function galleryWhere({ entityIds, kind, faceEntityId }: GalleryFilter): 
           ],
         },
       },
-    });
+    };
+    and.push(sceneClipAssetIds.length > 0 ? { OR: [byFace, { id: { in: sceneClipAssetIds } }] } : byFace);
   }
   return {
     kind: kind ? kind : { in: ["image", "video"] },
