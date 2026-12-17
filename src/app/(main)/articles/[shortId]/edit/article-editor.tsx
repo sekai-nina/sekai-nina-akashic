@@ -20,10 +20,12 @@ import { FootnoteAuditWarnings } from "../footnote-audit-warnings";
 import { TagInput } from "./tag-input";
 import { PlacePicker, type PlaceOption, type PlaceVisit } from "./place-picker";
 import { SourceViewer } from "./source-viewer";
+import { NumberControl } from "./number-control";
 import { MarkdownEditor, type MarkdownEditorHandle } from "./markdown-editor";
 import { ArticlePanel } from "./article-panel";
 import type { ArticleBacklink } from "@/lib/articles/related";
 import { footnoteRefsInBody, nextSourceNo, unreferencedSourceIds } from "@/lib/articles/footnotes";
+import { nextFreeSourceNo, type NumberedSource } from "@/lib/articles/source-numbering";
 import type { WikiLinkCandidate } from "@/lib/articles/wiki-link-complete";
 import { isListArticle } from "@/lib/articles/list-article";
 
@@ -113,6 +115,32 @@ export function ArticleEditor({
     reservedRef.current = typeof next === "function" ? next(reservedRef.current) : next;
     setReservedSourcesState(reservedRef.current);
   };
+  /** 未反映の出典に付けた番号。保存で本文の後に反映済みにする */
+  const [numberedSources, setNumberedSourcesState] = useState<NumberedSource[]>([]);
+  const numberedRef = useRef(numberedSources);
+  const setNumberedSources = (next: NumberedSource[]) => {
+    numberedRef.current = next;
+    setNumberedSourcesState(next);
+  };
+  const numberOf = (id: string) => numberedSources.find((n) => n.id === id)?.sourceNo ?? null;
+  /**
+   * 未反映の出典に次の空き番号を付ける。既存の番号は変えない。本文にまだ ^[n] が無ければカーソル位置に入れる
+   * (先に ^[n] を書いてから押したときは入れない)。続けて押されても重ならないよう ref の最新で数える
+   */
+  const numberSource = (id: string) => {
+    if (numberedRef.current.some((n) => n.id === id)) return;
+    const sourceNo = nextFreeSourceNo([
+      ...sources.map((x) => x.sourceNo),
+      ...reservedRef.current.map((x) => x.sourceNo),
+      ...numberedRef.current.map((x) => x.sourceNo),
+    ]);
+    setNumberedSources([...numberedRef.current, { id, sourceNo }]);
+    if (!footnoteRefsInBody(values.body).includes(sourceNo)) {
+      setTab("edit");
+      editorRef.current?.insertAtCursor(`^[${sourceNo}]`);
+    }
+  };
+  const unnumberSource = (id: string) => setNumberedSources(numberedRef.current.filter((n) => n.id !== id));
   /** 右の欄に出しているもの。出典 (id) か記事パネル。どちらでもなければ frontmatter の欄 */
   const [side, setSide] = useState<{ kind: "source"; id: string } | { kind: "articles" } | null>(null);
   const openSourceId = side?.kind === "source" ? side.id : null;
@@ -133,6 +161,7 @@ export function ArticleEditor({
     JSON.stringify(places) !== JSON.stringify(initialPlaces) ||
     JSON.stringify(related) !== JSON.stringify(initialRelated) ||
     reservedSources.length > 0 ||
+    numberedSources.length > 0 ||
     reviewed;
   useEffect(() => {
     if (!changed) return;
@@ -158,10 +187,10 @@ export function ArticleEditor({
   function showPreview() {
     setTab("preview");
     // 本文と予約中の記事出典が変わっていなければ使い回す
-    const key = `${values.body}\u0000${reservedSources.map((r) => r.sourceNo).join(",")}\u0000${JSON.stringify(places)}`;
+    const reservedNos = [...reservedSources.map((r) => r.sourceNo), ...numberedSources.map((n) => n.sourceNo)];
+    const key = `${values.body}\u0000${reservedNos.join(",")}\u0000${JSON.stringify(places)}`;
     if (previewedBody.current === key) return;
     const body = values.body;
-    const reservedNos = reservedSources.map((r) => r.sourceNo);
     requestedBody.current = body;
     startPreview(async () => {
       try {
@@ -227,6 +256,7 @@ export function ArticleEditor({
         name="articleSources"
         value={JSON.stringify(reservedSources.map(({ shortId: s, sourceNo }) => ({ shortId: s, sourceNo })))}
       />
+      <input type="hidden" name="numberedSources" value={JSON.stringify(numberedSources)} />
 
       {/* 本文 */}
       <div className="min-w-0">
@@ -259,6 +289,7 @@ export function ArticleEditor({
           knownSourceNos={[
             ...sources.flatMap((x) => (x.sourceNo != null && x.status !== "pending" ? [x.sourceNo] : [])),
             ...reservedSources.map((x) => x.sourceNo),
+            ...numberedSources.map((x) => x.sourceNo),
           ]}
           className={cn(tab !== "edit" && "hidden")}
           ref={editorRef}
@@ -294,7 +325,17 @@ export function ArticleEditor({
         {openSourceId && (
           <SourceViewer
             shortId={shortId}
-            sources={sources}
+            sources={sources.map((x) => ({
+              id: x.id,
+              label: x.label,
+              sourceNo: x.sourceNo ?? numberOf(x.id),
+              pending: x.status === "pending" && x.sourceNo == null,
+              numbered: numberOf(x.id) != null,
+            }))}
+            onNumber={numberSource}
+            onUnnumber={unnumberSource}
+            inBody={(n) => footnoteRefsInBody(values.body).includes(n)}
+            disabled={isSaving}
             openId={openSourceId}
             onOpen={setOpenSourceId}
             onClose={() => setOpenSourceId(null)}
@@ -596,7 +637,7 @@ export function ArticleEditor({
                     className="w-full flex items-baseline gap-1.5 text-left rounded px-1 -mx-1 hover:bg-slate-50"
                   >
                     <span className="font-mono text-slate-400 shrink-0 w-7">
-                      {s.sourceNo != null ? `[${s.sourceNo}]` : "—"}
+                      {s.sourceNo != null ? `[${s.sourceNo}]` : numberOf(s.id) != null ? `[${numberOf(s.id)}]` : "—"}
                     </span>
                     <span className="truncate hover:text-blue-700">{s.label || "(ラベルなし)"}</span>
                     {s.status !== "applied" && (
@@ -606,12 +647,21 @@ export function ArticleEditor({
                       <span className="shrink-0 ml-auto px-1 rounded bg-orange-100 text-orange-800">本文で使われていません</span>
                     )}
                   </button>
+                  {s.status === "pending" && s.sourceNo == null && (
+                    <NumberControl
+                      sourceNo={numberOf(s.id)}
+                      inBody={(n) => footnoteRefsInBody(values.body).includes(n)}
+                      onNumber={() => numberSource(s.id)}
+                      onUnnumber={() => unnumberSource(s.id)}
+                      disabled={isSaving}
+                    />
+                  )}
                 </li>
               ))}
             </ul>
           )}
           <p className="text-xs text-slate-400 mt-2">
-            押すと中身を横に出します。出典の追加・解除・反映と、本文で使われていない出典を外すのは詳細ページから行います
+            押すと中身を横に出します。未反映の出典は「番号を付ける」で本文の ^[n] とつなげます（保存で反映済みになります）。出典の追加・解除と、本文で使われていない出典を外すのは詳細ページから行います
           </p>
         </div>
         </div>
@@ -651,3 +701,4 @@ export function ArticleEditor({
     </form>
   );
 }
+

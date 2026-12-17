@@ -7,6 +7,7 @@ import { nextSortOrder, nextSourceNo } from "@/lib/articles/apply";
 import { paragraphsCiting, unreferencedSourceIds } from "@/lib/articles/footnotes";
 import type { WikiLinkCandidate } from "@/lib/articles/wiki-link-complete";
 import { articleSourceUrl, type ReservedArticleSource } from "@/lib/articles/source-article";
+import type { NumberedSource } from "@/lib/articles/source-numbering";
 import {
   bodyLinksTo,
   normalizeRelated,
@@ -647,11 +648,17 @@ export interface ApplyArticleSourceInput {
    * (RLS と `assertClearance` だけ)
    */
   maxClassification?: ClearanceLevel;
+  /**
+   * 振る脚注番号を指定する (編集画面で本文に `^[n]` を書いてから保存するとき)。省略時は
+   * `nextSourceNo` (既存の番号と本文の `^[n]` の最大 + 1)。指定した番号が既存の出典 (pending 以外)
+   * と重なれば `number_taken`。本文が既にその番号を参照していても構わない (それを繋ぐための指定)
+   */
+  sourceNo?: number;
   actor: ArticleActor;
 }
 
 type ApplyFailure =
-  | { reason: "not_found" | "not_pending" | "asset_missing" | "above_limit" }
+  | { reason: "not_found" | "not_pending" | "asset_missing" | "above_limit" | "number_taken" }
   /** 呼び出し側が読み直さずに再試行できるよう、衝突時は現在の `updatedAt` を添える */
   | { reason: "conflict"; currentUpdatedAt: Date };
 
@@ -762,10 +769,20 @@ async function applyArticleSourceTx(
         }
       }
 
-      const sourceNo = nextSourceNo(
-        article.sources.map((s) => s.sourceNo),
-        article.body,
-      );
+      if (
+        input.sourceNo != null &&
+        (!Number.isInteger(input.sourceNo) ||
+          input.sourceNo < 1 ||
+          article.sources.some((s) => s.sourceNo === input.sourceNo))
+      ) {
+        throw new ApplyAbort({ reason: "number_taken" });
+      }
+      const sourceNo =
+        input.sourceNo ??
+        nextSourceNo(
+          article.sources.map((s) => s.sourceNo),
+          article.body,
+        );
       const sortOrder = nextSortOrder(article.sources.map((s) => s.sortOrder));
 
       await tx.articleSource.update({
@@ -1446,6 +1463,66 @@ export async function checkReservedArticleSources(
     }),
   );
   return taken ? "number_taken" : null;
+}
+
+/**
+ * 編集画面で番号を予約した未反映の出典 (`NumberedSource`) を、本文を保存する前に確かめる。
+ * 後で断ると本文の `^[n]` だけが宛先なしで残るため (`checkReservedArticleSources` と同じ考え)。
+ *
+ * - この記事の未反映 (pending) の行で、操作者に見えるものだけ → それ以外は `not_pending`
+ * - 番号が既存の出典 (pending 以外) か、同じ保存で予約した記事出典と重なる → `number_taken`
+ */
+export async function checkNumberedSources(
+  shortId: string,
+  numbered: NumberedSource[],
+  reservedArticleNos: number[],
+  clearance: string,
+): Promise<"not_pending" | "number_taken" | null> {
+  if (!numbered.length) return null;
+  if (numbered.some((n) => reservedArticleNos.includes(n.sourceNo))) return "number_taken";
+  const [pending, taken] = await withClearance(clearance, (tx) =>
+    Promise.all([
+      tx.articleSource.count({
+        where: { id: { in: numbered.map((n) => n.id) }, article: { shortId }, status: ArticleSourceStatus.pending },
+      }),
+      tx.articleSource.count({
+        where: {
+          article: { shortId },
+          status: { not: ArticleSourceStatus.pending },
+          sourceNo: { in: numbered.map((n) => n.sourceNo) },
+        },
+      }),
+    ]),
+  );
+  if (pending !== numbered.length) return "not_pending";
+  return taken ? "number_taken" : null;
+}
+
+/**
+ * 番号を予約した未反映の出典を、指定の番号で反映済みにする。編集画面の保存から、
+ * 本文 (`^[n]` 入り) などの保存の後に返ってきた `updatedAt` で続けて呼ぶ。
+ * 1 件ずつ `applyArticleSource` を通す (classification のガード・監査ログ・dirty が同じに効く)。
+ * 途中で失敗したら、そこまでの分は反映済みのまま失敗を返す
+ */
+export async function applyNumberedSources(
+  shortId: string,
+  expectedUpdatedAt: Date,
+  numbered: NumberedSource[],
+  actor: ArticleActor,
+  clearance: string,
+): Promise<{ ok: true; applied: number; updatedAt: Date } | { ok: false; applied: number; reason: ApplyFailure["reason"] }> {
+  let updatedAt = expectedUpdatedAt;
+  let applied = 0;
+  for (const n of numbered) {
+    const r = await applyArticleSource(
+      { shortId, sourceId: n.id, expectedUpdatedAt: updatedAt, sourceNo: n.sourceNo, actor },
+      clearance,
+    );
+    if (!r.ok) return { ok: false, applied, reason: r.reason };
+    updatedAt = r.updatedAt;
+    applied++;
+  }
+  return { ok: true, applied, updatedAt };
 }
 
 export type SaveArticleSourceArticlesResult =

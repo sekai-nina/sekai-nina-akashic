@@ -125,6 +125,7 @@ export async function applyArticleSourceAction(
       not_found: "紐づけが見つかりません (削除されたか、クリアランスが足りません)",
       not_pending: "この紐づけは既に反映済みです",
       asset_missing: "元のアセットが削除されているため反映できません",
+      number_taken: "脚注番号が別の出典と重なりました。再読み込みしてください",
       above_limit: "この経路では反映できません",
       conflict: "別の保存か取り込みが先に入りました。再読み込みしてください",
     };

@@ -51,6 +51,9 @@ export async function POST(request: Request, { params }: Params) {
         return NextResponse.json({ error: "Article or source not found", reason: result.reason }, { status: 404 });
       case "not_pending":
         return NextResponse.json({ error: "Source is not pending", reason: result.reason }, { status: 409 });
+      // この経路は番号を指定しないので起きない (型の網羅のため)
+      case "number_taken":
+        return NextResponse.json({ error: "Source number is already taken", reason: result.reason }, { status: 409 });
       case "asset_missing":
         return NextResponse.json(
           { error: "Source has no asset (deleted after linking)", reason: result.reason },

@@ -5,11 +5,17 @@ import { ExternalLink, Loader2, X } from "lucide-react";
 import type { ArticleSourceContent } from "@/lib/domain/article-source-content";
 import { TEXT_TYPE_LABELS, cn } from "@/lib/utils";
 import { getSourceContentAction } from "./actions";
+import { NumberControl } from "./number-control";
 
 export interface SourceTab {
   id: string;
+  /** 付いている番号 (編集中に付けた番号を含む)。無ければ null */
   sourceNo: number | null;
   label: string;
+  /** 番号の無い未反映の出典 (番号を付けられる) */
+  pending?: boolean;
+  /** 編集中に番号を付けた (保存で反映済みになる) */
+  numbered?: boolean;
 }
 
 /**
@@ -22,12 +28,22 @@ export function SourceViewer({
   openId,
   onOpen,
   onClose,
+  onNumber,
+  onUnnumber,
+  inBody,
+  disabled,
 }: {
   shortId: string;
   sources: SourceTab[];
   openId: string;
   onOpen: (id: string) => void;
   onClose: () => void;
+  /** 番号の無い未反映の出典に番号を付ける / 取り消す */
+  onNumber?: (id: string) => void;
+  onUnnumber?: (id: string) => void;
+  /** 本文に ^[n] があるか */
+  inBody?: (n: number) => boolean;
+  disabled?: boolean;
 }) {
   const [cache, setCache] = useState<Record<string, ArticleSourceContent | null | Error>>({});
   const content = cache[openId];
@@ -62,6 +78,19 @@ export function SourceViewer({
         </button>
       </div>
 
+      {current?.pending && onNumber && onUnnumber && (
+        <div className="px-3 pb-2 border-b border-slate-100">
+          <NumberControl
+            className="ml-0"
+            sourceNo={current.numbered ? current.sourceNo : null}
+            inBody={inBody ?? (() => true)}
+            onNumber={() => onNumber(current.id)}
+            onUnnumber={() => onUnnumber(current.id)}
+            disabled={disabled}
+          />
+        </div>
+      )}
+
       {sources.length > 1 && (
         <div className="flex flex-wrap gap-1 px-3 py-2 border-b border-slate-100">
           {sources.map((s) => (
@@ -69,7 +98,7 @@ export function SourceViewer({
               key={s.id}
               type="button"
               onClick={() => onOpen(s.id)}
-              title={s.label}
+              title={s.pending && !s.numbered ? `${s.label} (番号なし)` : s.label}
               className={cn(
                 "h-6 min-w-7 px-1.5 rounded text-[11px] font-mono border",
                 s.id === openId
