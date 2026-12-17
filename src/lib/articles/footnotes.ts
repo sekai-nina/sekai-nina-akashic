@@ -218,3 +218,28 @@ export function nextSourceNo(existing: readonly (number | null)[], body: string)
   for (const n of footnoteRefsInBody(body)) if (n > max) max = n;
   return max + 1;
 }
+
+/**
+ * 本文のどこからも参照されていない出典を選ぶ。記事の出典一覧の「本文で使われていません」の印と、
+ * それを外す操作の判定に使う (外す側はサーバーで保存済みの本文に対してもう一度これを通す)。
+ *
+ * **迷ったら「使われている」に倒す。** 誤って外すと公開記事の脚注が宛先を失うので:
+ *
+ * - 本文に脚注が 1 つも無い記事は何も選ばない (`auditFootnotes` の未参照と同じ。記事全体が
+ *   出典から来ている形で、quote 記事はほぼこれ)
+ * - 番号の無い行 (`sourceNo` が null) は選ばない。手書きの古い記事は本文にリンクを直接書くので、
+ *   番号の有無では使われているか分からない。未反映 (pending) の紐づけは元から外せる
+ * - `^[n]` のほか、書き間違いの `[[n]]` と、出典の URL が本文にそのまま書かれているものも参照とみなす
+ */
+export function unreferencedSourceIds(
+  body: string,
+  sources: readonly { id: string; sourceNo: number | null; url?: string | null }[],
+): string[] {
+  const refs = footnoteRefsInBody(body);
+  const numeric = wikiLinkTargetsInBody(body).filter((t) => /^\d+$/.test(t)).map(Number);
+  if (refs.length === 0 && numeric.length === 0) return [];
+  const used = new Set([...refs, ...numeric]);
+  return sources
+    .filter((s) => s.sourceNo != null && !used.has(s.sourceNo) && !(s.url && s.url.trim() && body.includes(s.url.trim())))
+    .map((s) => s.id);
+}

@@ -4,7 +4,7 @@ import { logAudit } from "@/lib/domain/audit";
 import { createDossier, deleteDossier } from "@/lib/domain/dossiers";
 import { afterArticleSourcesAdded, afterArticleSourcesRemoved } from "@/lib/domain/article-dossier-sync";
 import { nextSortOrder, nextSourceNo } from "@/lib/articles/apply";
-import { paragraphsCiting } from "@/lib/articles/footnotes";
+import { paragraphsCiting, unreferencedSourceIds } from "@/lib/articles/footnotes";
 import type { WikiLinkCandidate } from "@/lib/articles/wiki-link-complete";
 import { articleSourceUrl, type ReservedArticleSource } from "@/lib/articles/source-article";
 import {
@@ -553,6 +553,88 @@ export async function removeArticleSource(id: string, clearance: string) {
   // 企画に残すと「反映待ち」に出るので、企画の写しも片付ける (#337)
   await afterArticleSourcesRemoved(removed.articleId, [removed]);
 }
+
+export type RemoveUnreferencedSourcesResult =
+  | { ok: true; removed: number; updatedAt: Date }
+  | { ok: false; reason: "not_found" | "conflict" | "referenced" };
+
+/**
+ * 本文のどこからも参照されていない出典 (反映済み・未解決) を記事から外す。
+ * 企画から作った記事を手で直して、使わなくなった素材の出典が残ったときのため。
+ *
+ * - 外すのは `ArticleSource` の行 (記事との紐づけ) だけ。アセット本体は触らない
+ * - **参照されているかはサーバーで保存済みの本文に対して判定し直す** (`unreferencedSourceIds`)。
+ *   `ids` のうち 1 件でも参照されていたら (画面が古い等) 何も消さずに `referenced` を返す
+ * - 楽観ロック: 画面を描いた時点の `Article.updatedAt`。本文の保存が割り込んでいたら `conflict`
+ * - frontmatter の `source` が変わる = push の出力が変わるので `dirty` / `editedAt` を立てる
+ * - 脚注番号は詰めない (本文の `^[n]` がずれるため)。空いた番号は次の反映で再利用されうるが、
+ *   本文が参照していない番号なので宛先は変わらない
+ * - 企画の写しは `removeArticleSource` と同じく片付ける (#337)
+ */
+export async function removeUnreferencedArticleSources(
+  input: { shortId: string; ids: string[]; expectedUpdatedAt: Date; actor: ArticleActor },
+  clearance: string,
+): Promise<RemoveUnreferencedSourcesResult> {
+  const ids = [...new Set(input.ids)];
+  if (ids.length === 0) return { ok: false, reason: "not_found" };
+  const result = await withClearance(clearance, async (tx) => {
+    const article = await tx.article.findUnique({
+      where: { shortId: input.shortId },
+      select: {
+        id: true,
+        body: true,
+        updatedAt: true,
+        sources: { select: { id: true, sourceNo: true, url: true, status: true } },
+      },
+    });
+    if (!article) return { ok: false as const, reason: "not_found" as const };
+    if (article.updatedAt.getTime() !== input.expectedUpdatedAt.getTime()) {
+      return { ok: false as const, reason: "conflict" as const };
+    }
+    const visible = new Set(article.sources.map((s) => s.id));
+    if (ids.some((id) => !visible.has(id))) return { ok: false as const, reason: "not_found" as const };
+    // pending は番号が無いので選ばれない (未反映の紐づけは removeArticleSource で外す)
+    const removable = new Set(
+      unreferencedSourceIds(
+        article.body,
+        article.sources.filter((s) => s.status !== ArticleSourceStatus.pending),
+      ),
+    );
+    if (ids.some((id) => !removable.has(id))) return { ok: false as const, reason: "referenced" as const };
+
+    const rows = await tx.articleSource.findMany({
+      where: { id: { in: ids }, articleId: article.id },
+      select: { id: true, sourceNo: true, assetId: true, url: true, refArticleId: true, excerpt: true, note: true },
+    });
+    const { count } = await tx.articleSource.deleteMany({ where: { id: { in: ids }, articleId: article.id } });
+    const [after] = await tx.article.updateManyAndReturn({
+      where: { id: article.id, updatedAt: input.expectedUpdatedAt },
+      data: { dirty: true, editedAt: new Date() },
+      select: { updatedAt: true },
+    });
+    // 読んでから書くまでに保存が入った。throw してトランザクションごと巻き戻す
+    if (!after || count !== ids.length) throw new RemoveUnreferencedConflict();
+    return { ok: true as const, articleId: article.id, rows, updatedAt: after.updatedAt };
+  }).catch((e: unknown) => {
+    if (e instanceof RemoveUnreferencedConflict) return { ok: false as const, reason: "conflict" as const };
+    throw e;
+  });
+  if (!result.ok) return result;
+
+  await auditArticle(input.actor, {
+    action: "article.source.remove_unreferenced",
+    targetType: "Article",
+    targetId: result.articleId,
+    metadata: {
+      shortId: input.shortId,
+      sources: result.rows.map((r) => ({ id: r.id, sourceNo: r.sourceNo, assetId: r.assetId, url: r.url })),
+    },
+  });
+  await afterArticleSourcesRemoved(result.articleId, result.rows);
+  return { ok: true, removed: result.rows.length, updatedAt: result.updatedAt };
+}
+
+class RemoveUnreferencedConflict extends Error {}
 
 export interface ApplyArticleSourceInput {
   shortId: string;
