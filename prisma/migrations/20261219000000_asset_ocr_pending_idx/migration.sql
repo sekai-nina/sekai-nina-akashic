@@ -11,5 +11,6 @@
 --
 -- schema.prisma では WHERE 付きの索引を書けないので migration だけで張る。`migrate diff` の出力に
 -- この索引の DROP が出ても捨てる。新しいテーブルではないので GRANT は要らない。
--- 頼まれた行だけが載るので索引は数十行で、張るのも一瞬で終わる。
+-- 頼まれた行だけが載るので索引は数十行で済む。ただし張るときは Asset 全体 (約 16.5 万行) を 1 回読み、その間は
+-- SHARE ロックで Asset への書き込み (取り込み・サムネイル・顔認識など) が待たされる。cron や bot の少ない時間に当てる。
 CREATE INDEX "Asset_ocr_pending_idx" ON "Asset"("ocrRequestedAt", "createdAt") WHERE "ocrRequestedAt" IS NOT NULL AND "ocrAt" IS NULL;
