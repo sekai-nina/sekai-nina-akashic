@@ -23,6 +23,13 @@ SHORT_SECONDS = 180
 # （確認する映像は動画の27%→38%）。docs/video-evidence-evaluation.md「ライブの手切りクリップ」
 SINGLE_HIT_SIM = .42
 SINGLE_HIT_DET = .55
+# 3 分以下の動画で本人が映っている割合がこれ以上なら、場面を動画全体の 1 つにする (丸ごと見せる)。
+# 未満なら本人の区間だけを切り抜く。docs/video-scenes-design.md「短い動画の切り抜き」
+SHORT_WHOLE_RATIO = .6
+# 短い動画の切り抜きの前後の余白と、つなぐ隙間・最短の長さ (秒)
+SHORT_PAD = 1.0
+SHORT_JOIN_GAP = 2.0
+SHORT_MIN_CLIP = 3.0
 
 
 def command(*args):
@@ -203,7 +210,40 @@ def different(a, b):
     return scene > .12 or face > .13 or pose > .12 or size > .08
 
 
-def make_plan(meta, desc, cuts, pauses):
+def short_windows(raw, duration):
+    """3 分以下の動画の本人の区間。前後に余白を付け、近い区間はつなぎ、短すぎる区間は前後に広げる。"""
+    windows = []
+    for group in raw:
+        start = max(0.0, group[0]["t"] - SHORT_PAD)
+        end = min(duration, group[-1]["t"] + SHORT_PAD)
+        if windows and start <= windows[-1][1] + SHORT_JOIN_GAP:
+            windows[-1][1] = max(end, windows[-1][1])
+        else:
+            windows.append([start, end])
+    widened = []
+    for start, end in windows:
+        if end - start < SHORT_MIN_CLIP:
+            grow = (SHORT_MIN_CLIP - (end - start)) / 2
+            start, end = max(0.0, start - grow), min(duration, end + grow)
+            # 動画の端で広げきれなかった分は反対側に足す
+            start, end = max(0.0, min(start, end - SHORT_MIN_CLIP)), min(duration, max(end, start + SHORT_MIN_CLIP))
+        if widened and start <= widened[-1][1]:
+            widened[-1][1] = max(end, widened[-1][1])
+        else:
+            widened.append([start, end])
+    return widened
+
+
+def nina_ratio(raw, duration, step):
+    """本人の区間 (2 秒以内の隙間はつないだもの) が動画に占める割合。区間の両端はコマの間隔の半分ずつ広げる。"""
+    if duration <= 0:
+        return 0.0
+    seconds = sum(min(duration, g[-1]["t"] + step / 2) - max(0.0, g[0]["t"] - step / 2) for g in raw)
+    return min(1.0, seconds / duration)
+
+
+def make_plan(meta, desc, cuts, pauses, short_clips=False):
+    """short_clips: 3 分以下でも、本人の割合が SHORT_WHOLE_RATIO 未満なら本人の区間を切り抜く (場面ワーカー)。"""
     frames = meta["frames"]
     duration = meta["duration"]
     hits, uncertain = [], 0
@@ -227,6 +267,10 @@ def make_plan(meta, desc, cuts, pauses):
         else:
             raw.append([hit])
     windows = []
+    ratio = nina_ratio(raw, duration, meta.get("step", .25 if duration <= SHORT_SECONDS else .5))
+    clip_short = short_clips and duration <= SHORT_SECONDS and bool(raw) and ratio < SHORT_WHOLE_RATIO
+    if clip_short:
+        windows = short_windows(raw, duration)
     if duration > SHORT_SECONDS:
         for group in raw:
             first, last = group[0]["t"], group[-1]["t"]
@@ -281,7 +325,8 @@ def make_plan(meta, desc, cuts, pauses):
             clips.append({"number": i, "start": round(start, 2), "end": round(end, 2), "posterTime": poster["t"], "score": max(h["score"] for h in contents), "shots": [s["number"] for s in related]})
     for s in chosen:
         del s["desc"]
-    return {"duration": duration, "short": duration <= SHORT_SECONDS, "shots": chosen, "clips": clips, "uncertainFrames": uncertain, "rawSegments": len(raw), "pauses": pauses, "cuts": cuts}
+    return {"duration": duration, "short": duration <= SHORT_SECONDS, "shortClips": clip_short, "ninaRatio": round(ratio, 4),
+            "shots": chosen, "clips": clips, "uncertainFrames": uncertain, "rawSegments": len(raw), "pauses": pauses, "cuts": cuts}
 
 
 def extract(src, target, t, crop=None):

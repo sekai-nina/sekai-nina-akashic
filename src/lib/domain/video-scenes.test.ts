@@ -81,7 +81,7 @@ describe("ワーカーの期限と生成物の検査", () => {
   });
   it("直接取得用のDrive ID・実容量と再開用の版を認可済みclaimに返す", async () => {
     mocks.getDriveFileMeta.mockResolvedValue({ sha256: "a".repeat(64), size: 9_000_000_000 });
-    mocks.tx.videoSceneTask.update.mockResolvedValue({ id: "task", asset: { title: "動画", classification: "internal", fileSize: 800_000_000, storageKey: "private-drive-key", updatedAt: new Date("2026-11-20T00:00:00Z") } });
+    mocks.tx.videoSceneTask.update.mockResolvedValue({ id: "task", asset: { title: "動画", classification: "internal", fileSize: 800_000_000, storageKey: "private-drive-key", updatedAt: new Date("2026-11-20T00:00:00Z"), entities: [] } });
     const result = await claimSceneTask(actor);
     expect(result?.asset.sourceRevision).toMatch(/^[a-f0-9]{64}$/);
     expect(result?.asset.sourceSha256).toBe("a".repeat(64));
@@ -89,6 +89,13 @@ describe("ワーカーの期限と生成物の検査", () => {
     expect(result?.asset.sourceBytes).toBe(9_000_000_000);
     expect(result?.asset).not.toHaveProperty("storageKey");
     expect(result?.asset).not.toHaveProperty("updatedAt");
+    expect(result?.asset).not.toHaveProperty("entities");
+    expect(result?.asset.keepWholeShort).toBe(false);
+  });
+  it("トークは短くても丸ごと 1 場面にするよう claim で指示する", async () => {
+    mocks.getDriveFileMeta.mockResolvedValue({ sha256: "a".repeat(64), size: 1_000_000 });
+    mocks.tx.videoSceneTask.update.mockResolvedValue({ id: "task", asset: { title: "トーク", classification: "internal", fileSize: 1_000_000, storageKey: "k", updatedAt: new Date("2026-11-20T00:00:00Z"), entities: [{ entityId: "talk" }] } });
+    expect((await claimSceneTask(actor))?.asset.keepWholeShort).toBe(true);
   });
   it("同じ依頼の正しい生成物だけで ready にできる", async () => {
     mocks.tx.videoSceneTask.findUnique.mockResolvedValue(task());
