@@ -33,7 +33,7 @@ class SyncTests(unittest.TestCase):
             argv = ["sync", "--omokage-root", str(root), "--out", str(out),
                     "--continuation-cache-dir", str(cache), "--max-age-hours", "0"]
             with patch.object(sync.sys, "argv", argv), patch.dict(os.environ, {"AKASHIC_FACE_KEY": "ak_test"}), \
-                    patch.object(sync, "references", return_value=[]) as fetch, \
+                    patch.object(sync, "sync_store", return_value="full") as fetch, \
                     patch.object(sync, "arrays", return_value={"ids": [], "negative_ids": []}), \
                     patch.object(sync, "save"), patch("builtins.print"):
                 sync.main()
@@ -54,7 +54,7 @@ class SyncTests(unittest.TestCase):
             def fake_save(path, values):
                 path.write_bytes(b"saved")
             with patch.object(sync.sys, "argv", argv), patch.dict(os.environ, {"AKASHIC_FACE_KEY": "ak_test"}), \
-                    patch.object(sync, "references", return_value=[]) as fetch, \
+                    patch.object(sync, "sync_store", return_value="full") as fetch, \
                     patch.object(sync, "arrays", return_value={"ids": [], "negative_ids": []}), \
                     patch.object(sync, "save", side_effect=fake_save), patch("builtins.print"):
                 sync.main()
@@ -78,7 +78,7 @@ class SyncTests(unittest.TestCase):
             out.write_bytes(b"old")
             argv = ["sync", "--omokage-root", d, "--out", str(out)]
             with patch.object(sync.sys, "argv", argv), patch.dict(os.environ, {"AKASHIC_FACE_KEY": "ak_test"}), \
-                    patch.object(sync, "references", side_effect=TimeoutError()):
+                    patch.object(sync, "sync_store", side_effect=TimeoutError()):
                 with self.assertRaises(TimeoutError):
                     sync.main()
             self.assertFalse(sync.synced_stamp(out).exists())
@@ -126,22 +126,132 @@ class SyncTests(unittest.TestCase):
             self.assertEqual(list(rows), [{"id": "b"}])
 
     def test_positive_negative_and_incompatible_references(self):
-        members = types.ModuleType("omokage.members")
-        members.resolve = lambda name: types.SimpleNamespace(entity_id="nina")
-        members.by_entity_id = lambda eid: eid == "nina"
         embedding = base64.b64encode(np.ones(512, dtype="<f4").tobytes()).decode()
         common = {"modelVersion": "buffalo_l@3:video1", "embedding": embedding}
-        with tempfile.TemporaryDirectory() as d, patch.dict("sys.modules", {"omokage.members": members}):
+        with tempfile.TemporaryDirectory() as d, patch.dict("sys.modules", {"omokage.members": fake_members()}):
             root = Path(d)
             (root / "data").mkdir()
             for name in ("refs.npz", "refs-labels.npz"):
                 np.savez(root / "data" / name, names=np.array(["nina"]), embeddings=np.ones((1, 512)))
-            result = sync.arrays(root, [{**common, "entityId": "nina", "negativeEntityId": "nina"},
-                                       {**common, "negativeEntityId": "nina"},
-                                       {**common, "modelVersion": "different", "entityId": "nina"}])
+            entries = [sync.reference_entry(item) for item in (
+                {**common, "entityId": "nina", "negativeEntityId": "nina"},
+                {**common, "negativeEntityId": "nina"},
+                {**common, "modelVersion": "different", "entityId": "nina"},
+                {**common, "entityId": "other"},
+                {**common, "entityId": "nina", "embedding": None})]
+            self.assertEqual([e[:2] if e else None for e in entries], [(True, "nina"), (False, "nina"), None, None, None])
+            result = sync.arrays(root, [e for e in entries if e])
             self.assertEqual(len(result["ids"]), 3)
             self.assertEqual(len(result["negative_ids"]), 1)
             self.assertEqual(result["matrix"].shape, (3, 512))
+
+
+def fake_members():
+    members = types.ModuleType("omokage.members")
+    members.resolve = lambda name: types.SimpleNamespace(entity_id="nina")
+    members.by_entity_id = lambda eid: eid == "nina"
+    return members
+
+
+EMB = base64.b64encode(np.ones(512, dtype="<f4").tobytes()).decode()
+DAY = 24 * 3600
+
+
+def ref(i, updated, entity="nina", embedding=EMB):
+    return {"id": i, "entityId": entity, "negativeEntityId": None, "modelVersion": "buffalo_l@3",
+            "embedding": embedding, "updatedAt": updated}
+
+
+class FakeApi:
+    """reference_pages の代わり。呼ばれた引数を残し、ページを順に返す (Exception のページで止まる)"""
+
+    def __init__(self, *responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def __call__(self, base, key, updated_after=None, after=None):
+        self.calls.append({"updated_after": updated_after, "after": after})
+        pages = self.responses.pop(0)
+        for page in pages:
+            if isinstance(page, Exception):
+                raise page
+            yield page
+
+
+class StoreTests(unittest.TestCase):
+    def setUp(self):
+        patcher = patch.dict("sys.modules", {"omokage.members": fake_members()})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.state = Path(self.dir.name) / "refs.npz.items.npz"
+
+    def run_sync(self, store, api, now):
+        with patch.object(sync, "reference_pages", api):
+            return sync.sync_store(store, self.state, "https://example.test", "ak_test", now=now)
+
+    def test_first_sync_is_full_then_diffs_until_a_day_passes(self):
+        now = sync.parse_iso("2026-12-16T03:00:00Z")
+        store = sync.ReferenceStore()
+        api = FakeApi([([ref("a", "2026-12-16T00:00:00.000Z"), ref("b", "2026-12-16T01:00:00.000Z")], "b"),
+                       ([ref("c", "2026-12-16T02:00:00.000Z")], None)])
+        self.assertEqual(self.run_sync(store, api, now), "full")
+        self.assertEqual(sorted(store.items), ["a", "b", "c"])
+        self.assertEqual(api.calls, [{"updated_after": None, "after": None}])
+        # 全件の後の差分は、取り始めた時刻 (から余裕を引いたもの) から
+        self.assertEqual(store.cursor, sync.iso(now - sync.FULL_START_MARGIN_SEC))
+        store.save(self.state)
+        store = sync.ReferenceStore.load(self.state)
+        self.assertEqual(sorted(store.items), ["a", "b", "c"])
+
+        # 差分: b を手本から外し (embedding が null)、d を足す
+        latest = "2026-12-17T00:00:00.000Z"
+        api = FakeApi([([ref("b", "2026-12-16T23:00:00.000Z", embedding=None), ref("d", latest)], None)])
+        self.assertEqual(self.run_sync(store, api, now + 3600), "diff")
+        self.assertEqual(sorted(store.items), ["a", "c", "d"])
+        self.assertEqual(api.calls[0]["updated_after"],
+                         sync.iso(now - sync.FULL_START_MARGIN_SEC - sync.DIFF_OVERLAP_SEC))
+        self.assertEqual(store.cursor, latest)
+
+        # 1 日たったら全件を取り直す (消えた顔も落ちる)
+        api = FakeApi([([ref("a", "2026-12-16T00:00:00.000Z")], None)])
+        self.assertEqual(self.run_sync(store, api, now + DAY), "full")
+        self.assertEqual(sorted(store.items), ["a"])
+
+    def test_interrupted_full_resumes_from_the_next_page(self):
+        now = sync.parse_iso("2026-12-16T03:00:00Z")
+        store = sync.ReferenceStore()
+        api = FakeApi([([ref("a", "2026-12-16T00:00:00.000Z")], "a"), OSError("HTTP 500")])
+        with self.assertRaises(OSError):
+            self.run_sync(store, api, now)
+        saved = sync.ReferenceStore.load(self.state)
+        self.assertEqual((sorted(saved.items), saved.full_after), (["a"], "a"))
+        self.assertEqual(saved.cursor, "")
+
+        api = FakeApi([([ref("b", "2026-12-16T01:00:00.000Z")], None)])
+        self.assertEqual(self.run_sync(saved, api, now + 720), "full")
+        self.assertEqual(api.calls, [{"updated_after": None, "after": "a"}])
+        self.assertEqual(sorted(saved.items), ["a", "b"])
+        # 差分の起点は最初に取り始めた時刻のまま (止まっていた間に変わった顔も拾う)
+        self.assertEqual(saved.cursor, sync.iso(now - sync.FULL_START_MARGIN_SEC))
+        self.assertEqual(saved.full_after, "")
+
+    def test_failed_diff_keeps_cursor_and_retries_next_time(self):
+        store = sync.ReferenceStore()
+        store.items = {"a": (True, "nina", np.ones(512, np.float32))}
+        store.cursor, store.full_at = "2026-12-16T00:00:00.000Z", sync.parse_iso("2026-12-16T00:00:00Z")
+        api = FakeApi([([ref("b", "2026-12-16T05:00:00.000Z")], "b"), OSError("HTTP 500")])
+        with self.assertRaises(OSError):
+            self.run_sync(store, api, store.full_at + 3600)
+        self.assertEqual(store.cursor, "2026-12-16T00:00:00.000Z")
+        self.assertFalse(self.state.exists())
+
+    def test_broken_state_falls_back_to_full(self):
+        self.state.write_bytes(b"broken")
+        with patch("builtins.print"):
+            store = sync.ReferenceStore.load(self.state)
+        self.assertEqual((store.items, store.cursor), ({}, ""))
 
 
 if __name__ == "__main__":
