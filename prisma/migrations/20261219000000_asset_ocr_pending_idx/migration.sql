@@ -1,0 +1,15 @@
+-- OCR の cron (`/api/cron/ocr`、15 分おき) の待ち行列用の部分索引。
+--
+-- `autoOcrWhere()` (src/lib/domain/ocr.ts) は kind = image / storageProvider = gdrive / storageKey IS NOT NULL / classification /
+-- ocrAt IS NULL / ocrRequestedAt IS NOT NULL / 人が入れた OCR の無いもの。頼まれた画像は全体で数十件しかないのに、
+-- これまでは gdrive の画像 約 8 万行を Asset_thumbnail_pending_idx から拾って本体を読んでから絞っていた。
+-- 本番で 1 回平均 9.6 秒、件数の数え直しも 1.2 秒かかっていた (2026-12-16、pg_stat_statements。3,100 回ずつ)。
+--
+-- 部分索引の条件は列の NULL かどうかだけにする。Prisma は enum を `CAST($n::text AS ...)` のパラメータで送るので、
+-- kind = 'image' などを条件に入れるとプランナが当てはまると証明できず、索引が使われない
+-- (20261112120000_asset_thumbnail_pending_idx と同じ理由)。並びは cron の ORDER BY (ocrRequestedAt, createdAt) に合わせる。
+--
+-- schema.prisma では WHERE 付きの索引を書けないので migration だけで張る。`migrate diff` の出力に
+-- この索引の DROP が出ても捨てる。新しいテーブルではないので GRANT は要らない。
+-- 頼まれた行だけが載るので索引は数十行で、張るのも一瞬で終わる。
+CREATE INDEX "Asset_ocr_pending_idx" ON "Asset"("ocrRequestedAt", "createdAt") WHERE "ocrRequestedAt" IS NOT NULL AND "ocrAt" IS NULL;
