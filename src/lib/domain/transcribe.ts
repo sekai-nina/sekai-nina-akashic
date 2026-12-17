@@ -214,13 +214,8 @@ export async function transcribeAndSaveAsInternal(asset: TargetAsset): Promise<T
  */
 export async function autoTranscribe(opts: { limit: number; budgetMs: number }): Promise<AutoTranscribeResult> {
   const startedAt = Date.now();
-  const where = autoTranscribeWhere();
-  const targets = await prismaInternal.asset.findMany({
-    where,
-    select: ASSET_SELECT,
-    orderBy: { createdAt: "desc" },
-    take: opts.limit,
-  });
+  const { candidateIds, rows: pending } = await pendingTranscribeTargets();
+  const targets = pending.slice(0, opts.limit).map(({ createdAt: _createdAt, ...asset }) => asset);
 
   const result: AutoTranscribeResult = { done: 0, empty: 0, failed: 0, retry: 0, stopped: false, remaining: 0 };
   for (const asset of targets) {
@@ -239,8 +234,35 @@ export async function autoTranscribe(opts: { limit: number; budgetMs: number }):
     } else if (outcome.text) result.done++;
     else result.empty++;
   }
-  result.remaining = await prismaInternal.asset.count({ where });
+  // 回した分は transcribedAt か transcript が付いて外れる。数え直しは最初に集めた本人の紐づきの ID の中だけで数える
+  result.remaining = candidateIds.length
+    ? await prismaInternal.asset.count({ where: { id: { in: candidateIds }, ...autoTranscribeWhere() } })
+    : 0;
   return result;
+}
+
+/**
+ * cron の待ち行列 (autoTranscribeWhere) を新しい順に全部返す (`rows`)。`candidateIds` は絞る前の本人の音声・動画の ID で、残りの数え直しに使う。トークは 1 日数件なので数は小さい。
+ *
+ * **坂井新奈の紐づき (AssetEntity) の側から引く。** autoTranscribeWhere を `Asset` にそのまま当てて
+ * `createdAt` 順に取ると、プランナは `Asset_createdAt_idx` を新しい順にたどる。未処理が無い (= ほとんどの時間) と
+ * 全 16.5 万行を読み切り、15 分おきの cron で 1 回平均 6.1 秒・件数の数え直しにも 0.9 秒かかっていた
+ * (2026-12-16、pg_stat_statements)。本人の音声・動画は約 1,000 本なので、先に ID を集めてから主キーで絞る。
+ * 条件は autoTranscribeWhere のまま (本人の紐づきは talkWhere がもともと要求している)。
+ * ORDER BY を DB に渡すと同じ計画に戻りうるので、並べ替えは手元でする。
+ */
+export async function pendingTranscribeTargets() {
+  const linked = await prismaInternal.assetEntity.findMany({
+    where: { entityId: NINA_ENTITY_ID, asset: { kind: { in: ["audio", "video"] } } },
+    select: { assetId: true },
+  });
+  const candidateIds = linked.map((r) => r.assetId);
+  if (candidateIds.length === 0) return { candidateIds, rows: [] };
+  const rows = await prismaInternal.asset.findMany({
+    where: { id: { in: candidateIds }, ...autoTranscribeWhere() },
+    select: { ...ASSET_SELECT, createdAt: true },
+  });
+  return { candidateIds, rows: rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()) };
 }
 
 /**

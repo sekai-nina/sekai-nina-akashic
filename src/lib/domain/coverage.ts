@@ -197,28 +197,44 @@ type DerivableSource = {
  * `|` 区切りの複数 LIKE を OR で結合した条件を作る（v2.2）。空要素は無視。
  * 例: "A%|B%" → `(col LIKE 'A%' OR col LIKE 'B%')`。null/空/全要素空なら null。
  * colSql は固定のカラム参照フラグメント（Prisma.sql`sr.publisher` 等）を渡す。
+ *
+ * `inline` のときはパターンをバインド変数でなく文字列リテラルとして埋め込む。プリペアドステートメントは
+ * 5 回目以降に汎用の計画へ切り替わることがあり、汎用の計画ではパターンの中身が見えないので
+ * `LIKE 'Talk%'` の前方一致に索引 (`SourceRecord_publisher_pattern_idx`) を使えなくなる。
+ * 埋め込むのは standard_conforming_strings が on (Postgres の既定) の前提で `'` を `''` に重ねるだけ。
  */
-function likeOrSql(colSql: Prisma.Sql, pattern: string | null | undefined): Prisma.Sql | null {
+function likeOrSql(colSql: Prisma.Sql, pattern: string | null | undefined, inline = false): Prisma.Sql | null {
   const parts = (pattern ?? "")
     .split("|")
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
   if (parts.length === 0) return null;
-  const ors = parts.map((p) => Prisma.sql`${colSql} LIKE ${p}`);
+  const ors = parts.map((p) =>
+    inline ? Prisma.sql`${colSql} LIKE ${Prisma.raw(sqlStringLiteral(p))}` : Prisma.sql`${colSql} LIKE ${p}`,
+  );
   return Prisma.sql`(${Prisma.join(ors, " OR ")})`;
+}
+
+/** 文字列を SQL の文字列リテラルにする (standard_conforming_strings = on 前提)。NUL は Postgres が受け付けないので落とす */
+export function sqlStringLiteral(s: string): string {
+  return `'${s.replace(/\u0000/g, "").replace(/'/g, "''")}'`;
 }
 
 /**
  * SourceRecord (別名 sr) の publisher/title に対するパターン条件を返す（`|` OR 対応）。
  * deriveItems と items エンリッチの両方で同じ絞り込みを共有するためエクスポートする。
+ * `inline` は likeOrSql を参照 (/status の鮮度チェックで、索引を確実に使わせるため)。
  */
-export function sourcePatternConds(ds: {
-  publisherPattern: string | null;
-  titlePattern: string | null;
-}): Prisma.Sql[] {
+export function sourcePatternConds(
+  ds: {
+    publisherPattern: string | null;
+    titlePattern: string | null;
+  },
+  opts: { inline?: boolean } = {},
+): Prisma.Sql[] {
   const out: Prisma.Sql[] = [];
-  const p = likeOrSql(Prisma.sql`sr.publisher`, ds.publisherPattern);
-  const t = likeOrSql(Prisma.sql`sr.title`, ds.titlePattern);
+  const p = likeOrSql(Prisma.sql`sr.publisher`, ds.publisherPattern, opts.inline);
+  const t = likeOrSql(Prisma.sql`sr.title`, ds.titlePattern, opts.inline);
   if (p) out.push(p);
   if (t) out.push(t);
   return out;

@@ -23,13 +23,15 @@
 
 ## パフォーマンス
 
-**画面・ボタンを重くするコードを書かない。ルールの正は `docs/performance.md`。** 特に次の 4 つ:
+**画面・ボタンを重くするコードを書かない。ルールの正は `docs/performance.md`。** 特に次のもの:
 
 - **大きいファイルを Vercel の関数で中継しない。** 関数が返したバイトは Fast Origin Transfer として課金される (約 $0.27/GB)。sekai などのワーカーには Drive のファイル ID を渡し、自分の `drive.readonly` の認証で直接取らせる (場面の元動画 #454・顔の元ファイル #465)。毎日 `/api/cron/vercel-transfer` が見張り、Vercel の支出上限は $50
 - Server Action で `revalidatePath` しているなら、クライアントで `router.refresh()` を重ねない (同じ画面を 2 回描く)。`invalidate*()` (タグの `"max"`) だけなら描き直しは返らないので、Action の中で `updateTag` (保存した値をすぐ見せる) か `refresh()` (`next/cache`) を呼ぶ
 - `withClearance` / `withSession` を `await` で縦に並べない・ループの中で `await` しない。独立なら `Promise.all`、まとめられるなら 1 トランザクション・`in` / `createMany` / `updateMany`
 - RLS 越しに大きな表を `_count` / `count` / `groupBy` しない。`prismaInternal` + `classificationFilterSql` + `unstable_cache`
 - 脇のパネルは `<Suspense>` で後から出す。詳細ページには自前の `loading.tsx`
+- **本番で `EXPLAIN ANALYZE` を手で流さない。** 計画を見るなら `ANALYZE` なしの `EXPLAIN`。ANALYZE は本当に実行するので、RLS 越しの重い問い合わせは 1 本で 50 秒 DB を占め、他のページを巻き込む (2026-12-16 に /faces・/inbox が 37〜73 秒待った)。実時間が要るならローカルの使い捨て Postgres で計る
+- 待ち行列を `Asset` 全体への `ORDER BY "createdAt" LIMIT` で探さない (空のとき全件を読み切る)。小さい候補の集合から ID を引くか、部分索引を張る
 
 直す前後は本番の Vercel metrics (GET / POST を分けて p90) と `[slow-tx]` ログで計る (手順は同じ文書)。
 

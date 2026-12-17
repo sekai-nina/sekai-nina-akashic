@@ -155,15 +155,43 @@ export async function claimSceneTask(user: Actor, onlyExport = false) {
     sourceDriveFileId: storageKey, sourceBytes: sourceMeta?.size ?? null } };
 }
 
-/** 常駐側が指定したときだけ、新しい本人関連の動画を 1 本ずつ先に処理する。 */
+/**
+ * 常駐側が指定したときだけ、新しい本人関連の動画を 1 本ずつ先に処理する。
+ *
+ * **候補は本人の紐づき (AssetEntity・確定した顔) の側から引く。** `Asset` に OR の EXISTS を付けて
+ * `createdAt` 順に 1 件を探すと、プランナは `Asset_createdAt_idx` を新しい順にたどる。未分析の動画が
+ * 無い (= ほとんどの時間) と全 16.5 万行を RLS の確認つきで読み切り、1 回 12 秒かかっていた
+ * (2026-12-16、sekai の 10 分おきの timer。pg_stat_statements で平均 7.4 秒・最長 32 秒)。
+ * 本人の動画は約 1,000 本なので、先に ID を集めてから主キーで絞る。条件は前と同じ (OR の和集合)。
+ */
 export async function discoverSceneTask(user: Actor) {
   requireSceneEditor(user);
-  const asset = await withClearance(user.clearance, (tx) => tx.asset.findFirst({ where: {
-    ...videoWhere,
-    OR: [{ entities: { some: { entityId: NINA_ENTITY_ID } } }, { faceDetections: { some: { confirmedEntityId: NINA_ENTITY_ID } } }],
-    videoSceneTasks: { none: { requestKey: { startsWith: `${SCENE_VERSION}:analyze:` } } },
-  }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true } }));
+  const asset = await nextDiscoverAsset(user.clearance);
   return asset ? requestSceneTask(user, asset.id) : null;
+}
+
+/** discover が次に分析を頼む動画 (本人に紐づき、まだこの版で分析していないもののうち最新)。無ければ null */
+export async function nextDiscoverAsset(clearance: string) {
+  return withClearance(clearance, async (tx) => {
+    // 1 本のトランザクションの中なので順に流す (並べても同じ接続で順番待ちになる)
+    const tagged = await tx.assetEntity.findMany({ where: { entityId: NINA_ENTITY_ID, asset: videoWhere }, select: { assetId: true } });
+    const faces = await tx.faceDetection.findMany({ where: { confirmedEntityId: NINA_ENTITY_ID, asset: videoWhere }, select: { assetId: true }, distinct: ["assetId"] });
+    const ids = [...new Set([...tagged, ...faces].map((r) => r.assetId))];
+    if (ids.length === 0) return null;
+    // ORDER BY + LIMIT 1 を DB に渡すと、プランナがまた createdAt の索引を逆にたどる計画を選びうる
+    // (候補が 1,000 本あると「すぐ見つかる」と見積もる)。未分析の行だけを主キーで引き、並べ替えは手元でする
+    const pending = await tx.asset.findMany({ where: {
+      id: { in: ids },
+      ...videoWhere,
+      videoSceneTasks: { none: { requestKey: { startsWith: `${SCENE_VERSION}:analyze:` } } },
+    }, select: { id: true, createdAt: true } });
+    return newestFirst(pending)[0] ?? null;
+  });
+}
+
+/** `ORDER BY "createdAt" DESC, id DESC` と同じ並び (id は Postgres の既定の照合順序と食い違わない英小文字と数字だけ) */
+export function newestFirst<T extends { id: string; createdAt: Date }>(rows: T[]): T[] {
+  return [...rows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
 }
 
 async function leased(tx: TransactionClient, taskId: string, token: string) {
