@@ -23,7 +23,7 @@ import { SourceViewer } from "./source-viewer";
 import { MarkdownEditor, type MarkdownEditorHandle } from "./markdown-editor";
 import { ArticlePanel } from "./article-panel";
 import type { ArticleBacklink } from "@/lib/articles/related";
-import { footnoteRefsInBody, nextSourceNo } from "@/lib/articles/footnotes";
+import { footnoteRefsInBody, nextSourceNo, unreferencedSourceIds } from "@/lib/articles/footnotes";
 import type { WikiLinkCandidate } from "@/lib/articles/wiki-link-complete";
 import { isListArticle } from "@/lib/articles/list-article";
 
@@ -41,6 +41,7 @@ interface SourceRef {
   sourceNo: number | null;
   status: ArticleSourceStatus;
   label: string;
+  url: string | null;
 }
 
 const INPUT =
@@ -117,6 +118,14 @@ export function ArticleEditor({
   const openSourceId = side?.kind === "source" ? side.id : null;
   const setOpenSourceId = (id: string | null) => setSide(id ? { kind: "source", id } : null);
   const editorRef = useRef<MarkdownEditorHandle>(null);
+
+  // 編集中の本文から参照されていない出典 (反映済み・未解決)。外すのは保存後に詳細ページで
+  const unreferencedNow = new Set(
+    unreferencedSourceIds(
+      values.body,
+      sources.filter((x) => x.status !== "pending"),
+    ),
+  );
 
   // 離脱時の警告。初期値との比較は雑でよい (JSON で足りる)
   const changed =
@@ -569,6 +578,11 @@ export function ArticleEditor({
               ))}
             </ul>
           )}
+          {unreferencedNow.size > 0 && (
+            <p className="mb-2 text-xs text-orange-800 bg-orange-50 border border-orange-200 rounded px-2 py-1.5">
+              本文で使われていない出典が {unreferencedNow.size} 件あります（編集中の本文で判定）。保存してから詳細ページの「記事から外す」で外せます
+            </p>
+          )}
           {sources.length === 0 ? (
             <p className="text-xs text-slate-400">出典なし</p>
           ) : (
@@ -588,13 +602,16 @@ export function ArticleEditor({
                     {s.status !== "applied" && (
                       <span className="shrink-0 text-slate-400">({ARTICLE_SOURCE_STATUS_LABELS[s.status]})</span>
                     )}
+                    {unreferencedNow.has(s.id) && (
+                      <span className="shrink-0 ml-auto px-1 rounded bg-orange-100 text-orange-800">本文で使われていません</span>
+                    )}
                   </button>
                 </li>
               ))}
             </ul>
           )}
           <p className="text-xs text-slate-400 mt-2">
-            押すと中身を横に出します。出典の追加・解除・反映は詳細ページから行います
+            押すと中身を横に出します。出典の追加・解除・反映と、本文で使われていない出典を外すのは詳細ページから行います
           </p>
         </div>
         </div>

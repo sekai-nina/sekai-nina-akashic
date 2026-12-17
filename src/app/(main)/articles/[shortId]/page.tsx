@@ -13,10 +13,11 @@ import {
   formatDate,
 } from "@/lib/utils";
 import { frontmatterExtraKeys } from "@/lib/articles/edit";
-import { auditFootnotes, footnoteRefsInBody } from "@/lib/articles/footnotes";
+import { auditFootnotes, footnoteRefsInBody, unreferencedSourceIds } from "@/lib/articles/footnotes";
 import { FootnoteAuditWarnings } from "./footnote-audit-warnings";
 import { ApplySource } from "./apply-source";
 import { RemoveSource } from "./remove-source";
+import { RemoveUnreferenced } from "./remove-unreferenced";
 import { UnpushedBadge } from "./unpushed-badge";
 import { SiteVisibility } from "./site-visibility";
 import { ArticleDossier } from "./article-dossier";
@@ -64,6 +65,15 @@ export default async function ArticleDetailPage({
   const tags = Array.isArray(article.tags) ? (article.tags as unknown[]).map(String) : [];
   const extraKeys = frontmatterExtraKeys(article);
   const unresolvedCount = article.sources.filter((s) => s.status === "unresolved").length;
+  // 本文のどこからも参照されていない出典 (反映済み・未解決)。外す操作の候補。
+  // 未反映 (pending) は番号が無いので入らない (別のボタンで外す)
+  const unreferenced = new Set(
+    unreferencedSourceIds(
+      article.body,
+      article.sources.filter((s) => s.status !== "pending"),
+    ),
+  );
+  const articleUpdatedAt = article.updatedAt.toISOString();
   const visits = await listArticlePlaces(article.id, session.user.clearance);
   const bodyHtml = await renderArticleBody(article.body, {
     wikilinks: titleIndex,
@@ -178,7 +188,15 @@ export default async function ArticleDetailPage({
           {unresolvedCount > 0 && (
             <span className="ml-2 text-amber-700 font-normal">未解決 {unresolvedCount} 件</span>
           )}
+          {unreferenced.size > 0 && (
+            <span className="ml-2 text-orange-700 font-normal">本文で使われていない {unreferenced.size} 件</span>
+          )}
         </h2>
+        {canEdit && unreferenced.size > 1 && (
+          <div className="mb-2">
+            <RemoveUnreferenced shortId={article.shortId} ids={[...unreferenced]} updatedAt={articleUpdatedAt} bulk />
+          </div>
+        )}
         <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-100">
           {article.sources.length === 0 && (
             <p className="px-4 py-6 text-center text-slate-400 text-sm">出典なし</p>
@@ -226,11 +244,21 @@ export default async function ArticleDetailPage({
                     反映は公開を決める操作なので、確認を挟む (ApplySource) */}
                 {canEdit && s.status === "pending" && (
                   <>
-                    <ApplySource id={s.id} shortId={article.shortId} updatedAt={article.updatedAt.toISOString()} />
+                    <ApplySource id={s.id} shortId={article.shortId} updatedAt={articleUpdatedAt} />
                     <RemoveSource id={s.id} shortId={article.shortId} />
                   </>
                 )}
+                {unreferenced.has(s.id) && (
+                  <span className="text-xs px-1.5 py-0.5 rounded bg-orange-100 text-orange-800">本文で使われていません</span>
+                )}
               </div>
+              {/* 反映済みの出典は本文の ^[n] と対応しているので、外せるのは本文が参照していないものだけ
+                  (サーバーが保存済みの本文で判定し直す) */}
+              {canEdit && unreferenced.has(s.id) && (
+                <div className="mt-2">
+                  <RemoveUnreferenced shortId={article.shortId} ids={[s.id]} updatedAt={articleUpdatedAt} />
+                </div>
+              )}
 
               {s.excerpt && (
                 <blockquote className="mt-2 pl-3 border-l-2 border-slate-200 text-sm text-slate-600">

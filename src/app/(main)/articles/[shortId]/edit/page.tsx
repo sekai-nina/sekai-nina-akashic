@@ -83,6 +83,7 @@ export default async function ArticleEditPage({
           sourceNo: s.sourceNo,
           status: s.status,
           label: s.asset?.title || s.refArticle?.title || s.label,
+          url: s.url,
         }))}
         initialPlaces={articlePlaces.map((p) => ({ placeId: p.id, certainty: p.certainty, certaintyNote: p.certaintyNote }))}
         placeOptions={places.map((p) => ({

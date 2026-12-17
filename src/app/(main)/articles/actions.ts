@@ -9,6 +9,7 @@ import {
   ArticleDossierError,
   ensureArticleDossier,
   removeArticleSource,
+  removeUnreferencedArticleSources,
   setArticleSiteVisibility,
 } from "@/lib/domain/articles";
 import { GithubApiError } from "@/lib/github/client";
@@ -58,6 +59,41 @@ export async function removeArticleSourceAction(id: string, shortId: string) {
   await removeArticleSource(id, user.clearance);
   revalidatePath("/articles");
   revalidatePath(`/articles/${shortId}`);
+}
+
+export type RemoveUnreferencedSourcesState = { error: string } | null;
+
+/**
+ * 本文で使われていない出典 (反映済み・未解決) を記事から外す。1 件でもまとめてでも同じ口。
+ * 参照されているかはサーバーが保存済みの本文で判定し直す (`removeUnreferencedArticleSources`)。
+ * 失敗は state で返す (本番の Server Action は throw した文言を伏せるため)
+ */
+export async function removeUnreferencedSourcesAction(
+  shortId: string,
+  ids: string[],
+  updatedAt: string,
+): Promise<RemoveUnreferencedSourcesState> {
+  const user = await requireRole(["admin", "member"]);
+  const expected = new Date(updatedAt);
+  if (Number.isNaN(expected.getTime()) || !Array.isArray(ids) || ids.some((id) => typeof id !== "string")) {
+    return { error: "ページが古いか壊れています。再読み込みしてください" };
+  }
+  const result = await removeUnreferencedArticleSources(
+    { shortId, ids, expectedUpdatedAt: expected, actor: { id: user.id } },
+    user.clearance,
+  );
+  if (!result.ok) {
+    const messages: Record<typeof result.reason, string> = {
+      not_found: "出典が見つかりません (削除されたか、クリアランスが足りません)。再読み込みしてください",
+      conflict: "別の保存か取り込みが先に入りました。再読み込みしてください",
+      referenced: "本文で使われている出典が含まれています。再読み込みしてください",
+    };
+    return { error: messages[result.reason] };
+  }
+  // 一覧・詳細・push 画面の「未 push」表示をまとめて更新する。企画の写しも片付くので企画も
+  revalidatePath("/articles", "layout");
+  invalidateDossiers();
+  return null;
 }
 
 export type ApplyArticleSourceState = { error: string };

@@ -5,6 +5,7 @@ import {
   footnoteRefsInBody,
   paragraphsCiting,
   parseBodySegments,
+  unreferencedSourceIds,
   wikiLinkTargetsInBody,
 } from "./footnotes";
 
@@ -199,5 +200,37 @@ describe("paragraphsCiting", () => {
 
   it("無ければ空", () => {
     expect(paragraphsCiting("本文", 1)).toEqual([]);
+  });
+});
+
+describe("unreferencedSourceIds", () => {
+  const src = (id: string, sourceNo: number | null, url: string | null = null) => ({ id, sourceNo, url });
+
+  it("本文の ^[n] に無い番号の出典だけを選ぶ", () => {
+    const body = "冒頭^[1]。\n\n次^[3]。";
+    expect(unreferencedSourceIds(body, [src("a", 1), src("b", 2), src("c", 3), src("d", 4)])).toEqual(["b", "d"]);
+  });
+
+  it("本文に脚注が 1 つも無い記事では何も選ばない (記事全体が出典から来ている形)", () => {
+    expect(unreferencedSourceIds("脚注の無い本文", [src("a", 1), src("b", 2)])).toEqual([]);
+  });
+
+  it("番号の無い出典は選ばない", () => {
+    expect(unreferencedSourceIds("本文^[1]", [src("a", 1), src("b", null)])).toEqual([]);
+  });
+
+  it("書き間違いの [[n]] も参照とみなす", () => {
+    expect(unreferencedSourceIds("本文^[1] と [[2]]", [src("a", 1), src("b", 2)])).toEqual([]);
+  });
+
+  it("出典の URL が本文に書かれていれば参照とみなす", () => {
+    const body = "本文^[1]\n\n![](https://x.com/aaa/status/111)";
+    expect(
+      unreferencedSourceIds(body, [src("a", 1), src("b", 2, "https://x.com/aaa/status/111"), src("c", 3, "https://example.com/z")]),
+    ).toEqual(["c"]);
+  });
+
+  it("^[1] が ^[12] の参照に化けない", () => {
+    expect(unreferencedSourceIds("本文^[12]", [src("a", 1), src("b", 12)])).toEqual(["a"]);
   });
 });
