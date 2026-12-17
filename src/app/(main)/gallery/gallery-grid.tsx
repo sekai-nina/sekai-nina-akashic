@@ -1,8 +1,10 @@
 "use client";
 
 import { memo, useState, useRef, useCallback, useEffect } from "react";
-import { Loader2, Play, ScanFace } from "lucide-react";
+import { Loader2, MonitorPlay, Play, ScanFace } from "lucide-react";
 import { GalleryViewer } from "./gallery-viewer";
+import { GallerySlideshow } from "./gallery-slideshow";
+import { unlockSlideshowMedia } from "./slideshow-media";
 import type { GalleryItem } from "./gallery-types";
 
 type FilterKey = "all" | "blog" | "talk" | "image" | "video";
@@ -163,6 +165,31 @@ export function GalleryGrid({
     return () => window.removeEventListener("popstate", onPop);
   }, [viewerOpen]);
 
+  // スライドショーもビューアと同じく履歴を 1 つ積んで開き、戻るで閉じる
+  const [slideshowQuery, setSlideshowQuery] = useState<string | null>(null);
+  const slideshowPushed = useRef(false);
+  const openSlideshow = useCallback(() => {
+    // 押したその場で動画・音声の要素を触っておく (iOS は操作の外で音付きの再生をさせない)
+    unlockSlideshowMedia();
+    window.history.pushState({ akashicGallerySlideshow: true }, "");
+    slideshowPushed.current = true;
+    setSlideshowQuery(buildParams().toString());
+  }, [buildParams]);
+  const closeSlideshow = useCallback(() => {
+    if (slideshowPushed.current) window.history.back();
+    else setSlideshowQuery(null);
+  }, []);
+  const slideshowOpen = slideshowQuery !== null;
+  useEffect(() => {
+    if (!slideshowOpen) return;
+    const onPop = () => {
+      slideshowPushed.current = false;
+      setSlideshowQuery(null);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [slideshowOpen]);
+
   const hasBlog = !!filterOptions.blogEntityId;
   const hasTalk = !!filterOptions.talkEntityId;
   const visibleChips = FILTER_CHIPS.filter((c) => {
@@ -175,6 +202,17 @@ export function GalleryGrid({
     <>
       {/* Filter chips */}
       <div className="mb-3 -mx-4 px-4 flex gap-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] md:mx-0 md:px-0 md:flex-wrap">
+        <button
+          type="button"
+          onClick={openSlideshow}
+          disabled={items.length === 0}
+          title="今の絞り込みを順番かランダムで流し続ける"
+          className="shrink-0 inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-sm bg-slate-900 text-white active:bg-slate-700 [@media(hover:hover)]:hover:bg-slate-700 disabled:opacity-40 transition-colors"
+        >
+          <MonitorPlay size={15} />
+          スライドショー
+        </button>
+        <span aria-hidden className="shrink-0 w-px my-1.5 bg-slate-300" />
         {entityId && (
           <>
             <button
@@ -238,6 +276,8 @@ export function GalleryGrid({
           editableDossiers={editableDossiers}
         />
       )}
+
+      {slideshowQuery !== null && <GallerySlideshow filterQuery={slideshowQuery} onClose={closeSlideshow} />}
     </>
   );
 }

@@ -1,5 +1,7 @@
-import type { Prisma } from "@prisma/client";
-import { withClearance } from "@/lib/db";
+import { Prisma } from "@prisma/client";
+import { prismaInternal, withClearance, type TransactionClient } from "@/lib/db";
+import { classificationFilterSql } from "@/lib/classification";
+import type { GalleryFilter } from "@/lib/gallery/filters";
 import { isVideoPlaybackConfigured, signPlaybackUrl } from "@/lib/r2/videos";
 import { formatSceneTime, sceneClips } from "@/lib/gallery/scene-clips";
 import type { GalleryItem } from "@/app/(main)/gallery/gallery-types";
@@ -55,38 +57,106 @@ export async function readGalleryPage(
   const { rows, tasks } = await withClearance(clearance, async (tx) => {
     const rows = await tx.asset.findMany({
       where,
-      orderBy: [{ canonicalDate: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
+      orderBy: GALLERY_ORDER,
       take: GALLERY_PAGE_SIZE + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       select: GALLERY_SELECT,
     });
-    const videoIds = rows.slice(0, GALLERY_PAGE_SIZE).filter((r) => r.kind === "video").map((r) => r.id);
-    // 切り抜きを 1 本も写していない動画の分析は読まない (result の JSON を読まずに済む)
-    const tasks: SceneTaskRow[] =
-      videoIds.length > 0 && isVideoPlaybackConfigured()
-        ? await tx.videoSceneTask.findMany({
-            where: {
-              assetId: { in: videoIds },
-              kind: "analyze",
-              status: "ready",
-              files: { some: { mimeType: "video/mp4", playbackKey: { not: null } } },
-            },
-            orderBy: { createdAt: "desc" },
-            select: { assetId: true, result: true, files: { select: { id: true, slot: true, playbackKey: true } } },
-          })
-        : [];
-    return { rows, tasks };
+    return { rows, tasks: await readSceneTasks(tx, rows.slice(0, GALLERY_PAGE_SIZE)) };
   });
 
   const hasMore = rows.length > GALLERY_PAGE_SIZE;
   const page = rows.slice(0, GALLERY_PAGE_SIZE);
+  return { items: await rowsToItems(page, tasks), nextCursor: hasMore ? page[page.length - 1].id : null };
+}
+
+const GALLERY_ORDER: Prisma.AssetOrderByWithRelationInput[] = [
+  { canonicalDate: { sort: "desc", nulls: "last" } },
+  { createdAt: "desc" },
+];
+
+/** スライドショーが 1 周で回す数の上限 (2026-12 時点で顔認識の絞り込みは約 4,500 件) */
+export const SLIDESHOW_MAX_IDS = 20_000;
+
+/**
+ * スライドショーで回すアセットの id を、一覧と同じ並び・同じ条件 (`galleryWhere`) ですべて返す。
+ *
+ * 一覧は 41 件で打ち切れるが、こちらは全件を読む。RLS 越しだと行ごとにポリシーが走って重い (docs/performance.md) ので、
+ * RLS をバイパスし、閲覧者のクリアランスを `classificationFilterSql` で明示して絞る
+ * (FaceDetection / AssetEntity の RLS は親の Asset の classification だけで決まるので同じ結果になる)。
+ * Prisma の `some` (`id IN (SELECT …)`) では、顔認識の絞り込み (約 4,500 件) の初回の計測で 5.8 秒かかった
+ * (2 回目以降は 0.1〜0.4 秒)。EXISTS の手書きは 0.1〜0.6 秒で、Prisma と同じ id・同じ並びになることを
+ * 4 つの絞り込み × 2 つのクリアランスで突き合わせた (2026-12-18)。
+ * 返すのは id だけで、中身は `readGalleryItemsByIds` が閲覧者の RLS を通して読む
+ */
+export async function readGalleryIds(clearance: string, filter: GalleryFilter): Promise<string[]> {
+  const { entityIds, kind, faceEntityId, sceneClipAssetIds = [], includeAudio = false } = filter;
+  const byEntities = entityIds.map(
+    (id) => Prisma.sql`EXISTS (SELECT 1 FROM "AssetEntity" ae WHERE ae."assetId" = a.id AND ae."entityId" = ${id})`
+  );
+  const visual: Prisma.Sql[] = [
+    kind ? Prisma.sql`a.kind = ${kind}::"AssetKind"` : Prisma.sql`a.kind IN ('image', 'video')`,
+    Prisma.sql`a."thumbnailUrl" IS NOT NULL`,
+    ...byEntities,
+  ];
+  if (faceEntityId) {
+    const byFace = Prisma.sql`EXISTS (SELECT 1 FROM "FaceDetection" fd WHERE fd."assetId" = a.id AND (
+      (fd.status = 'auto' AND fd."predictedEntityId" = ${faceEntityId})
+      OR (fd.status = 'confirmed' AND fd."confirmedEntityId" = ${faceEntityId})))`;
+    visual.push(
+      sceneClipAssetIds.length > 0
+        ? Prisma.sql`(${byFace} OR a.id IN (${Prisma.join(sceneClipAssetIds)}))`
+        : byFace
+    );
+  }
+  let cond = Prisma.sql`(${Prisma.join(visual, " AND ")})`;
+  if (includeAudio) {
+    const audio = [Prisma.sql`a.kind = 'audio'`, Prisma.sql`a."playbackKey" IS NOT NULL`, ...byEntities];
+    cond = Prisma.sql`(${cond} OR (${Prisma.join(audio, " AND ")}))`;
+  }
+  const rows = await prismaInternal.$queryRaw<{ id: string }[]>`
+    SELECT a.id FROM "Asset" a
+    WHERE ${cond} AND ${classificationFilterSql(clearance)}
+    ORDER BY a."canonicalDate" DESC NULLS LAST, a."createdAt" DESC
+    LIMIT ${SLIDESHOW_MAX_IDS}`;
+  return rows.map((r) => r.id);
+}
+
+/** 渡した id の項目を、渡した順に返す (読めないもの・ギャラリーに出せない種類は抜ける)。切り抜きはその場で開く */
+export async function readGalleryItemsByIds(clearance: string, ids: string[]): Promise<GalleryItem[]> {
+  if (ids.length === 0) return [];
+  const { rows, tasks } = await withClearance(clearance, async (tx) => {
+    const rows = await tx.asset.findMany({
+      where: { id: { in: ids }, kind: { in: ["image", "video", "audio"] } },
+      select: GALLERY_SELECT,
+    });
+    return { rows, tasks: await readSceneTasks(tx, rows) };
+  });
+  const order = new Map(ids.map((id, i) => [id, i]));
+  rows.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+  return rowsToItems(rows, tasks);
+}
+
+/** 切り抜きを 1 本でも写した動画の分析 (写していない動画の result の JSON は読まない) */
+async function readSceneTasks(tx: TransactionClient, rows: GalleryRow[]): Promise<SceneTaskRow[]> {
+  const videoIds = rows.filter((r) => r.kind === "video").map((r) => r.id);
+  if (videoIds.length === 0 || !isVideoPlaybackConfigured()) return [];
+  return tx.videoSceneTask.findMany({
+    where: {
+      assetId: { in: videoIds },
+      kind: "analyze",
+      status: "ready",
+      files: { some: { mimeType: "video/mp4", playbackKey: { not: null } } },
+    },
+    orderBy: { createdAt: "desc" },
+    select: { assetId: true, result: true, files: { select: { id: true, slot: true, playbackKey: true } } },
+  });
+}
+
+async function rowsToItems(rows: GalleryRow[], tasks: SceneTaskRow[]): Promise<GalleryItem[]> {
   const taskByAsset = new Map<string, SceneTaskRow>();
   for (const t of tasks) if (!taskByAsset.has(t.assetId)) taskByAsset.set(t.assetId, t);
-
-  const items = (
-    await Promise.all(page.map((row) => toItems(row, taskByAsset.get(row.id))))
-  ).flat();
-  return { items, nextCursor: hasMore ? page[page.length - 1].id : null };
+  return (await Promise.all(rows.map((row) => toItems(row, taskByAsset.get(row.id))))).flat();
 }
 
 /**
@@ -120,7 +190,8 @@ async function toItems(row: GalleryRow, task: SceneTaskRow | undefined): Promise
     {
       ...rest,
       assetId: row.id,
-      playbackUrl: rest.kind === "video" ? await signPlaybackUrl(playbackKey) : null,
+      // 音声の再生用コピーも同じバケットに置く (スライドショーの「音声も流す」)
+      playbackUrl: rest.kind === "video" || rest.kind === "audio" ? await signPlaybackUrl(playbackKey) : null,
       clip: null,
       ...dates,
     },
