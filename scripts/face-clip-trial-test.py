@@ -99,6 +99,44 @@ class PlanTests(unittest.TestCase):
         self.assertTrue(plan["shots"])
         self.assertEqual(plan["clips"], [])
 
+    def test_short_video_clips_nina_when_she_is_a_small_part(self):
+        # 30 秒のうち本人は 20〜20.5 秒だけ: 区間を切り抜く (前後 1 秒・最短 3 秒)
+        meta, desc = sample(duration=30)
+        plan = trial.make_plan(meta, desc, [], [], short_clips=True)
+        self.assertTrue(plan["shortClips"])
+        self.assertLess(plan["ninaRatio"], .1)
+        self.assertEqual(len(plan["clips"]), 1)
+        clip = plan["clips"][0]
+        self.assertLessEqual(clip["start"], 19)
+        self.assertGreaterEqual(clip["end"], 21.5)
+        self.assertAlmostEqual(clip["end"] - clip["start"], 3, places=2)
+
+    def test_short_video_stays_whole_when_she_is_most_of_it(self):
+        # 10 秒のうち 0.25〜9.75 秒ずっと本人: 割合 60% 以上なので丸ごと (切り抜かない)
+        meta, desc = sample(duration=10, times=[i / 2 + .25 for i in range(20)])
+        plan = trial.make_plan(meta, desc, [], [], short_clips=True)
+        self.assertGreaterEqual(plan["ninaRatio"], .6)
+        self.assertFalse(plan["shortClips"])
+        self.assertEqual(plan["clips"], [])
+
+    def test_short_video_joins_near_appearances_and_keeps_separate_ones(self):
+        # 5・6.5 秒は隙間 2 秒以内でつなぎ、50 秒は別の区間
+        meta, desc = sample(duration=120, times=(5, 5.5, 6.5, 7, 50, 50.5))
+        plan = trial.make_plan(meta, desc, [], [], short_clips=True)
+        self.assertEqual([(c["start"], c["end"]) for c in plan["clips"]], [(4, 8), (48.75, 51.75)])
+
+    def test_short_clip_widening_stays_inside_the_video(self):
+        meta, desc = sample(duration=40, times=(0.25, 0.75))
+        clip = trial.make_plan(meta, desc, [], [], short_clips=True)["clips"][0]
+        self.assertEqual(clip["start"], 0)
+        self.assertAlmostEqual(clip["end"], 3, places=2)
+
+    def test_short_clips_off_keeps_old_behavior(self):
+        meta, desc = sample(duration=30)
+        plan = trial.make_plan(meta, desc, [], [])
+        self.assertFalse(plan["shortClips"])
+        self.assertEqual(plan["clips"], [])
+
     def test_small_face_is_still_a_clip_candidate(self):
         meta, desc = sample(size=.02)
         plan = trial.make_plan(meta, desc, [], [])

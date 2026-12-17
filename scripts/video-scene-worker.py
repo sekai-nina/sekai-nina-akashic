@@ -400,8 +400,11 @@ def analyze_source(source, refs, checkpoint=None, deadline=None):
         cap.release()
 
 
-def render_local(source, target, kind, refs=None, frames=None, start=None, end=None, checkpoint=None, deadline=None):
-    """ネットワークを使わない生成本体。保存済みの顔判定でオフライン検証もできる。"""
+def render_local(source, target, kind, refs=None, frames=None, start=None, end=None, checkpoint=None, deadline=None, keep_whole_short=False):
+    """ネットワークを使わない生成本体。保存済みの顔判定でオフライン検証もできる。
+
+    keep_whole_short: 3 分以下の動画を、本人の割合にかかわらず動画全体の 1 場面にする (トーク。サーバーが claim で指示する)。
+    """
     trial = load_trial()
     target = target.resolve()
     target.mkdir(parents=True, exist_ok=True)
@@ -417,7 +420,8 @@ def render_local(source, target, kind, refs=None, frames=None, start=None, end=N
         identity_path = checkpoint / "identity.json"
         write_json(identity_path, identity)
         # 候補の条件が変われば場面の番号と区間も変わる。書き出した素材の記録だけを条件ごとに分ける
-        plan_rule = {"singleHit": [trial.SINGLE_HIT_SIM, trial.SINGLE_HIT_DET]}
+        plan_rule = {"singleHit": [trial.SINGLE_HIT_SIM, trial.SINGLE_HIT_DET],
+                     "short": [trial.SHORT_WHOLE_RATIO, trial.SHORT_PAD, trial.SHORT_JOIN_GAP, trial.SHORT_MIN_CLIP, bool(keep_whole_short)]}
         rendered = checkpoint / ("plan-" + hashlib.sha256(json.dumps(plan_rule, sort_keys=True).encode()).hexdigest()[:16])
         rendered.mkdir(exist_ok=True, mode=0o700)
         write_json(rendered / "rule.json", plan_rule)
@@ -492,9 +496,11 @@ def render_local(source, target, kind, refs=None, frames=None, start=None, end=N
         print("stage silence", flush=True)
         slice_boundary(deadline)
         pauses = cached_json(checkpoint / "pauses.json" if checkpoint else None, lambda: trial.silence_points(source, meta["duration"]))
-        plan = trial.make_plan(meta, desc, cuts, pauses)
+        plan = trial.make_plan(meta, desc, cuts, pauses, short_clips=not keep_whole_short)
         shots = list(plan["shots"])
-        groups = [{"number": 1, "start": 0, "end": meta["duration"]}] if plan["short"] and shots else plan["clips"]
+        # 3 分以下で本人が大半 (またはトーク) なら動画全体を 1 場面にし、切り抜きは作らない
+        whole = plan["short"] and not plan["shortClips"]
+        groups = [{"number": 1, "start": 0, "end": meta["duration"]}] if whole and shots else plan["clips"]
         if len(groups) > 2000:
             raise ValueError("場面数が 2000 件の上限を超えました")
         prepared = []
@@ -512,7 +518,7 @@ def render_local(source, target, kind, refs=None, frames=None, start=None, end=N
             candidates = sorted(sorted(candidates, key=lambda s: -s["score"])[:16], key=lambda s: s["t"])
             prepared.append((group, candidates))
             photo_times.update(s["t"] for s in candidates)
-        if 2 * len(photo_times) + (0 if plan["short"] else len(prepared)) > 4000:
+        if 2 * len(photo_times) + (0 if whole else len(prepared)) > 4000:
             raise ValueError("場面のファイル数が 4000 件の上限を超えました")
         scenes = []
         chosen = {}
@@ -539,9 +545,9 @@ def render_local(source, target, kind, refs=None, frames=None, start=None, end=N
                     register(f"thumb-{slot}", thumb, "image/jpeg")
                 rows.append({"fileId": chosen[t], "time": t})
             scenes.append({"id": f"scene-{number}", "start": begin, "end": finish,
-                           "videoFileId": None if plan["short"] else clip(f"C{number:04d}", begin, finish),
+                           "videoFileId": None if whole else clip(f"C{number:04d}", begin, finish),
                            "posterFileId": chosen[poster["t"]], "shots": rows})
-        result = clamp_manifest({"duration": meta["duration"], "scenes": scenes})
+        result = clamp_manifest({"duration": meta["duration"], "ninaRatio": plan["ninaRatio"], "scenes": scenes})
     output = {"files": files, "result": result}
     (target / "render.json").write_text(json.dumps(output, ensure_ascii=False))
     if rendered:
@@ -740,6 +746,8 @@ def process(api, task, refs, timeout, cache_dir=None, slice_seconds=1200, source
                 command += ["--slice-seconds", str(slice_seconds)]
             if task["kind"] == "export":
                 command += ["--start", str(task["startSec"]), "--end", str(task["endSec"])]
+            if task["kind"] == "analyze" and task["asset"].get("keepWholeShort"):
+                command += ["--keep-whole-short"]
             # CPU の使い切りを避け、処理時間にも上限を付ける。
             env = {**os.environ, "OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"}
             # 子に API キーを渡す必要はない。
@@ -838,10 +846,11 @@ def main():
         parser.add_argument("--end", type=float)
         parser.add_argument("--checkpoint-dir", type=Path)
         parser.add_argument("--slice-seconds", type=int)
+        parser.add_argument("--keep-whole-short", action="store_true")
         args = parser.parse_args(sys.argv[2:])
         try:
             render_local(args.source, args.out, args.kind, args.refs, args.frames, args.start, args.end, args.checkpoint_dir,
-                         time.monotonic() + args.slice_seconds if args.slice_seconds else None)
+                         time.monotonic() + args.slice_seconds if args.slice_seconds else None, args.keep_whole_short)
         except SliceYield:
             raise SystemExit(75)
         return

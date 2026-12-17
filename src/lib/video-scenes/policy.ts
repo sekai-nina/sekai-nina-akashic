@@ -17,6 +17,8 @@ export const ExportRange = z.object({ start: seconds, end: seconds }).refine(
 );
 export const SceneManifest = z.object({
   duration: seconds.positive(),
+  /** 本人が映っている割合 (0〜1)。3 分以下の動画を丸ごとにするか切り抜くかの判定に使った値。古い結果には無い */
+  ninaRatio: z.number().min(0).max(1).optional(),
   scenes: z.array(z.object({
     id,
     start: seconds,

@@ -20,6 +20,8 @@ export function requireSceneEditor(user: Actor) {
   if (!['admin', 'member'].includes(user.role)) throw new SceneInputError("この操作には編集権限が必要です");
 }
 
+/** トークのタグ。3 分以下でも丸ごと 1 場面にする */
+const TALK_TAG = "トーク";
 const videoWhere = { kind: "video" as const, storageProvider: "gdrive" as const, storageKey: { not: null } };
 const taskSelect = { id: true, status: true, error: true } as const;
 const fileSelect = { id: true, mimeType: true, fileSize: true } as const;
@@ -138,11 +140,14 @@ export async function claimSceneTask(user: Actor, onlyExport = false) {
       status: "processing", leaseToken: randomUUID(), leaseUntil: new Date(now.getTime() + SCENE_TASK_LEASE_MS), attempts: { increment: 1 }, error: null,
     }, select: { id: true, kind: true, assetId: true, startSec: true, endSec: true, leaseToken: true,
       files: { where: { storageKey: { not: null } }, select: { id: true } },
-      asset: { select: { title: true, classification: true, fileSize: true, storageKey: true, updatedAt: true } } } });
+      asset: { select: { title: true, classification: true, fileSize: true, storageKey: true, updatedAt: true,
+        // トークは 3 分以下でも切り抜かずに丸ごと 1 場面にする (大半が本人なので。docs/video-scenes-design.md「短い動画の切り抜き」)
+        entities: { where: { entity: { type: "tag", canonicalName: TALK_TAG } }, select: { entityId: true }, take: 1 } } } } });
   });
   if (!task) return null;
   // Drive のネットワーク待ちで DB のトランザクションを保持しない。
-  const { storageKey, updatedAt, ...asset } = task.asset;
+  const { storageKey, updatedAt, entities, ...rest } = task.asset;
+  const asset = { ...rest, keepWholeShort: entities.length > 0 };
   const sourceMeta = storageKey ? await getDriveFileMeta(storageKey) : null;
   const sourceSha256 = sourceMeta?.sha256 ?? null;
   const sourceRevision = createHash("sha256").update(JSON.stringify([storageKey, updatedAt.toISOString(), asset.fileSize, sourceSha256])).digest("hex");
@@ -232,7 +237,9 @@ export async function initiateSceneFile(user: Actor, taskId: string, token: stri
     if (count >= 4000 && !existing) throw new SceneInputError("この動画の候補数が上限に達しました");
     const filename = `${taskId}-${slot}.${mimeType === "image/jpeg" ? "jpg" : "mp4"}`;
     return tx.videoSceneFile.upsert({ where: { taskId_slot: { taskId, slot } },
-      create: { taskId, slot, filename, mimeType }, update: { filename, mimeType, storageKey: null, fileSize: null } });
+      create: { taskId, slot, filename, mimeType },
+      // 分析し直すと同じ slot に別の中身が入る。ギャラリー用の R2 のコピー (playbackKey) も古いので外し、cli:scene-clips に写し直させる
+      update: { filename, mimeType, storageKey: null, fileSize: null, playbackKey: null, playbackAt: null, playbackError: null } });
   });
   const uploadUrl = await createResumableUploadSession(file.filename, mimeType, folderId, {
     sceneTask: taskId, sceneFile: file.id, sceneLease: createHash("sha256").update(token).digest("hex"),
