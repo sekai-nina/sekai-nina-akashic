@@ -5,6 +5,8 @@ import { redirect, RedirectType } from "next/navigation";
 import { requireRole } from "@/lib/auth/require-role";
 import { withClearance } from "@/lib/db";
 import {
+  applyNumberedSources,
+  checkNumberedSources,
   checkReservedArticleSources,
   markArticleReviewed,
   getArticleByShortId,
@@ -14,6 +16,7 @@ import {
   updateArticle,
 } from "@/lib/domain/articles";
 import { parseReservedArticleSources } from "@/lib/articles/source-article";
+import { parseNumberedSources } from "@/lib/articles/source-numbering";
 import { listArticlePlaces, saveArticlePlaces, toRenderLocations } from "@/lib/domain/article-places";
 import type { ArticleType } from "@prisma/client";
 import {
@@ -60,6 +63,9 @@ export async function updateArticleAction(
   // 記事パネルで予約した記事出典 (#320)。形が壊れていたら何も書く前に断る
   const reservedSources = parseReservedArticleSources(text("articleSources"));
   if (!reservedSources) return { error: "フォームが古いか壊れています。再読み込みしてください" };
+  // 未反映の出典に付けた番号。保存で反映済みにする
+  const numberedSources = parseNumberedSources(text("numberedSources"));
+  if (!numberedSources) return { error: "フォームが古いか壊れています。再読み込みしてください" };
 
   const parsed = parseArticleEditForm({
     title: text("title"),
@@ -89,6 +95,21 @@ export async function updateArticleAction(
         reservedProblem === "number_taken"
           ? "出典の番号が別の出典と重なりました。予約を取り消して、出典に追加し直してください"
           : "出典にできない記事が含まれています (削除された記事か、この記事自身)",
+    };
+  }
+
+  const numberedProblem = await checkNumberedSources(
+    shortId,
+    numberedSources,
+    reservedSources.map((r) => r.sourceNo),
+    user.clearance,
+  );
+  if (numberedProblem) {
+    return {
+      error:
+        numberedProblem === "number_taken"
+          ? "付けた番号が別の出典と重なりました。番号を取り消して、付け直してください"
+          : "番号を付けた出典が見つからないか、もう反映済みです。再読み込みしてください",
     };
   }
 
@@ -141,6 +162,28 @@ export async function updateArticleAction(
     sourcesChanged = saved.changed;
   }
 
+  // 番号を付けた未反映の出典 (本文の ^[n] を保存した後に反映済みにする)
+  let numberedChanged = false;
+  if (numberedSources.length) {
+    const saved = await applyNumberedSources(shortId, updatedAt, numberedSources, { id: user.id }, user.clearance);
+    if (saved.applied > 0) numberedChanged = true;
+    if (!saved.ok) {
+      revalidatePath("/articles", "layout");
+      const why =
+        saved.reason === "conflict"
+          ? "別の保存か取り込みが先に入りました"
+          : saved.reason === "number_taken"
+            ? "番号が別の出典と重なりました"
+            : saved.reason === "above_limit"
+              ? "この経路では反映できません"
+              : saved.reason === "asset_missing"
+                ? "元のアセットが削除されています"
+                : "出典が見つからないか、もう反映済みです";
+      return { error: `出典に番号を付けられませんでした (${why})。本文などは保存済みです。再読み込みしてください` };
+    }
+    updatedAt = saved.updatedAt;
+  }
+
   let placesChanged = false;
   if (formData.get("placesField") === "1") {
     // placeIds / placeCertainty / placeCertaintyNote は同じ並び (place-picker.tsx が 1 訪問ぶんずつ出す)
@@ -158,7 +201,7 @@ export async function updateArticleAction(
     );
     const saved = await saveArticlePlaces(shortId, updatedAt, visits, { id: user.id }, user.clearance);
     if (!saved.ok) {
-      if (result.changed.length || relatedChanged || sourcesChanged) revalidatePath("/articles", "layout");
+      if (result.changed.length || relatedChanged || sourcesChanged || numberedChanged) revalidatePath("/articles", "layout");
       const why =
         saved.reason === "conflict"
           ? "別の保存か取り込みが先に入りました"
@@ -166,7 +209,7 @@ export async function updateArticleAction(
             ? "選べない聖地が含まれています"
             : "記事が見つかりません";
       return {
-        error: `聖地を保存できませんでした (${why})。${result.changed.length || relatedChanged || sourcesChanged ? "本文などは保存済みです。" : ""}再読み込みしてください`,
+        error: `聖地を保存できませんでした (${why})。${result.changed.length || relatedChanged || sourcesChanged || numberedChanged ? "本文などは保存済みです。" : ""}再読み込みしてください`,
       };
     }
     placesChanged = saved.changed;
@@ -180,7 +223,7 @@ export async function updateArticleAction(
 
   // 監査ログ (article.update) は domain が書く。一覧・詳細・push 画面の「未 push」表示を
   // まとめて更新する (配下を丸ごと)
-  if (result.changed.length || relatedChanged || sourcesChanged || placesChanged || reviewedChanged) {
+  if (result.changed.length || relatedChanged || sourcesChanged || numberedChanged || placesChanged || reviewedChanged) {
     revalidatePath("/articles", "layout");
   }
   if (placesChanged) revalidatePath("/places", "layout");

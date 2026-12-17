@@ -316,6 +316,9 @@ export function registerArticleWriteTools(server: McpServer, { user }: ToolConte
               return fail("この紐づけは pending ではありません (既に反映済みか、取り込み由来の出典です)。再試行しないでください。", detail);
             case "asset_missing":
               return fail("紐づけ先のアセットが削除されているため反映できません。再試行しないでください。", detail);
+            // この経路は番号を指定しないので起きない (型の網羅のため)
+            case "number_taken":
+              return fail("脚注番号が既存の出典と重なりました。akashic_get_article で読み直してください。", detail);
             case "above_limit":
               return fail(
                 `機密レベルが ${API_APPLY_MAX_CLASSIFICATION} より上の出典は MCP からは反映できません。画面から人間が操作してください。`,
