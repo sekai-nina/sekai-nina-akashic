@@ -472,6 +472,8 @@ model SourceRecord {
   sourceKind  SourceKind
   title       String     @default("")
   url         String?
+  /// /status の鮮度チェックの前方一致 (LIKE '…%') 用に text_pattern_ops の索引 (SourceRecord_publisher_pattern_idx) を
+  /// migration で張っている (Prisma では btree の演算子クラスを書けない)
   publisher   String?
   publishedAt DateTime?
   metadata    Json       @default("{}")
@@ -479,6 +481,8 @@ model SourceRecord {
   updatedAt   DateTime   @updatedAt
 
   @@index([assetId])
+  /// /status の鮮度チェックの MAX("createdAt") 用 (20261219010000_source_record_freshness_idx)
+  @@index([createdAt])
 }
 
 model Annotation {
