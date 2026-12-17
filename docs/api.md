@@ -1286,7 +1286,7 @@ body は省略可（`subject` を省くと既定のコミットメッセージ�
 
 - `container` は `meetgreet` / `live` / `null`。**器に使われているドシエは `/meetgreets/:id/article` から作る**（`POST` は 400）。器が呼び出し側の機密より上だと `null` に見えるが、その場合も `template` が `meetgreet` / `live` なので `POST` は 400
 - `template` は `Dossier.articleTemplate`（`meetgreet` / `live` / `outing` / `quote_blog` / `quote_situational` / `attribute` / `item`、未設定は `null`）。`templateSupported` が `false` なら、決まってはいるがまだ組み立てに対応していない（`meetgreet` / `live` は器側で組むので `true`）
-- `suggestedTemplate` は紐づく記事の型から推した既定値（`attribute` → `attribute`、`event` → `outing`、`item` → `item`、`quote` → タイトルが「ブログ「」で始まれば `quote_blog`、それ以外 `quote_situational`。推せなければ `null`）
+- `suggestedTemplate` は紐づく記事の型から推した既定値（`attribute` → `attribute`、`event` → `outing`、`item` → `item`、`quote` → タイトルが「ブログ「」で始まるか `『…』より` なら `quote_blog`、それ以外 `quote_situational`。推せなければ `null`）
 - `selectableTemplates` は器を持たないドシエが `POST` の `template` に指定できるもの（実装済みのものだけ。`quote_blog` / `quote_situational` / `attribute` / `outing` / `item`。`meetgreet` / `live` は器側）
 
 ### POST /dossiers/:id/article
@@ -1314,7 +1314,7 @@ body は省略可（`subject` を省くと既定のコミットメッセージ�
 
 | template | 記事の型 | 本文 | 備考 |
 |---|---|---|---|
-| `quote_blog` | `quote` | 「坂井新奈ブログでの名言を紹介する。」+ ドシエの抜粋を `>` の引用ブロックで併記 | 本人ブログ **1 本**の抜粋だけを使う（抜粋のあるブログが 2 本以上なら 400、ひなたぼっこ日記は数えない）。タイトルは `坂井新奈ブログ「X」` → `ブログ「X」`。`date` / 関連メディアは持たない。追記は増えた抜粋を末尾に足す |
+| `quote_blog` | `quote` | 「坂井新奈ブログでの名言を紹介する。」（記事なら「『X』での坂井新奈の名言を紹介する。」）+ ドシエの抜粋を `>` の引用ブロックで併記 | 本人ブログ **1 本**か、記事（雑誌のページの OCR・Web の記事の本文など、ブログ・トーク以外の出典）**1 件**の抜粋だけを使う（抜粋のあるブログ・記事が合わせて 2 件以上なら 400。ひなたぼっこ日記・トーク・ブログ画像の抜粋は数えない。同じ URL の雑誌のページは 1 件にまとめる）。タイトルはブログなら `坂井新奈ブログ「X」` → `ブログ「X」`、記事なら出典の題 X から `『X』より`。出典は抜粋のある 1 件（ラベルは出典の題、日付は投稿日か `canonicalDate`、URL が無ければリンク無し）。`date` / 関連メディアは持たない。追記は増えた抜粋を末尾に足す |
 | `attribute` | `attribute` | **AI（Claude）が書く**: リード 1 文 + 事実の箇条書き、各事実に `^[n]`（出典番号は素材と同じ採番: ブログ → トーク） | タイトル = ドシエのタイトル。`date` 無し。tags は既存タグから選ぶよう AI に指示する（保証はしない。他メンバー名可）。`[[…]]` は公開済み記事のタイトルにだけ張るよう指示する。**ドシエに画像しか入っていないブログは、同じ URL の本文アセットを素材に足して出典の宛先にする**（人はブログを読んで書くため。RLS と機密の上限は同じに効く。`outing` / `quote_situational` / `item` も同じ）。「AI 書きたて（未確認）」で保存。追記は本文に足すものが無い（新しい素材を反映するには記事の編集画面で手で書く。作り直しは後続） |
 | `outing` | `event` | **AI が書く**: 冒頭 1〜2 文 + 場所 / 行動ごとの `##` と事実の箇条書き `^[n]`（引用しない）。そのあとに機械で `## 関連メディア`（画像・動画のトークとブログ画像をリンクで、TikTok を埋め込みで、1 つの箇条書きに。文章のトークは出典にだけ。URL 付きの番組・動画・音声は `【動画】` のように種別だけで載る。AI が書いてしまった同名の章は落とす） | タイトル = ドシエのタイトル。`date` / `date_display` は AI の提案（日が分からなければ月の 1 日 + 「YYYY年M月頃」）。tags = 同行者 + カテゴリ。**`locations` は場所候補から**（聖地に昇格済みなら `{ name, place_id }`、未昇格で座標があれば `{ name, lat, lng, google_maps_url? }`、座標も無ければ落とす。**昇格先の聖地が `internal` を超える / 見えない候補は記事にも AI にも出さない**）。昇格済みの候補は**非公開の聖地も含めて**記事の `ArticlePlace` に紐づける（frontmatter に出るのは push 時に `internal` 以下のものだけ。#283）。候補の確度・理由はその訪問に引き継ぐ（#333）。本文の聖地のカードは `place_id:` / `lat:` / `lng:` の行を持つ。場所候補の名前・住所・Google マップ URL も AI に渡す（編集メモは渡さない）。「AI 書きたて（未確認）」。追記は関連メディアを足し、文字起こし・抜粋・メモのある番組・動画だけ AI が本文に組み込む（`locations` は追記で更新しない。場所候補を足したら記事の編集画面で） |
 | `quote_situational` | `quote` | **AI が書く**: 状況の地の文 → `>` 発言 → 反応 1 文 | **タイトルは AI が実際の発言の表記に整えてよい**（ドシエのタイトルは目安。`yes, me now?` → `Yes, me now?`。path もそのタイトルで決まる。同名の記事があれば 409）。`date` / `date_display` は発言の時期（分からなければ素材の投稿日 + 「頃」）、tags は関係するメンバー。関連メディアは出さない。「AI 書きたて（未確認）」。追記は本文に足すものが無い |

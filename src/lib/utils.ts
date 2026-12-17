@@ -368,7 +368,7 @@ export const ARTICLE_TEMPLATE_LABELS: Record<ArticleTemplate, string> = {
   meetgreet: "ミーグリ",
   live: "ライブ",
   outing: "おでかけ",
-  quote_blog: "言葉（ブログの名言）",
+  quote_blog: "言葉（ブログ・記事の名言）",
   quote_situational: "言葉（状況つき）",
   attribute: "スナップ",
   item: "物",
