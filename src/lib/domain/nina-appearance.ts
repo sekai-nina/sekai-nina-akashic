@@ -105,17 +105,21 @@ export interface ClipMedia {
  */
 export async function getClipMedia(clearance: string, assetIds: string[]): Promise<Map<string, ClipMedia>> {
   if (assetIds.length === 0) return new Map();
-  const rows = await withClearance(clearance, (tx) =>
-    tx.asset.findMany({
-      where: { id: { in: assetIds }, kind: { in: ["image", "video"] } },
-      select: {
-        id: true,
-        thumbnailUrl: true,
-        ninaAbsent: true,
-        entities: { where: { entityId: NINA_ENTITY_ID }, select: { entityId: true, roleLabel: true } },
-      },
-    })
-  );
+  return withClearance(clearance, (tx) => findClipMedia(tx, assetIds));
+}
+
+/** getClipMedia の中身。ほかの読み取りと同じトランザクションで引くとき用 (企画の詳細ページ) */
+export async function findClipMedia(tx: TransactionClient, assetIds: string[]): Promise<Map<string, ClipMedia>> {
+  if (assetIds.length === 0) return new Map();
+  const rows = await tx.asset.findMany({
+    where: { id: { in: assetIds }, kind: { in: ["image", "video"] } },
+    select: {
+      id: true,
+      thumbnailUrl: true,
+      ninaAbsent: true,
+      entities: { where: { entityId: NINA_ENTITY_ID }, select: { entityId: true, roleLabel: true } },
+    },
+  });
   return new Map(
     rows.map((a) => [
       a.id,
