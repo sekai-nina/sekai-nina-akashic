@@ -19,10 +19,11 @@ describe("場面の生成結果", () => {
     expect(SceneManifest.safeParse({duration:24000,scenes:scenes.slice(0,546)}).success).toBe(true);
     expect(SceneManifest.safeParse({duration:86400,scenes}).success).toBe(false);
   });
-  it("短い動画にはスクショだけを受け付ける", () => {
+  it("短い動画でも 90 秒以内の切り抜きを受け付ける (本人が少ない動画は区間を切り抜く)", () => {
     const short = manifest(180);
-    expect(SceneManifest.safeParse(short).success).toBe(false);
+    expect(SceneManifest.safeParse(short).success).toBe(true);
     expect(SceneManifest.safeParse({ ...short, scenes: [{ ...short.scenes[0], videoFileId: null }] }).success).toBe(true);
+    expect(SceneManifest.safeParse({ ...short, scenes: [{ ...short.scenes[0], start: 0, end: 91, shots: [{ fileId: "photo", time: 15 }] }] }).success).toBe(false);
   });
   it("動画外の範囲、範囲外のスクショ、表紙の不一致、重複 ID を拒否する", () => {
     const m = manifest();

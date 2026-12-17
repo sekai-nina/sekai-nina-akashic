@@ -283,17 +283,18 @@ def make_plan(meta, desc, cuts, pauses, short_clips=False):
                 windows[-1][1] = max(end, windows[-1][1])
             else:
                 windows.append([start, end])
-        split = []
-        for start, end in windows:
-            while end - start > 60:
-                targets = [p for p in pauses if start + 25 <= p <= min(start + 55, end - 8)]
-                if not targets:
-                    targets = [p for p in cuts if start + 25 <= p <= min(start + 55, end - 8)]
-                boundary = min(targets, key=lambda p: abs(p - start - 40)) if targets else start + 45
-                split.append([start, boundary + 1])
-                start = boundary - 1  # 分割点の前後を両方に残す。
-            split.append([start, end])
-        windows = split
+    # 60 秒を超える区間は分ける (保存できる切り抜きは 90 秒まで)。3 分以下の切り抜きも同じ。
+    split = []
+    for start, end in windows:
+        while end - start > 60:
+            targets = [p for p in pauses if start + 25 <= p <= min(start + 55, end - 8)]
+            if not targets:
+                targets = [p for p in cuts if start + 25 <= p <= min(start + 55, end - 8)]
+            boundary = min(targets, key=lambda p: abs(p - start - 40)) if targets else start + 45
+            split.append([start, boundary + 1])
+            start = boundary - 1  # 分割点の前後を両方に残す。
+        split.append([start, end])
+    windows = split
 
     # 時間帯ごとに選んだ後、全体でも画像の重複を除く。
     chosen = []

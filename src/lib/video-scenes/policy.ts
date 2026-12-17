@@ -31,7 +31,7 @@ export const SceneManifest = z.object({
   const seen = new Set<string>();
   for (const [i, scene] of m.scenes.entries()) {
     if (seen.has(scene.id) || scene.end <= scene.start || scene.end > m.duration ||
-        (scene.videoFileId && (m.duration <= SHORT_VIDEO_SECONDS || scene.end - scene.start > MAX_EXPORT_SECONDS)) ||
+        (scene.videoFileId && scene.end - scene.start > MAX_EXPORT_SECONDS) ||
         scene.shots.some((s) => s.time < scene.start || s.time > scene.end) ||
         !scene.shots.some((s) => s.fileId === scene.posterFileId)) {
       ctx.addIssue({ code: "custom", path: ["scenes", i], message: "場面の範囲・表紙・スクショが一致しません" });
