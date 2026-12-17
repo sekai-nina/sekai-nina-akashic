@@ -44,6 +44,7 @@ Next 16 では、Server Action の中で `revalidatePath()` / `updateTag()` / `r
 - 件数は `prismaInternal` + `classificationFilter` / `classificationFilterSql` で数えて `unstable_cache` に置く (前例: `src/lib/cache.ts` の `getCachedEntityAssetCounts`)
 - **bot の取り込みのたびに消えるタグ (`assets` など) を、重い集計のキャッシュに付けない。** 付けるとほぼ毎回ミスになる。`revalidate` の秒数だけで更新する (前例: 同じく `getCachedEntityAssetCounts` のコメント)
 - 一覧の件数バッジのために詳細ページで `_count` を取らない。キャッシュ済みの件数を `withAssetCount` で埋める
+- **待ち行列を「`Asset` 全体に条件 + `ORDER BY "createdAt" DESC LIMIT n`」で探さない。** 未処理の行がほとんど無いと、プランナは「すぐ n 件たまる」と見積もって `Asset_createdAt_idx` を新しい順にたどる。実際は全 16.5 万行を 1 行ずつ確かめて読み切る。15 分おきの cron やワーカーのポーリングでは、空振りのたびに 6〜12 秒かかっていた (2026-12-16。顔認識・文字起こし・場面の候補探し)。候補が小さい集合 (本人の紐づき・頼まれた行) から引けるならその ID を先に集めて主キーで絞り、並べ替えは手元でする (`pendingTranscribeTargets`・`discoverSceneTask`)。対象が大きいなら `WITH … AS MATERIALIZED` で未処理の集合を先に作ってから並べる (`pendingQueueSql`)。頼まれた行だけを拾うなら部分索引を張る (`Asset_ocr_pending_idx`)
 
 ### 4. 要る列・要る行だけを引く
 
@@ -98,3 +99,12 @@ cd /tmp && vercel logs --scope root2116s-projects -p sekai-nina-akashic --enviro
 
 - 手元から本番への 1 往復は 70ms 前後で、Vercel からより大きい。**往復の多さは手元だと大きく見える。** 改善前後の比で判断する
 - 書き込みを含むスクリプトは流さない
+
+#### 本番で `EXPLAIN ANALYZE` を手で流さない
+
+**計画を見るときは `ANALYZE` を付けない `EXPLAIN` にする。** `EXPLAIN ANALYZE` は問い合わせを本当に最後まで実行する。本番の DB は小さく (メモリ 1 GB 相当・共有バッファ 224 MB)、重い問い合わせが 5〜6 本重なると全部が遅くなる。2026-12-16 23:41 には、手で流した `EXPLAIN (ANALYZE …)` (RLS 越しのギャラリーの問い合わせ、52 秒と 13 秒) が /dashboard のキャッシュ切れの集計と重なった。その結果、同じ時間帯のページが 37〜73 秒待たされた。
+
+- 計画とコストの見比べは `EXPLAIN` (ANALYZE なし) で足りる。見積もりの行数が外れていそうなら、条件ごとの `count(*)` を別に (軽いものから) 確かめる
+- 実際の時間が要るときは、使い捨てのローカル Postgres (`docker run postgres:17`。`prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script` で表を作る) に本番に近い件数のデータを入れて計る
+- どうしても本番で実行時間を取るなら、同じトランザクションで `SET LOCAL statement_timeout = '5s'` を先に流し、1 本ずつ、人の少ない時間に流す。数秒で終わらないと分かっている問い合わせ (RLS 越しの `Asset` / `AssetEntity` / `FaceDetection` の全件をたどるもの) には使わない
+- 本番の実際の所要時間は pg_stat_statements と Supabase の postgres_logs (auto_explain が 10 秒以上の計画を残す) で見る。新しく流す必要は無いことが多い
