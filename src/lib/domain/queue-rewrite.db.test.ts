@@ -17,9 +17,9 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Prisma, type PrismaClient } from "@prisma/client";
+import { NINA_ENTITY_ID as NINA } from "@/lib/nina";
 
 const URL_ENV = process.env.QUEUE_TEST_DATABASE_URL;
-const NINA = "cmmtp8vrg0004mo381neyztvn"; // src/lib/nina.ts の NINA_ENTITY_ID
 const PREFIX = "qrt";
 
 function assertLocal(url: string) {
@@ -185,7 +185,7 @@ describe.skipIf(!URL_ENV)("待ち行列の書き換えで拾う行が変わら�
 
   it("文字起こしの cron: autoTranscribeWhere をそのまま当てた結果と同じ", async () => {
     const old = await db.asset.findMany({ where: transcribe.autoTranscribeWhere(), orderBy: { createdAt: "desc" }, select: { id: true, createdAt: true } });
-    const now = await transcribe.pendingTranscribeTargets();
+    const { rows: now } = await transcribe.pendingTranscribeTargets();
     expect(onlyOurs(old).length).toBeGreaterThan(0);
     expect(new Set(onlyOurs(now))).toEqual(new Set(onlyOurs(old)));
     expect(now.map((r) => r.createdAt.getTime())).toEqual(old.map((r) => r.createdAt.getTime()));

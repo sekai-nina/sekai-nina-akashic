@@ -214,7 +214,7 @@ export async function transcribeAndSaveAsInternal(asset: TargetAsset): Promise<T
  */
 export async function autoTranscribe(opts: { limit: number; budgetMs: number }): Promise<AutoTranscribeResult> {
   const startedAt = Date.now();
-  const pending = await pendingTranscribeTargets();
+  const { candidateIds, rows: pending } = await pendingTranscribeTargets();
   const targets = pending.slice(0, opts.limit).map(({ createdAt: _createdAt, ...asset }) => asset);
 
   const result: AutoTranscribeResult = { done: 0, empty: 0, failed: 0, retry: 0, stopped: false, remaining: 0 };
@@ -234,13 +234,15 @@ export async function autoTranscribe(opts: { limit: number; budgetMs: number }):
     } else if (outcome.text) result.done++;
     else result.empty++;
   }
-  // 回した分は transcribedAt か transcript が付いて外れる。数え直しも同じく本人の紐づきから絞る
-  result.remaining = (await pendingTranscribeTargets()).length;
+  // 回した分は transcribedAt か transcript が付いて外れる。数え直しは最初に集めた本人の紐づきの ID の中だけで数える
+  result.remaining = candidateIds.length
+    ? await prismaInternal.asset.count({ where: { id: { in: candidateIds }, ...autoTranscribeWhere() } })
+    : 0;
   return result;
 }
 
 /**
- * cron の待ち行列 (autoTranscribeWhere) を新しい順に全部返す。トークは 1 日数件なので数は小さい。
+ * cron の待ち行列 (autoTranscribeWhere) を新しい順に全部返す (`rows`)。`candidateIds` は絞る前の本人の音声・動画の ID で、残りの数え直しに使う。トークは 1 日数件なので数は小さい。
  *
  * **坂井新奈の紐づき (AssetEntity) の側から引く。** autoTranscribeWhere を `Asset` にそのまま当てて
  * `createdAt` 順に取ると、プランナは `Asset_createdAt_idx` を新しい順にたどる。未処理が無い (= ほとんどの時間) と
@@ -254,12 +256,13 @@ export async function pendingTranscribeTargets() {
     where: { entityId: NINA_ENTITY_ID, asset: { kind: { in: ["audio", "video"] } } },
     select: { assetId: true },
   });
-  if (linked.length === 0) return [];
+  const candidateIds = linked.map((r) => r.assetId);
+  if (candidateIds.length === 0) return { candidateIds, rows: [] };
   const rows = await prismaInternal.asset.findMany({
-    where: { id: { in: linked.map((r) => r.assetId) }, ...autoTranscribeWhere() },
+    where: { id: { in: candidateIds }, ...autoTranscribeWhere() },
     select: { ...ASSET_SELECT, createdAt: true },
   });
-  return rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  return { candidateIds, rows: rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()) };
 }
 
 /**
