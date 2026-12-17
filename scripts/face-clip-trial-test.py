@@ -131,6 +131,16 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(clip["start"], 0)
         self.assertAlmostEqual(clip["end"], 3, places=2)
 
+    def test_long_short_clip_is_split_under_the_export_limit(self):
+        # 180 秒のうち 10〜90 秒ずっと本人 (割合 60% 未満): 切り抜きは 90 秒以内に分ける
+        meta, desc = sample(duration=180, times=[10 + i / 2 for i in range(161)])
+        plan = trial.make_plan(meta, desc, [], [], short_clips=True)
+        self.assertTrue(plan["shortClips"])
+        self.assertGreater(len(plan["clips"]), 1)
+        self.assertTrue(all(c["end"] - c["start"] <= 90 for c in plan["clips"]))
+        self.assertLessEqual(plan["clips"][0]["start"], 9)
+        self.assertGreaterEqual(plan["clips"][-1]["end"], 91)
+
     def test_short_clips_off_keeps_old_behavior(self):
         meta, desc = sample(duration=30)
         plan = trial.make_plan(meta, desc, [], [])
