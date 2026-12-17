@@ -159,7 +159,7 @@ export function QuickCreateModal({ variant = "desktop" }: { variant?: "desktop" 
           type="button"
           onClick={handleOpen}
           aria-label="新規登録"
-          className="md:hidden fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 w-14 h-14 rounded-full bg-blue-600 text-white shadow-lg shadow-blue-600/30 hover:bg-blue-700 active:bg-blue-800 transition-colors flex items-center justify-center"
+          className="quick-create-fab md:hidden fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 w-14 h-14 rounded-full bg-blue-600 text-white shadow-lg shadow-blue-600/30 hover:bg-blue-700 active:bg-blue-800 transition-colors flex items-center justify-center"
         >
           <Plus size={24} />
         </button>

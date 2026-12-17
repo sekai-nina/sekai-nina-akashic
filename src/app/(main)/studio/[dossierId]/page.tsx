@@ -1,0 +1,196 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { auth } from "@/lib/auth";
+import { getDossierPage } from "@/lib/domain/dossiers";
+import { getDossierArticleWorkflow } from "@/lib/domain/dossier-article-workflow";
+import { WorkflowInputError } from "@/lib/domain/article-workflow";
+import { suggestTemplate } from "@/lib/domain/dossier-article";
+import { getTemplate, selectableTemplates } from "@/lib/article-workflow/templates";
+import {
+  getArticleByShortId,
+  listArticleBacklinks,
+  listArticleLinkCandidates,
+  listArticleTags,
+} from "@/lib/domain/articles";
+import { listArticlePlaces } from "@/lib/domain/article-places";
+import { listPlaces } from "@/lib/domain/places";
+import { readRelated } from "@/lib/articles/related";
+import { isPublishablePlace } from "@/lib/articles/frontmatter";
+import { frontmatterExtraKeys, toArticleEditFormValues, toArticleEditValues } from "@/lib/articles/edit";
+import { getR2PublicUrl } from "@/lib/r2";
+import { ARTICLE_TEMPLATE_LABELS, ARTICLE_WORKFLOW_LABELS as L } from "@/lib/utils";
+import { ArticleEditor } from "@/app/(main)/articles/[shortId]/edit/article-editor";
+import { StudioShell } from "./studio-shell";
+import { GenerationPanel, StudioHeader } from "./studio-panels";
+import { MaterialsPane, type StudioMaterial } from "./materials-pane";
+import "@/app/(main)/articles/article-content.css";
+import "katex/dist/katex.min.css";
+
+interface Props {
+  params: Promise<{ dossierId: string }>;
+  searchParams: Promise<{ article?: string }>;
+}
+
+/** AI の下書き・組み込みを含む (記事の生成画面と同じ) */
+export const maxDuration = 300;
+
+/**
+ * 記事の作業台 (`docs/article-studio-design.md`)。企画の素材・本文・出典・AI を 1 画面で扱う。
+ * 一般の企画・ミーグリ・ライブの記事化を `getDossierArticleWorkflow` で解決する (見えない器の検査も同じ)。
+ * 書き込みはすべて既存の Server Action を通す。
+ */
+export default async function StudioPage({ params, searchParams }: Props) {
+  const { dossierId } = await params;
+  const { article: chosen } = await searchParams;
+  const session = await auth();
+  if (!session?.user) notFound();
+  const user = session.user;
+
+  // 企画の中身・記事の解決・編集画面の選択肢は互いに依らないので並べて引く
+  const [workflow, page, tagOptions, places] = await Promise.all([
+    getDossierArticleWorkflow(user, dossierId, chosen ?? null).catch((error: unknown) => {
+      if (error instanceof WorkflowInputError) return { error: error.message };
+      throw error;
+    }),
+    getDossierPage(user, dossierId, { withNinaMedia: false }),
+    listArticleTags(),
+    listPlaces(user.clearance),
+  ]);
+  if (!page) notFound();
+  if (page.kind === "clips") redirect("/clips");
+  if (!workflow) notFound();
+  if ("error" in workflow) {
+    return (
+      <div className="max-w-3xl mx-auto py-6">
+        <Link href={`/dossiers/${dossierId}`} className="text-xs text-indigo-700 hover:underline">
+          {L.backToDossier}
+        </Link>
+        <p role="alert" className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          {workflow.error}
+        </p>
+      </div>
+    );
+  }
+  // 閲覧だけの人は今の記事生成画面 (読み取り表示がある) へ
+  if (!workflow.editable) redirect(`/dossiers/${dossierId}/article`);
+
+  const { dossier } = page;
+  const { article: target, articleId, template: current, needsChoice, preparation } = workflow;
+  const editing = !!target && !!articleId && !needsChoice;
+
+  const [article, linkCandidates] = editing
+    ? await Promise.all([getArticleByShortId(target.shortId, user.clearance), listArticleLinkCandidates(target.shortId)])
+    : [null, []];
+  if (editing && !article) notFound();
+  const [articlePlaces, backlinks] = article
+    ? await Promise.all([listArticlePlaces(article.id, user.clearance), listArticleBacklinks(article, user.clearance)])
+    : [[], []];
+
+  const materials: StudioMaterial[] = dossier.items.map((i) => ({
+    id: i.id,
+    kind: i.kind,
+    caption: i.caption,
+    note: i.note,
+    excerpt: i.excerpt,
+    excerptType: i.excerptType,
+    excerptStart: i.excerptStart,
+    excerptEnd: i.excerptEnd,
+    externalUrl: i.externalUrl,
+    imageUrl: i.externalImageThumbKey
+      ? getR2PublicUrl(i.externalImageThumbKey)
+      : i.externalImageKey
+        ? getR2PublicUrl(i.externalImageKey)
+        : null,
+    asset: i.asset
+      ? {
+          id: i.asset.id,
+          kind: i.asset.kind,
+          title: i.asset.title,
+          date: i.asset.canonicalDate?.toISOString() ?? null,
+          thumbnailUrl: i.asset.thumbnailUrl,
+        }
+      : null,
+  }));
+
+  const templates = selectableTemplates().map((t) => ({ key: t.key, label: ARTICLE_TEMPLATE_LABELS[t.key] }));
+  const supported = !!preparation || templates.some((t) => t.key === current);
+  // 本文を AI が書くテンプレートの追記は、案をエディタに差し込む (合意 4)
+  const canAiMerge = editing && !!current && !!getTemplate(current)?.needsAi;
+
+  const header = (
+    <StudioHeader
+      dossierId={dossierId}
+      dossierTitle={dossier.title}
+      template={current}
+      preparation={preparation}
+      article={article ? { shortId: article.shortId, title: article.title, dirty: article.dirty, editedAt: article.editedAt, needsReview: article.needsReview } : null}
+      isAdmin={user.role === "admin"}
+    />
+  );
+
+  const generation = (
+    <GenerationPanel
+      workflow={workflow}
+      dossierId={dossierId}
+      templates={templates}
+      suggested={suggestTemplate(workflow.dossier)}
+      supported={supported}
+      canAiMerge={canAiMerge}
+    />
+  );
+
+  return (
+    <StudioShell
+      header={header}
+      hasSide={!!article}
+      materials={
+        <MaterialsPane
+          dossierId={dossierId}
+          articleId={article?.id ?? null}
+          items={materials}
+          sources={(article?.sources ?? []).map((s) => ({
+            id: s.id,
+            assetId: s.assetId,
+            sourceNo: s.sourceNo,
+            status: s.status,
+            excerpt: s.excerpt,
+          }))}
+          editable={workflow.editable}
+        />
+      }
+    >
+      {article ? (
+        <ArticleEditor
+          // 保存 (本文・AI の組み込み・差分の保存) で updatedAt が進んだら、保存済みの値で組み直す
+          key={article.updatedAt.toISOString()}
+          shortId={article.shortId}
+          updatedAt={article.updatedAt.toISOString()}
+          initial={toArticleEditFormValues(toArticleEditValues(article))}
+          tagOptions={tagOptions}
+          extraKeys={frontmatterExtraKeys(article).filter((k) => k !== "related")}
+          sources={article.sources.map((s) => ({
+            id: s.id,
+            sourceNo: s.sourceNo,
+            status: s.status,
+            label: s.asset?.title || s.refArticle?.title || s.label,
+            url: s.url,
+          }))}
+          initialPlaces={articlePlaces.map((p) => ({ placeId: p.id, certainty: p.certainty, certaintyNote: p.certaintyNote }))}
+          placeOptions={places.map((p) => ({
+            id: p.id,
+            name: p.entity.canonicalName,
+            area: p.area,
+            published: isPublishablePlace(p),
+          }))}
+          linkCandidates={linkCandidates}
+          initialRelated={readRelated(article.frontmatterExtra)}
+          backlinks={backlinks}
+          needsReview={article.needsReview}
+          studio={{ dossierId, articleId: article.id, side: generation }}
+        />
+      ) : (
+        <div className="studio-body max-w-2xl">{generation}</div>
+      )}
+    </StudioShell>
+  );
+}

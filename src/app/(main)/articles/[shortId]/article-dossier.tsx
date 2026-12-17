@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FolderPlus, FolderSearch, Loader2 } from "lucide-react";
+import { FolderPlus, FolderSearch, Hammer, Loader2 } from "lucide-react";
 import { ensureArticleDossierAction } from "../actions";
 
 /**
@@ -36,6 +36,15 @@ export function ArticleDossier({
           {dossier.title || "(無題)"}
         </Link>
         <span className="text-xs text-slate-400">({dossier.itemCount} 件)</span>
+        {canEdit && (
+          <Link
+            href={`/studio/${dossier.id}?article=${articleId}`}
+            className="inline-flex items-center gap-1 ml-1 px-2 py-0.5 rounded text-xs bg-indigo-600 text-white hover:bg-indigo-700"
+          >
+            <Hammer className="h-3.5 w-3.5" />
+            作業台で開く
+          </Link>
+        )}
         <Link href="/clips" className="text-xs text-slate-500 hover:underline ml-1">
           クリップ一覧へ →
         </Link>

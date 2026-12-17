@@ -51,6 +51,8 @@ export async function addAssetToArticleAction(
     user.clearance,
   );
   revalidatePath("/articles");
+  // 作業台の素材から「出典にして挿入」したとき、出典の一覧を描き直す
+  revalidatePath("/studio", "layout");
   return { id: created.id, articleId: created.articleId };
 }
 

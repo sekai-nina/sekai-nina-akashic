@@ -66,6 +66,14 @@ export default async function ArticleEditPage({
         <div className="flex items-baseline gap-2 flex-wrap">
           <h1 className="text-2xl font-bold text-slate-900">記事を編集</h1>
           {article.dirty && <UnpushedBadge editedAt={article.editedAt} />}
+          {article.dossierId && (
+            <Link
+              href={`/studio/${article.dossierId}?article=${article.id}`}
+              className="ml-auto text-xs px-2 py-1 rounded bg-indigo-600 text-white hover:bg-indigo-700"
+            >
+              作業台で開く
+            </Link>
+          )}
         </div>
         <p className="text-slate-500 text-sm mt-1">
           <span className="font-mono">{article.path}</span> ・ short_id {article.shortId}

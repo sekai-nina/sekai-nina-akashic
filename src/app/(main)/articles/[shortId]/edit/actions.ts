@@ -34,15 +34,21 @@ import { getArticleSourceContent, type ArticleSourceContent } from "@/lib/domain
  * 記事編集 (`/articles/[shortId]/edit`) の Server Action。出典の操作は `../../actions.ts`。
  */
 
-export type UpdateArticleState = {
-  error: string;
-  fieldErrors?: Partial<Record<ArticleEditField, string>>;
-} | null;
+export type UpdateArticleState =
+  | {
+      error: string;
+      fieldErrors?: Partial<Record<ArticleEditField, string>>;
+      saved?: undefined;
+    }
+  /** 作業台 (`/studio`) から保存したとき。redirect せずに返す */
+  | { error?: undefined; fieldErrors?: undefined; saved: true; renamedFrom: string | null }
+  | null;
 
 /**
  * 記事の編集を保存する。admin / member のみ。
  *
- * 成功したら詳細へ redirect する (ここでは何も返さない)。失敗は throw せず state で返す
+ * 成功したら詳細へ redirect する (ここでは何も返さない)。作業台 (`stay=1`) からの保存は redirect せず
+ * `saved` を返し、作業台を描き直す (保存しても作業台に残る)。失敗は throw せず state で返す
  * (楽観ロックの衝突で入力を消したくない)。タイトルを変えたときは `?renamedFrom=` を付けて
  * 飛び、詳細側で `[[旧タイトル]]` の参照元を数えて警告する (ブロックはしない)。
  *
@@ -228,6 +234,11 @@ export async function updateArticleAction(
   }
   if (placesChanged) revalidatePath("/places", "layout");
 
+  if (formData.get("stay") === "1") {
+    // 何も変わっていなくても描き直す (楽観ロックの updatedAt を作業台に渡し直すため)
+    revalidatePath("/studio", "layout");
+    return { saved: true, renamedFrom: result.changed.includes("title") ? result.previousTitle : null };
+  }
   const renamed = result.changed.includes("title") ? `?renamedFrom=${encodeURIComponent(result.previousTitle)}` : "";
   redirect(`/articles/${shortId}${renamed}`, RedirectType.replace);
 }

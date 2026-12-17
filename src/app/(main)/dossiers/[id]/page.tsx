@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ClearanceLevel } from "@prisma/client";
-import { ArrowLeft, FileText, MapPin } from "lucide-react";
+import { ArrowLeft, FileText, Hammer, MapPin } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { getDossierPage } from "@/lib/domain/dossiers";
@@ -73,6 +73,15 @@ export default async function DossierDetailPage({ params }: DossierDetailProps) 
               </Link>
             ))}
           </p>
+        )}
+        {canMakeArticle && editable && (
+          <Link
+            href={`/studio/${dossier.id}`}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs bg-indigo-600 hover:bg-indigo-700 text-white"
+          >
+            <Hammer className="h-3.5 w-3.5" />
+            {L.openStudio}
+          </Link>
         )}
         {canMakeArticle && (
           <Link

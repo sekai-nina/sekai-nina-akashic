@@ -265,9 +265,14 @@ export default async function LiveDetailPage({ params }: Props) {
           </p>
         )}
         <p className="mb-3 text-xs text-slate-500">{L.generationHelp}</p>
-        {live.dossier ? <Link href={`/dossiers/${live.dossierId}/article`} className="inline-flex rounded-md bg-slate-900 px-3 py-2 text-xs text-white">
-          {live.article ? L.continueArticle : L.openWorkflow}
-        </Link> : <p className="text-xs text-slate-500">{L.unavailableDossier}</p>}
+        {live.dossier ? <div className="flex flex-wrap gap-2">
+          <Link href={`/studio/${live.dossierId}`} className="inline-flex rounded-md bg-indigo-600 px-3 py-2 text-xs text-white hover:bg-indigo-700">
+            {L.openStudio}
+          </Link>
+          <Link href={`/dossiers/${live.dossierId}/article`} className="inline-flex rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50">
+            {live.article ? L.continueArticle : L.openWorkflow}
+          </Link>
+        </div> : <p className="text-xs text-slate-500">{L.unavailableDossier}</p>}
       </StepCard>
     </div>
   );
