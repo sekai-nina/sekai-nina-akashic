@@ -52,9 +52,10 @@ describe("動画だけを別の版で再走査するqueue", () => {
     mocks.query.mockResolvedValue([{ id: "i", kind: "image" }, { id: "v", kind: "video" }]);
     expect((await listFaceQueue("internal", "queue-test-v3", 20, false, "queue-test-video1")).items).toHaveLength(2);
     const sql = mocks.query.mock.calls[0][0];
-    expect(sql.text).toContain("CASE WHEN a.kind = 'video'");
-    expect(sql.values).toContain("queue-test-v3");
-    expect(sql.values).toContain("queue-test-video1");
+    // 画像の枝が先 (画像の版)、動画の枝が後 (動画の版)。拾う行が前と同じことは queue-rewrite.db.test.ts で確かめる
+    expect(sql.text).toMatch(/a\.kind = 'image'[\s\S]*a\.kind = 'video'/);
+    expect(sql.values.indexOf("queue-test-v3")).toBeGreaterThanOrEqual(0);
+    expect(sql.values.indexOf("queue-test-video1")).toBeGreaterThan(sql.values.indexOf("queue-test-v3"));
     mocks.scans.mockResolvedValue([{ assetId: "i", modelVersion: "queue-test-v3" }, { assetId: "v", modelVersion: "queue-test-v3" }]);
     expect((await listFaceQueue("internal", "queue-test-v3", 20, false, "queue-test-video1")).items.map(i => i.id)).toEqual(["v"]);
     mocks.scans.mockResolvedValue([{ assetId: "v", modelVersion: "queue-test-video1" }]);

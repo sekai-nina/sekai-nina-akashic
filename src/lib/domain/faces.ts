@@ -41,7 +41,7 @@ export const FACE_INSTA_VIDEO_TITLE = " video 20";
 /**
  * 顔認識の対象: Drive に実体がある画像と、短い動画 (FACE_VIDEO_MAX_BYTES まで)。
  * 動画はトーク (#403)・TikTok (TiktokVideo に紐づく)・Instagram の動画 (タイトル) だけ。番組・配信などの長い動画は対象にしない (#394)。
- * 条件を変えたら queueWhere (生 SQL) も合わせる
+ * 条件を変えたら pendingQueueSql (生 SQL) も合わせる
  */
 const targetWhere = {
   storageProvider: "gdrive",
@@ -84,8 +84,8 @@ type QueueItem = {
  * 返すのは見えてよい (classification がキーの持ち主のクリアランス以下の) 画像のメタデータだけ。
  * 条件を変えたら targetWhere も合わせる。
  *
- * **候補をまとめて引いて 5 分使い回す。** 新しい順に処理済みの行を読み飛ばすので、1 回で約 6 万ページ (約 500 MB) を読む。
- * DB の実行は 0.14 秒でも、ワーカーが 30 秒おきに叩く間に他の処理でページがメモリから追い出され、本番では毎回
+ * **候補をまとめて引いて 5 分使い回す。** 未処理の集合を作るのに gdrive の画像・動画を一通り読む (pendingQueueSql)。
+ * DB の実行は速くても、ワーカーが 30 秒おきに叩く間に他の処理でページがメモリから追い出され、本番では毎回
  * 2.5〜5 秒かかっていた (すぐもう 1 回流すと 0.12 秒)。候補を QUEUE_CANDIDATES 件引いておき、呼ばれるたびに
  * 処理済みになったものだけを主キーで落として返す。重い問い合わせは候補を使い切ったときと 5 分ごとだけになる。
  * 候補はインスタンスのメモリに置く (インスタンスごとに 1 回引く)。5 分の間に消された・上のクリアランスに変えられた
@@ -96,11 +96,7 @@ export async function listFaceQueue(clearance: string, modelVersion: string, lim
   if (accessibleClassifications(clearance as ClearanceLevel).length === 0) return { items: [], remaining: withCount ? 0 : null };
   const [items, remaining] = await Promise.all([
     queueItems(clearance, modelVersion, limit, videoModelVersion),
-    withCount
-      ? prismaInternal
-          .$queryRaw<{ n: number }[]>(Prisma.sql`SELECT count(*)::int AS n FROM "Asset" a WHERE ${queueWhere(clearance, modelVersion, videoModelVersion)}`)
-          .then((r) => r[0]?.n ?? 0)
-      : Promise.resolve(null),
+    withCount ? countFaceQueue(clearance, modelVersion, videoModelVersion) : Promise.resolve(null),
   ]);
   return { items, remaining };
 }
@@ -110,14 +106,30 @@ const QUEUE_CANDIDATES = 500;
 const QUEUE_CANDIDATES_TTL_MS = 5 * 60_000;
 const queueCandidates = new Map<string, { at: number; items: QueueItem[]; full: boolean }>();
 
-function queueWhere(clearance: string, modelVersion: string, videoModelVersion: string) {
+/**
+ * まだこのモデルで処理していない対象 (targetWhere と同じ条件) を、画像と動画に分けて**対象側から**引く。
+ *
+ * 以前は 1 本の WHERE (画像 OR 条件付きの動画 + `NOT EXISTS FaceScan`) に `ORDER BY "createdAt" DESC LIMIT` を
+ * 付けていた。プランナは「未処理が 2.4 万行あるのですぐ 500 件たまる」と見積もり、`Asset_createdAt_idx` を
+ * 新しい順にたどる。実際は未処理がほとんど無いので、全 16.5 万行と FaceScan を 1 行ずつ読み切り、1 回
+ * 27 万ページ (約 2.1 GB 分のバッファ) を触って平均 10.6 秒かかっていた (2026-12-16、pg_stat_statements)。
+ *
+ * MATERIALIZED の CTE で「並べ替える前に未処理の集合を作る」ことを強いる。画像は gdrive の画像
+ * (`Asset_thumbnail_pending_idx`) と、そのモデルの FaceScan (`FaceScan_modelVersion_idx`) のハッシュ反結合になる。
+ * 動画は 1.6 万本から条件で絞る。並べ替えは残った未処理の行だけで済む。
+ * 2 つの枝は kind で分かれるので重ならない (UNION ALL)。条件を変えたら targetWhere も合わせる。
+ */
+function pendingQueueSql(clearance: string, modelVersion: string, videoModelVersion: string) {
+  const cols = Prisma.sql`a.id, a.kind::text AS kind, a."mimeType", a."fileSize", a."thumbnailUrl", a."createdAt", a."storageKey" AS "driveFileId"`;
+  const base = Prisma.sql`a."storageProvider" = 'gdrive' AND a."storageKey" IS NOT NULL AND ${classificationFilterSql(clearance)}`;
   return Prisma.sql`
-    a."storageProvider" = 'gdrive' AND a."storageKey" IS NOT NULL
-    AND ${classificationFilterSql(clearance)}
-    AND (
-      a.kind = 'image'
-      OR (
-        a.kind = 'video' AND a."fileSize" <= ${FACE_VIDEO_MAX_BYTES}
+    WITH pending AS MATERIALIZED (
+      SELECT ${cols} FROM "Asset" a
+      WHERE a.kind = 'image' AND ${base}
+        AND NOT EXISTS (SELECT 1 FROM "FaceScan" s WHERE s."assetId" = a.id AND s."modelVersion" = ${modelVersion})
+      UNION ALL
+      SELECT ${cols} FROM "Asset" a
+      WHERE a.kind = 'video' AND ${base} AND a."fileSize" <= ${FACE_VIDEO_MAX_BYTES}
         AND (
           EXISTS (
             SELECT 1 FROM "AssetEntity" ae JOIN "Entity" e ON e.id = ae."entityId"
@@ -126,16 +138,27 @@ function queueWhere(clearance: string, modelVersion: string, videoModelVersion: 
           OR EXISTS (SELECT 1 FROM "TiktokVideo" t WHERE t."assetId" = a.id)
           OR strpos(a.title, ${FACE_INSTA_VIDEO_TITLE}) > 0
         )
-      )
-    )
-    AND NOT EXISTS (SELECT 1 FROM "FaceScan" s WHERE s."assetId" = a.id AND s."modelVersion" = CASE WHEN a.kind = 'video' THEN ${videoModelVersion} ELSE ${modelVersion} END)`;
+        AND NOT EXISTS (SELECT 1 FROM "FaceScan" s WHERE s."assetId" = a.id AND s."modelVersion" = ${videoModelVersion})
+    )`;
+}
+
+/** 未処理の対象の件数 (`?count=1` のときだけ) */
+export async function countFaceQueue(clearance: string, modelVersion: string, videoModelVersion = modelVersion) {
+  const r = await prismaInternal.$queryRaw<{ n: number }[]>(
+    Prisma.sql`${pendingQueueSql(clearance, modelVersion, videoModelVersion)} SELECT count(*)::int AS n FROM pending`,
+  );
+  return r[0]?.n ?? 0;
+}
+
+/** 未処理の対象を新しい順に `take` 件 */
+export async function selectFaceQueue(clearance: string, modelVersion: string, videoModelVersion: string, take: number) {
+  return prismaInternal.$queryRaw<QueueItem[]>(Prisma.sql`
+    ${pendingQueueSql(clearance, modelVersion, videoModelVersion)}
+    SELECT * FROM pending ORDER BY "createdAt" DESC LIMIT ${take}`);
 }
 
 async function fetchQueueCandidates(clearance: string, modelVersion: string, videoModelVersion: string) {
-  const items = await prismaInternal.$queryRaw<QueueItem[]>(Prisma.sql`
-    SELECT a.id, a.kind::text AS kind, a."mimeType", a."fileSize", a."thumbnailUrl", a."createdAt", a."storageKey" AS "driveFileId"
-    FROM "Asset" a WHERE ${queueWhere(clearance, modelVersion, videoModelVersion)}
-    ORDER BY a."createdAt" DESC LIMIT ${QUEUE_CANDIDATES}`);
+  const items = await selectFaceQueue(clearance, modelVersion, videoModelVersion, QUEUE_CANDIDATES);
   return { at: Date.now(), items, full: items.length === QUEUE_CANDIDATES };
 }
 
