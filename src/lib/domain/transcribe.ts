@@ -214,13 +214,8 @@ export async function transcribeAndSaveAsInternal(asset: TargetAsset): Promise<T
  */
 export async function autoTranscribe(opts: { limit: number; budgetMs: number }): Promise<AutoTranscribeResult> {
   const startedAt = Date.now();
-  const where = autoTranscribeWhere();
-  const targets = await prismaInternal.asset.findMany({
-    where,
-    select: ASSET_SELECT,
-    orderBy: { createdAt: "desc" },
-    take: opts.limit,
-  });
+  const pending = await pendingTranscribeTargets();
+  const targets = pending.slice(0, opts.limit).map(({ createdAt: _createdAt, ...asset }) => asset);
 
   const result: AutoTranscribeResult = { done: 0, empty: 0, failed: 0, retry: 0, stopped: false, remaining: 0 };
   for (const asset of targets) {
@@ -239,8 +234,32 @@ export async function autoTranscribe(opts: { limit: number; budgetMs: number }):
     } else if (outcome.text) result.done++;
     else result.empty++;
   }
-  result.remaining = await prismaInternal.asset.count({ where });
+  // 回した分は transcribedAt か transcript が付いて外れる。数え直しも同じく本人の紐づきから絞る
+  result.remaining = (await pendingTranscribeTargets()).length;
   return result;
+}
+
+/**
+ * cron の待ち行列 (autoTranscribeWhere) を新しい順に全部返す。トークは 1 日数件なので数は小さい。
+ *
+ * **坂井新奈の紐づき (AssetEntity) の側から引く。** autoTranscribeWhere を `Asset` にそのまま当てて
+ * `createdAt` 順に取ると、プランナは `Asset_createdAt_idx` を新しい順にたどる。未処理が無い (= ほとんどの時間) と
+ * 全 16.5 万行を読み切り、15 分おきの cron で 1 回平均 6.1 秒・件数の数え直しにも 0.9 秒かかっていた
+ * (2026-12-16、pg_stat_statements)。本人の音声・動画は約 1,000 本なので、先に ID を集めてから主キーで絞る。
+ * 条件は autoTranscribeWhere のまま (本人の紐づきは talkWhere がもともと要求している)。
+ * ORDER BY を DB に渡すと同じ計画に戻りうるので、並べ替えは手元でする。
+ */
+export async function pendingTranscribeTargets() {
+  const linked = await prismaInternal.assetEntity.findMany({
+    where: { entityId: NINA_ENTITY_ID, asset: { kind: { in: ["audio", "video"] } } },
+    select: { assetId: true },
+  });
+  if (linked.length === 0) return [];
+  const rows = await prismaInternal.asset.findMany({
+    where: { id: { in: linked.map((r) => r.assetId) }, ...autoTranscribeWhere() },
+    select: { ...ASSET_SELECT, createdAt: true },
+  });
+  return rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 }
 
 /**
