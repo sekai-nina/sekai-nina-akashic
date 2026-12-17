@@ -10,6 +10,7 @@
 -- 2. publisher (text_pattern_ops) + "createdAt": 行が少ないもの (雑誌・Lemino・SHOWROOM など) は、新しい順にたどると
 --    遠くまで読むことになるので、publisher の範囲で絞る。DB の照合順序が en_US.UTF-8 なので、普通の btree は
 --    LIKE の前方一致に使えない。DataSource の publisherPattern はすべて前方一致 (先頭に % が無い)。
+--    鮮度チェックはパターンをバインド変数でなくリテラルで送る (汎用の計画ではパターンが見えず、この索引を使えないため)。
 --    どちらを使うかはプランナが件数の見積もりで選ぶ (使い捨てのローカル Postgres で確認。14 万行で
 --    Talk は 1,728 → 4 ページ、該当なしは 3 ページ)。同じ条件を使う /coverage の集計 (sourcePatternConds) にも効く。
 --

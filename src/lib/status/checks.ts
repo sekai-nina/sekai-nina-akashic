@@ -58,7 +58,8 @@ async function sourceFreshnessChecks(): Promise<CheckDefinition[]> {
     description: "SourceRecord の最終登録時刻 (DataSource の publisher / title パターンで絞る)",
     notify: true,
     async run({ now }) {
-      const conds = sourcePatternConds(ds);
+      // パターンは埋め込む。バインド変数だと汎用の計画で前方一致の索引が使えず、表を全部読むことがある
+      const conds = sourcePatternConds(ds, { inline: true });
       const where = conds.length ? Prisma.sql`WHERE ${Prisma.join(conds, " AND ")}` : Prisma.empty;
       const rows = await prismaInternal.$queryRaw<{ last: Date | null }[]>`
         SELECT MAX(sr."createdAt") AS last FROM "SourceRecord" sr ${where}`;
