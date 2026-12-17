@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { judgeTransfer, previousJstDay, sumByRoute } from "./vercel-transfer";
+import { judgeTransfer, previousJstDay, sumByRoute, transferQueryBody } from "./vercel-transfer";
 
 const KEY = "vercel_function_invocation_fot_total_bytes_sum";
 
@@ -15,6 +15,19 @@ describe("previousJstDay", () => {
   it("UTC では同じ日でも JST の日付で切る", () => {
     // 2026-12-16 08:00 JST (UTC は 12-15 23:00)
     expect(previousJstDay(new Date("2026-12-15T23:00:00Z")).label).toBe("2026-12-15");
+  });
+});
+
+describe("transferQueryBody", () => {
+  it("JST の 1 日を 1 時間の区切りで頼む (日の区切りは UTC にそろえられてしまう)", () => {
+    const d = previousJstDay(new Date("2026-12-16T16:40:00Z"));
+    const body = transferQueryBody({ teamId: "team", projectId: "prj" }, d.start, d.end);
+    expect(body.startTime).toBe("2026-12-15T15:00:00.000Z");
+    expect(body.endTime).toBe("2026-12-16T15:00:00.000Z");
+    expect(body.granularity).toEqual({ hours: 1 });
+    expect(body.groupBy).toEqual(["route"]);
+    expect(body.limit).toBe(200);
+    expect(body.orderBy).toBe("vercel_function_invocation_fot_total_bytes_sum");
   });
 });
 

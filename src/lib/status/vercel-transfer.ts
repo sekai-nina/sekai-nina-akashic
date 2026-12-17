@@ -14,6 +14,8 @@ export const VERCEL_TRANSFER_METRIC = "vercel.function_invocation.fot_total_byte
 export const VERCEL_TRANSFER_DAILY_LIMIT_BYTES = 1_000_000_000;
 const VALUE_KEY = "vercel_function_invocation_fot_total_bytes_sum";
 const JST_OFFSET_MS = 9 * 3_600_000;
+/** 返す経路の数の上限 (期間全体で多い順。超えた分は落ちる)。2026-12 で 1 日に約 100 経路、101 番目より後は合わせても 1 MB 未満 */
+export const VERCEL_TRANSFER_ROUTE_LIMIT = 200;
 
 export type TransferRow = { route: string; bytes: number };
 
@@ -59,6 +61,25 @@ export function vercelTransferConfig() {
   return token && teamId && projectId ? { token, teamId, projectId } : null;
 }
 
+/**
+ * Observability の問い合わせ。区切りは 1 時間にして、呼ぶ側で足し合わせる。
+ * `{ days: 1 }` にすると区切りが UTC の 0 時にそろえられ、JST の 1 日 (UTC 15 時〜15 時) を頼んでも
+ * UTC の 2 日分が丸ごと返ってくる (2026-12-16 の 1.08 GB が 3.09 GB と出て、前の日の分を数え直していた)
+ */
+export function transferQueryBody(config: { teamId: string; projectId: string }, start: Date, end: Date) {
+  return {
+    scope: { type: "project", ownerId: config.teamId, projectIds: [config.projectId] },
+    metric: VERCEL_TRANSFER_METRIC,
+    aggregation: "sum",
+    groupBy: ["route"],
+    startTime: start.toISOString(),
+    endTime: end.toISOString(),
+    granularity: { hours: 1 },
+    limit: VERCEL_TRANSFER_ROUTE_LIMIT,
+    orderBy: VALUE_KEY,
+  };
+}
+
 export async function fetchTransferByRoute(
   config: { token: string; teamId: string; projectId: string },
   start: Date,
@@ -67,15 +88,7 @@ export async function fetchTransferByRoute(
   const res = await fetch(`https://api.vercel.com/v2/observability/query?teamId=${encodeURIComponent(config.teamId)}`, {
     method: "POST",
     headers: { Authorization: `Bearer ${config.token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      scope: { type: "project", ownerId: config.teamId, projectIds: [config.projectId] },
-      metric: VERCEL_TRANSFER_METRIC,
-      aggregation: "sum",
-      groupBy: ["route"],
-      startTime: start.toISOString(),
-      endTime: end.toISOString(),
-      granularity: { days: 1 },
-    }),
+    body: JSON.stringify(transferQueryBody(config, start, end)),
     signal: AbortSignal.timeout(60_000),
     cache: "no-store",
   });
