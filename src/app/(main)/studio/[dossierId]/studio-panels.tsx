@@ -61,6 +61,11 @@ export function StudioHeader({
             記事の詳細 <ExternalLink size={11} />
           </Link>
         )}
+        {article && template === "quote_blog" && (
+          <Link href={`/quotes/${article.shortId}`} className="text-emerald-700 hover:underline">
+            {L.selectQuote} →
+          </Link>
+        )}
         {article && isAdmin && (
           <Link href="/articles/push" className="text-slate-600 hover:underline">
             {L.publish}
