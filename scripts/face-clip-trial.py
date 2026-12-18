@@ -30,6 +30,13 @@ SHORT_WHOLE_RATIO = .6
 SHORT_PAD = 1.0
 SHORT_JOIN_GAP = 2.0
 SHORT_MIN_CLIP = 3.0
+# 3 分以下の動画を切り抜くとき、本人と数える顔の高さの下限 (解析画像の px。長辺 1280px に縮めた画像)。
+# 縦型の番組ショートは横長の画面が中央 3 分の 1 にしか入らず、引きの画の顔は 16〜30px になる。
+# その大きさの顔は特徴量が崩れ、参照の誰かとたまたま 0.42 を超える。399 本の確認で、40px 未満の
+# 「本人」は同じ動画の確かな本人の顔とほぼ一致しなかった。docs/video-scenes-design.md「短い動画の切り抜き」
+SHORT_MIN_FACE_PX = 40
+# 同じく、本人と数える類似度の下限。0.40〜0.50 の顔は同じ動画の確かな本人の顔と一致したのが 130 中 11 だった
+SHORT_MIN_SIM = .5
 
 
 def command(*args):
@@ -234,6 +241,14 @@ def short_windows(raw, duration):
     return widened
 
 
+def face_px(meta, face):
+    """解析した画像での顔の高さ (px)。box は解析画像の幅・高さに対する割合"""
+    width, height = meta.get("width"), meta.get("height")
+    if not width or not height:
+        return None
+    return (face["box"][3] - face["box"][1]) * height * min(1, 1280 / max(width, height))
+
+
 def nina_ratio(raw, duration, step):
     """本人の区間 (2 秒以内の隙間はつないだもの) が動画に占める割合。区間の両端はコマの間隔の半分ずつ広げる。"""
     if duration <= 0:
@@ -258,6 +273,11 @@ def make_plan(meta, desc, cuts, pauses, short_clips=False):
         if not supported:
             uncertain += 1
             continue
+        if short_clips and duration <= SHORT_SECONDS:
+            px = face_px(meta, f)
+            if (px is not None and px < SHORT_MIN_FACE_PX) or f["sim"] < SHORT_MIN_SIM:
+                uncertain += 1
+                continue
         hits.append({"t": fr["t"], "face": f, "score": quality(f), "others": len(fr["faces"]) - 1, "desc": desc[i]})
 
     raw = []

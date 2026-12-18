@@ -421,7 +421,7 @@ def render_local(source, target, kind, refs=None, frames=None, start=None, end=N
         write_json(identity_path, identity)
         # 候補の条件が変われば場面の番号と区間も変わる。書き出した素材の記録だけを条件ごとに分ける
         plan_rule = {"singleHit": [trial.SINGLE_HIT_SIM, trial.SINGLE_HIT_DET],
-                     "short": [trial.SHORT_WHOLE_RATIO, trial.SHORT_PAD, trial.SHORT_JOIN_GAP, trial.SHORT_MIN_CLIP, bool(keep_whole_short)]}
+                     "short": [trial.SHORT_WHOLE_RATIO, trial.SHORT_PAD, trial.SHORT_JOIN_GAP, trial.SHORT_MIN_CLIP, bool(keep_whole_short), trial.SHORT_MIN_FACE_PX, trial.SHORT_MIN_SIM]}
         rendered = checkpoint / ("plan-" + hashlib.sha256(json.dumps(plan_rule, sort_keys=True).encode()).hexdigest()[:16])
         rendered.mkdir(exist_ok=True, mode=0o700)
         write_json(rendered / "rule.json", plan_rule)

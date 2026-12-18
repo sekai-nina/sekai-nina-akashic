@@ -105,10 +105,11 @@ python scripts/video-scene-worker.py --refs /path/to/refs-full.npz --max-jobs 1 
 
 - 判定は `scripts/face-clip-trial.py` の `make_plan(..., short_clips=True)`。割合は本人の区間（2 秒以内の隙間はつないだもの。両端はコマの間隔の半分ずつ広げる）の合計 ÷ 長さで、結果の `ninaRatio` に残す（古い結果には無い）
 - 区間は前後 1 秒の余白を付け、隙間 2 秒以内はつなぐ。3 秒未満の区間は前後に広げて 3 秒にする（動画の端では反対側に足す）
+- 切り抜くときに本人と数える顔は、解析画像 (長辺 1280px) で高さ 40px 以上・類似度 0.50 以上に限る (`SHORT_MIN_FACE_PX` / `SHORT_MIN_SIM`)。縦型の番組ショート (横長の画面が中央 3 分の 1 に入る) は引きの画の顔が 12〜30px になり、特徴量が崩れて他のメンバーや手・後ろ姿でも 0.42 を超えていた。手元で 399 本を判定し直し、同じ動画の確かな本人の顔 (顔認識の auto) と比べて決めた。長い動画 (ライブの小さい顔を拾う) とトークの判定は変えない
 - 60 秒を超える区間は、長い動画と同じく無音・カットの位置で分ける（保存できる切り抜きは 90 秒まで）。サーバーの `SceneManifest` も、3 分以下の動画の 90 秒以内の切り抜きを受け付ける
 - トークは、サーバーが claim の `asset.keepWholeShort` で指示し、ワーカーは `render --keep-whole-short` で丸ごとにする（大半が本人で、切り抜いても見え方が変わらないため）
 - 条件は書き出しの途中保存の `plan-<条件のハッシュ>/` に入るので、条件を変えると場面の書き出しだけがやり直しになる
-- 以前に分析した短い動画は `pnpm cli:requeue-short-scenes`（既定は下見、`--apply` で queued に戻す）で分析し直す。対象はギャラリーに出る・顔認識で本人の顔がある・トークでない・`ninaRatio` の無いもの。戻した依頼は同じ slot のファイル行を使い回すので、上げ直すときに `playbackKey` を外す（`initiateSceneFile`）。新しい切り抜きは `pnpm cli:scene-clips` が R2 に写す
+- 以前に分析した短い動画は `pnpm cli:requeue-short-scenes`（既定は下見、`--apply` で queued に戻す）で分析し直す。対象はギャラリーに出る・顔認識で本人の顔がある・トークでない・`ninaRatio` の無いもの。戻した依頼は同じ slot のファイル行を使い回すので、上げ直すときに `playbackKey` を外す（`initiateSceneFile`）。新しい切り抜きは `pnpm cli:scene-clips` が R2 に写す。切り抜きの条件を変えたあとは `--rerun`（分析済みも対象。`--clipped` で切り抜きを作った動画だけ）
 
 ## ギャラリーで切り抜きを見せる
 
