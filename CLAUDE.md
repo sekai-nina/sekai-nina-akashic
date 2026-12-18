@@ -161,7 +161,7 @@ src/
 └── middleware.ts
 ```
 
-主要ページ: `/search`（既定）, `/gallery`, `/assets`, `/inbox`, `/entities`, `/faces`（顔の確認。顔認識の確認待ちを人が確定・却下）, `/places`（聖地マップ）, `/anniversaries`（記念日）, `/announcements`（お知らせ。公開サイトのトップ / `/news` の正）, `/dossiers`（企画）, `/testimonials`, `/repo`, `/mentions`（X 言及監視）, `/meetgreets`（ミーグリ記事ワークフロー）, `/lives`（ライブ記事ワークフロー）, `/progress`（記事化の進捗。ブログ → 言葉記事・ひなあい・まだまだ・ひななり）, `/songs`（曲マスタ）, `/discoveries`（今日の発見。Claude の下書きを人が確かめて直す・材料名と分類の整理）, `/coverage`, `/graph`, `/analysis`, `/dashboard`, `/status`（パイプライン監視）, `/costs`（LLM コスト・admin のみ）, `/admin/*`（`/admin/article-prompts` は企画 → 記事の AI のルール文）
+主要ページ: `/search`（既定）, `/gallery`, `/assets`, `/inbox`, `/entities`, `/faces`（顔の確認。顔認識の確認待ちを人が確定・却下）, `/places`（聖地マップ）, `/anniversaries`（記念日）, `/announcements`（お知らせ。公開サイトのトップ / `/news` の正）, `/dossiers`（企画）, `/studio/[dossierId]`（記事の作業台。企画の素材・本文・出典・AI を 1 画面で。ミーグリ・ライブも → `docs/article-studio-design.md`）, `/testimonials`, `/repo`, `/mentions`（X 言及監視）, `/meetgreets`（ミーグリ記事ワークフロー）, `/lives`（ライブ記事ワークフロー）, `/progress`（記事化の進捗。ブログ → 言葉記事・ひなあい・まだまだ・ひななり）, `/songs`（曲マスタ）, `/discoveries`（今日の発見。Claude の下書きを人が確かめて直す・材料名と分類の整理）, `/coverage`, `/graph`, `/analysis`, `/dashboard`, `/status`（パイプライン監視）, `/costs`（LLM コスト・admin のみ）, `/admin/*`（`/admin/article-prompts` は企画 → 記事の AI のルール文）
 
 ## コード規約
 
@@ -236,6 +236,7 @@ src/
 | `docs/face-design.md` | 顔認識（推論ワーカー sekai-nina-omokage・`/api/v1/faces/*`・閾値以上は `AssetEntity` を自動で付与・人の確認を優先する規則）設計書 |
 | `docs/tiktok-design.md` | TikTok 監視（`/admin/tiktok`・tiktok-watch bot・台帳 API・Discord 通知）設計書 |
 | `docs/article-tweets-design.md` | 新しい記事の告知ツイート（`/articles/tweets`・3 時間おきのキュー・OAuth 1.0a・`pnpm cli:x-authorize`）設計書 |
+| `docs/article-studio-design.md` | 記事の作業台（`/studio`・素材 / 本文 / 出典・AI の 3 枚・スマホの下タブ・AI の案をエディタに差し込む・段階分け）設計書 |
 | `docs/costs-design.md` | LLM コスト管理（`/costs`・利用量の自己申告・プロバイダ取り込み・残クレジット判定）設計書 |
 | `docs/security.md` / `docs/security-admin.md` | 非エンジニア / 管理者向け |
 | `docs/architecture.md` | 設計の「なぜ」（RLS を中心に据えた理由、Asset/AssetText の分離、PGroonga 採用の理由） |

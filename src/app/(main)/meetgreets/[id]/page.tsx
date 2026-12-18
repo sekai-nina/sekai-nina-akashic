@@ -275,9 +275,14 @@ export default async function MeetGreetDetailPage({ params, searchParams }: Prop
           </p>
         )}
         <p className="mb-3 text-xs text-slate-500">{L.generationHelp}</p>
-        {mg.dossier ? <Link href={`/dossiers/${mg.dossierId}/article`} className="inline-flex rounded-md bg-slate-900 px-3 py-2 text-xs text-white">
-          {mg.article ? L.continueArticle : L.openWorkflow}
-        </Link> : <p className="text-xs text-slate-500">{L.unavailableDossier}</p>}
+        {mg.dossier ? <div className="flex flex-wrap gap-2">
+          <Link href={`/studio/${mg.dossierId}`} className="inline-flex rounded-md bg-indigo-600 px-3 py-2 text-xs text-white hover:bg-indigo-700">
+            {L.openStudio}
+          </Link>
+          <Link href={`/dossiers/${mg.dossierId}/article`} className="inline-flex rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50">
+            {mg.article ? L.continueArticle : L.openWorkflow}
+          </Link>
+        </div> : <p className="text-xs text-slate-500">{L.unavailableDossier}</p>}
       </StepCard>
     </div>
   );

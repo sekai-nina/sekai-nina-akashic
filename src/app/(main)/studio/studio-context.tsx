@@ -1,0 +1,53 @@
+"use client";
+
+import { createContext, useContext, type RefObject } from "react";
+
+/**
+ * 作業台 (`/studio/[dossierId]`) の 3 枚 (素材 / 本文 / 出典・AI) が共有する状態。
+ *
+ * 本文の状態はエディタ (`ArticleEditor`) が持ち、ここへ写す。素材・AI の欄はそれを読んで
+ * 「未保存なら押せない」を決め、`apiRef` 越しにエディタへ挿入・差し込みを頼む。
+ */
+
+export type StudioPane = "materials" | "body" | "side";
+
+export interface StudioEditorState {
+  body: string;
+  /** 未保存の変更がある */
+  changed: boolean;
+  saving: boolean;
+  /** AI の組み込みを差し込み中 */
+  merging: boolean;
+  /** 未反映の出典に付けた番号 (保存前)。sourceId → 番号 */
+  numbered: Record<string, number>;
+}
+
+export interface StudioMergeInput {
+  body: string;
+  digest: string;
+  /** 案で新しく振った出典の番号 (まだ DB に無い。エディタで赤くしない) */
+  newSourceNos: number[];
+}
+
+export interface StudioEditorApi {
+  insertAtCursor(text: string): void;
+  /** 番号の無い未反映の出典に番号を付け、本文に ^[n] が無ければカーソル位置に入れる */
+  numberSource(sourceId: string): void;
+  /** AI の案をエディタに入れる。未保存の変更があれば入れずに false */
+  startMerge(input: StudioMergeInput): boolean;
+  cancelMerge(): void;
+}
+
+export interface StudioContextValue {
+  editor: StudioEditorState | null;
+  setEditor(state: StudioEditorState | null): void;
+  apiRef: RefObject<StudioEditorApi | null>;
+  /** スマホで表示する 1 枚を切り替える (PC では何もしない) */
+  showPane(pane: StudioPane): void;
+}
+
+export const StudioContext = createContext<StudioContextValue | null>(null);
+
+export function useStudio(): StudioContextValue | null {
+  return useContext(StudioContext);
+}

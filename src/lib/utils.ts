@@ -717,7 +717,7 @@ export const MATERIAL_AUTHOR_FILTER_LABELS = {
 
 /** 記事を作る入口の共通文言 (#233 段階2)。 */
 export const ARTICLE_WORKFLOW_LABELS = {
-  makeArticle: "記事にする", appendArticle: "記事に追記する", openWorkflow: "企画で記事を作る",
+  makeArticle: "記事にする", appendArticle: "記事に追記する", openStudio: "作業台で開く", openWorkflow: "企画で記事を作る",
   continueArticle: "記事の差分を確認する", backToDossier: "素材の企画へ", fixedTemplate: "素材の種類に合わせたテンプレートです。",
   template: "1. テンプレート", article: "2. 差分を確認して保存", next: "3. 本文を確認して公開へ",
   preparation: "準備状況", prepareHelp: "開催情報・公演・レポ・スケッチの編集は準備画面で行えます。",

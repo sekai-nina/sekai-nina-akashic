@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { Loader2, Save } from "lucide-react";
 import type { ArticleSourceStatus } from "@prisma/client";
@@ -28,6 +28,8 @@ import { footnoteRefsInBody, nextSourceNo, unreferencedSourceIds } from "@/lib/a
 import { nextFreeSourceNo, type NumberedSource } from "@/lib/articles/source-numbering";
 import type { WikiLinkCandidate } from "@/lib/articles/wiki-link-complete";
 import { isListArticle } from "@/lib/articles/list-article";
+import { saveMergeAction } from "@/app/(main)/dossiers/[id]/article/actions";
+import { useStudio, type StudioMergeInput } from "@/app/(main)/studio/studio-context";
 
 declare global {
   interface Window {
@@ -59,6 +61,13 @@ const LABEL = "block text-sm font-medium text-slate-700 mb-1";
  * - プレビューはタブ切替時に Server Action で 1 回だけ描画する (詳細と同じパイプライン)。
  *   本文のエディタはタブに依らずマウントしたままにする (編集中のカーソル・取り消し履歴を保つ)
  * - 保存は Server Action。成功すると詳細へ redirect されるのでここには戻らない
+ *
+ * 作業台 (`studio` を渡したとき) では次を足す:
+ * - 保存しても redirect しない (`stay=1`)。作業台が描き直され、新しい updatedAt で組み直される
+ * - 未保存の本文を端末 (localStorage) に控え、開き直したときに戻せる
+ * - AI の組み込みの案を差し込める (`StudioEditorApi.startMerge`)。差し込み中の保存は `saveMergeAction`
+ *   (本文と出典だけを書く) になるので、ほかの欄はロックする
+ * - 右の欄に「AI・準備」のタブ (`studio.side`) を出す
  */
 export function ArticleEditor({
   shortId,
@@ -73,6 +82,7 @@ export function ArticleEditor({
   initialRelated,
   backlinks,
   needsReview,
+  studio,
 }: {
   shortId: string;
   /** 楽観ロック用。読み込んだ時点の Article.updatedAt (ISO) */
@@ -94,7 +104,15 @@ export function ArticleEditor({
   backlinks: ArticleBacklink[];
   /** 「AI 書きたて (未確認)」か (#327) */
   needsReview: boolean;
+  /** 作業台から開いたとき */
+  studio?: {
+    dossierId: string;
+    articleId: string;
+    /** 右の欄の「AI・準備」タブの中身 */
+    side: ReactNode;
+  };
 }) {
+  const studioCtx = useStudio();
   const [values, setValues] = useState(initial);
   const set = <K extends keyof ArticleEditFormValues>(key: K, v: ArticleEditFormValues[K]) =>
     setValues((prev) => ({ ...prev, [key]: v }));
@@ -103,6 +121,14 @@ export function ArticleEditor({
     updateArticleAction.bind(null, shortId),
     null,
   );
+
+  /** AI の組み込みを差し込み中 (作業台)。保存は saveMergeAction になる */
+  const [merge, setMerge] = useState<(StudioMergeInput & { before: string }) | null>(null);
+  const [mergeError, setMergeError] = useState<string | null>(null);
+  const [isMergeSaving, startMergeSave] = useTransition();
+  const saving = isSaving || isMergeSaving;
+  /** 本文以外の欄を触れない (保存中か、AI の差し込み中) */
+  const locked = saving || !!merge;
 
   const [places, setPlaces] = useState(initialPlaces);
   const [related, setRelated] = useState(initialRelated);
@@ -163,6 +189,120 @@ export function ArticleEditor({
     reservedSources.length > 0 ||
     numberedSources.length > 0 ||
     reviewed;
+  // --- 作業台: 端末への控え (合意 3) ---
+  // 記事ごとに 1 つ。保存済みの本文と同じになったら消す。開いたときに残っていれば「戻す」を出す
+  const draftKey = studio ? `akashic:studio-draft:${shortId}` : null;
+  /** 開いたときに見つかった控え。null = 無い / まだ確かめていない */
+  const [draftOffer, setDraftOffer] = useState<{ body: string; at: number } | null>(null);
+  /** 控えを確かめ終えたか。確かめる前に書くと、戻す前の控えを今の本文で消してしまう */
+  const [draftChecked, setDraftChecked] = useState(false);
+  useEffect(() => {
+    if (!draftKey) return;
+    try {
+      const raw = window.localStorage.getItem(draftKey);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (typeof parsed?.body === "string" && parsed.body !== initial.body) {
+        setDraftOffer({ body: parsed.body, at: typeof parsed.at === "number" ? parsed.at : 0 });
+      } else if (raw) {
+        window.localStorage.removeItem(draftKey);
+      }
+    } catch {
+      // 壊れた値・プライベートモードは控え無しで扱う
+    }
+    setDraftChecked(true);
+    // 開いたときに 1 回だけ (保存で組み直されると key が変わって作り直される)
+  }, []);
+  useEffect(() => {
+    if (!draftKey || !draftChecked || draftOffer) return;
+    const t = window.setTimeout(() => {
+      try {
+        if (values.body === initial.body) window.localStorage.removeItem(draftKey);
+        else window.localStorage.setItem(draftKey, JSON.stringify({ body: values.body, at: Date.now() }));
+      } catch {
+        // 容量超過などは控えを諦める (保存はできる)
+      }
+    }, 500);
+    return () => window.clearTimeout(t);
+    // state / mergeError: 保存に失敗したら控えを書き直す (送信時に消しているため)
+  }, [draftKey, draftChecked, draftOffer, values.body, initial.body, state, mergeError]);
+
+  // --- 作業台: 素材・AI の欄へ状態と操作を渡す ---
+  const latest = useRef({ changed, numberSource, values, merge });
+  latest.current = { changed, numberSource, values, merge };
+  const setStudioEditor = studioCtx?.setEditor;
+  useEffect(() => {
+    if (!studio || !setStudioEditor) return;
+    setStudioEditor({
+      body: values.body,
+      changed,
+      saving,
+      merging: !!merge,
+      numbered: Object.fromEntries(numberedSources.map((n) => [n.id, n.sourceNo])),
+    });
+  }, [studio, setStudioEditor, values.body, changed, saving, merge, numberedSources]);
+  useEffect(() => {
+    if (!studio || !studioCtx) return;
+    const ctx = studioCtx;
+    ctx.apiRef.current = {
+      insertAtCursor(text) {
+        setTab("edit");
+        editorRef.current?.insertAtCursor(text);
+      },
+      numberSource(id) {
+        latest.current.numberSource(id);
+      },
+      startMerge(input) {
+        if (latest.current.changed) return false;
+        setMergeError(null);
+        setMerge({ ...input, before: latest.current.values.body });
+        set("body", input.body);
+        setTab("edit");
+        return true;
+      },
+      cancelMerge() {
+        const m = latest.current.merge;
+        if (m) set("body", m.before);
+        setMerge(null);
+        setMergeError(null);
+      },
+    };
+    return () => {
+      ctx.apiRef.current = null;
+      ctx.setEditor(null);
+    };
+    // apiRef / setEditor は作業台の間変わらない。中身は latest 越しに最新を読む
+  }, []);
+
+  /** 差し込み中の保存は saveMergeAction (本文と出典だけを書く)。成功すると作業台が描き直される */
+  function onSubmit(e: FormEvent<HTMLFormElement>) {
+    if (!studio) return;
+    // 保存したら控えは要らない (保存で本文が整形・番号の振り直しをされ、控えと食い違って「戻す」が出るのを防ぐ)。
+    // 失敗したら下の控えの effect が書き直す (deps に結果を入れてある)
+    if (draftKey) {
+      try {
+        window.localStorage.removeItem(draftKey);
+      } catch {
+        // 控えが消せなくても保存は続ける
+      }
+    }
+    if (!merge) return;
+    e.preventDefault();
+    const body = values.body;
+    setMergeError(null);
+    startMergeSave(async () => {
+      const res = await saveMergeAction(studio.dossierId, studio.articleId, merge.digest, body).catch((err: unknown) => ({
+        ok: false as const,
+        error: err instanceof Error ? err.message : "通信に失敗しました",
+      }));
+      if (!res.ok) {
+        setMergeError(res.error);
+        return;
+      }
+      // 本文が変わらなかった保存では作業台が組み直されないので、ここで差し込みを終える
+      setMerge(null);
+    });
+  }
+
   useEffect(() => {
     if (!changed) return;
     const handler = (e: BeforeUnloadEvent) => {
@@ -234,16 +374,22 @@ export function ArticleEditor({
   }, [tab, isPreviewing, hasTweets, preview]);
 
   const fieldError = (key: keyof ArticleEditFormValues) => state?.fieldErrors?.[key];
+  /** 作業台の右の欄のタブ */
+  const [studioTab, setStudioTab] = useState<"article" | "ai">("article");
 
   return (
     <form
       action={formAction}
+      onSubmit={onSubmit}
       className={cn(
         "grid grid-cols-1 gap-6 items-start",
-        side?.kind === "source" ? "lg:grid-cols-[1fr_440px]" : side?.kind === "articles" ? "lg:grid-cols-[1fr_380px]" : "lg:grid-cols-[1fr_320px]"
+        studio
+          ? cn("studio-editor gap-4", side?.kind === "source" ? "xl:grid-cols-[1fr_400px]" : "xl:grid-cols-[1fr_320px]")
+          : side?.kind === "source" ? "lg:grid-cols-[1fr_440px]" : side?.kind === "articles" ? "lg:grid-cols-[1fr_380px]" : "lg:grid-cols-[1fr_320px]"
       )}
     >
       <input type="hidden" name="updatedAt" value={updatedAt} />
+      {studio && <input type="hidden" name="stay" value="1" />}
       {reviewed && <input type="hidden" name="reviewed" value="1" />}
       {/* 関連記事 (#319)。パネルの開閉に依らず送る */}
       <input type="hidden" name="relatedField" value="1" />
@@ -259,7 +405,42 @@ export function ArticleEditor({
       <input type="hidden" name="numberedSources" value={JSON.stringify(numberedSources)} />
 
       {/* 本文 */}
-      <div className="min-w-0">
+      <div className="studio-body min-w-0">
+        {studio && (
+          <StudioSaveBar
+            changed={changed}
+            saving={saving}
+            merging={!!merge}
+            error={mergeError ?? state?.error ?? null}
+            saved={!!state?.saved && !changed}
+            onCancelMerge={() => studioCtx?.apiRef.current?.cancelMerge()}
+          />
+        )}
+        {draftOffer && (
+          <div className="mb-2 text-xs rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900 flex flex-wrap items-center gap-2">
+            <span>
+              この端末に保存していない本文が残っています
+              {draftOffer.at ? `（${new Date(draftOffer.at).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}）` : ""}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                set("body", draftOffer.body);
+                setDraftOffer(null);
+              }}
+              className="px-2 py-0.5 rounded border border-amber-300 bg-white hover:bg-amber-100"
+            >
+              戻す
+            </button>
+            <button
+              type="button"
+              onClick={() => setDraftOffer(null)}
+              className="px-2 py-0.5 rounded border border-amber-200 hover:bg-amber-100"
+            >
+              捨てる
+            </button>
+          </div>
+        )}
         <div className="flex items-center justify-between gap-2 mb-2">
           <Tabs value={tab} onValueChange={(v) => (v === "preview" ? showPreview() : setTab("edit"))}>
             <TabsList className="h-8">
@@ -284,12 +465,13 @@ export function ArticleEditor({
         <MarkdownEditor
           value={values.body}
           onChange={(v) => set("body", v)}
-          disabled={isSaving}
+          disabled={saving}
           candidates={linkCandidates}
           knownSourceNos={[
             ...sources.flatMap((x) => (x.sourceNo != null && x.status !== "pending" ? [x.sourceNo] : [])),
             ...reservedSources.map((x) => x.sourceNo),
             ...numberedSources.map((x) => x.sourceNo),
+            ...(merge?.newSourceNos ?? []),
           ]}
           className={cn(tab !== "edit" && "hidden")}
           ref={editorRef}
@@ -321,7 +503,10 @@ export function ArticleEditor({
       </div>
 
       {/* frontmatter */}
-      <aside className="space-y-4 lg:sticky lg:top-4">
+      <aside className={cn("studio-side space-y-4", studio ? "min-w-0" : "lg:sticky lg:top-4")}>
+        {studio && <StudioSideTabs value={studioTab} onChange={setStudioTab} />}
+        {studio && <div className={cn(studioTab !== "ai" && "hidden")}>{studio.side}</div>}
+        <div className={cn("space-y-4", studio && studioTab !== "article" && "hidden")}>
         {openSourceId && (
           <SourceViewer
             shortId={shortId}
@@ -335,7 +520,7 @@ export function ArticleEditor({
             onNumber={numberSource}
             onUnnumber={unnumberSource}
             inBody={(n) => footnoteRefsInBody(values.body).includes(n)}
-            disabled={isSaving}
+            disabled={locked}
             openId={openSourceId}
             onOpen={setOpenSourceId}
             onClose={() => setOpenSourceId(null)}
@@ -364,11 +549,11 @@ export function ArticleEditor({
               return sourceNo;
             }}
             onClose={() => setSide(null)}
-            disabled={isSaving}
+            disabled={locked}
           />
         )}
         {/* 出典・記事パネルを出している間は隠すだけ (外すと送信に入力が乗らない) */}
-        <div className={cn("space-y-4", side && "hidden")}>
+        <div className={cn(studio ? "flex flex-col gap-4" : "space-y-4", side && "hidden")}>
         {/* 記事のつながり (#319) */}
         <div className="bg-white border border-slate-200 rounded-lg p-4">
           <div className="flex items-center justify-between gap-2 mb-2">
@@ -406,7 +591,7 @@ export function ArticleEditor({
               type="text"
               value={values.title}
               onChange={(e) => set("title", e.target.value)}
-              disabled={isSaving}
+              disabled={locked}
               className={INPUT}
             />
             {fieldError("title") && <p className="text-xs text-red-600 mt-1">{fieldError("title")}</p>}
@@ -426,7 +611,7 @@ export function ArticleEditor({
               name="type"
               value={values.type}
               onChange={(e) => set("type", e.target.value)}
-              disabled={isSaving}
+              disabled={locked}
               className={INPUT}
             >
               <option value="">(未設定)</option>
@@ -449,7 +634,7 @@ export function ArticleEditor({
               value={values.tags}
               onChange={(tags) => set("tags", tags)}
               options={tagOptions}
-              disabled={isSaving}
+              disabled={locked}
             />
           </div>
 
@@ -464,7 +649,7 @@ export function ArticleEditor({
                 type="date"
                 value={values.date}
                 onChange={(e) => set("date", e.target.value)}
-                disabled={isSaving}
+                disabled={locked}
                 className={INPUT}
               />
               {fieldError("date") && <p className="text-xs text-red-600 mt-1">{fieldError("date")}</p>}
@@ -478,7 +663,7 @@ export function ArticleEditor({
                 name="dateMode"
                 value={values.dateMode}
                 onChange={(e) => set("dateMode", e.target.value)}
-                disabled={isSaving}
+                disabled={locked}
                 className={INPUT}
               >
                 <option value="">(未設定)</option>
@@ -507,7 +692,7 @@ export function ArticleEditor({
               type="text"
               value={values.dateDisplay}
               onChange={(e) => set("dateDisplay", e.target.value)}
-              disabled={isSaving}
+              disabled={locked}
               placeholder="例: 2025年7月頃"
               className={INPUT}
             />
@@ -523,7 +708,7 @@ export function ArticleEditor({
               type="date"
               value={values.publishedAt}
               onChange={(e) => set("publishedAt", e.target.value)}
-              disabled={isSaving}
+              disabled={locked}
               className={INPUT}
             />
             {fieldError("publishedAt") && (
@@ -542,12 +727,12 @@ export function ArticleEditor({
                 type="date"
                 value={values.articleUpdatedAt}
                 onChange={(e) => set("articleUpdatedAt", e.target.value)}
-                disabled={isSaving}
+                disabled={locked}
                 className={INPUT}
               />
               <button
                 type="button"
-                disabled={isSaving}
+                disabled={locked}
                 onClick={() => set("articleUpdatedAt", todayJst())}
                 className="shrink-0 px-2 py-1 rounded border border-slate-300 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50"
               >
@@ -571,7 +756,7 @@ export function ArticleEditor({
                   name={key}
                   checked={values[key]}
                   onChange={(e) => set(key, e.target.checked)}
-                  disabled={isSaving}
+                  disabled={locked}
                 />
                 {label}
               </label>
@@ -588,11 +773,11 @@ export function ArticleEditor({
         {/* 聖地 (#283) */}
         <div className="bg-white border border-slate-200 rounded-lg p-4">
           <h2 className="text-sm font-medium text-slate-700 mb-2">聖地 {places.length} 件（訪問順。push で locations になる）</h2>
-          <PlacePicker value={places} onChange={setPlaces} options={placeOptions} disabled={isSaving} />
+          <PlacePicker value={places} onChange={setPlaces} options={placeOptions} disabled={locked} />
         </div>
 
-        {/* 出典 (参照用) */}
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
+        {/* 出典 (参照用)。作業台では先頭に出す (本文と見比べるのはまずこれ) */}
+        <div className={cn("bg-white border border-slate-200 rounded-lg p-4", studio && "order-first")}>
           <h2 className="text-sm font-medium text-slate-700 mb-2">出典 {sources.length} 件（本文の ^[n] と対応）</h2>
           {reservedSources.length > 0 && (
             <ul className="mb-2 space-y-1 text-xs text-slate-700">
@@ -607,7 +792,7 @@ export function ArticleEditor({
                   </span>
                   <button
                     type="button"
-                    disabled={isSaving}
+                    disabled={locked}
                     onClick={() => setReservedSources((prev) => prev.filter((x) => x.sourceNo !== r.sourceNo))}
                     aria-label="予約を取り消す"
                     title={`予約を取り消す (本文の ^[${r.sourceNo}] は自分で消す)`}
@@ -653,7 +838,7 @@ export function ArticleEditor({
                       inBody={(n) => footnoteRefsInBody(values.body).includes(n)}
                       onNumber={() => numberSource(s.id)}
                       onUnnumber={() => unnumberSource(s.id)}
-                      disabled={isSaving}
+                      disabled={locked}
                     />
                   )}
                 </li>
@@ -674,7 +859,7 @@ export function ArticleEditor({
                 {ARTICLE_REVIEW_LABELS.needsReview}の記事です。手直しが済んだら「{ARTICLE_REVIEW_LABELS.markReviewed}」を付けてから保存してください（push 画面で選べるようになります）
               </p>
               <label className="inline-flex items-center gap-1.5 text-violet-900">
-                <input type="checkbox" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} disabled={isSaving} />
+                <input type="checkbox" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} disabled={locked} />
                 {ARTICLE_REVIEW_LABELS.markReviewed}
               </label>
             </div>
@@ -685,20 +870,100 @@ export function ArticleEditor({
           <div className="flex items-center gap-2">
             <button
               type="submit"
-              disabled={isSaving || !changed}
+              disabled={saving || !changed}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
             >
-              {isSaving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-              {isSaving ? "保存中…" : "保存"}
+              {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+              {saving ? "保存中…" : merge ? "AI の組み込みを保存" : "保存"}
             </button>
-            <Link href={`/articles/${shortId}`} className="text-sm text-slate-500 hover:underline">
-              キャンセル
-            </Link>
+            {!studio && (
+              <Link href={`/articles/${shortId}`} className="text-sm text-slate-500 hover:underline">
+                キャンセル
+              </Link>
+            )}
           </div>
           <p className="text-xs text-slate-400">保存しても GitHub にはまだ書き出されません（/articles/push から）</p>
+        </div>
         </div>
       </aside>
     </form>
   );
 }
 
+
+/** 作業台の本文の上の帯。スマホでも本文のタブから保存できるように、保存ボタンをここにも置く */
+function StudioSaveBar({
+  changed,
+  saving,
+  merging,
+  error,
+  saved,
+  onCancelMerge,
+}: {
+  changed: boolean;
+  saving: boolean;
+  merging: boolean;
+  error: string | null;
+  saved: boolean;
+  onCancelMerge: () => void;
+}) {
+  return (
+    <div className="mb-2 space-y-1.5">
+      {merging && (
+        <div className="text-xs rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-indigo-900 flex flex-wrap items-center gap-2">
+          <span>
+            AI の組み込みを差し込んでいます。本文を直して保存すると、^[n] を使った新しい出典だけが記事に入ります（ほかの欄は保存してから直せます）
+          </span>
+          <button
+            type="button"
+            onClick={onCancelMerge}
+            disabled={saving}
+            className="px-2 py-0.5 rounded border border-indigo-300 bg-white hover:bg-indigo-100 disabled:opacity-50"
+          >
+            差し込みを取り消す
+          </button>
+        </div>
+      )}
+      {error && <div className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</div>}
+      <div className="flex items-center gap-2">
+        <button
+          type="submit"
+          disabled={saving || !changed}
+          className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 disabled:opacity-50"
+        >
+          {saving ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
+          {saving ? "保存中…" : merging ? "AI の組み込みを保存" : "保存"}
+        </button>
+        <span className="text-xs text-slate-500" role="status">
+          {changed ? "未保存の変更があります（この端末に控えています）" : saved ? "保存しました" : "保存済み"}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function StudioSideTabs({ value, onChange }: { value: "article" | "ai"; onChange: (v: "article" | "ai") => void }) {
+  const tabs = [
+    { key: "article" as const, label: "記事（出典・設定）" },
+    { key: "ai" as const, label: "AI・準備" },
+  ];
+  return (
+    <div className="flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs" role="tablist">
+      {tabs.map((t) => (
+        <button
+          key={t.key}
+          type="button"
+          role="tab"
+          aria-selected={value === t.key}
+          onClick={() => onChange(t.key)}
+          className={cn(
+            "flex-1 rounded-md px-2 py-1.5",
+            value === t.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-50"
+          )}
+        >
+          {t.label}
+        </button>
+      ))}
+    </div>
+  );
+}

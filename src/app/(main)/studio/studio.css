@@ -1,0 +1,19 @@
+/*
+ * 作業台 (/studio) のスマホ表示。下のタブで選んだ 1 枚だけを出す。
+ * 外さずに隠すだけにする (エディタの入力・カーソル・AI の案を保つ)
+ */
+@media (max-width: 767px) {
+  .studio[data-pane="materials"] .studio-body,
+  .studio[data-pane="materials"] .studio-side,
+  .studio[data-pane="body"] .studio-materials,
+  .studio[data-pane="body"] .studio-side,
+  .studio[data-pane="side"] .studio-materials,
+  .studio[data-pane="side"] .studio-body {
+    display: none;
+  }
+
+  /* 下のタブに重ならないよう、新規作成の丸ボタンをタブの上へ */
+  body:has(.studio) .quick-create-fab {
+    bottom: calc(4.25rem + env(safe-area-inset-bottom));
+  }
+}

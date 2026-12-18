@@ -73,7 +73,10 @@ export default async function DossierArticlePage({ params, searchParams }: Props
       <Link href={`/dossiers/${dossier.id}`} className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
         <ArrowLeft size={14} /> {L.backToDossier}
       </Link>
-      <h1 className="mt-2 text-lg font-semibold text-slate-900 flex items-center gap-2"><FileText className="h-4 w-4 text-indigo-600" />{L.makeArticle}</h1>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-lg font-semibold text-slate-900 flex items-center gap-2"><FileText className="h-4 w-4 text-indigo-600" />{L.makeArticle}</h1>
+        {editable && <Link href={`/studio/${dossier.id}${articleId ? `?article=${articleId}` : ""}`} className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-3 py-1.5 text-xs text-white hover:bg-indigo-700">{L.openStudio}</Link>}
+      </div>
       <p className="text-xs text-slate-500 mt-1">{dossier.title}</p>
 
       {preparation && <section className="mt-6 rounded-lg border border-slate-200 bg-white p-4">
