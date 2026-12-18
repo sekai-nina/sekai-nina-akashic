@@ -147,14 +147,15 @@ export function isActive(item: NavItem, pathname: string): boolean {
 }
 
 /** スマホの上のバーに出すページ名と、一覧より深いページ (詳細。左に「戻る」を出す) か */
-export function pageTitleFor(pathname: string, role: string): { title: string; nested: boolean } {
+/** parent は「戻る」で履歴が無いとき (URL を直接開いたとき) に行く一覧 */
+export function pageTitleFor(pathname: string, role: string): { title: string; nested: boolean; parent: string } {
   const items = [...navGroupsFor(role).flatMap((g) => g.items), SETTINGS_ITEM];
   for (const item of items) {
     const prefix = [item.href, ...(item.also ?? [])].find((p) => pathname === p || pathname.startsWith(`${p}/`));
     if (!prefix) continue;
     // 記事化の進捗はタブがすべてパスの下にあるので、深くても一覧として扱う
     const nested = pathname !== prefix && prefix !== "/progress";
-    return { title: item.label, nested };
+    return { title: item.label, nested, parent: prefix };
   }
-  return { title: "Akashic", nested: false };
+  return { title: "Akashic", nested: false, parent: "/search" };
 }

@@ -26,11 +26,11 @@ describe("メニューの定義", () => {
   });
 
   it("スマホの上のバーのページ名と戻る", () => {
-    expect(pageTitleFor("/gallery", "member")).toEqual({ title: "ギャラリー", nested: false });
-    expect(pageTitleFor("/assets/abc", "member")).toEqual({ title: "アセット", nested: true });
-    expect(pageTitleFor("/articles", "member")).toEqual({ title: "作業台", nested: false });
-    expect(pageTitleFor("/progress/materials/blog", "member")).toEqual({ title: "作業台", nested: false });
-    expect(pageTitleFor("/admin/users", "admin")).toEqual({ title: "設定", nested: true });
-    expect(pageTitleFor("/nowhere", "member")).toEqual({ title: "Akashic", nested: false });
+    expect(pageTitleFor("/gallery", "member")).toMatchObject({ title: "ギャラリー", nested: false });
+    expect(pageTitleFor("/assets/abc", "member")).toEqual({ title: "アセット", nested: true, parent: "/assets" });
+    expect(pageTitleFor("/articles", "member")).toMatchObject({ title: "作業台", nested: false });
+    expect(pageTitleFor("/progress/materials/blog", "member")).toMatchObject({ title: "作業台", nested: false });
+    expect(pageTitleFor("/admin/users", "admin")).toEqual({ title: "設定", nested: true, parent: "/admin" });
+    expect(pageTitleFor("/nowhere", "member")).toMatchObject({ title: "Akashic", nested: false });
   });
 });

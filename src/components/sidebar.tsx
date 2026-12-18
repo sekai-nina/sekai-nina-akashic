@@ -123,7 +123,7 @@ export function Sidebar({ user, clipCount = 0 }: SidebarProps) {
     setSheetOpen(false);
   }, [pathname]);
 
-  const { title, nested } = pageTitleFor(pathname, user.role);
+  const { title, nested, parent } = pageTitleFor(pathname, user.role);
   // 作業台の中は自前の下のタブ (素材 / 本文 / 出典・AI) があるので、全体のタブは隠す
   const hideTabs = /^\/studio\/[^/]+/.test(pathname);
 
@@ -134,7 +134,7 @@ export function Sidebar({ user, clipCount = 0 }: SidebarProps) {
         {nested ? (
           <button
             type="button"
-            onClick={() => router.back()}
+            onClick={() => (window.history.length > 1 ? router.back() : router.push(parent))}
             aria-label="戻る"
             className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 active:bg-slate-100"
           >
