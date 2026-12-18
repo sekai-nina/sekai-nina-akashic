@@ -184,7 +184,9 @@ export function suggestTemplate(dossier: DossierForArticle): ArticleTemplate | n
   if (types.size !== 1) return null;
   const [type] = types;
   if (type === "attribute") return "attribute";
-  if (type === "event") return "outing";
+  // 出来事の記事 (観た作品・思い出なども) はおでかけで作る。ただし一覧の記事 (出演・ブログの表) は
+  // 別の仕組みで作るので勧めない
+  if (type === "event") return dossier.articles.some((a) => a.title.includes("一覧")) ? null : "outing";
   if (type === "item") return "item";
   if (type === "quote") {
     return dossier.articles.every((a) => isQuoteBlogTitle(a.title)) ? "quote_blog" : "quote_situational";

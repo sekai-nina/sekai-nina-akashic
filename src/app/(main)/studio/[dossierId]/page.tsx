@@ -19,6 +19,11 @@ import { readRelated } from "@/lib/articles/related";
 import { isPublishablePlace } from "@/lib/articles/frontmatter";
 import { frontmatterExtraKeys, toArticleEditFormValues, toArticleEditValues } from "@/lib/articles/edit";
 import { getR2PublicUrl } from "@/lib/r2";
+import type { ClearanceLevel } from "@prisma/client";
+import { accessibleClassifications } from "@/lib/classification";
+import { deriveAssetPlaceSuggestions } from "@/lib/domain/dossier-view";
+import { toVisibleCandidate } from "@/lib/domain/place-candidate-location";
+import { PlaceCandidateList } from "@/app/(main)/dossiers/[id]/place-candidate-list";
 import { ARTICLE_TEMPLATE_LABELS, ARTICLE_WORKFLOW_LABELS as L } from "@/lib/utils";
 import { ArticleEditor } from "@/app/(main)/articles/[shortId]/edit/article-editor";
 import { StudioShell } from "./studio-shell";
@@ -196,7 +201,29 @@ export default async function StudioPage({ params, searchParams }: Props) {
                       </Suspense>
                     ) : undefined,
                 }
-              : undefined
+              : current === "outing"
+                ? {
+                    places: (
+                      <div className="space-y-2">
+                        <p className="text-[11px] text-slate-500">
+                          行った場所。確定した場所は記事の作成・追記で Google マップのカードと地図 (locations) になります。場所の無い出来事 (観た作品など) は空のままで構いません
+                        </p>
+                        <PlaceCandidateList
+                          dossierId={dossierId}
+                          candidates={dossier.placeCandidates.map(toVisibleCandidate)}
+                          suggestions={deriveAssetPlaceSuggestions(dossier.items, dossier.placeCandidates)}
+                          hasArticles={dossier.articles.length > 0}
+                          editable={workflow.editable}
+                          classifications={
+                            user.role === "admin" || user.role === "member"
+                              ? accessibleClassifications(user.clearance as ClearanceLevel)
+                              : []
+                          }
+                        />
+                      </div>
+                    ),
+                  }
+                : undefined
           }
         />
       }
