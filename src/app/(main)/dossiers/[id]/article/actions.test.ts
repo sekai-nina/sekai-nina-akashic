@@ -29,7 +29,7 @@ describe.each(["dossier", "meetgreet", "live"])("共通画面から %s を操作
   });
   it("保存は digest と除外を渡し、ドシエ・記事・準備画面を更新する", async () => {
     expect((await saveDossierArticleAction("d1", null, "digest", [], null)).ok).toBe(true);
-    expect(mocks.save).toHaveBeenCalledWith(user, target, "digest", [], null);
+    expect(mocks.save).toHaveBeenCalledWith(user, target, "digest", [], null, { reviewed: false });
     expect(mocks.invalidate).toHaveBeenCalledOnce();
     expect(mocks.revalidate).toHaveBeenCalledWith("/studio/d1", "layout");
     for (const path of ["/dossiers/d1/article", "/articles", "/articles/short1"]) expect(mocks.revalidate).toHaveBeenCalledWith(path);
@@ -37,6 +37,9 @@ describe.each(["dossier", "meetgreet", "live"])("共通画面から %s を操作
       expect(mocks.revalidate).toHaveBeenCalledWith(preparation.href);
       expect(mocks.revalidate).toHaveBeenCalledWith(kind === "meetgreet" ? "/meetgreets" : "/lives");
     }
+    // 作業台の下書き: 人が確かめた印を渡す
+    await saveDossierArticleAction("d1", null, "digest", [], null, true);
+    expect(mocks.save).toHaveBeenLastCalledWith(user, target, "digest", [], null, { reviewed: true });
   });
   it("除外の復元も同じ target に反映する", async () => {
     expect(await restoreDossierExclusionsAction("d1", null, ["asset:one"])).toEqual({ ok: true, restored: 1 });

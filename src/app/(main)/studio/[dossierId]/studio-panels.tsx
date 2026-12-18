@@ -13,6 +13,7 @@ import {
 } from "@/app/(main)/dossiers/[id]/article/actions";
 import { TemplatePicker } from "@/app/(main)/dossiers/[id]/article/template-picker";
 import { StudioAiMerge, StudioUnsavedGuard } from "./studio-ai-merge";
+import { StudioDraft } from "./studio-draft";
 
 /** 作業台の見出しと「AI・準備」の欄 (サーバー部品) */
 
@@ -87,6 +88,7 @@ export function GenerationPanel({
   suggested,
   supported,
   canAiMerge,
+  canDraft = false,
   extra,
 }: {
   workflow: DossierArticleWorkflow;
@@ -95,6 +97,8 @@ export function GenerationPanel({
   suggested: ArticleTemplate | null;
   supported: boolean;
   canAiMerge: boolean;
+  /** 本文を AI が書くテンプレート。記事がまだ無ければ、下書きをエディタで直してから作る */
+  canDraft?: boolean;
   /** 下に足す欄 (反映待ちなど。重いものは呼ぶ側で Suspense に包む) */
   extra?: ReactNode;
 }) {
@@ -174,7 +178,7 @@ export function GenerationPanel({
 
       <section className={box}>
         <h2 className="mb-2 text-xs font-semibold text-slate-600">
-          {canAiMerge ? L.aiMerge : target ? L.appendArticle : L.makeArticle}
+          {canAiMerge ? L.aiMerge : target ? L.appendArticle : canDraft ? L.writeDraft : L.makeArticle}
         </h2>
         {preparation?.kind === "live" && <p className="mb-2 text-xs text-slate-500">{L.liveAppendHelp}</p>}
         {!current ? (
@@ -183,6 +187,8 @@ export function GenerationPanel({
           <p className="text-xs text-slate-500">{L.chooseTarget}</p>
         ) : canAiMerge && articleId ? (
           <StudioAiMerge dossierId={dossierId} articleId={articleId} />
+        ) : canDraft && !target && !preparation && supported ? (
+          <StudioDraft dossierId={dossierId} />
         ) : supported ? (
           <StudioUnsavedGuard>
             <ArticleStep

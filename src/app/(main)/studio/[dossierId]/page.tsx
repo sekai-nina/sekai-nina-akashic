@@ -118,6 +118,8 @@ export default async function StudioPage({ params, searchParams }: Props) {
   const supported = !!preparation || templates.some((t) => t.key === current);
   // 本文を AI が書くテンプレートの追記は、案をエディタに差し込む (合意 4)
   const canAiMerge = editing && !!current && !!getTemplate(current)?.needsAi;
+  // 記事がまだ無ければ、下書きをエディタで直してから作る (段階 3)
+  const canDraft = !target && !!current && !!getTemplate(current)?.needsAi;
 
   const header = (
     <StudioHeader
@@ -138,6 +140,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
       suggested={suggestTemplate(workflow.dossier)}
       supported={supported}
       canAiMerge={canAiMerge}
+      canDraft={canDraft}
       extra={
         <Suspense fallback={null}>
           <StudioPendingQueue user={user} dossierId={dossierId} />
@@ -198,7 +201,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
           studio={{ dossierId, articleId: article.id, side: generation }}
         />
       ) : (
-        <div className="studio-body max-w-2xl">{generation}</div>
+        <div className={canDraft ? "studio-body max-w-3xl" : "studio-body max-w-2xl"}>{generation}</div>
       )}
     </StudioShell>
   );
