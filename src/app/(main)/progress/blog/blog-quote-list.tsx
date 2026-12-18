@@ -133,20 +133,12 @@ function BlogRow({ row, editable }: { row: BlogQuoteRow; editable: boolean }) {
               </>
             )}
             {row.status === "in_progress" && row.dossier && (
-              <>
-                <Link
-                  href={`/assets/${row.assetId}?dossier=${row.dossier.id}`}
-                  className={cn(BUTTON, "border-slate-200 text-slate-700 hover:bg-slate-50")}
-                >
-                  範囲を選ぶ
-                </Link>
-                <Link
-                  href={`/studio/${row.dossier.id}`}
-                  className={cn(BUTTON, "border-slate-900 bg-slate-900 text-white hover:bg-slate-800")}
-                >
-                  記事にする
-                </Link>
-              </>
+              <Link
+                href={`/studio/${row.dossier.id}`}
+                className={cn(BUTTON, "border-slate-900 bg-slate-900 text-white hover:bg-slate-800")}
+              >
+                作業台で続ける
+              </Link>
             )}
             {row.article && (
               <Link

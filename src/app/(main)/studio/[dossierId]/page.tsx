@@ -25,6 +25,7 @@ import { deriveAssetPlaceSuggestions } from "@/lib/domain/dossier-view";
 import { toVisibleCandidate } from "@/lib/domain/place-candidate-location";
 import { PlaceCandidateList } from "@/app/(main)/dossiers/[id]/place-candidate-list";
 import { ItemLinksTab } from "./item-links-tab";
+import { StudioExcerptPanel } from "./excerpt-panel";
 import { ARTICLE_TEMPLATE_LABELS, ARTICLE_WORKFLOW_LABELS as L } from "@/lib/utils";
 import { ArticleEditor } from "@/app/(main)/articles/[shortId]/edit/article-editor";
 import { StudioShell } from "./studio-shell";
@@ -239,7 +240,21 @@ export default async function StudioPage({ params, searchParams }: Props) {
                         />
                       ),
                     }
-                  : undefined
+                  : current === "quote_blog"
+                    ? {
+                        excerpt: (
+                          <Suspense fallback={<p className="text-xs text-slate-400">本文を読み込み中…</p>}>
+                            <StudioExcerptPanel
+                              clearance={user.clearance as ClearanceLevel}
+                              dossierId={dossierId}
+                              items={materials}
+                              article={article ? { id: article.id, shortId: article.shortId } : null}
+                              editable={workflow.editable}
+                            />
+                          </Suspense>
+                        ),
+                      }
+                    : undefined
           }
         />
       }

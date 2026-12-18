@@ -35,7 +35,7 @@ export interface StudioMaterial {
   } | null;
 }
 
-type Tab = "materials" | "search" | "clips" | "places" | "links" | "candidates" | "quotes" | "reports" | "sketch" | "setlist";
+type Tab = "materials" | "search" | "clips" | "places" | "links" | "excerpt" | "candidates" | "quotes" | "reports" | "sketch" | "setlist";
 
 /**
  * 作業台の左の欄。テンプレートでタブが変わる:
@@ -65,14 +65,15 @@ export function MaterialsPane({
   container: StudioContainer | null;
   /**
    * テンプレートごとの欄: ミーグリ・ライブのスケッチ・公演、おでかけの場所候補 (`places`。渡したときだけ「場所」タブが出る)、
-   * 物の画像・購入リンク (`links`。「画像・リンク」タブ)
+   * 物の画像・購入リンク (`links`。「画像・リンク」タブ)、言葉記事の本文の範囲選択 (`excerpt`。「抜粋」タブ。最初に開く)
    */
-  slots?: { sketch?: ReactNode; setlist?: ReactNode; places?: ReactNode; links?: ReactNode };
+  slots?: { sketch?: ReactNode; setlist?: ReactNode; places?: ReactNode; links?: ReactNode; excerpt?: ReactNode };
   /** 検索・クリップの読み込みの差し替え (画面の確認用。既定は Server Action) */
   loaders?: StudioLoaders;
 }) {
-  const [tab, setTab] = useState<Tab>("materials");
-  const [opened, setOpened] = useState<Set<Tab>>(new Set(["materials"]));
+  const first: Tab = !container && slots?.excerpt ? "excerpt" : "materials";
+  const [tab, setTab] = useState<Tab>(first);
+  const [opened, setOpened] = useState<Set<Tab>>(new Set([first]));
   const insert = useStudioInsert(editable ? articleId : null, sources);
   const tabs: { key: Tab; label: string }[] = container
     ? [
@@ -84,6 +85,7 @@ export function MaterialsPane({
         ...(container.kind === "live" ? [{ key: "setlist" as const, label: "公演" }] : []),
       ]
     : [
+        ...(slots?.excerpt ? [{ key: "excerpt" as const, label: "抜粋" }] : []),
         { key: "materials", label: `素材 ${items.length}` },
         { key: "search", label: "検索" },
         { key: "clips", label: "クリップ" },
@@ -138,6 +140,7 @@ export function MaterialsPane({
         </div>
       )}
       {!container && slots?.links && <div hidden={tab !== "links"}>{slots.links}</div>}
+      {!container && slots?.excerpt && <div hidden={tab !== "excerpt"}>{slots.excerpt}</div>}
       {container && opened.has("candidates") && (
         <div hidden={tab !== "candidates"}>
           <CandidatesTab dossierId={dossierId} />
