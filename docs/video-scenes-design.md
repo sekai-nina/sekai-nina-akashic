@@ -120,6 +120,7 @@ python scripts/video-scene-worker.py --refs /path/to/refs-full.npz --max-jobs 1 
 - 写せなかった（Drive に無い・200 MB 超）ものは `playbackError` を書いて外す（`--retry-failed` でやり直す）。Drive の認証切れ・流量制限・5xx は書かずに次回へ回す
 - 顔認識の絞り込み（`docs/face-design.md`）は、切り抜きを写した動画も通す。長い動画は顔認識ワーカー（omokage）の対象外で FaceDetection がほぼ無い（切り抜きのある 97 本のうち 1 本）が、切り抜きは場面ワーカーが本人の顔を追って切り出したものなので。RLS 越しの一覧の中で場面の表を EXISTS で引くと 13〜52 秒かかったため、写した動画の id（約 100 個）を `prismaInternal` で読み（`src/lib/gallery/scene-clip-assets.ts`、1 時間キャッシュ）、一覧では `id IN (...)` にする。id 以外は返さず、一覧は閲覧者の RLS を通る
 - ページ送りはアセット単位のまま。切り抜きに開いた分だけ 1 ページの項目は 40 を超える
+- **「写っていない」の印**: ギャラリーのビューアで、切り抜き 1 本だけを「坂井新奈は写っていない」にできる（admin / member）。`VideoSceneFile.ninaAbsentAt` / `ninaAbsentById` に置き（`src/lib/domain/scene-clip-absent.ts`）、印のある切り抜きはギャラリー・スライドショーに出さない。全部の切り抜きに印があれば元動画も出さない。押した直後の「取り消す」で外せる。場面の分析をやり直して同じ slot のファイルが差し替わったら、`playbackKey` と同じく印も外す（`initiateSceneFile`）。「元動画ごと」を選ぶとアセットの「出ていない」（`Asset.ninaAbsent`）になる。切り抜きの判定 (場面ワーカー) は印を読まない。人の判断の記録として、判定の見直しに使える
 
 2026-12-16 時点（本番を読むだけで数えた）: 切り抜きのある動画 97 本・切り抜き 3,088 本（15 GB、最大 63 MB）・表紙の縮小 3,088 枚（239 MB）。R2 は約 15.3 GB 増え、再生用コピーと合わせて月 $0.2〜0.3 程度（無料枠 10 GB を超えた分が $0.015 / GB・月）。取り出しは無料。
 

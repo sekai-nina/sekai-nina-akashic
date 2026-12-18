@@ -20,3 +20,6 @@ export interface GalleryItem {
   canonicalDate: string | null;
   createdAt: string;
 }
+
+/** 「坂井新奈は写っていない」の範囲。asset はアセット (動画なら元動画ごと)、clip は切り抜き 1 本だけ */
+export type NotNinaScope = "asset" | "clip";

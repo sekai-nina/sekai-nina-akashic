@@ -38,7 +38,7 @@ interface GalleryRow {
 interface SceneTaskRow {
   assetId: string;
   result: Prisma.JsonValue;
-  files: { id: string; slot: string; playbackKey: string | null }[];
+  files: { id: string; slot: string; playbackKey: string | null; ninaAbsentAt: Date | null }[];
 }
 
 /**
@@ -178,7 +178,7 @@ async function readSceneTasks(tx: TransactionClient, rows: GalleryRow[]): Promis
       files: { some: { mimeType: "video/mp4", playbackKey: { not: null } } },
     },
     orderBy: { createdAt: "desc" },
-    select: { assetId: true, result: true, files: { select: { id: true, slot: true, playbackKey: true } } },
+    select: { assetId: true, result: true, files: { select: { id: true, slot: true, playbackKey: true, ninaAbsentAt: true } } },
   });
 }
 
@@ -196,7 +196,11 @@ async function toItems(row: GalleryRow, task: SceneTaskRow | undefined): Promise
   const { playbackKey, canonicalDate, createdAt, ...rest } = row;
   const dates = { canonicalDate: canonicalDate?.toISOString() ?? null, createdAt: createdAt.toISOString() };
 
-  const clips = task ? sceneClips(task.result, task.files).filter((c) => c.clip.playbackKey) : [];
+  const copied = task ? sceneClips(task.result, task.files).filter((c) => c.clip.playbackKey) : [];
+  // 人が「坂井新奈は写っていない」にした切り抜きは出さない。全部そうなら元動画も出さない (元動画に戻すと写っていないものが出る)
+  const absent = new Set(task?.files.filter((f) => f.ninaAbsentAt).map((f) => f.id));
+  const clips = copied.filter((c) => !absent.has(c.clip.id));
+  if (copied.length > 0 && clips.length === 0) return [];
   if (clips.length > 0) {
     return Promise.all(
       clips.map(async (c) => ({

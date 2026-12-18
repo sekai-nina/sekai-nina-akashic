@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { invalidateAssets } from "@/lib/cache";
 import { markNinaAbsent, undoNinaAbsent, type NinaAbsentUndo } from "@/lib/domain/nina-appearance";
 import { isNinaAppearance } from "@/lib/nina";
+import { setSceneClipNinaAbsent } from "@/lib/domain/scene-clip-absent";
 
 /**
  * ギャラリーのビューアの「坂井新奈は写っていない」。アセット詳細の「出ていない」と同じ仕組み (Asset.ninaAbsent) で、
@@ -35,5 +36,14 @@ export async function undoGalleryNinaAbsent(assetId: string, undo: NinaAbsentUnd
   const r = await undoNinaAbsent(assetId, undo, user.id, user.clearance);
   if (!r) return { error: "アセットが見つかりません" };
   invalidateAssets();
+  return {};
+}
+
+/** 切り抜き 1 本だけを「坂井新奈は写っていない」にする・取り消す (元動画のほかの切り抜きはそのまま) */
+export async function setGalleryClipNinaAbsent(fileId: string, absent: boolean): Promise<{ error?: string }> {
+  const user = await requireRole(["admin", "member"]);
+  if (typeof fileId !== "string" || !fileId || typeof absent !== "boolean") return { error: "不正な切り抜きです" };
+  const ok = await setSceneClipNinaAbsent(fileId, absent, user.id, user.clearance);
+  if (!ok) return { error: "切り抜きが見つかりません" };
   return {};
 }
