@@ -26,6 +26,7 @@ import { toVisibleCandidate } from "@/lib/domain/place-candidate-location";
 import { PlaceCandidateList } from "@/app/(main)/dossiers/[id]/place-candidate-list";
 import { ItemLinksTab } from "./item-links-tab";
 import { StudioExcerptPanel } from "./excerpt-panel";
+import { StudioSameTopicPanel } from "./same-topic-panel";
 import { ARTICLE_TEMPLATE_LABELS, ARTICLE_WORKFLOW_LABELS as L } from "@/lib/utils";
 import { ArticleEditor } from "@/app/(main)/articles/[shortId]/edit/article-editor";
 import { StudioShell } from "./studio-shell";
@@ -172,6 +173,14 @@ export default async function StudioPage({ params, searchParams }: Props) {
           <Suspense fallback={null}>
             <StudioPendingQueue user={user} dossierId={dossierId} />
           </Suspense>
+          {current === "attribute" && (
+            <Suspense fallback={null}>
+              <StudioSameTopicPanel
+                dossierTitle={dossier.title}
+                article={article ? { id: article.id, title: article.title, tags: article.tags } : null}
+              />
+            </Suspense>
+          )}
         </>
       }
     />
