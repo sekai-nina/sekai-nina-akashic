@@ -4,6 +4,7 @@
  * - 顔認識の queue (`selectFaceQueue` / `countFaceQueue`) … 書き換え前の 1 本の WHERE と同じ行・同じ順
  * - 文字起こしの cron (`pendingTranscribeTargets`) … `autoTranscribeWhere` を `Asset` にそのまま当てた結果と同じ
  * - 場面の discover (`nextDiscoverAsset`) … 書き換え前の findFirst と同じ 1 件
+ * - 顔の確認の一覧 (`listReviewFaces`、2026-12-19) … 書き換え前の findMany (RLS の代わりに classification で絞る) と同じ顔・同じ順
  *
  * 行を書き込むので、**使い捨てのローカル Postgres でしか動かさない。** `QUEUE_TEST_DATABASE_URL` が無ければ skip
  * (CI もこの状態)。localhost 以外を指していたら落とす (`.env` の DATABASE_URL は本番なので取り違えない)。
@@ -42,6 +43,7 @@ describe.skipIf(!URL_ENV)("待ち行列の書き換えで拾う行が変わら�
   let transcribe: typeof import("./transcribe");
   let scenes: typeof import("./video-scenes");
   let classification: typeof import("@/lib/classification");
+  let review: typeof import("./face-review");
 
   beforeAll(async () => {
     assertLocal(URL_ENV!);
@@ -52,6 +54,7 @@ describe.skipIf(!URL_ENV)("待ち行列の書き換えで拾う行が変わら�
     transcribe = await import("./transcribe");
     scenes = await import("./video-scenes");
     classification = await import("@/lib/classification");
+    review = await import("./face-review");
     await cleanup();
     await seed();
   }, 60_000);
@@ -128,6 +131,24 @@ describe.skipIf(!URL_ENV)("待ち行列の書き換えで拾う行が変わら�
     await db.tiktokVideo.createMany({ data: tiktoks });
     await db.videoSceneTask.createMany({ data: tasks });
     await db.assetText.createMany({ data: texts });
+
+    // 顔の確認の一覧用 (上の乱数の並びを変えないよう、別の種で後から足す)
+    const r2 = rng(20261219);
+    const reviewFaces: Prisma.FaceDetectionCreateManyInput[] = [];
+    for (let i = 0; i < 1500; i++) {
+      const n = Math.floor(r2() * 4);
+      for (let k = 0; k < n; k++) {
+        reviewFaces.push({
+          assetId: `${PREFIX}${String(i).padStart(5, "0")}`, modelVersion: "m@1", x1: k, y1: 0, x2: k + 1, y2: 1, detScore: 0.9, embedding: Buffer.from([1]),
+          status: r2() < 0.6 ? "pending" : "auto",
+          predictedEntityId: r2() < 0.1 ? null : r2() < 0.6 ? NINA : `${PREFIX}-other`,
+          // 同じ似ている度合い・null を混ぜて、2 つ目の並び (id) も比べる
+          similarity: r2() < 0.05 ? null : Math.round(r2() * 20) / 20,
+          frameSec: r2() < 0.2 ? 1.5 : null,
+        });
+      }
+    }
+    await db.faceDetection.createMany({ data: reviewFaces });
   }
 
   /** 書き換え前の顔認識の queue (src/lib/domain/faces.ts の旧 queueWhere + fetchQueueCandidates) */
@@ -182,6 +203,35 @@ describe.skipIf(!URL_ENV)("待ち行列の書き換えで拾う行が変わら�
     const top = await faces.selectFaceQueue("internal", "new@9", "new@9:video", 37);
     expect(top.map((r) => r.createdAt.getTime())).toEqual(all.slice(0, 37).map((r) => r.createdAt.getTime()));
   });
+
+  for (const [clearance, mode, entity] of [
+    ["internal", "pending", NINA],
+    ["internal", "auto", NINA],
+    ["restricted", "pending", null],
+    ["public", "auto", null],
+  ] as const) {
+    it(`顔の確認の一覧: ${clearance} / ${mode} / ${entity ? "坂井新奈" : "全員"}`, async () => {
+      const dir = mode === "pending" ? "desc" : "asc";
+      const old = await db.faceDetection.findMany({
+        where: {
+          status: mode, frameSec: null,
+          asset: { kind: "image", id: { startsWith: PREFIX }, classification: { in: classification.accessibleClassifications(clearance) } },
+          ...(entity ? { predictedEntityId: entity } : { predictedEntityId: { not: null } }),
+        },
+        orderBy: [{ similarity: dir }, { id: dir }],
+        select: { id: true },
+      });
+      expect(old.length).toBeGreaterThan(review.REVIEW_PAGE_SIZE); // 2 ページ以上にまたがる
+      const now: string[] = [];
+      for (let page = 1; ; page++) {
+        const rows = await review.listReviewFaces(clearance, mode, entity, page);
+        now.push(...rows.map((r) => r.id));
+        if (rows.length < review.REVIEW_PAGE_SIZE) break;
+      }
+      // 他のテストの顔 (接頭辞の無い資産) は seed に無いので、全件がこのテストの顔
+      expect(now).toEqual(old.map((f) => f.id));
+    });
+  }
 
   it("文字起こしの cron: autoTranscribeWhere をそのまま当てた結果と同じ", async () => {
     const old = await db.asset.findMany({ where: transcribe.autoTranscribeWhere(), orderBy: { createdAt: "desc" }, select: { id: true, createdAt: true } });
