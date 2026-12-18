@@ -47,12 +47,14 @@ export function videoPlaybackBucket(): string {
 }
 
 /**
- * 再生用コピーの key。中身 (元動画の SHA-256) で決めるので、同じ動画が複数のアセットにあっても 1 つで済み、
- * 作り直しても同じ場所に上書きされる。SHA-256 が無い古いアセットはアセットの id を使う
+ * 再生用コピーの key。中身 (元ファイルの SHA-256) で決めるので、同じ動画が複数のアセットにあっても 1 つで済み、
+ * 作り直しても同じ場所に上書きされる。SHA-256 が無い古いアセットはアセットの id を使う。
+ * 音声 (スライドショーの「音声も流す」) は `audio/` の下に m4a で置く
  */
-export function playbackKeyFor(asset: { id: string; sha256: string | null }): string {
+export function playbackKeyFor(asset: { id: string; sha256: string | null }, kind: "video" | "audio" = "video"): string {
   const sha = asset.sha256?.trim().toLowerCase();
-  return sha && /^[0-9a-f]{64}$/.test(sha) ? `videos/sha256/${sha}.mp4` : `videos/asset/${asset.id}.mp4`;
+  const [dir, ext] = kind === "audio" ? ["audio", "m4a"] : ["videos", "mp4"];
+  return sha && /^[0-9a-f]{64}$/.test(sha) ? `${dir}/sha256/${sha}.${ext}` : `${dir}/asset/${asset.id}.${ext}`;
 }
 
 /**
