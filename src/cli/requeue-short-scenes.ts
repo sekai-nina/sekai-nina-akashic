@@ -13,6 +13,8 @@
  *   pnpm cli:requeue-short-scenes            # 下見: 対象を数えるだけ
  *   pnpm cli:requeue-short-scenes --apply    # 依頼を queued に戻す (sekai の場面ワーカーが順に処理する)
  *     --limit N   最大 N 本
+ *     --rerun     新しい判定で分析済みの動画も対象にする (切り抜きの条件を変えたとき)
+ *     --clipped   切り抜きを作った動画だけにする (--rerun と使う)
  *
  * 戻した依頼の結果は空になり、処理が終わるまで /video-scenes ではその動画が「生成待ち」になる。ギャラリーは元動画のまま出る。
  * 同じ slot のファイル行は使い回され、ワーカーが上げ直すときに Drive のファイルと R2 のコピーの key が外れる (initiateSceneFile)。
@@ -30,6 +32,8 @@ if (limitArg >= 0 && (!Number.isInteger(LIMIT) || LIMIT < 1)) {
   console.error("--limit には 1 以上の整数を渡す");
   process.exit(1);
 }
+const RERUN = argv.includes("--rerun");
+const CLIPPED_ONLY = argv.includes("--clipped");
 const SHORT_SECONDS = 180;
 
 async function main() {
@@ -61,8 +65,10 @@ async function main() {
   });
   const targets = tasks
     .filter((t) => {
-      const r = t.result as { duration?: unknown; ninaRatio?: unknown } | null;
-      return typeof r?.duration === "number" && r.duration <= SHORT_SECONDS && r.ninaRatio === undefined;
+      const r = t.result as { duration?: unknown; ninaRatio?: unknown; scenes?: { videoFileId?: unknown }[] } | null;
+      if (typeof r?.duration !== "number" || r.duration > SHORT_SECONDS) return false;
+      if (!RERUN && r.ninaRatio !== undefined) return false;
+      return !CLIPPED_ONLY || (Array.isArray(r.scenes) && r.scenes.some((s) => typeof s?.videoFileId === "string"));
     })
     .slice(0, Number.isFinite(LIMIT) ? LIMIT : undefined)
     .map((t) => t.id);

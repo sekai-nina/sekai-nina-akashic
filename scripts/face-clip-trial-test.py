@@ -141,6 +141,28 @@ class PlanTests(unittest.TestCase):
         self.assertLessEqual(plan["clips"][0]["start"], 9)
         self.assertGreaterEqual(plan["clips"][-1]["end"], 91)
 
+    def test_short_clip_ignores_tiny_faces(self):
+        # 縦型 (解析画像 720x1280) で高さ 0.02 = 26px の顔は本人と数えない。0.05 = 64px は数える
+        for size, expected in ((.02, 0), (.05, 1)):
+            meta, desc = sample(duration=60, size=size)
+            meta.update(width=1080, height=1920)
+            plan = trial.make_plan(meta, desc, [], [], short_clips=True)
+            self.assertEqual(len(plan["clips"]), expected, size)
+
+    def test_short_clip_ignores_weak_similarity(self):
+        meta, desc = sample(duration=60, similarity=.47)
+        meta.update(width=1080, height=1920)
+        self.assertEqual(trial.make_plan(meta, desc, [], [], short_clips=True)["clips"], [])
+
+    def test_tiny_face_floor_is_only_for_short_clips(self):
+        # 長い動画 (ライブ) と、丸ごとにする短い動画 (トーク) の判定は変えない
+        meta, desc = sample(duration=400, size=.02)
+        meta.update(width=1080, height=1920)
+        self.assertEqual(len(trial.make_plan(meta, desc, [], [], short_clips=True)["clips"]), 1)
+        meta, desc = sample(duration=60, size=.02)
+        meta.update(width=1080, height=1920)
+        self.assertTrue(trial.make_plan(meta, desc, [], [])["shots"])
+
     def test_short_clips_off_keeps_old_behavior(self):
         meta, desc = sample(duration=30)
         plan = trial.make_plan(meta, desc, [], [])
