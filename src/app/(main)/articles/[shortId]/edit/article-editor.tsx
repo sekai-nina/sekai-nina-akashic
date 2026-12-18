@@ -227,8 +227,8 @@ export function ArticleEditor({
   }, [draftKey, draftChecked, draftOffer, values.body, initial.body, state, mergeError]);
 
   // --- 作業台: 素材・AI の欄へ状態と操作を渡す ---
-  const latest = useRef({ changed, numberSource, values });
-  latest.current = { changed, numberSource, values };
+  const latest = useRef({ changed, numberSource, values, merge });
+  latest.current = { changed, numberSource, values, merge };
   const setStudioEditor = studioCtx?.setEditor;
   useEffect(() => {
     if (!studio || !setStudioEditor) return;
@@ -260,10 +260,9 @@ export function ArticleEditor({
         return true;
       },
       cancelMerge() {
-        setMerge((m) => {
-          if (m) set("body", m.before);
-          return null;
-        });
+        const m = latest.current.merge;
+        if (m) set("body", m.before);
+        setMerge(null);
         setMergeError(null);
       },
     };
