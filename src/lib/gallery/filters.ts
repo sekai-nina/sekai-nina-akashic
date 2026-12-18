@@ -19,6 +19,11 @@ export interface GalleryFilter {
    * 長い動画は顔認識ワーカーの対象外なので、これが無いと切り抜きがほぼ出ない
    */
   sceneClipAssetIds?: string[];
+  /**
+   * 音声も加える (スライドショーの「音声も流す」)。音声は顔もサムネイルも無いので、顔認識・種類の絞り込みは掛けず、
+   * エンティティの条件だけで絞る。再生用コピー (非公開 R2) のあるものだけ (Drive の中継は Vercel の転送量になる)
+   */
+  includeAudio?: boolean;
 }
 
 export function galleryWhere({
@@ -26,10 +31,12 @@ export function galleryWhere({
   kind,
   faceEntityId,
   sceneClipAssetIds = [],
+  includeAudio = false,
 }: GalleryFilter): Prisma.AssetWhereInput {
-  const and: Prisma.AssetWhereInput[] = entityIds.map((id) => ({
+  const byEntities: Prisma.AssetWhereInput[] = entityIds.map((id) => ({
     entities: { some: { entityId: id } },
   }));
+  const and = [...byEntities];
   if (faceEntityId) {
     const byFace: Prisma.AssetWhereInput = {
       faceDetections: {
@@ -43,11 +50,18 @@ export function galleryWhere({
     };
     and.push(sceneClipAssetIds.length > 0 ? { OR: [byFace, { id: { in: sceneClipAssetIds } }] } : byFace);
   }
-  return {
+  const visual: Prisma.AssetWhereInput = {
     kind: kind ? kind : { in: ["image", "video"] },
     thumbnailUrl: { not: null },
     ...(and.length > 0 ? { AND: and } : {}),
   };
+  if (!includeAudio) return visual;
+  const audio: Prisma.AssetWhereInput = {
+    kind: "audio",
+    playbackKey: { not: null },
+    ...(byEntities.length > 0 ? { AND: byEntities } : {}),
+  };
+  return { OR: [visual, audio] };
 }
 
 /** /api/gallery のクエリ文字列を読む。知らない kind は無視する */
@@ -58,5 +72,6 @@ export function parseGalleryParams(params: URLSearchParams): GalleryFilter {
     entityIds: entityIdsParam ? entityIdsParam.split(",").filter(Boolean) : [],
     kind: kindParam === "image" || kindParam === "video" ? kindParam : null,
     faceEntityId: params.get("face") || null,
+    includeAudio: params.get("audio") === "1",
   };
 }

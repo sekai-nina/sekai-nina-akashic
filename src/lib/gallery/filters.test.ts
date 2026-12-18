@@ -64,6 +64,7 @@ describe("parseGalleryParams", () => {
       entityIds: ["a", "b"],
       kind: "image",
       faceEntityId: "a",
+      includeAudio: false,
     });
   });
 
@@ -72,6 +73,26 @@ describe("parseGalleryParams", () => {
       entityIds: ["a"],
       kind: null,
       faceEntityId: null,
+      includeAudio: false,
     });
+  });
+});
+
+describe("galleryWhere (音声も加える)", () => {
+  it("音声は顔認識・種類の絞り込みを掛けず、エンティティと再生用コピーだけで絞る", () => {
+    const where = galleryWhere({ entityIds: ["nina"], kind: "image", faceEntityId: "nina", includeAudio: true });
+    expect(where.OR).toHaveLength(2);
+    const [visual, audio] = where.OR!;
+    expect(visual.kind).toBe("image");
+    expect(audio).toEqual({
+      kind: "audio",
+      playbackKey: { not: null },
+      AND: [{ entities: { some: { entityId: "nina" } } }],
+    });
+  });
+
+  it("audio=1 を読む", () => {
+    expect(parseGalleryParams(new URLSearchParams("audio=1")).includeAudio).toBe(true);
+    expect(parseGalleryParams(new URLSearchParams("")).includeAudio).toBe(false);
   });
 });
