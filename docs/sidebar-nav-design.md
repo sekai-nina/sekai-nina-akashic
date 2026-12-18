@@ -158,3 +158,13 @@
 5. スマホのメニューは下から出るタイルのシート
 
 上の「提案」の図のうち「記事をつくる」は、3 によりクリップ・ミーグリ・ライブの 3 つになった。
+
+## 実装後の画面 (2026-12-19、ローカルで架空の中身を入れて撮影)
+
+| PC: 作業台の一覧 (企画 \| 記事 \| 進捗) | PC: viewer | PC: 設定 |
+|---|---|---|
+| ![](mockups/sidebar-nav/after-pc-studio.png) | ![](mockups/sidebar-nav/after-pc-viewer.png) | ![](mockups/sidebar-nav/after-pc-admin.png) |
+
+| スマホ: 検索 | メニュー | 作業台の一覧 | 詳細 (戻る) |
+|---|---|---|---|
+| ![](mockups/sidebar-nav/after-sp-search.png) | ![](mockups/sidebar-nav/after-sp-menu.png) | ![](mockups/sidebar-nav/after-sp-studio.png) | ![](mockups/sidebar-nav/after-sp-detail.png) |

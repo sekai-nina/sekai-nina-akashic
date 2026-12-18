@@ -4,7 +4,7 @@ import { NAV_GROUPS, STUDIO_ITEM, isActive, navGroupsFor, pageTitleFor } from ".
 describe("メニューの定義", () => {
   it("viewer には検索と「見る」「サイトに出す」だけを出す", () => {
     const groups = navGroupsFor("viewer");
-    expect(groups.map((g) => g.key)).toEqual(["pinned", "site", "view"]);
+    expect(groups.map((g) => g.key)).toEqual(["pinned", "view", "site"]);
     expect(groups[0].items.map((i) => i.href)).toEqual(["/search"]);
   });
 

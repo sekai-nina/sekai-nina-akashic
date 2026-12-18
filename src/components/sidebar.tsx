@@ -303,7 +303,7 @@ function MenuSheet({
   return (
     <div className="md:hidden fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="メニュー">
       <div className="absolute inset-0 bg-black/30 touch-none" onClick={onClose} />
-      <div className="absolute inset-x-0 bottom-0 top-[calc(3rem+env(safe-area-inset-top))] flex flex-col rounded-t-2xl bg-slate-50 shadow-xl menu-sheet-up">
+      <div className="absolute inset-x-0 bottom-0 max-h-[calc(100dvh-3rem-env(safe-area-inset-top))] flex flex-col rounded-t-2xl bg-slate-50 shadow-xl menu-sheet-up">
         <div className="flex shrink-0 items-center justify-between px-4 pt-3 pb-1">
           <span className="text-sm font-bold">メニュー</span>
           <button

@@ -37,8 +37,6 @@ import {
 import { COVERAGE_LABELS } from "@/lib/utils";
 import { SCENE_LABELS } from "@/lib/video-scenes/labels";
 
-export type NavRole = "admin" | "member" | "viewer";
-
 export interface NavItem {
   href: string;
   label: string;
@@ -56,8 +54,6 @@ export interface NavGroup {
   items: NavItem[];
   /** 既定で閉じる (PC)。開いているページがあるグループは閉じていても開く */
   collapsed?: boolean;
-  /** viewer にも見せる */
-  viewer?: boolean;
 }
 
 export const STUDIO_ITEM: NavItem = {
@@ -84,7 +80,6 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     key: "site",
     label: "サイトに出す",
-    viewer: true,
     items: [
       { href: "/discoveries", label: "今日の発見", icon: Lightbulb },
       { href: "/announcements", label: "お知らせ", icon: Megaphone },
@@ -96,7 +91,6 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     key: "view",
     label: "見る",
-    viewer: true,
     items: [
       { href: "/gallery", label: "ギャラリー", icon: Image },
       { href: "/video-scenes", label: SCENE_LABELS.title, icon: Clapperboard },
@@ -143,10 +137,9 @@ export const SETTINGS_ITEM: NavItem = { href: "/admin", label: "設定", icon: S
 /** その役割に見せるグループ。viewer は「見る」「サイトに出す」と検索だけ */
 export function navGroupsFor(role: string): NavGroup[] {
   if (role !== "viewer") return NAV_GROUPS;
-  return NAV_GROUPS.flatMap((g) => {
-    if (g.key === "pinned") return [{ ...g, items: [SEARCH_ITEM] }];
-    return g.viewer ? [g] : [];
-  });
+  // viewer の主な仕事は見ることなので「見る」を先に
+  const byKey = (key: string) => NAV_GROUPS.find((g) => g.key === key)!;
+  return [{ ...byKey("pinned"), items: [SEARCH_ITEM] }, byKey("view"), byKey("site")];
 }
 
 export function isActive(item: NavItem, pathname: string): boolean {
