@@ -4,8 +4,7 @@ import { listEditableDossiers } from "@/lib/domain/dossiers";
 import { getCachedEntityList } from "@/lib/cache";
 import { GalleryGrid } from "./gallery-grid";
 import { readGalleryPage } from "@/lib/gallery/items";
-import { galleryWhere } from "@/lib/gallery/filters";
-import { getSceneClipAssetIds } from "@/lib/gallery/scene-clip-assets";
+import { getGalleryIds } from "@/lib/gallery/ids";
 import type { ClearanceLevel } from "@prisma/client";
 
 const NINA_ENTITY_ID = "cmmtp8vrg0004mo381neyztvn";
@@ -18,12 +17,8 @@ export default async function GalleryPage() {
 
   const [{ items, nextCursor }, entities, editableDossiers] = await Promise.all([
     // 顔認識の絞り込みは既定でオン (ギャラリーは顔を見るためのもの。人物タグだけだと写っていない動画も出る)
-    getSceneClipAssetIds().then((sceneClipAssetIds) =>
-      readGalleryPage(
-        session.user.clearance,
-        galleryWhere({ entityIds: [NINA_ENTITY_ID], faceEntityId: NINA_ENTITY_ID, sceneClipAssetIds }),
-        null
-      )
+    getGalleryIds(session.user.clearance, { entityIds: [NINA_ENTITY_ID], faceEntityId: NINA_ENTITY_ID }).then((ids) =>
+      readGalleryPage(session.user.clearance, ids, null)
     ),
     getCachedEntityList(session.user.clearance as ClearanceLevel),
     listEditableDossiers(session.user).then((ds) => ds.map((d) => ({ id: d.id, title: d.title }))),

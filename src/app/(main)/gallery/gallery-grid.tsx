@@ -7,7 +7,7 @@ import { GallerySlideshow } from "./gallery-slideshow";
 import { unlockSlideshowMedia } from "./slideshow-media";
 import type { GalleryItem } from "./gallery-types";
 
-type FilterKey = "all" | "blog" | "talk" | "image" | "video";
+type FilterKey = "all" | "blog" | "talk" | "image" | "video" | "clips";
 
 interface FilterOptions {
   blogEntityId: string | null;
@@ -20,6 +20,7 @@ const FILTER_CHIPS: { key: FilterKey; label: string }[] = [
   { key: "talk", label: "トーク" },
   { key: "image", label: "画像" },
   { key: "video", label: "動画" },
+  { key: "clips", label: "切り抜きだけ" },
 ];
 
 function formatMonth(dateStr: string): string {
@@ -71,6 +72,8 @@ export function GalleryGrid({
       if (entityIds.length > 0) params.set("entityIds", entityIds.join(","));
       if (filter === "image") params.set("kind", "image");
       if (filter === "video") params.set("kind", "video");
+      // 動画の自動の切り抜きだけ (顔認識の絞り込みの代わりになるので、顔認識のボタンは効かない)
+      if (filter === "clips") params.set("clips", "1");
       if (faceOnly && entityId) params.set("face", entityId);
       if (extra) {
         for (const [k, v] of Object.entries(extra)) params.set(k, v);
@@ -277,7 +280,7 @@ export function GalleryGrid({
         />
       )}
 
-      {slideshowQuery !== null && <GallerySlideshow filterQuery={slideshowQuery} onClose={closeSlideshow} />}
+      {slideshowQuery !== null && <GallerySlideshow filterQuery={slideshowQuery} faceEntityId={entityId ?? null} onClose={closeSlideshow} />}
     </>
   );
 }
