@@ -102,3 +102,23 @@ export function ffmpegArgs(plan: PlaybackPlan, input: string, output: string): s
     ...tail,
   ];
 }
+
+/**
+ * 音声の再生用コピー (スライドショーの「音声も流す」)。AAC ならそのまま m4a に詰め直し、それ以外 (wav など) は
+ * AAC 128 kbps に作り直す。音声の流れが無いものは置かない
+ */
+export function decideAudioPlan(p: ProbeResult): PlaybackPlan {
+  if (!p.audioCodec) return { kind: "skip", reason: "音声がない" };
+  return p.audioCodec === "aac"
+    ? { kind: "copy", reason: "そのまま使える" }
+    : { kind: "transcode", reason: `音声が ${p.audioCodec}` };
+}
+
+/** 音声 1 本だけを faststart の m4a (MP4 コンテナ) にする。カバー画像・映像・メタデータは捨てる */
+export function ffmpegAudioArgs(plan: PlaybackPlan, input: string, output: string): string[] {
+  const head = ["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", input];
+  const maps = ["-map", "0:a:0", "-vn", "-map_metadata", "-1", "-sn", "-dn"];
+  const tail = ["-movflags", "+faststart", "-f", "mp4", output];
+  if (plan.kind === "copy") return [...head, ...maps, "-c:a", "copy", ...tail];
+  return [...head, ...maps, "-c:a", "aac", "-b:a", "128k", ...tail];
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decidePlan, ffmpegArgs, parseProbe, type ProbeResult } from "./plan";
+import { decideAudioPlan, decidePlan, ffmpegArgs, ffmpegAudioArgs, parseProbe, type ProbeResult } from "./plan";
 
 const base: ProbeResult = {
   videoCodec: "h264",
@@ -73,5 +73,24 @@ describe("ffmpegArgs", () => {
     const t = ffmpegArgs({ kind: "transcode", reason: "" }, "i", "o");
     expect(t).toEqual(expect.arrayContaining(["libx264", "aac", "yuv420p"]));
     expect(t.join(" ")).toContain("min(1280,iw)");
+  });
+});
+
+describe("decideAudioPlan / ffmpegAudioArgs", () => {
+  const audioOnly: ProbeResult = { ...base, videoCodec: null, videoProfile: null, pixFmt: null, width: null, height: null };
+
+  it("AAC は詰め直し、それ以外は作り直し、音声が無ければ置かない", () => {
+    expect(decideAudioPlan(audioOnly).kind).toBe("copy");
+    expect(decideAudioPlan({ ...audioOnly, audioCodec: "pcm_s16le" })).toEqual({ kind: "transcode", reason: "音声が pcm_s16le" });
+    expect(decideAudioPlan({ ...audioOnly, audioCodec: null }).kind).toBe("skip");
+  });
+
+  it("音声 1 本だけを faststart の mp4 にする", () => {
+    const copy = ffmpegAudioArgs({ kind: "copy", reason: "" }, "in", "out.m4a");
+    expect(copy).toEqual(expect.arrayContaining(["-map", "0:a:0", "-vn", "-c:a", "copy", "+faststart"]));
+    expect(copy).not.toContain("0:v:0");
+    const enc = ffmpegAudioArgs({ kind: "transcode", reason: "" }, "in", "out.m4a");
+    expect(enc).toEqual(expect.arrayContaining(["-c:a", "aac", "-b:a", "128k"]));
+    expect(enc.at(-1)).toBe("out.m4a");
   });
 });

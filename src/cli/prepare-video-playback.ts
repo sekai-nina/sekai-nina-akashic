@@ -4,13 +4,15 @@
  *
  * Drive の元動画を手元に落とし、手元の ffmpeg で変換して R2 に上げる。Vercel の関数は通らない。
  * 対象は Drive 上の大きさが 100 MB 以下の動画だけ (番組・ライブなどの長尺は Drive で再生する)。
+ * `--gallery` / `--audio` では坂井新奈のトークの音声も置く (AAC はそのまま m4a に詰め直す。`audio/` の下)。
  * 置いた key は Asset.playbackKey に書く。key は元動画の SHA-256 で決まるので、やり直しても重複しない
  * (既に置いてあれば変換せずに書くだけ)。
  *
  * Usage:
  *   pnpm cli:video-playback                    # 下見 (= --dry-run): 対象を数え、先頭 3 本を実際に落として変換し、大きさを見せる。上げない・書かない
  *   pnpm cli:video-playback --apply            # 変換して R2 に置き、Asset.playbackKey を書く
- *     --gallery          ギャラリーに出る動画 (坂井新奈が紐づき、サムネイルがある) だけ
+ *     --gallery          ギャラリーに出る動画 (坂井新奈が紐づき、サムネイルがある) と、坂井新奈のトークの音声だけ
+ *     --audio            坂井新奈のトークの音声だけ (スライドショーの「音声も流す」。下の talkAudioWhere)
  *     --limit N          最大 N 本 (下見で変換を試す本数の既定は 3)
  *     --asset <id>       この 1 本だけ
  *     --concurrency N    同時に処理する本数 (既定 2)
@@ -29,7 +31,7 @@ import { join } from "path";
 import type { ClearanceLevel, Prisma } from "@prisma/client";
 import { prisma, prismaInternal } from "@/lib/db";
 import { downloadDriveFileToPath, getDriveFileMeta } from "@/lib/drive";
-import { NINA_ENTITY_ID } from "@/lib/nina";
+import { AUTHOR_ROLE_LABEL, NINA_ENTITY_ID } from "@/lib/nina";
 import {
   headPlaybackObject,
   isVideoPlaybackConfigured,
@@ -39,12 +41,20 @@ import {
 } from "@/lib/r2/videos";
 import { recordJobRun } from "@/lib/status/jobs";
 import { VIDEO_PLAYBACK_JOB_KEY, VIDEO_PLAYBACK_JOB_NAME } from "@/lib/status/types";
-import { PLAYBACK_MAX_SOURCE_BYTES, decidePlan, ffmpegArgs, parseProbe } from "@/lib/video-playback/plan";
+import {
+  PLAYBACK_MAX_SOURCE_BYTES,
+  decideAudioPlan,
+  decidePlan,
+  ffmpegArgs,
+  ffmpegAudioArgs,
+  parseProbe,
+} from "@/lib/video-playback/plan";
 
 const argv = process.argv.slice(2);
 const APPLY = argv.includes("--apply");
 const COUNT_ONLY = argv.includes("--count-only");
 const GALLERY = argv.includes("--gallery");
+const AUDIO_ONLY = argv.includes("--audio");
 const RETRY_FAILED = argv.includes("--retry-failed");
 const HEARTBEAT = argv.includes("--heartbeat");
 function argValue(name: string): string | undefined {
@@ -73,6 +83,7 @@ let aborted = false;
 
 type Target = {
   id: string;
+  kind: "video" | "audio";
   title: string;
   storageKey: string;
   sha256: string | null;
@@ -134,18 +145,45 @@ async function checkTools() {
 }
 
 /**
+ * 坂井新奈のトークの音声 (スライドショーの「音声も流す」)。坂井新奈が書き手 (author) で、タグ「トーク」があり、
+ * 文字起こしが空でないもの。文字起こしは 15 分 cron (docs/transcribe-design.md) が入れるので、新しいトークは
+ * 文字起こしの後の毎日の実行で入る。声の入っていないトーク (2026-01-03 の 1 件。Whisper が無音の決まり文句しか
+ * 返さない) を外すため、文字起こしの無いものは置かない。ラジオ番組 (タグ「ラジオ」、ほかのメンバーとの番組全体) は
+ * 書き手が付かないので入らない
+ */
+function talkAudioWhere(): Prisma.AssetWhereInput {
+  return {
+    kind: "audio",
+    AND: [
+      { entities: { some: { entityId: NINA_ENTITY_ID, roleLabel: AUTHOR_ROLE_LABEL } } },
+      { entities: { some: { entity: { type: "tag", canonicalName: "トーク" } } } },
+      { texts: { some: { textType: "transcript", content: { not: "" } } } },
+    ],
+  };
+}
+
+/**
  * 対象の条件。`withPlayback` が false なら playbackKey / playbackError で絞らない
  * (本番にまだ列が無いうちに下見するため。そのときは作り済みのものも数える)
  */
 function targetWhere(withPlayback: boolean): Prisma.AssetWhereInput {
-  return {
+  const galleryVideo: Prisma.AssetWhereInput = {
     kind: "video",
+    thumbnailUrl: { not: null },
+    entities: { some: { entityId: NINA_ENTITY_ID } },
+  };
+  const kinds: Prisma.AssetWhereInput = AUDIO_ONLY
+    ? talkAudioWhere()
+    : GALLERY
+      ? { OR: [galleryVideo, talkAudioWhere()] }
+      : { kind: "video" };
+  return {
+    ...kinds,
     storageProvider: "gdrive",
     storageKey: { not: null },
     // 大きさの分からない動画は Drive に問い合わせると全部 100 MB 超だった (2026-12 時点 221 本)。対象にしない
     fileSize: { lte: PLAYBACK_MAX_SOURCE_BYTES },
     ...(withPlayback ? { playbackKey: null, ...(RETRY_FAILED ? {} : { playbackError: null }) } : {}),
-    ...(GALLERY ? { thumbnailUrl: { not: null }, entities: { some: { entityId: NINA_ENTITY_ID } } } : {}),
     ...(ONLY_ASSET ? { id: ONLY_ASSET } : {}),
   };
 }
@@ -159,7 +197,8 @@ type Outcome =
 
 /** 1 本ぶん。apply でなければ R2 にも DB にも触らない */
 async function processOne(t: Target, work: string): Promise<Outcome> {
-  const key = playbackKeyFor(t);
+  const key = playbackKeyFor(t, t.kind);
+  const audio = t.kind === "audio";
 
   if (APPLY) {
     // 同じ中身の動画を前に置いた (別のアセット・前回の途中で DB だけ書けなかった) なら書くだけ
@@ -186,7 +225,7 @@ async function processOne(t: Target, work: string): Promise<Outcome> {
     if (meta.size !== null && meta.size > PLAYBACK_MAX_SOURCE_BYTES) throw new PermanentError(`100 MB 超 (${mb(meta.size)})`);
 
     const input = join(dir, "source");
-    const output = join(dir, "playback.mp4");
+    const output = join(dir, audio ? "playback.m4a" : "playback.mp4");
     try {
       await downloadDriveFileToPath(t.storageKey, input);
     } catch (err) {
@@ -196,14 +235,16 @@ async function processOne(t: Target, work: string): Promise<Outcome> {
 
     const probe = await run(FFPROBE, ["-v", "error", "-print_format", "json", "-show_streams", "-show_format", input]);
     if (probe.code !== 0) throw new PermanentError(`ffprobe: ${probe.stderr.trim().slice(0, 200)}`);
-    const plan = decidePlan(parseProbe(JSON.parse(probe.stdout || "{}")));
+    const probed = parseProbe(JSON.parse(probe.stdout || "{}"));
+    const plan = audio ? decideAudioPlan(probed) : decidePlan(probed);
     if (plan.kind === "skip") throw new PermanentError(plan.reason);
+    const args = audio ? ffmpegAudioArgs : ffmpegArgs;
 
-    let enc = await run(FFMPEG, ffmpegArgs(plan, input, output));
+    let enc = await run(FFMPEG, args(plan, input, output));
     let planLabel = plan.kind === "copy" ? "詰め直し" : `作り直し (${plan.reason})`;
     if (enc.code !== 0 && plan.kind === "copy") {
       // 詰め直しで落ちる (壊れたタイムスタンプなど) ものは作り直しで救う
-      enc = await run(FFMPEG, ffmpegArgs({ kind: "transcode", reason: "詰め直しに失敗" }, input, output));
+      enc = await run(FFMPEG, args({ kind: "transcode", reason: "詰め直しに失敗" }, input, output));
       planLabel = "作り直し (詰め直しに失敗)";
     }
     if (enc.code !== 0) throw new PermanentError(`ffmpeg: ${enc.stderr.trim().slice(-300)}`);
@@ -212,7 +253,7 @@ async function processOne(t: Target, work: string): Promise<Outcome> {
 
     if (!APPLY) return { kind: "previewed", bytes: size, plan: `${planLabel} 元 ${mb(meta.size ?? t.fileSize ?? 0)}` };
 
-    await uploadPlaybackFile(key, output);
+    await uploadPlaybackFile(key, output, audio ? "audio/mp4" : "video/mp4");
     await prismaInternal.asset.update({
       where: { id: t.id },
       data: { playbackKey: key, playbackAt: new Date(), playbackError: null },
@@ -300,7 +341,8 @@ async function main(): Promise<{ status: "ok" | "error"; message: string; count:
   }
   console.log(
     `${APPLY ? "実行" : "下見"}: 対象 ${agg._count._all} 本・元動画 ${(Number(agg._sum.fileSize ?? 0) / 1e9).toFixed(2)} GB・` +
-      `${((agg._sum.durationSec ?? 0) / 3600).toFixed(1)} 時間${GALLERY ? " (ギャラリーに出るものだけ)" : ""}` +
+      `${((agg._sum.durationSec ?? 0) / 3600).toFixed(1)} 時間` +
+      `${AUDIO_ONLY ? " (トークの音声だけ)" : GALLERY ? " (ギャラリーに出る動画とトークの音声)" : ""}` +
       (APPLY ? ` → バケット ${videoPlaybackBucket()}` : "")
   );
   if (!APPLY && COUNT_ONLY) return { status: "ok", message: "数えるだけ", count: 0 };
@@ -310,9 +352,11 @@ async function main(): Promise<{ status: "ok" | "error"; message: string; count:
     where,
     orderBy: [{ canonicalDate: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
     take: Number.isFinite(LIMIT) ? LIMIT : undefined,
-    select: { id: true, title: true, storageKey: true, sha256: true, fileSize: true, classification: true },
+    select: { id: true, kind: true, title: true, storageKey: true, sha256: true, fileSize: true, classification: true },
   });
-  const targets = rows.filter((r): r is Target => !!r.storageKey);
+  const targets = rows
+    .filter((r) => !!r.storageKey && (r.kind === "video" || r.kind === "audio"))
+    .map((r) => ({ ...r, kind: r.kind as Target["kind"], storageKey: r.storageKey! }));
 
   const work = await mkdtemp(join(tmpdir(), "akashic-playback-"));
   const cleanup = () => rm(work, { recursive: true, force: true });
