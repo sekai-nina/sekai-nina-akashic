@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prismaInternal, withClearance, type TransactionClient } from "@/lib/db";
 import { classificationFilterSql } from "@/lib/classification";
 import type { GalleryFilter } from "@/lib/gallery/filters";
-import { isVideoPlaybackConfigured, signPlaybackUrl } from "@/lib/r2/videos";
+import { isVideoPlaybackConfigured, largeImageKey, signPlaybackUrl } from "@/lib/r2/videos";
 import { formatSceneTime, sceneClips } from "@/lib/gallery/scene-clips";
 import type { GalleryItem } from "@/app/(main)/gallery/gallery-types";
 
@@ -134,7 +134,11 @@ export async function readGalleryItemsByIds(clearance: string, ids: string[]): P
   });
   const order = new Map(ids.map((id, i) => [id, i]));
   rows.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-  return rowsToItems(rows, tasks);
+  const items = await rowsToItems(rows, tasks);
+  // PC のスライドショー用の大きい画像 (一覧の API には付けない。読めた行の画像にだけ署名する)
+  return Promise.all(
+    items.map(async (it) => (it.kind === "image" ? { ...it, largeUrl: await signPlaybackUrl(largeImageKey(it.assetId)) } : it))
+  );
 }
 
 /** 切り抜きを 1 本でも写した動画の分析 (写していない動画の result の JSON は読まない) */

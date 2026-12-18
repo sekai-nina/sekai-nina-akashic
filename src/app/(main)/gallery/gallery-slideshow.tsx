@@ -69,6 +69,18 @@ function isDesktop(): boolean {
   return window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 }
 
+/** 大きい画像が読めなかった (まだ作っていない) アセット。ページを開き直すまで覚えておき、サムネイルで出す */
+const largeMissing = new Set<string>();
+
+/**
+ * 画像に出す URL。PC は大きい画像 (1920px、非公開 R2) を使い、スマホは今のサムネイル (640px、公開 R2) のまま。
+ * どちらも R2 から直接読むので Vercel の転送量にはならない
+ */
+function imageUrl(item: GalleryItem): string | null {
+  if (item.largeUrl && !largeMissing.has(item.assetId) && isDesktop()) return item.largeUrl;
+  return item.thumbnailUrl;
+}
+
 type FsDocument = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void };
 type FsElement = HTMLElement & { webkitRequestFullscreen?: () => void };
 
@@ -170,7 +182,14 @@ export function GallerySlideshow({
   /** 出せる状態になるまで読む (画像は描ける状態まで、動画・音声は最初の 1 コマまで) */
   const prepare = useCallback(
     async (item: GalleryItem): Promise<boolean> => {
-      if (item.kind === "image") return item.thumbnailUrl ? preloadImage(item.thumbnailUrl, READY_TIMEOUT_MS) : false;
+      if (item.kind === "image") {
+        const url = imageUrl(item);
+        if (url && url !== item.thumbnailUrl) {
+          if (await preloadImage(url, READY_TIMEOUT_MS)) return true;
+          largeMissing.add(item.assetId);
+        }
+        return item.thumbnailUrl ? preloadImage(item.thumbnailUrl, READY_TIMEOUT_MS) : false;
+      }
       const el = mediaFor(item, keepIds(item));
       return el ? waitMediaReady(el, READY_TIMEOUT_MS) : false;
     },
@@ -190,7 +209,13 @@ export function GallerySlideshow({
     // 履歴を戻っている間は、次に出すのは履歴のもの
     const next = h.pos < h.items.length - 1 ? [h.items[h.pos + 1]] : q.peek(2);
     for (const it of next) {
-      if (it.kind === "image" && it.thumbnailUrl) void preloadImage(it.thumbnailUrl, 30_000);
+      const url = it.kind === "image" ? imageUrl(it) : null;
+      if (url) {
+        void preloadImage(url, 30_000).then((ok) => {
+          // 大きい画像がまだ無い: 出すときにもう一度 404 を待たない
+          if (!ok && url !== it.thumbnailUrl) largeMissing.add(it.assetId);
+        });
+      }
     }
     const first = next[0];
     if (first && first.kind !== "image") mediaFor(first, keepIds(first));
@@ -922,7 +947,14 @@ function Layer({
       )}
       {item.kind === "image" && item.thumbnailUrl && (
         <img
-          src={item.thumbnailUrl}
+          src={imageUrl(item) ?? item.thumbnailUrl}
+          // 先読みの後に大きい画像が読めなくなった (署名の期限など) ときはサムネイルに戻す
+          onError={(e) => {
+            if (e.currentTarget.src !== item.thumbnailUrl && item.thumbnailUrl) {
+              largeMissing.add(item.assetId);
+              e.currentTarget.src = item.thumbnailUrl;
+            }
+          }}
           alt={item.title}
           draggable={false}
           className="ss-drift absolute inset-0 h-full w-full object-contain [-webkit-touch-callout:none]"

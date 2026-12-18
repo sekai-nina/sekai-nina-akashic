@@ -74,3 +74,19 @@ export async function generateAndUploadThumbnails(
     return null;
   }
 }
+
+/** スライドショーを PC で流すときの大きい画像の長い辺 */
+export const LARGE_LONG_SIDE = 1920;
+
+/**
+ * 大きい画像 (長い辺 1920px の webp)。EXIF の向きに合わせて回してから縮める (拡大はしない)。
+ * 置き場所は非公開の再生用バケット (`largeImageKey`)。`pnpm cli:large-images` が作る
+ */
+export async function makeLargeImage(buffer: Buffer): Promise<{ data: Buffer; width: number; height: number }> {
+  const { data, info } = await sharp(buffer)
+    .rotate()
+    .resize(LARGE_LONG_SIDE, LARGE_LONG_SIDE, { fit: "inside", withoutEnlargement: true })
+    .webp({ quality: 82 })
+    .toBuffer({ resolveWithObject: true });
+  return { data, width: info.width, height: info.height };
+}

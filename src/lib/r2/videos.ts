@@ -58,6 +58,15 @@ export function playbackKeyFor(asset: { id: string; sha256: string | null }, kin
 }
 
 /**
+ * スライドショーを PC で流すときの大きい画像 (長い辺 1920px の webp)。公開バケットのサムネイル (640px) とは別に、
+ * 非公開の再生用バケットに置き、閲覧者のクリアランスで読めたアセットにだけ署名付き URL を付ける。
+ * 置いたかどうかは DB に持たない (`pnpm cli:large-images` が R2 を見て足りない分だけ作る)。無ければ画面がサムネイルに戻る
+ */
+export function largeImageKey(assetId: string): string {
+  return `images/large/${assetId}.webp`;
+}
+
+/**
  * 再生用コピーの署名付き URL。呼ぶ側は**閲覧者のクリアランスで読めたアセットにだけ**付けること
  * (`withClearance` の中で読んだ行の playbackKey を渡す)。署名は手元の計算だけで、R2 には問い合わせない
  */
@@ -82,6 +91,21 @@ export async function headPlaybackObject(key: string): Promise<number | null> {
     if (e.name === "NotFound" || e.$metadata?.httpStatusCode === 404) return null;
     throw err;
   }
+}
+
+/** 手元で作ったバイト列を再生用バケットに置く (CLI から。Vercel では使わない) */
+export async function uploadPlaybackBuffer(key: string, body: Buffer, contentType: string): Promise<number> {
+  await getClient().send(
+    new PutObjectCommand({
+      Bucket: R2_VIDEO_BUCKET_NAME,
+      Key: key,
+      Body: body,
+      ContentLength: body.length,
+      ContentType: contentType,
+      CacheControl: "private, max-age=86400",
+    })
+  );
+  return body.length;
 }
 
 /** 手元のファイルを再生用バケットに置く (CLI から。Vercel では使わない)。場面の切り抜きの表紙 (jpeg) も置く */
