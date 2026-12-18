@@ -9,6 +9,7 @@ import { useStudio } from "../studio-context";
 import { pickMaterialSource, type MaterialSourceRef } from "./material-source";
 import { useStudioInsert } from "./use-studio-insert";
 import { SearchTab } from "./search-tab";
+import type { StudioSearchDefaults } from "./search-defaults";
 import { ClipsTab } from "./clips-tab";
 import { CandidatesTab } from "./candidates-tab";
 import { QuotesTab, type StudioContainer } from "./quotes-tab";
@@ -54,6 +55,7 @@ export function MaterialsPane({
   container,
   loaders,
   slots,
+  searchDefaults,
 }: {
   dossierId: string;
   /** 記事がまだ無ければ null (本文に入れられない) */
@@ -70,6 +72,8 @@ export function MaterialsPane({
   slots?: { sketch?: ReactNode; setlist?: ReactNode; places?: ReactNode; links?: ReactNode; excerpt?: ReactNode };
   /** 検索・クリップの読み込みの差し替え (画面の確認用。既定は Server Action) */
   loaders?: StudioLoaders;
+  /** 検索タブの既定の絞り込み (おでかけ: 同じ時期・同行者) */
+  searchDefaults?: StudioSearchDefaults | null;
 }) {
   const first: Tab = !container && slots?.excerpt ? "excerpt" : "materials";
   const [tab, setTab] = useState<Tab>(first);
@@ -124,7 +128,7 @@ export function MaterialsPane({
       </div>
       {opened.has("search") && (
         <div hidden={tab !== "search"}>
-          <SearchTab dossierId={dossierId} articleId={articleId} sources={sources} items={items} editable={editable} insert={insert} load={loaders?.search} />
+          <SearchTab dossierId={dossierId} articleId={articleId} sources={sources} items={items} editable={editable} insert={insert} load={loaders?.search} defaults={searchDefaults ?? null} />
         </div>
       )}
       {opened.has("clips") && (

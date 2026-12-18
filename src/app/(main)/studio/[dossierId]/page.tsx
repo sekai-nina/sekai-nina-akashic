@@ -25,6 +25,7 @@ import { deriveAssetPlaceSuggestions } from "@/lib/domain/dossier-view";
 import { toVisibleCandidate } from "@/lib/domain/place-candidate-location";
 import { PlaceCandidateList } from "@/app/(main)/dossiers/[id]/place-candidate-list";
 import { ItemLinksTab } from "./item-links-tab";
+import { loadOutingSearchDefaults } from "./search-defaults-load";
 import { StudioExcerptPanel } from "./excerpt-panel";
 import { StudioSameTopicPanel } from "./same-topic-panel";
 import { ARTICLE_TEMPLATE_LABELS, ARTICLE_WORKFLOW_LABELS as L } from "@/lib/utils";
@@ -130,6 +131,8 @@ export default async function StudioPage({ params, searchParams }: Props) {
         }
       : null,
   }));
+  // おでかけの検索の既定 (同じ時期・同行者)。素材の人物を 1 回で引く
+  const searchDefaults = current === "outing" ? await loadOutingSearchDefaults(user.clearance, materials) : null;
 
   // ミーグリ・ライブの器 (左のタブと右の開催情報が変わる)
   const container = workflow.dossier.container
@@ -199,6 +202,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
           sources={materialSources}
           editable={workflow.editable}
           container={container}
+          searchDefaults={searchDefaults}
           slots={
             container
               ? {

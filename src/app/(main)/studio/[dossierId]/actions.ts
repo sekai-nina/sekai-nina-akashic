@@ -10,6 +10,7 @@ import { getLive, listMaterialCandidates as listLiveCandidates } from "@/lib/dom
 import type { CandidateGroup } from "@/lib/meetgreet/candidates";
 import type { RepoTweetStatus, TextType } from "@prisma/client";
 import { addAssetItem } from "@/lib/domain/dossiers";
+import { NINA_ENTITY_ID } from "@/lib/nina";
 import { withSession } from "@/lib/db";
 import { loadDossierForArticle, shapeDossierMaterials } from "@/lib/domain/dossier-materials";
 import { blogLabel, classifyMaterials, normalizeTweetUrl, quotedBlogs } from "@/lib/article-workflow/render";
@@ -38,16 +39,46 @@ export interface StudioSearchItem {
 const SEARCH_PER_PAGE = 20;
 const IMG_TOKEN = /\{\{IMG:[a-zA-Z0-9_-]+\}\}/g;
 
-/** 検索ページと同じ検索 (クリアランスで絞る)。空の問い合わせは引かない */
+/** 検索の絞り込み (おでかけの既定: 同じ時期・同行者)。日付は "YYYY-MM-DD" (JST) */
+export interface StudioSearchFilters {
+  dateFrom?: string | null;
+  dateTo?: string | null;
+  /** 同行者 (人物のエンティティ)。坂井新奈かこのどれかが紐づく素材 (OR)。本人のブログ・トークを落とさない */
+  personIds?: string[];
+}
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * 検索ページと同じ検索 (クリアランスで絞る)。空の問い合わせは引かない
+ * (語なしで時期・人物だけを引くと数千件・数秒かかり、一覧として役に立たない)
+ */
 export async function studioSearchAction(
   q: string,
-  page = 1
+  page = 1,
+  filters: StudioSearchFilters = {}
 ): Promise<{ items: StudioSearchItem[]; total: number; hasMore: boolean }> {
   const user = await requireRole(["admin", "member"]);
   const query = typeof q === "string" ? q.trim().slice(0, 200) : "";
+  const dateFrom = typeof filters?.dateFrom === "string" && DATE_ONLY.test(filters.dateFrom) ? filters.dateFrom : null;
+  const dateTo = typeof filters?.dateTo === "string" && DATE_ONLY.test(filters.dateTo) ? filters.dateTo : null;
+  const personIds = Array.isArray(filters?.personIds)
+    ? filters.personIds.filter((id): id is string => typeof id === "string" && /^[a-z0-9]{10,40}$/.test(id)).slice(0, 10)
+    : [];
   if (!query) return { items: [], total: 0, hasMore: false };
   const p = Number.isInteger(page) && page > 0 && page <= 50 ? page : 1;
-  const result = await search({ q: query, page: p, perPage: SEARCH_PER_PAGE }, user.clearance);
+  const result = await search(
+    {
+      q: query,
+      page: p,
+      perPage: SEARCH_PER_PAGE,
+      // 検索ページの日付と同じ形 (YYYY-MM-DD を UTC 0 時の Date に。search が JST の 1 日に直す)
+      ...(dateFrom ? { dateFrom: new Date(`${dateFrom}T00:00:00Z`) } : {}),
+      ...(dateTo ? { dateTo: new Date(`${dateTo}T00:00:00Z`) } : {}),
+      ...(personIds.length ? { entityIds: [NINA_ENTITY_ID, ...personIds] } : {}),
+    },
+    user.clearance
+  );
   // 同じアセットが本文・題で別々に当たることがあるので 1 つにまとめる
   const seen = new Set<string>();
   const items: StudioSearchItem[] = [];
