@@ -376,6 +376,10 @@ model VideoSceneFile {
   playbackAt    DateTime?
   /// コピーを置けなかった理由 (Drive に無い・大きすぎる など)。置けたら null に戻す
   playbackError String?
+  /// 人がギャラリーで「坂井新奈は写っていない」にした切り抜き (その時刻と人)。ギャラリー・スライドショーに出さない。
+  /// 場面の分析をやり直してファイルが差し替わったら外す (playbackKey と同じ)。docs/video-scenes-design.md
+  ninaAbsentAt   DateTime?
+  ninaAbsentById String?
   createdAt   DateTime @default(now())
 
   @@unique([taskId, slot])

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight, Download, ExternalLink, EyeOff, Film, Loader2, Pause, Play, Volume2, VolumeX, X, ZoomIn } from "lucide-react";
 import { AddToDossier, QuickAddToLastDossier } from "@/components/add-to-dossier";
 import { formatDate } from "@/lib/utils";
-import type { GalleryItem } from "./gallery-types";
+import type { GalleryItem, NotNinaScope } from "./gallery-types";
 
 interface EditableDossier { id: string; title: string }
 
@@ -127,7 +127,7 @@ export function GalleryViewer({
   onNearEnd: () => void;
   editableDossiers: EditableDossier[];
   /** 「坂井新奈は写っていない」。渡さなければボタンを出さない (編集できない人) */
-  onNotNina?: (item: GalleryItem) => void;
+  onNotNina?: (item: GalleryItem, scope: NotNinaScope) => void;
 }) {
   const item = items[index];
   const [uiVisible, setUiVisible] = useState(true);
@@ -771,7 +771,7 @@ const InfoBar = memo(function InfoBar({
   inlineVideo: boolean;
   videoRef: React.RefObject<HTMLVideoElement | null>;
   onTogglePlay: () => void;
-  onNotNina?: (item: GalleryItem) => void;
+  onNotNina?: (item: GalleryItem, scope: NotNinaScope) => void;
 }) {
   const dl = downloadUrl(item);
   const drive = driveViewUrl(item);
@@ -864,39 +864,40 @@ const InfoBar = memo(function InfoBar({
 
 /**
  * 「坂井新奈は写っていない」。画像・動画は押したらすぐ外す (取り消しは一覧の下に出る)。
- * 切り抜きは元動画ごと外れるので、もう一度押して確かめる
+ * 切り抜きは「この切り抜きだけ」か「元動画ごと」を選ぶ
  */
-function NotNinaButton({ item, onNotNina }: { item: GalleryItem; onNotNina: (item: GalleryItem) => void }) {
-  const [confirming, setConfirming] = useState(false);
-  const base =
-    "inline-flex min-h-11 items-center gap-1.5 text-sm font-medium rounded-full px-4 py-2 transition-colors";
-  if (item.clip && confirming) {
+function NotNinaButton({
+  item,
+  onNotNina,
+}: {
+  item: GalleryItem;
+  onNotNina: (item: GalleryItem, scope: NotNinaScope) => void;
+}) {
+  const [choosing, setChoosing] = useState(false);
+  const base = "inline-flex min-h-11 items-center gap-1.5 text-sm font-medium rounded-full px-4 py-2 transition-colors";
+  const quiet = `${base} bg-white/15 text-white active:bg-white/30 [@media(hover:hover)]:hover:bg-white/25`;
+  if (item.clip && choosing) {
     return (
-      <span className="inline-flex items-center gap-1.5">
+      <span className="inline-flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={() => onNotNina(item)}
+          onClick={() => onNotNina(item, "clip")}
           className={`${base} bg-rose-600 text-white active:bg-rose-700 [@media(hover:hover)]:hover:bg-rose-500`}
         >
           <EyeOff size={16} />
-          元動画ごと外す
+          この切り抜きだけ
         </button>
-        <button
-          type="button"
-          onClick={() => setConfirming(false)}
-          className={`${base} bg-white/15 text-white active:bg-white/30 [@media(hover:hover)]:hover:bg-white/25`}
-        >
+        <button type="button" onClick={() => onNotNina(item, "asset")} className={quiet}>
+          元動画ごと
+        </button>
+        <button type="button" onClick={() => setChoosing(false)} className={quiet}>
           やめる
         </button>
       </span>
     );
   }
   return (
-    <button
-      type="button"
-      onClick={() => (item.clip ? setConfirming(true) : onNotNina(item))}
-      className={`${base} bg-white/15 text-white active:bg-white/30 [@media(hover:hover)]:hover:bg-white/25`}
-    >
+    <button type="button" onClick={() => (item.clip ? setChoosing(true) : onNotNina(item, "asset"))} className={quiet}>
       <EyeOff size={16} />
       写っていない
     </button>

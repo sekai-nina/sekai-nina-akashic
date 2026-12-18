@@ -185,7 +185,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON "FaceScan" TO app_runtime;
 - 数えるのは自動で付けた顔（`auto`。予測が坂井新奈）と人が確定した顔（`confirmed`。正解が坂井新奈）。確認待ち・却下は数えない
 - 場面の切り抜きを R2 に写した長い動画も通す（長い動画は顔認識ワーカーの対象外のため。[動画の場面の設計](./video-scenes-design.md#ギャラリーで切り抜きを見せる)）
 - 2026-12-16 の本番で、タグのある画像 3,994 / 動画 947 のうち、条件を満たすのは画像 3,868 / 動画 677
-- ビューアの「写っていない」で、人が「坂井新奈は写っていない」にできる（admin / member）。仕組みはアセット詳細の「出ていない」（`Asset.ninaAbsent`、`setNinaAppearance` と同じ規則。`markNinaAbsent`）: 自動で付けた坂井新奈の顔は確認待ちに戻り、顔認識・手入力のタグは外れる（著者の紐づきは残す）。一覧・スライドショーは `ninaAbsent` を読むときに落とすので、id の一覧のキャッシュが古くてもすぐ消える。押した直後の「取り消す」で、外したタグ（同じ roleLabel）と自動の顔を元に戻す（`undoNinaAbsent`）。切り抜きは元動画ごと外れる（もう一度押して確かめる）
+- ビューアの「写っていない」で、人が「坂井新奈は写っていない」にできる（admin / member）。仕組みはアセット詳細の「出ていない」（`Asset.ninaAbsent`、`setNinaAppearance` と同じ規則。`markNinaAbsent`）: 自動で付けた坂井新奈の顔は確認待ちに戻り、顔認識・手入力のタグは外れる（著者の紐づきは残す）。一覧・スライドショーは `ninaAbsent` を読むときに落とすので、id の一覧のキャッシュが古くてもすぐ消える。押した直後の「取り消す」で、外したタグ（同じ roleLabel）と自動の顔を元に戻す（`undoNinaAbsent`）。切り抜きは「この切り抜きだけ」（`VideoSceneFile.ninaAbsentAt`。[動画の場面の設計](./video-scenes-design.md#ギャラリーで切り抜きを見せる)）か「元動画ごと」（`Asset.ninaAbsent`）を選ぶ
 - スライドショーは既定で、このうち顔の枠の高さが画像の高さの 0.10 以上のものだけを流す（[設計](./video-playback-design.md#スライドショーsrcappmaingallerygallery-slideshowtsx)）
 - 一覧の読み方（id の一覧を 5 分キャッシュし、ページの分だけ RLS を通して読む）は [動画の再生の設計](./video-playback-design.md#ギャラリーの一覧の読み方srclibgalleryidsts)。以前の RLS 越しの一覧 (41 件) は約 90 ms → 約 180 ms（`restricted`・キャッシュの温かい DB で計測）。冷えていると 7〜11 秒かかっていた。場面の分析で 0 場面だった動画も外す案は、`VideoSceneTask.result` の JSON を読むため 7.7 秒かかったので入れていない
 

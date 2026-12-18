@@ -2,12 +2,12 @@
 
 import { memo, useState, useRef, useCallback, useEffect } from "react";
 import { Loader2, MonitorPlay, Play, ScanFace } from "lucide-react";
-import { markGalleryNinaAbsent, undoGalleryNinaAbsent } from "./actions";
+import { markGalleryNinaAbsent, setGalleryClipNinaAbsent, undoGalleryNinaAbsent } from "./actions";
 import type { NinaAbsentUndo } from "@/lib/domain/nina-appearance";
 import { GalleryViewer } from "./gallery-viewer";
 import { GallerySlideshow } from "./gallery-slideshow";
 import { unlockSlideshowMedia } from "./slideshow-media";
-import type { GalleryItem } from "./gallery-types";
+import type { GalleryItem, NotNinaScope } from "./gallery-types";
 
 type FilterKey = "all" | "blog" | "talk" | "image" | "video" | "clips";
 
@@ -213,13 +213,14 @@ export function GalleryGrid({
   }, []);
 
   const markNotNina = useCallback(
-    async (target: GalleryItem) => {
-      // 同じアセットの項目 (同じ動画の切り抜き) はまとめて外れる
+    async (target: GalleryItem, scope: NotNinaScope) => {
+      // 元動画ごと (asset) なら同じアセットの項目 (同じ動画の切り抜き) をまとめて外す。clip はその切り抜きだけ
+      const hit = (it: GalleryItem) => (scope === "clip" ? it.id === target.id : it.assetId === target.assetId);
       const removed: { index: number; item: GalleryItem }[] = [];
       itemsRef.current.forEach((it, index) => {
-        if (it.assetId === target.assetId) removed.push({ index, item: it });
+        if (hit(it)) removed.push({ index, item: it });
       });
-      setItems((prev) => prev.filter((it) => it.assetId !== target.assetId));
+      setItems((prev) => prev.filter((it) => !hit(it)));
       const left = itemsRef.current.length - removed.length;
       if (left === 0) closeViewer();
       else setLightbox((i) => (i === null ? i : Math.min(left - 1, Math.max(0, i - removed.filter((r) => r.index < i).length))));
@@ -229,6 +230,29 @@ export function GalleryGrid({
           for (const r of removed) next.splice(Math.min(r.index, next.length), 0, r.item);
           return next;
         });
+      if (scope === "clip") {
+        const fileId = target.id.replace(/^clip:/, "");
+        const res = await setGalleryClipNinaAbsent(fileId, true).catch(() => ({ error: "保存できませんでした" }));
+        if (res.error) {
+          restore();
+          showNotice({ text: res.error });
+          return;
+        }
+        showNotice({
+          text: "この切り抜きを「写っていない」にしました",
+          undo: async () => {
+            setNotice(null);
+            const r = await setGalleryClipNinaAbsent(fileId, false).catch(() => ({ error: "取り消せませんでした" }));
+            if (r.error) {
+              showNotice({ text: r.error });
+              return;
+            }
+            restore();
+            showNotice({ text: "取り消しました" }, 3000);
+          },
+        });
+        return;
+      }
       const res = await markGalleryNinaAbsent(target.assetId).catch(() => ({ error: "保存できませんでした" }) as { error: string; undo?: NinaAbsentUndo });
       if (res.error || !res.undo) {
         restore();

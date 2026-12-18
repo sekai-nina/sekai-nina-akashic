@@ -266,8 +266,10 @@ export async function initiateSceneFile(user: Actor, taskId: string, token: stri
     const filename = `${taskId}-${slot}.${mimeType === "image/jpeg" ? "jpg" : "mp4"}`;
     return tx.videoSceneFile.upsert({ where: { taskId_slot: { taskId, slot } },
       create: { taskId, slot, filename, mimeType },
-      // 分析し直すと同じ slot に別の中身が入る。ギャラリー用の R2 のコピー (playbackKey) も古いので外し、cli:scene-clips に写し直させる
-      update: { filename, mimeType, storageKey: null, fileSize: null, playbackKey: null, playbackAt: null, playbackError: null } });
+      // 分析し直すと同じ slot に別の中身が入る。ギャラリー用の R2 のコピー (playbackKey) も古いので外し、cli:scene-clips に写し直させる。
+      // 人が付けた「写っていない」も前の中身についての印なので外す
+      update: { filename, mimeType, storageKey: null, fileSize: null, playbackKey: null, playbackAt: null, playbackError: null,
+        ninaAbsentAt: null, ninaAbsentById: null } });
   });
   const uploadUrl = await createResumableUploadSession(file.filename, mimeType, folderId, {
     sceneTask: taskId, sceneFile: file.id, sceneLease: createHash("sha256").update(token).digest("hex"),
