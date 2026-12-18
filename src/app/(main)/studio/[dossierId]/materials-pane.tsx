@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ExternalLink, FileText, Image as ImageIcon, Link2, Loader2, Plus } from "lucide-react";
 import { footnoteRefsInBody } from "@/lib/articles/footnotes";
@@ -11,7 +11,9 @@ import { useStudioInsert } from "./use-studio-insert";
 import { SearchTab } from "./search-tab";
 import { ClipsTab } from "./clips-tab";
 import { CandidatesTab } from "./candidates-tab";
-import type { studioClipsAction, studioSearchAction } from "./actions";
+import { QuotesTab, type StudioContainer } from "./quotes-tab";
+import { ReportsTab } from "./reports-tab";
+import type { studioClipsAction, studioQuotesAction, studioReportsAction, studioSearchAction } from "./actions";
 
 export interface StudioMaterial {
   id: string;
@@ -33,11 +35,15 @@ export interface StudioMaterial {
   } | null;
 }
 
-type Tab = "materials" | "search" | "clips" | "candidates";
+type Tab = "materials" | "search" | "clips" | "candidates" | "quotes" | "reports" | "sketch" | "setlist";
 
 /**
- * 作業台の左の欄。タブで 企画の素材 / 検索 / クリップ / (ミーグリ・ライブの) 素材候補 を切り替える。
- * タブは外さずに隠す (検索結果・候補のチェックを保つ)。検索・クリップ・候補は開いたときに引く
+ * 作業台の左の欄。テンプレートでタブが変わる:
+ * - 一般の企画: 素材 / 検索 / クリップ
+ * - ミーグリ: 素材 / 候補 / 感想 / レポ / スケッチ (準備画面に戻らずに 1 本作れるように)
+ * - ライブ: ミーグリと同じ + 公演 (公演と披露曲)
+ * タブは外さずに隠す (検索結果・候補のチェックを保つ)。検索・クリップ・候補・感想・レポは開いたときに引く。
+ * スケッチ・公演は準備画面の部品をサーバーで描いたもの (`container-panels.tsx`) を受け取る
  */
 export function MaterialsPane({
   dossierId,
@@ -47,6 +53,7 @@ export function MaterialsPane({
   editable,
   container,
   loaders,
+  slots,
 }: {
   dossierId: string;
   /** 記事がまだ無ければ null (本文に入れられない) */
@@ -54,20 +61,30 @@ export function MaterialsPane({
   items: StudioMaterial[];
   sources: MaterialSourceRef[];
   editable: boolean;
-  /** ミーグリ・ライブの企画なら素材候補のタブを出す */
-  container: "meetgreet" | "live" | null;
+  /** ミーグリ・ライブの企画なら器 (タブが変わる) */
+  container: StudioContainer | null;
+  /** ミーグリ・ライブのスケッチ・公演の欄 (サーバーで描いたもの) */
+  slots?: { sketch?: ReactNode; setlist?: ReactNode };
   /** 検索・クリップの読み込みの差し替え (画面の確認用。既定は Server Action) */
   loaders?: StudioLoaders;
 }) {
   const [tab, setTab] = useState<Tab>("materials");
   const [opened, setOpened] = useState<Set<Tab>>(new Set(["materials"]));
   const insert = useStudioInsert(editable ? articleId : null, sources);
-  const tabs: { key: Tab; label: string }[] = [
-    { key: "materials", label: `素材 ${items.length}` },
-    { key: "search", label: "検索" },
-    { key: "clips", label: "クリップ" },
-    ...(container ? [{ key: "candidates" as const, label: "候補" }] : []),
-  ];
+  const tabs: { key: Tab; label: string }[] = container
+    ? [
+        { key: "materials", label: `素材 ${items.length}` },
+        { key: "candidates", label: "候補" },
+        { key: "quotes", label: "感想" },
+        { key: "reports", label: "レポ" },
+        { key: "sketch", label: "スケッチ" },
+        ...(container.kind === "live" ? [{ key: "setlist" as const, label: "公演" }] : []),
+      ]
+    : [
+        { key: "materials", label: `素材 ${items.length}` },
+        { key: "search", label: "検索" },
+        { key: "clips", label: "クリップ" },
+      ];
   const open = (t: Tab) => {
     setTab(t);
     setOpened((prev) => (prev.has(t) ? prev : new Set([...prev, t])));
@@ -75,7 +92,7 @@ export function MaterialsPane({
 
   return (
     <div className="space-y-2 pb-4">
-      <div className="flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs" role="tablist" aria-label="素材の欄">
+      <div className="flex overflow-x-auto rounded-lg border border-slate-200 bg-white p-0.5 text-xs" role="tablist" aria-label="素材の欄">
         {tabs.map((t) => (
           <button
             key={t.key}
@@ -84,7 +101,7 @@ export function MaterialsPane({
             aria-selected={tab === t.key}
             onClick={() => open(t.key)}
             className={cn(
-              "flex-1 rounded-md px-1.5 py-1.5 whitespace-nowrap",
+              "flex-1 shrink-0 rounded-md px-2 py-1.5 whitespace-nowrap",
               tab === t.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-50"
             )}
           >
@@ -113,6 +130,22 @@ export function MaterialsPane({
           <CandidatesTab dossierId={dossierId} />
         </div>
       )}
+      {container && opened.has("quotes") && (
+        <div hidden={tab !== "quotes"}>
+          <QuotesTab dossierId={dossierId} articleId={editable ? articleId : null} container={container} sources={sources} load={loaders?.quotes} />
+        </div>
+      )}
+      {container && opened.has("reports") && (
+        <div hidden={tab !== "reports"}>
+          <ReportsTab dossierId={dossierId} container={container} hasArticle={editable && !!articleId} load={loaders?.reports} />
+        </div>
+      )}
+      {container && (
+        <div hidden={tab !== "sketch"}>{slots?.sketch}</div>
+      )}
+      {container?.kind === "live" && (
+        <div hidden={tab !== "setlist"}>{slots?.setlist}</div>
+      )}
     </div>
   );
 }
@@ -122,6 +155,8 @@ export type StudioInsert = ReturnType<typeof useStudioInsert>;
 export interface StudioLoaders {
   search?: typeof studioSearchAction;
   clips?: typeof studioClipsAction;
+  quotes?: typeof studioQuotesAction;
+  reports?: typeof studioReportsAction;
 }
 
 /** 企画の素材 (アイテム) と、記事の出典との対応 */

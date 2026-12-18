@@ -30,6 +30,7 @@ import type { WikiLinkCandidate } from "@/lib/articles/wiki-link-complete";
 import { isListArticle } from "@/lib/articles/list-article";
 import { saveMergeAction } from "@/app/(main)/dossiers/[id]/article/actions";
 import { useStudio, type StudioMergeInput } from "@/app/(main)/studio/studio-context";
+import { insertIntoSection } from "@/lib/articles/section-insert";
 
 declare global {
   interface Window {
@@ -154,18 +155,20 @@ export function ArticleEditor({
    * 未反映の出典に次の空き番号を付ける。既存の番号は変えない。本文にまだ ^[n] が無ければカーソル位置に入れる
    * (先に ^[n] を書いてから押したときは入れない)。続けて押されても重ならないよう ref の最新で数える
    */
-  const numberSource = (id: string) => {
-    if (numberedRef.current.some((n) => n.id === id)) return;
+  const numberSource = (id: string, insert = true): number => {
+    const already = numberedRef.current.find((n) => n.id === id);
+    if (already) return already.sourceNo;
     const sourceNo = nextFreeSourceNo([
       ...sources.map((x) => x.sourceNo),
       ...reservedRef.current.map((x) => x.sourceNo),
       ...numberedRef.current.map((x) => x.sourceNo),
     ]);
     setNumberedSources([...numberedRef.current, { id, sourceNo }]);
-    if (!footnoteRefsInBody(values.body).includes(sourceNo)) {
+    if (insert && !footnoteRefsInBody(values.body).includes(sourceNo)) {
       setTab("edit");
       editorRef.current?.insertAtCursor(`^[${sourceNo}]`);
     }
+    return sourceNo;
   };
   const unnumberSource = (id: string) => setNumberedSources(numberedRef.current.filter((n) => n.id !== id));
   /** 右の欄に出しているもの。出典 (id) か記事パネル。どちらでもなければ frontmatter の欄 */
@@ -251,6 +254,21 @@ export function ArticleEditor({
       },
       numberSource(id) {
         latest.current.numberSource(id);
+      },
+      sourceNoFor(id) {
+        return latest.current.numberSource(id, false);
+      },
+      insertInSection(spec, block) {
+        const { pos, text } = insertIntoSection(latest.current.values.body, spec, block);
+        setTab("edit");
+        editorRef.current?.insertAt(pos, text);
+      },
+      transformBody(fn) {
+        if (latest.current.merge) return false;
+        const next = fn(latest.current.values.body);
+        if (next === null || next === latest.current.values.body) return false;
+        set("body", next);
+        return true;
       },
       startMerge(input) {
         if (latest.current.changed) return false;

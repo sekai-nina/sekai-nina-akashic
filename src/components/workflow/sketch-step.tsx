@@ -41,6 +41,8 @@ interface Props {
   styleReference: { url: string | null; isDefault: boolean; canEdit: boolean };
   /** その回だけの参考画像 (#159)。ドシエには入っていない */
   refs: { key: string; name: string; url: string }[];
+  /** 生成の前に「費用がかかります」の確認を挟む (作業台から押すとき) */
+  confirmCost?: boolean;
 }
 
 /** 参照に使える 1 枚。ドシエの画像とアップロードした参考画像を同じ形で扱う */
@@ -69,8 +71,10 @@ export function SketchStep({
   crops,
   styleReference,
   refs,
+  confirmCost = false,
 }: Props) {
   const router = useRouter();
+  const [confirming, setConfirming] = useState(false);
   const [pending, startTransition] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
   const [cropping, setCropping] = useState<PickItem | null>(null);
@@ -359,15 +363,34 @@ export function SketchStep({
         </div>
       )}
 
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={generate}
-          disabled={pending || picked.size === 0 || overLimit}
-          className="inline-flex items-center gap-1 h-9 px-4 rounded-md bg-slate-900 text-white text-sm hover:bg-slate-800 disabled:opacity-50"
-        >
-          <Sparkles size={14} /> {revisionOf ? "作り直す" : "候補を生成"}
-        </button>
+      <div className="flex flex-wrap items-center gap-3">
+        {confirming ? (
+          <span role="group" aria-label="生成の確認" className="flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            画像の生成は費用がかかります (1 回で候補 2 枚)。生成しますか？
+            <button
+              type="button"
+              onClick={() => {
+                setConfirming(false);
+                generate();
+              }}
+              className="inline-flex h-7 items-center gap-1 rounded-md bg-slate-900 px-3 text-white hover:bg-slate-800"
+            >
+              <Sparkles size={12} /> 生成する
+            </button>
+            <button type="button" onClick={() => setConfirming(false)} className="h-7 rounded-md border border-amber-300 px-3 hover:bg-amber-100">
+              やめる
+            </button>
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => (confirmCost && picked.size > 0 && !overLimit ? setConfirming(true) : generate())}
+            disabled={pending || picked.size === 0 || overLimit}
+            className="inline-flex items-center gap-1 h-9 px-4 rounded-md bg-slate-900 text-white text-sm hover:bg-slate-800 disabled:opacity-50"
+          >
+            <Sparkles size={14} /> {revisionOf ? "作り直す" : "候補を生成"}
+          </button>
+        )}
         {msg && <span className="text-xs text-slate-500">{msg}</span>}
       </div>
 
