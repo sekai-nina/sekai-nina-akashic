@@ -35,11 +35,11 @@ export interface StudioMaterial {
   } | null;
 }
 
-type Tab = "materials" | "search" | "clips" | "places" | "candidates" | "quotes" | "reports" | "sketch" | "setlist";
+type Tab = "materials" | "search" | "clips" | "places" | "links" | "candidates" | "quotes" | "reports" | "sketch" | "setlist";
 
 /**
  * 作業台の左の欄。テンプレートでタブが変わる:
- * - 一般の企画: 素材 / 検索 / クリップ (+ おでかけは場所)
+ * - 一般の企画: 素材 / 検索 / クリップ (+ おでかけは場所、物は画像・リンク)
  * - ミーグリ: 素材 / 候補 / 感想 / レポ / スケッチ (準備画面に戻らずに 1 本作れるように)
  * - ライブ: ミーグリと同じ + 公演 (公演と披露曲)
  * タブは外さずに隠す (検索結果・候補のチェックを保つ)。検索・クリップ・候補・感想・レポは開いたときに引く。
@@ -64,9 +64,10 @@ export function MaterialsPane({
   /** ミーグリ・ライブの企画なら器 (タブが変わる) */
   container: StudioContainer | null;
   /**
-   * サーバーで描いた欄: ミーグリ・ライブのスケッチ・公演、おでかけの場所候補 (`places`。渡したときだけ「場所」タブが出る)
+   * テンプレートごとの欄: ミーグリ・ライブのスケッチ・公演、おでかけの場所候補 (`places`。渡したときだけ「場所」タブが出る)、
+   * 物の画像・購入リンク (`links`。「画像・リンク」タブ)
    */
-  slots?: { sketch?: ReactNode; setlist?: ReactNode; places?: ReactNode };
+  slots?: { sketch?: ReactNode; setlist?: ReactNode; places?: ReactNode; links?: ReactNode };
   /** 検索・クリップの読み込みの差し替え (画面の確認用。既定は Server Action) */
   loaders?: StudioLoaders;
 }) {
@@ -87,6 +88,7 @@ export function MaterialsPane({
         { key: "search", label: "検索" },
         { key: "clips", label: "クリップ" },
         ...(slots?.places ? [{ key: "places" as const, label: "場所" }] : []),
+        ...(slots?.links ? [{ key: "links" as const, label: "画像・リンク" }] : []),
       ];
   const open = (t: Tab) => {
     setTab(t);
@@ -135,6 +137,7 @@ export function MaterialsPane({
           {slots.places}
         </div>
       )}
+      {!container && slots?.links && <div hidden={tab !== "links"}>{slots.links}</div>}
       {container && opened.has("candidates") && (
         <div hidden={tab !== "candidates"}>
           <CandidatesTab dossierId={dossierId} />
