@@ -70,6 +70,22 @@ export async function previewDossierArticleAction(
   }
 }
 
+/**
+ * 作業台の下書き: 本文を AI が書くテンプレートの新規作成で、下書き (`skeleton` なら AI を呼ばない骨組み) を返す。
+ * 記事には書かない。人がエディタで直してから `saveDossierArticleAction` で作る
+ */
+export async function previewDossierDraftAction(dossierId: string, skeleton: boolean) {
+  const user = await requireMember();
+  try {
+    const workflow = await requireDossierArticleWorkflow(user, dossierId, null);
+    if (workflow.articleId) return { ok: false as const, error: "記事がもうあります。画面を読み直してください" };
+    const preview = await previewArticle(user, workflow.target, [], { skeleton: skeleton === true });
+    return { ok: true as const, preview };
+  } catch (e) {
+    return { ok: false as const, error: errorMessage(e) };
+  }
+}
+
 /** 「今後足さない」を取り消す (#134) */
 export async function restoreDossierExclusionsAction(
   dossierId: string,
@@ -95,7 +111,9 @@ export async function saveDossierArticleAction(
   expectedDigest?: string,
   exclude: string[] = [],
   /** プレビューが返した AI の下書き (#171)。null は骨組みだけ */
-  aiDraft?: AiDraft | null
+  aiDraft?: AiDraft | null,
+  /** 作業台で人が読んで直した下書き (確認済みで作る) */
+  reviewed = false
 ) {
   const user = await requireMember();
   const parsed = ExclusionKeysSchema.safeParse(exclude);
@@ -109,7 +127,8 @@ export async function saveDossierArticleAction(
       workflow.target,
       expectedDigest,
       parsed.data,
-      draft?.data
+      draft?.data,
+      { reviewed: reviewed === true }
     );
     if (!result.ok) return { ok: false as const, error: result.error };
     revalidateWorkflow(workflow, result.shortId);

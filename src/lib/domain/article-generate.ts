@@ -104,8 +104,11 @@ export function bodyDigest(body: string): string {
  * (素材と独立) ので、本文だけだとプレビューのあとで素材が増減して脚注の宛先がずれても
  * 気づけない。機械で組むテンプレートでも出典を含めるほうが厳しいだけで害は無い
  */
-function createDigest(rendered: { body: string; sources: RenderedSource[] }): string {
+function createDigest(rendered: { body: string; sources: RenderedSource[] }, bodyFromDraft: boolean): string {
   const sources = rendered.sources.map((s) => `${s.sourceNo}:${s.assetId ?? s.url ?? ""}`).join("\n");
+  // 本文を AI が書くテンプレートは、作業台で本文を直してから作れる。本文は人の手が入る前提なので
+  // 指紋に入れず、出典 (= 脚注の宛先) が変わっていないかだけを見る
+  if (bodyFromDraft) return bodyDigest(`--draft--\n--sources--\n${sources}`);
   return bodyDigest(`${rendered.body}\n--sources--\n${sources}`);
 }
 
@@ -419,7 +422,12 @@ export async function previewArticle(
   user: ActingUser,
   target: ArticleTarget,
   /** まだ保存していない「外すつもり」のキー。本文にだけ効かせて DB には書かない */
-  extraExclude: readonly string[] = []
+  extraExclude: readonly string[] = [],
+  /**
+   * `skeleton`: 本文を AI が書くテンプレートの新規作成で、AI を呼ばずに骨組み (出典だけ) を返す
+   * (作業台の「手で書く」。費用がかからない)
+   */
+  options: { skeleton?: boolean } = {}
 ): Promise<ArticlePreview> {
   const resolved = resolveTarget(user, target);
   // 本文を AI に書かせる新規作成は 1 回ごとに費用がかかる。見えるだけの人には押させない
@@ -427,14 +435,14 @@ export async function previewArticle(
   if (resolved.template.needsAi && !resolved.articleId) resolved.assertCanSave();
   await fillLinkTitles(user, target, resolved);
   // 追記では本文を AI に書かせない (地の文は人のもの)。新規作成のときだけ生成する
-  const rendered = await buildOrThrow(resolved, resolved.articleId ? null : undefined);
+  const rendered = await buildOrThrow(resolved, resolved.articleId || options.skeleton ? null : undefined);
 
   if (!resolved.articleId) {
     return {
       mode: "create",
       title: rendered.title,
       body: rendered.body,
-      digest: createDigest(rendered),
+      digest: createDigest(rendered, resolved.template.needsAi),
       addedLines: [],
       newSources: rendered.sources,
       droppedByClearance: rendered.droppedByClearance,
@@ -777,9 +785,12 @@ export async function saveArticle(
   exclude: readonly string[] = [],
   /**
    * プレビューが返した AI の下書き (#171)。本文を AI が書くテンプレートの新規作成では
-   * **これを差し込む** (保存で生成し直すと別の文になり指紋が合わない)。null は骨組みだけ
+   * **これを差し込む** (保存で生成し直すと別の文になり指紋が合わない)。null は骨組みだけ。
+   * 本文は作業台で人が直したものでもよい (指紋は出典だけを見る)
    */
-  aiDraft?: AiDraft | null
+  aiDraft?: AiDraft | null,
+  /** `reviewed`: 本文を AI が書くテンプレートの新規作成で、人が読んで直した (「AI 書きたて」にしない) */
+  options: { reviewed?: boolean } = {}
 ): Promise<SaveArticleResult> {
   const actor: ArticleActor = { id: user.id };
   // 素材を読む前の時刻。これより後に入ったクリップは、記事を作ったあとの新しい素材になる
@@ -798,11 +809,12 @@ export async function saveArticle(
     if (exclude.length > 0) {
       return { ok: false, error: "記事がまだ無いので外すものを指定できません (先に記事を作ってください)" };
     }
-    if (mismatch(createDigest(rendered))) {
-      // 本文を AI が書くテンプレートで下書きを渡し忘れると骨組みになって必ず食い違う。理由を言う
-      if (resolved.template.needsAi && aiDraft === undefined) {
-        return { ok: false, error: "プレビューが返した aiDraft を保存に渡してください (渡さないと骨組みだけになります)" };
-      }
+    // 本文を AI が書くテンプレートで下書きを渡し忘れると骨組みになる。指紋は出典だけを見るので
+    // 食い違いでは気づけない。プレビューを見たうえでの保存 (指紋あり) なら理由を言って止める
+    if (resolved.template.needsAi && aiDraft === undefined && expectedDigest !== undefined) {
+      return { ok: false, error: "プレビューが返した aiDraft を保存に渡してください (渡さないと骨組みだけになります)" };
+    }
+    if (mismatch(createDigest(rendered, resolved.template.needsAi))) {
       return {
         ok: false,
         error: "内容が変わりました (素材が増減したか、TikTok の解決結果が変わりました)。もう一度差分を見てください",
@@ -815,7 +827,8 @@ export async function saveArticle(
     // AI が書いた本文は人が見るまで「AI 書きたて (未確認)」にする (#169 → #327)。push 画面で選べない。
     // サイトに出すかどうか (draft) とは分け、作る記事は下書きにしない (未 push の間が未公開)。
     // 機械で完成する型 (テンプレートが draft: false) は確認済みで作る
-    const needsReview = rendered.draft || resolved.template.needsAi;
+    // 作業台で人が読んで直してから作るときは確認済みで作る (`options.reviewed`)
+    const needsReview = rendered.draft || (resolved.template.needsAi && !options.reviewed);
     const draft = false;
     const created = await createArticle(
       {
