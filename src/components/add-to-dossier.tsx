@@ -398,7 +398,7 @@ export function AddToDossier({
                     <li key={c.id} className="flex items-center gap-1 min-w-0">
                       <Check className="h-3 w-3 text-emerald-500 shrink-0" />
                       <Link
-                        href={`/dossiers/${c.id}`}
+                        href={`/studio/${c.id}`}
                         className="truncate text-slate-700 hover:text-indigo-600 hover:underline"
                       >
                         {c.title || "(無題)"}

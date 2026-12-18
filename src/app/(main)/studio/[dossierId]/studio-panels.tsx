@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { ExternalLink, FolderSearch, Hammer } from "lucide-react";
 import type { ArticleTemplate } from "@prisma/client";
@@ -37,7 +38,7 @@ export function StudioHeader({
         記事の作業台
       </h1>
       <p className="min-w-0 text-xs text-slate-500 flex flex-wrap items-center gap-x-1.5">
-        <Link href={`/dossiers/${dossierId}`} className="inline-flex items-center gap-0.5 hover:underline">
+        <Link href={`/studio/${dossierId}/materials`} className="inline-flex items-center gap-0.5 hover:underline">
           <FolderSearch size={12} />
           {dossierTitle || "(無題の企画)"}
         </Link>
@@ -81,6 +82,7 @@ export function GenerationPanel({
   suggested,
   supported,
   canAiMerge,
+  extra,
 }: {
   workflow: DossierArticleWorkflow;
   dossierId: string;
@@ -88,6 +90,8 @@ export function GenerationPanel({
   suggested: ArticleTemplate | null;
   supported: boolean;
   canAiMerge: boolean;
+  /** 下に足す欄 (反映待ちなど。重いものは呼ぶ側で Suspense に包む) */
+  extra?: ReactNode;
 }) {
   const { dossier, preparation, template: current, article: target, articleId, needsChoice } = workflow;
   const box = "rounded-lg border border-slate-200 bg-white p-3";
@@ -187,6 +191,7 @@ export function GenerationPanel({
           </StudioUnsavedGuard>
         ) : null}
       </section>
+      {extra}
     </div>
   );
 }

@@ -60,7 +60,7 @@ export async function POST(request: Request) {
     invalidateDossiers();
     // 画面の createClipAction (clips/actions.ts の revalidateClips) と同じ範囲を捨てる
     revalidatePath("/clips");
-    revalidatePath("/dossiers");
+    revalidatePath("/studio");
     revalidatePath(`/assets/${assetId}`);
     return NextResponse.json({ id: item.id, assetId, located: item.excerptStart != null }, { status: 201 });
   } catch (e) {

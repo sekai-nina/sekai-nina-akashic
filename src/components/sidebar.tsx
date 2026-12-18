@@ -12,7 +12,7 @@ import {
   ListChecks,
   Inbox,
   Archive,
-  FolderSearch,
+  Hammer,
   Users,
   UserPlus,
   LogOut,
@@ -54,6 +54,8 @@ interface SidebarProps {
 
 const navItems = [
   { href: "/search", label: "検索", icon: Search },
+  // 記事を書く場所 (旧「企画」の一覧を兼ねる。docs/article-studio-design.md)
+  { href: "/studio", label: "作業台", icon: Hammer },
   { href: "/gallery", label: "ギャラリー", icon: Image },
   { href: "/assets", label: "Assets", icon: Archive },
   { href: "/inbox", label: "Inbox", icon: Inbox },
@@ -63,7 +65,6 @@ const navItems = [
   { href: "/places", label: "聖地マップ", icon: MapPin },
   { href: "/anniversaries", label: "記念日", icon: CalendarHeart },
   { href: "/announcements", label: "お知らせ", icon: Megaphone },
-  { href: "/dossiers", label: "企画", icon: FolderSearch },
   { href: "/clips", label: "クリップ", icon: Scissors },
   { href: "/articles", label: "記事", icon: FileText },
   { href: "/testimonials", label: "口コミ管理", icon: MessageCircle },
@@ -149,6 +150,16 @@ export function Sidebar({ user, clipCount = 0 }: SidebarProps) {
         </button>
         <img src="/icon-96.jpg" alt="" className="w-6 h-6 rounded-md" />
         <span className="text-sm font-bold tracking-tight">Akashic</span>
+        {/* 記事を書く入口はメニューを開かなくても見えるように */}
+        <Link
+          href="/studio"
+          className={`ml-auto inline-flex h-9 items-center gap-1 rounded-full border px-3 text-xs font-medium ${
+            pathname.startsWith("/studio") ? "border-indigo-600 bg-indigo-600 text-white" : "border-indigo-200 bg-indigo-50 text-indigo-700 active:bg-indigo-100"
+          }`}
+        >
+          <Hammer size={14} />
+          作業台
+        </Link>
       </header>
 
       {/* オーバーレイ */}

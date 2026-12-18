@@ -169,7 +169,7 @@ export default async function PlaceDetailPage({
             {linkedDossiers.map((d) => (
               <Link
                 key={d.id}
-                href={`/dossiers/${d.id}`}
+                href={`/studio/${d.id}`}
                 className="flex items-baseline gap-3 px-4 py-2.5 hover:bg-slate-50 transition-colors"
               >
                 <span className="text-sm text-slate-900 truncate flex-1">{d.title || "(無題)"}</span>

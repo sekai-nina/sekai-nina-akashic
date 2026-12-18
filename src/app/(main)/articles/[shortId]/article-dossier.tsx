@@ -32,7 +32,7 @@ export function ArticleDossier({
       <p className="text-sm text-slate-600 flex items-center gap-1.5 flex-wrap">
         <FolderSearch className="h-4 w-4 text-indigo-600" />
         素材の企画:
-        <Link href={`/dossiers/${dossier.id}`} className="text-indigo-700 hover:underline">
+        <Link href={`/studio/${dossier.id}`} className="text-indigo-700 hover:underline">
           {dossier.title || "(無題)"}
         </Link>
         <span className="text-xs text-slate-400">({dossier.itemCount} 件)</span>

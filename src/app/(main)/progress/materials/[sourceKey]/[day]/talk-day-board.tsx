@@ -232,7 +232,7 @@ function MessageRow({ message, editable, pending, checked, onCheck, onClip, onRe
         {message.dossiers.length > 0 && (
           <p className="mt-1 text-xs text-slate-500">
             {L.usedIn}: {message.dossiers.map((d, i) => (
-              <span key={d.id}>{i > 0 && "、"}<Link className="text-indigo-700 hover:underline" href={`/dossiers/${d.id}`}>{d.title}</Link></span>
+              <span key={d.id}>{i > 0 && "、"}<Link className="text-indigo-700 hover:underline" href={`/studio/${d.id}`}>{d.title}</Link></span>
             ))}
           </p>
         )}

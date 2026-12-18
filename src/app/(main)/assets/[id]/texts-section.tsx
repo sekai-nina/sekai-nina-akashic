@@ -644,7 +644,7 @@ function ExcerptFloater({
           「<span className="font-semibold">{confirmation.title}</span>」に引用を追加しました
         </span>
         <Link
-          href={`/dossiers/${confirmation.id}`}
+          href={`/studio/${confirmation.id}`}
           className="inline-flex items-center gap-0.5 text-[11px] underline underline-offset-2 hover:text-emerald-100"
         >
           開く <ExternalLink className="h-3 w-3" />

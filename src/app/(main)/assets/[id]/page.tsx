@@ -383,14 +383,11 @@ export default async function AssetDetailPage({
           </span>
           <span className="tabular-nums text-indigo-700">抜粋 {targetExcerptCount}</span>
           <span className="ml-auto flex items-center gap-2">
-            <Link href={`/dossiers/${targetDossier.id}`} className="underline underline-offset-2 hover:text-indigo-700">
-              企画
-            </Link>
             <Link
-              href={`/dossiers/${targetDossier.id}/article`}
+              href={`/studio/${targetDossier.id}`}
               className="inline-flex items-center h-7 px-2.5 rounded-md bg-indigo-600 text-white hover:bg-indigo-700"
             >
-              記事にする →
+              作業台で開く →
             </Link>
           </span>
         </div>

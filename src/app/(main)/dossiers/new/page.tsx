@@ -11,7 +11,7 @@ export default async function NewDossierPage() {
 
   return (
     <div className="max-w-2xl mx-auto px-4 py-6">
-      <Link href="/dossiers" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
+      <Link href="/studio" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
         <ArrowLeft size={14} /> 企画一覧へ
       </Link>
       <h1 className="text-xl font-bold tracking-tight mt-3 mb-4">新規企画</h1>

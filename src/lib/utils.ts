@@ -745,6 +745,7 @@ export const DOSSIER_LIST_LABELS = {
   draft: "未記事化", pending: "反映待ち", unpublished: "サイト未公開", published: "サイト公開中", all: "すべて",
   pendingBadge: (n: number) => `未反映 ${n} 件`, addedOn: (date: string) => `${date} 追加`,
   toArticle: "記事に反映する",
+  openStudio: "作業台を開く",
 } as const;
 
 /** 公開サイトの鮮度管理 (#233 段階3)。 */

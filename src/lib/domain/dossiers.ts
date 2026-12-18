@@ -192,6 +192,19 @@ export async function getDossierSummary(user: ActingUser, id: string) {
 }
 
 /**
+ * この企画を作業台で編集できるか (記事の編集画面を作業台へ転送してよいか)。見えない・クリップのプールなら false
+ */
+export async function canEditDossierInStudio(user: ActingUser, id: string): Promise<boolean> {
+  const d = await withSession(user, (tx) =>
+    tx.dossier.findUnique({
+      where: { id },
+      select: { kind: true, ownerId: true, classification: true, viewMode: true, editMode: true },
+    })
+  );
+  return !!d && d.kind !== "clips" && canEditDossier(user, d);
+}
+
+/**
  * 企画の詳細ページの読み取りを 1 本のトランザクションにまとめる。
  * 種類の確認・本体・坂井新奈の出演の 3 本を順に張っていた頃は、DB が混んでいると
  * トランザクションごとに接続待ちが重なり、5 アイテムの企画で 30 秒かかった (本番の [slow-tx] 16.7 秒 + 13.1 秒)。

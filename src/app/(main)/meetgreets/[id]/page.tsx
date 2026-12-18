@@ -127,8 +127,8 @@ export default async function MeetGreetDetailPage({ params, searchParams }: Prop
         summary={mg.dossier ? `企画に ${itemCount} 件` : "企画が見えません"}
         action={
           mg.dossier ? (
-            <Link href={`/dossiers/${mg.dossierId}`} className={linkCls}>
-              企画を開く <ExternalLink size={12} />
+            <Link href={`/studio/${mg.dossierId}/materials`} className={linkCls}>
+              素材を整理する <ExternalLink size={12} />
             </Link>
           ) : null
         }
@@ -278,9 +278,6 @@ export default async function MeetGreetDetailPage({ params, searchParams }: Prop
         {mg.dossier ? <div className="flex flex-wrap gap-2">
           <Link href={`/studio/${mg.dossierId}`} className="inline-flex rounded-md bg-indigo-600 px-3 py-2 text-xs text-white hover:bg-indigo-700">
             {L.openStudio}
-          </Link>
-          <Link href={`/dossiers/${mg.dossierId}/article`} className="inline-flex rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50">
-            {mg.article ? L.continueArticle : L.openWorkflow}
           </Link>
         </div> : <p className="text-xs text-slate-500">{L.unavailableDossier}</p>}
       </StepCard>

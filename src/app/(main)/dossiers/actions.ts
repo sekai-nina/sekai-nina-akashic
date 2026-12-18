@@ -53,8 +53,8 @@ export async function createDossierAction(formData: FormData) {
     editMode: readAccessMode(formData, "editMode"),
   });
   invalidateDossiers();
-  revalidatePath("/dossiers");
-  redirect(`/dossiers/${dossier.id}`);
+  revalidatePath("/studio");
+  redirect(`/studio/${dossier.id}`);
 }
 
 export async function updateDossierMetaAction(id: string, formData: FormData) {
@@ -67,7 +67,7 @@ export async function updateDossierMetaAction(id: string, formData: FormData) {
     editMode: readAccessMode(formData, "editMode"),
   });
   invalidateDossiers();
-  revalidatePath(`/dossiers/${id}`);
+  revalidatePath(`/studio/${id}`, "layout");
 }
 
 /**
@@ -85,8 +85,8 @@ export async function deleteDossierAction(id: string) {
     return { ok: false as const, error: e instanceof Error ? e.message : String(e) };
   }
   invalidateDossiers();
-  revalidatePath("/dossiers");
-  redirect("/dossiers");
+  revalidatePath("/studio");
+  redirect("/studio");
 }
 
 export async function addAssetToDossierAction(
@@ -104,9 +104,8 @@ export async function addAssetToDossierAction(
     excerptEnd: options?.excerptEnd,
   });
   invalidateDossiers();
-  revalidatePath(`/dossiers/${dossierId}`);
-  // 作業台の「企画の素材」(検索タブの「素材に」・「作業台に送る」)
-  revalidatePath(`/studio/${dossierId}`);
+  // 作業台・素材の整理 (検索タブの「素材に」・「作業台に送る」も)
+  revalidatePath(`/studio/${dossierId}`, "layout");
   // アセット詳細の「含まれているドシエ」を追従させる
   revalidatePath(`/assets/${assetId}`);
 }
@@ -123,7 +122,7 @@ export async function removeAssetFromDossierAction(dossierId: string, assetId: s
   const user = await requireUser();
   await removeAssetFromDossierDomain(user, dossierId, assetId);
   invalidateDossiers();
-  revalidatePath(`/dossiers/${dossierId}`);
+  revalidatePath(`/studio/${dossierId}`, "layout");
   revalidatePath(`/assets/${assetId}`);
 }
 
@@ -147,8 +146,8 @@ export async function createDossierWithAssetAction(
     excerptEnd: options?.excerptEnd,
   });
   invalidateDossiers();
-  revalidatePath("/dossiers");
-  revalidatePath(`/dossiers/${dossier.id}`);
+  revalidatePath("/studio");
+  revalidatePath(`/studio/${dossier.id}`, "layout");
   revalidatePath(`/assets/${assetId}`);
   return { dossierId: dossier.id, title: dossier.title };
 }
@@ -173,7 +172,7 @@ export async function addExternalLinkAction(dossierId: string, formData: FormDat
     note: (formData.get("note") as string) || "",
   });
   invalidateDossiers();
-  revalidatePath(`/dossiers/${dossierId}`);
+  revalidatePath(`/studio/${dossierId}`, "layout");
 }
 
 export async function updateItemAction(itemId: string, formData: FormData) {
@@ -184,21 +183,21 @@ export async function updateItemAction(itemId: string, formData: FormData) {
     excerpt: formData.get("excerpt") !== null ? (formData.get("excerpt") as string) : undefined,
   });
   const dossierId = formData.get("dossierId") as string | null;
-  if (dossierId) revalidatePath(`/dossiers/${dossierId}`);
+  if (dossierId) revalidatePath(`/studio/${dossierId}`, "layout");
 }
 
 export async function removeItemAction(itemId: string, dossierId: string) {
   const user = await requireUser();
   await removeDossierItemDomain(user, itemId);
   invalidateDossiers();
-  revalidatePath(`/dossiers/${dossierId}`);
+  revalidatePath(`/studio/${dossierId}`, "layout");
 }
 
 export async function reorderItemsAction(dossierId: string, orderedIds: string[]) {
   const user = await requireUser();
   await reorderDossierItemsDomain(user, dossierId, orderedIds);
   invalidateDossiers();
-  revalidatePath(`/dossiers/${dossierId}`);
+  revalidatePath(`/studio/${dossierId}`, "layout");
 }
 
 export async function addPlaceCandidateAction(dossierId: string, formData: FormData) {
@@ -214,13 +213,13 @@ export async function addPlaceCandidateAction(dossierId: string, formData: FormD
     certainty: formData.get("certainty") === "likely" ? "likely" : "confirmed",
     certaintyNote: (formData.get("certaintyNote") as string) || "",
   });
-  revalidatePath(`/dossiers/${dossierId}`);
+  revalidatePath(`/studio/${dossierId}`, "layout");
 }
 
 export async function adoptAssetPlaceAction(dossierId: string, placeId: string) {
   const user = await requireUser();
   await adoptAssetPlaceDomain(user, dossierId, placeId);
-  revalidatePath(`/dossiers/${dossierId}`);
+  revalidatePath(`/studio/${dossierId}`, "layout");
 }
 
 export async function updatePlaceCandidateAction(candidateId: string, formData: FormData) {
@@ -234,13 +233,13 @@ export async function updatePlaceCandidateAction(candidateId: string, formData: 
     certaintyNote: formData.get("certaintyNote") !== null ? (formData.get("certaintyNote") as string) : undefined,
   });
   const dossierId = formData.get("dossierId") as string | null;
-  if (dossierId) revalidatePath(`/dossiers/${dossierId}`);
+  if (dossierId) revalidatePath(`/studio/${dossierId}`, "layout");
 }
 
 export async function removePlaceCandidateAction(candidateId: string, dossierId: string) {
   const user = await requireUser();
   await removePlaceCandidateDomain(user, candidateId);
-  revalidatePath(`/dossiers/${dossierId}`);
+  revalidatePath(`/studio/${dossierId}`, "layout");
 }
 
 /**
@@ -258,7 +257,7 @@ export async function updateCandidatePlaceClassificationAction(
   await updatePlace(placeId, { classification }, user.clearance);
   invalidatePlaces();
   invalidateEntities();
-  revalidatePath(`/dossiers/${dossierId}`);
+  revalidatePath(`/studio/${dossierId}`, "layout");
   revalidatePath("/places");
   revalidatePath(`/places/${placeId}`);
 }
@@ -273,7 +272,7 @@ export async function promotePlaceCandidateAction(
   invalidatePlaces();
   // place エンティティの見え方は Place の公開範囲で決まる (entityClearanceWhere)
   invalidateEntities();
-  revalidatePath(`/dossiers/${dossierId}`);
+  revalidatePath(`/studio/${dossierId}`, "layout");
   revalidatePath("/places");
   return result;
 }

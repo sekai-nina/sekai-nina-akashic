@@ -159,7 +159,7 @@ export async function ensureArticleDossierAction(
     const result = await ensureArticleDossier(user, articleId);
     if (result.created) {
       invalidateDossiers();
-      revalidatePath("/dossiers");
+      revalidatePath("/studio");
       revalidatePath(`/articles/${shortId}`);
     }
     return { ok: true, ...result };

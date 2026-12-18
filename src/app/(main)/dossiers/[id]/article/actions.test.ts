@@ -31,7 +31,8 @@ describe.each(["dossier", "meetgreet", "live"])("共通画面から %s を操作
     expect((await saveDossierArticleAction("d1", null, "digest", [], null)).ok).toBe(true);
     expect(mocks.save).toHaveBeenCalledWith(user, target, "digest", [], null);
     expect(mocks.invalidate).toHaveBeenCalledOnce();
-    for (const path of ["/dossiers/d1", "/dossiers/d1/article", "/articles", "/articles/short1"]) expect(mocks.revalidate).toHaveBeenCalledWith(path);
+    expect(mocks.revalidate).toHaveBeenCalledWith("/studio/d1", "layout");
+    for (const path of ["/dossiers/d1/article", "/articles", "/articles/short1"]) expect(mocks.revalidate).toHaveBeenCalledWith(path);
     if (preparation) {
       expect(mocks.revalidate).toHaveBeenCalledWith(preparation.href);
       expect(mocks.revalidate).toHaveBeenCalledWith(kind === "meetgreet" ? "/meetgreets" : "/lives");

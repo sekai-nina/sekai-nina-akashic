@@ -7,6 +7,7 @@ import {
   listArticleLinkCandidates,
   listArticleTags,
 } from "@/lib/domain/articles";
+import { canEditDossierInStudio } from "@/lib/domain/dossiers";
 import { readRelated } from "@/lib/articles/related";
 import { listArticlePlaces } from "@/lib/domain/article-places";
 import { listPlaces } from "@/lib/domain/places";
@@ -42,13 +43,17 @@ export default async function ArticleEditPage({
   const { shortId } = await params;
   if (!["admin", "member"].includes(session.user.role)) redirect(`/articles/${shortId}`);
 
-  const [article, tagOptions, places, linkCandidates] = await Promise.all([
-    getArticleByShortId(shortId, session.user.clearance),
-    listArticleTags(),
-    listPlaces(session.user.clearance),
-    listArticleLinkCandidates(shortId),
-  ]);
+  // 記事を先に見て作業台へ転送するか決める。ほかの読み取りは待たずに走らせておく
+  const rest = Promise.all([listArticleTags(), listPlaces(session.user.clearance), listArticleLinkCandidates(shortId)]);
+  rest.catch(() => {});
+  const article = await getArticleByShortId(shortId, session.user.clearance);
   if (!article) notFound();
+  // 企画のある記事は作業台で編集する (段階 4)。企画の無い記事 (取り込んだ古い記事など) と、
+  // 企画を編集できない人はこの画面のまま
+  if (article.dossierId && (await canEditDossierInStudio(session.user, article.dossierId))) {
+    redirect(`/studio/${article.dossierId}?article=${article.id}`);
+  }
+  const [tagOptions, places, linkCandidates] = await rest;
   const [articlePlaces, backlinks] = await Promise.all([
     listArticlePlaces(article.id, session.user.clearance),
     listArticleBacklinks(article, session.user.clearance),
@@ -66,14 +71,6 @@ export default async function ArticleEditPage({
         <div className="flex items-baseline gap-2 flex-wrap">
           <h1 className="text-2xl font-bold text-slate-900">記事を編集</h1>
           {article.dirty && <UnpushedBadge editedAt={article.editedAt} />}
-          {article.dossierId && (
-            <Link
-              href={`/studio/${article.dossierId}?article=${article.id}`}
-              className="ml-auto text-xs px-2 py-1 rounded bg-indigo-600 text-white hover:bg-indigo-700"
-            >
-              作業台で開く
-            </Link>
-          )}
         </div>
         <p className="text-slate-500 text-sm mt-1">
           <span className="font-mono">{article.path}</span> ・ short_id {article.shortId}
