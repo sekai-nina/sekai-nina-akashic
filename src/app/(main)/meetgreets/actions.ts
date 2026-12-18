@@ -61,7 +61,7 @@ export async function createMeetGreetAction(input: {
     const { id, reused } = await createMeetGreet(user, input);
     invalidateDossiers();
     revalidatePath("/meetgreets");
-    revalidatePath("/dossiers");
+    revalidatePath("/studio");
     revalidatePath("/repo");
     // 同じ回が既にあったときは新しく作らない (#112)。画面でもそう伝える
     return { ok: true as const, id, reused };
@@ -98,8 +98,7 @@ export async function applyMaterialsAction(id: string, assetIds: string[]) {
     const result = await applyMaterials(user, mg, assetIds);
     invalidateDossiers();
     revalidatePath(`/meetgreets/${id}`);
-    revalidatePath(`/dossiers/${mg.dossierId}`);
-    revalidatePath(`/studio/${mg.dossierId}`);
+    revalidatePath(`/studio/${mg.dossierId}`, "layout");
     return { ok: true as const, ...result };
   } catch (e) {
     return { ok: false as const, error: errorMessage(e) };
@@ -227,7 +226,7 @@ export async function applyExcerptsAction(id: string, inputs: ApplyExcerptInput[
     const result = await applyExcerpts(user, meetGreetExcerptTarget(mg), parsed.data.inputs);
     invalidateDossiers();
     revalidatePath(`/meetgreets/${id}`);
-    revalidatePath(`/dossiers/${mg.dossierId}`);
+    revalidatePath(`/studio/${mg.dossierId}`, "layout");
     return { ok: true as const, ...result };
   } catch (e) {
     return { ok: false as const, error: errorMessage(e) };

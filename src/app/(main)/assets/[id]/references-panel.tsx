@@ -152,7 +152,7 @@ function DossierRow({ dossier, assetId }: { dossier: DossierView; assetId: strin
   return (
     <li className="text-sm">
       <div className="flex items-center justify-between gap-2">
-        <Link href={`/dossiers/${dossier.id}`} className="text-indigo-700 hover:underline truncate">
+        <Link href={`/studio/${dossier.id}`} className="text-indigo-700 hover:underline truncate">
           {dossier.title || "(無題)"}
         </Link>
         <span className="flex items-center gap-1.5 shrink-0">

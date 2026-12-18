@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
@@ -22,6 +23,7 @@ import { ARTICLE_TEMPLATE_LABELS, ARTICLE_WORKFLOW_LABELS as L } from "@/lib/uti
 import { ArticleEditor } from "@/app/(main)/articles/[shortId]/edit/article-editor";
 import { StudioShell } from "./studio-shell";
 import { GenerationPanel, StudioHeader } from "./studio-panels";
+import { StudioPendingQueue } from "./pending-queue";
 import { MaterialsPane, type StudioMaterial } from "./materials-pane";
 import "@/app/(main)/articles/article-content.css";
 import "katex/dist/katex.min.css";
@@ -62,7 +64,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
   if ("error" in workflow) {
     return (
       <div className="max-w-3xl mx-auto py-6">
-        <Link href={`/dossiers/${dossierId}`} className="text-xs text-indigo-700 hover:underline">
+        <Link href={`/studio/${dossierId}/materials`} className="text-xs text-indigo-700 hover:underline">
           {L.backToDossier}
         </Link>
         <p role="alert" className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
@@ -71,8 +73,8 @@ export default async function StudioPage({ params, searchParams }: Props) {
       </div>
     );
   }
-  // 閲覧だけの人は今の記事生成画面 (読み取り表示がある) へ
-  if (!workflow.editable) redirect(`/dossiers/${dossierId}/article`);
+  // 閲覧だけの人は企画の中身 (読み取り表示) へ。記事は記事の詳細で読める
+  if (!workflow.editable) redirect(`/studio/${dossierId}/materials`);
 
   const { dossier } = page;
   const { article: target, articleId, template: current, needsChoice, preparation } = workflow;
@@ -136,6 +138,11 @@ export default async function StudioPage({ params, searchParams }: Props) {
       suggested={suggestTemplate(workflow.dossier)}
       supported={supported}
       canAiMerge={canAiMerge}
+      extra={
+        <Suspense fallback={null}>
+          <StudioPendingQueue user={user} dossierId={dossierId} />
+        </Suspense>
+      }
     />
   );
 

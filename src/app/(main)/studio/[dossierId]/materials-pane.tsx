@@ -158,7 +158,7 @@ function DossierMaterials({
     <div className="space-y-2">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-xs font-semibold text-slate-500">企画の素材 {items.length}</h2>
-        <Link href={`/dossiers/${dossierId}`} className="text-[11px] text-slate-500 hover:underline">
+        <Link href={`/studio/${dossierId}/materials`} className="text-[11px] text-slate-500 hover:underline">
           並べ替え・メモは企画で →
         </Link>
       </div>

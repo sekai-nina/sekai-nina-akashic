@@ -141,7 +141,7 @@ function BlogRow({ row, editable }: { row: BlogQuoteRow; editable: boolean }) {
                   範囲を選ぶ
                 </Link>
                 <Link
-                  href={`/dossiers/${row.dossier.id}/article`}
+                  href={`/studio/${row.dossier.id}`}
                   className={cn(BUTTON, "border-slate-900 bg-slate-900 text-white hover:bg-slate-800")}
                 >
                   記事にする

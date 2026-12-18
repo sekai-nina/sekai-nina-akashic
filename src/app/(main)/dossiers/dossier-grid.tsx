@@ -180,12 +180,10 @@ export function DossierGrid({
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {visible.map((d) => {
           const isOwner = d.ownerId === currentUserId;
-          // 反映待ちのタブからは記事の画面へ直行する (差分を見て追記するのが次の作業なので)
-          const toArticle = filter === "pending";
           return (
             <Link
               key={d.id}
-              href={toArticle ? `/dossiers/${d.id}/article` : `/dossiers/${d.id}`}
+              href={`/studio/${d.id}`}
               className="block bg-white border border-slate-200 hover:border-indigo-300 rounded-lg p-4 transition-colors"
             >
               <div className="flex items-start justify-between gap-2 mb-2">
@@ -231,11 +229,9 @@ export function DossierGrid({
               </div>
               <div className="mt-2 flex items-center justify-between text-[10px] text-slate-400">
                 <span>作成 {formatDate(d.createdAt)}</span>
-                {toArticle && (
-                  <span className="inline-flex items-center gap-0.5 text-indigo-700">
-                    {L.toArticle} <ArrowRight className="h-3 w-3" />
-                  </span>
-                )}
+                <span className="inline-flex items-center gap-0.5 text-indigo-700">
+                  {L.openStudio} <ArrowRight className="h-3 w-3" />
+                </span>
               </div>
             </Link>
           );

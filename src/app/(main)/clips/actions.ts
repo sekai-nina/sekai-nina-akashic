@@ -35,7 +35,7 @@ async function guard<T extends object>(fn: () => Promise<T>): Promise<ClipAction
 function revalidateClips(assetId?: string) {
   invalidateDossiers();
   revalidatePath("/clips");
-  revalidatePath("/dossiers");
+  revalidatePath("/studio");
   if (assetId) revalidatePath(`/assets/${assetId}`);
 }
 
@@ -89,8 +89,7 @@ export async function moveClipsAction(
   const result = await guard(() => moveClips(user, itemIds, target));
   if (result.ok) {
     revalidateClips();
-    revalidatePath(`/dossiers/${result.dossierId}`);
-    revalidatePath(`/studio/${result.dossierId}`);
+    revalidatePath(`/studio/${result.dossierId}`, "layout");
   }
   return result;
 }

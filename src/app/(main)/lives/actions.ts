@@ -55,7 +55,7 @@ export async function createLiveAction(input: {
     invalidateDossiers();
     invalidateEntities();
     revalidatePath("/lives");
-    revalidatePath("/dossiers");
+    revalidatePath("/studio");
     revalidatePath("/repo");
     return { ok: true as const, id };
   } catch (e) {
@@ -168,8 +168,7 @@ export async function applyMaterialsAction(id: string, assetIds: string[]) {
     const result = await applyMaterials(user, live, assetIds);
     invalidateDossiers();
     revalidatePath(`/lives/${id}`);
-    revalidatePath(`/dossiers/${live.dossierId}`);
-    revalidatePath(`/studio/${live.dossierId}`);
+    revalidatePath(`/studio/${live.dossierId}`, "layout");
     return { ok: true as const, ...result };
   } catch (e) {
     return { ok: false as const, error: errorMessage(e) };
@@ -229,7 +228,7 @@ export async function applyExcerptsAction(id: string, inputs: ApplyExcerptInput[
     const result = await applyExcerpts(user, liveExcerptTarget(live), parsed.data.inputs);
     invalidateDossiers();
     revalidatePath(`/lives/${id}`);
-    revalidatePath(`/dossiers/${live.dossierId}`);
+    revalidatePath(`/studio/${live.dossierId}`, "layout");
     return { ok: true as const, ...result };
   } catch (e) {
     return { ok: false as const, error: errorMessage(e) };

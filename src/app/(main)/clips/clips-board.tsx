@@ -599,11 +599,8 @@ function MoveDialog({
               {result.moved} 件を「{result.title}」に移しました
             </p>
             <div className="flex items-center justify-end gap-2">
-              <Link href={`/dossiers/${result.dossierId}`} className="text-sm text-indigo-600 hover:underline">
-                企画を開く →
-              </Link>
-              <Link href={`/dossiers/${result.dossierId}/article`} className="text-sm text-indigo-600 hover:underline">
-                {L.makeArticle} →
+              <Link href={`/studio/${result.dossierId}`} className="text-sm text-indigo-600 hover:underline">
+                {L.openStudio} →
               </Link>
               <button
                 type="button"

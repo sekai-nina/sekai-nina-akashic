@@ -22,9 +22,8 @@ const TemplateSchema = z.enum(ArticleTemplate);
 
 function revalidateWorkflow(workflow: DossierArticleWorkflow, shortId?: string) {
   invalidateDossiers();
-  revalidatePath(`/dossiers/${workflow.dossier.id}`);
+  revalidatePath(`/studio/${workflow.dossier.id}`, "layout");
   revalidatePath(`/dossiers/${workflow.dossier.id}/article`);
-  revalidatePath(`/studio/${workflow.dossier.id}`);
   revalidatePath("/articles");
   if (shortId) revalidatePath(`/articles/${shortId}`);
   if (workflow.preparation) {
@@ -43,7 +42,7 @@ export async function setTemplateAction(dossierId: string, template: string) {
     if (!dossier) throw new Error("企画が見つかりません");
     await setDossierTemplate(user, dossier, parsed.data);
     revalidatePath(`/dossiers/${dossierId}/article`);
-    revalidatePath(`/studio/${dossierId}`);
+    revalidatePath(`/studio/${dossierId}`, "layout");
     return { ok: true as const };
   } catch (e) {
     return { ok: false as const, error: errorMessage(e) };
