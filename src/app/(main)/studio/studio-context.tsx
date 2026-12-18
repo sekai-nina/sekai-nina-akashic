@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, type RefObject } from "react";
+import type { SectionSpec } from "@/lib/articles/section-insert";
 
 /**
  * 作業台 (`/studio/[dossierId]`) の 3 枚 (素材 / 本文 / 出典・AI) が共有する状態。
@@ -33,6 +34,12 @@ export interface StudioEditorApi {
   insertAtCursor(text: string): void;
   /** 番号の無い未反映の出典に番号を付け、本文に ^[n] が無ければカーソル位置に入れる */
   numberSource(sourceId: string): void;
+  /** 出典の番号を返す (番号の無い未反映の出典なら次の空き番号を付ける)。本文には入れない */
+  sourceNoFor(sourceId: string): number;
+  /** 本文の決まった章の末尾に 1 かたまりを入れる (章が無ければ作る)。`section-insert.ts` */
+  insertInSection(spec: SectionSpec, block: string): void;
+  /** 本文を書き換える (レポの ★ など)。差し込み中・変わらないときは false */
+  transformBody(fn: (body: string) => string | null): boolean;
   /** AI の案をエディタに入れる。未保存の変更があれば入れずに false */
   startMerge(input: StudioMergeInput): boolean;
   cancelMerge(): void;

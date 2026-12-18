@@ -24,6 +24,7 @@ import { ArticleEditor } from "@/app/(main)/articles/[shortId]/edit/article-edit
 import { StudioShell } from "./studio-shell";
 import { GenerationPanel, StudioHeader } from "./studio-panels";
 import { StudioPendingQueue } from "./pending-queue";
+import { StudioContainerInfo, StudioSetlistPanel, StudioSketchPanel } from "./container-panels";
 import { MaterialsPane, type StudioMaterial } from "./materials-pane";
 import "@/app/(main)/articles/article-content.css";
 import "katex/dist/katex.min.css";
@@ -114,6 +115,10 @@ export default async function StudioPage({ params, searchParams }: Props) {
       : null,
   }));
 
+  // ミーグリ・ライブの器 (左のタブと右の開催情報が変わる)
+  const container = workflow.dossier.container
+    ? { kind: workflow.dossier.container.kind, id: workflow.dossier.container.id }
+    : null;
   const templates = selectableTemplates().map((t) => ({ key: t.key, label: ARTICLE_TEMPLATE_LABELS[t.key] }));
   const supported = !!preparation || templates.some((t) => t.key === current);
   // 本文を AI が書くテンプレートの追記は、案をエディタに差し込む (合意 4)
@@ -141,10 +146,18 @@ export default async function StudioPage({ params, searchParams }: Props) {
       supported={supported}
       canAiMerge={canAiMerge}
       canDraft={canDraft}
+      ninaBlogs={materials.filter((m) => m.asset?.title.startsWith("坂井新奈ブログ")).length}
       extra={
-        <Suspense fallback={null}>
-          <StudioPendingQueue user={user} dossierId={dossierId} />
-        </Suspense>
+        <>
+          {container && (
+            <Suspense fallback={null}>
+              <StudioContainerInfo user={user} kind={container.kind} id={container.id} />
+            </Suspense>
+          )}
+          <Suspense fallback={null}>
+            <StudioPendingQueue user={user} dossierId={dossierId} />
+          </Suspense>
+        </>
       }
     />
   );
@@ -167,7 +180,24 @@ export default async function StudioPage({ params, searchParams }: Props) {
             excerpt: s.excerpt,
           }))}
           editable={workflow.editable}
-          container={workflow.dossier.container?.kind ?? null}
+          container={container}
+          slots={
+            container
+              ? {
+                  sketch: (
+                    <Suspense fallback={<p className="text-xs text-slate-400">スケッチを読み込み中…</p>}>
+                      <StudioSketchPanel user={user} kind={container.kind} id={container.id} />
+                    </Suspense>
+                  ),
+                  setlist:
+                    container.kind === "live" ? (
+                      <Suspense fallback={<p className="text-xs text-slate-400">公演を読み込み中…</p>}>
+                        <StudioSetlistPanel user={user} id={container.id} />
+                      </Suspense>
+                    ) : undefined,
+                }
+              : undefined
+          }
         />
       }
     >

@@ -36,6 +36,8 @@ import { footnoteNoAt, footnoteSafeInsertPos } from "@/lib/articles/footnotes";
 export interface MarkdownEditorHandle {
   /** カーソル位置 (選択中なら選択範囲) に文字列を入れ、エディタにフォーカスを戻す */
   insertAtCursor: (text: string) => void;
+  /** 本文の pos (先頭からの文字数) に入れ、入れた末尾にカーソルを置いて見せる (作業台の章への差し込み) */
+  insertAt: (pos: number, text: string) => void;
 }
 
 /**
@@ -155,6 +157,17 @@ export function MarkdownEditor({
   }, [value]);
 
   useImperativeHandle(ref, () => ({
+    insertAt(pos: number, text: string) {
+      const view = viewRef.current;
+      if (!view) return;
+      const at = Math.max(0, Math.min(pos, view.state.doc.length));
+      view.dispatch({ changes: { from: at, insert: text }, selection: { anchor: at + text.length }, scrollIntoView: true, userEvent: "input" });
+      touched.current = true;
+      requestAnimationFrame(() => {
+        view.focus();
+        view.dom.scrollIntoView({ block: "nearest" });
+      });
+    },
     insertAtCursor(text: string) {
       const view = viewRef.current;
       if (!view) return;

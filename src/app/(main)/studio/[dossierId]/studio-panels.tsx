@@ -14,6 +14,7 @@ import {
 import { TemplatePicker } from "@/app/(main)/dossiers/[id]/article/template-picker";
 import { StudioAiMerge, StudioUnsavedGuard } from "./studio-ai-merge";
 import { StudioDraft } from "./studio-draft";
+import { ContainerReadiness } from "./container-readiness";
 
 /** 作業台の見出しと「AI・準備」の欄 (サーバー部品) */
 
@@ -89,6 +90,7 @@ export function GenerationPanel({
   supported,
   canAiMerge,
   canDraft = false,
+  ninaBlogs = 0,
   extra,
 }: {
   workflow: DossierArticleWorkflow;
@@ -99,6 +101,8 @@ export function GenerationPanel({
   canAiMerge: boolean;
   /** 本文を AI が書くテンプレート。記事がまだ無ければ、下書きをエディタで直してから作る */
   canDraft?: boolean;
+  /** 素材にある本人のブログの数 (ミーグリ・ライブの「揃っているもの」) */
+  ninaBlogs?: number;
   /** 下に足す欄 (反映待ちなど。重いものは呼ぶ側で Suspense に包む) */
   extra?: ReactNode;
 }) {
@@ -119,21 +123,15 @@ export function GenerationPanel({
           <p className="mt-1 text-xs text-slate-500">
             {preparation.title} · {preparation.period}
           </p>
-          <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-            <div>
-              <dt className="inline text-slate-500">{L.materials} </dt>
-              <dd className="inline">{preparation.materialCount}</dd>
-            </div>
-            <div>
-              <dt className="inline text-slate-500">{L.reports} </dt>
-              <dd className="inline">{preparation.keptReports}</dd>
-            </div>
-            <div>
-              <dt className="inline text-slate-500">{L.sketch} </dt>
-              <dd className="inline">{preparation.hasSketch ? L.ready : L.unset}</dd>
-            </div>
-          </dl>
-          <p className="mt-2 text-[11px] text-slate-500">{L.prepareHelp}</p>
+          <p className="mt-1 text-[11px] text-slate-500">
+            {L.materials} {preparation.materialCount}
+          </p>
+          <ContainerReadiness
+            kind={preparation.kind}
+            ninaBlogs={ninaBlogs}
+            keptReports={preparation.keptReports}
+            hasSketch={preparation.hasSketch}
+          />
           {preparation.needsSync && (
             <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">{L.needsSync}</p>
           )}

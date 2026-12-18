@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { addAssetToArticleAction } from "@/app/(main)/articles/actions";
 import { useStudio } from "../studio-context";
 import { pickMaterialSource, type MaterialSourceRef } from "./material-source";
+import type { SectionSpec } from "@/lib/articles/section-insert";
 
 export interface InsertableAsset {
   /** 押したボタンの見分け (読み込み中の表示に使う) */
@@ -66,5 +67,43 @@ export function useStudioInsert(articleId: string | null, sources: MaterialSourc
     });
   }
 
-  return { insert, canInsert, pendingKey, error };
+  /**
+   * 出典の番号を決めてから、本文の決まった章に 1 かたまりを入れる (感想の引用など)。
+   * 番号の付け方は `insert` と同じ (無ければ未反映の出典を作る)。`makeBlock` に番号を渡して中身を作る
+   */
+  function insertBlock(asset: InsertableAsset, section: SectionSpec, makeBlock: (sourceNo: number) => string) {
+    const api = studio?.apiRef.current;
+    if (!api || !articleId) return;
+    setError(null);
+    const put = (sourceNo: number) => {
+      studio?.apiRef.current?.insertInSection(section, makeBlock(sourceNo));
+      studio?.setActiveNo(sourceNo);
+      studio?.showPane("body");
+    };
+    const source = pickMaterialSource({ asset: { id: asset.assetId }, excerpt: asset.excerpt ?? "" }, sources);
+    if (source?.sourceNo != null) return put(source.sourceNo);
+    if (source) return put(api.sourceNoFor(source.id));
+    setPendingKey(asset.key);
+    startTransition(async () => {
+      try {
+        const created = await addAssetToArticleAction(articleId, asset.assetId, { label: asset.label });
+        const no = studio?.apiRef.current?.sourceNoFor(created.id);
+        if (no != null) put(no);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "出典にできませんでした");
+      } finally {
+        setPendingKey(null);
+      }
+    });
+  }
+
+  /** 出典の要らないかたまり (レポの埋め込みなど) を章に入れる */
+  function insertPlain(section: SectionSpec, block: string) {
+    const api = studio?.apiRef.current;
+    if (!api) return;
+    api.insertInSection(section, block);
+    studio?.showPane("body");
+  }
+
+  return { insert, insertBlock, insertPlain, canInsert, pendingKey, error };
 }

@@ -8,6 +8,11 @@ import { getDossierArticleWorkflow } from "@/lib/domain/dossier-article-workflow
 import { getMeetGreet, listMaterialCandidates as listMeetGreetCandidates } from "@/lib/domain/meetgreets";
 import { getLive, listMaterialCandidates as listLiveCandidates } from "@/lib/domain/lives";
 import type { CandidateGroup } from "@/lib/meetgreet/candidates";
+import type { RepoTweetStatus } from "@prisma/client";
+import { withSession } from "@/lib/db";
+import { loadDossierForArticle, shapeDossierMaterials } from "@/lib/domain/dossier-materials";
+import { blogLabel, classifyMaterials, normalizeTweetUrl, quotedBlogs } from "@/lib/article-workflow/render";
+import { listTweets } from "@/lib/domain/repo";
 
 /**
  * 作業台の左の欄 (検索・クリップ・素材候補) が読むだけの Server Action。
@@ -111,4 +116,71 @@ export async function studioCandidatesAction(dossierId: string): Promise<StudioC
   const live = await getLive(user, container.id);
   if (!live) return { kind: null };
   return { kind: "live", containerId: live.id, groups: await listLiveCandidates(user, live) };
+}
+
+export interface StudioQuoteBlog {
+  /** 出典にするアセット (ブログの本文。無ければ先頭の素材)。記事の出典と同じ選び方 */
+  assetId: string;
+  label: string;
+  date: string;
+  url: string | null;
+  excerpts: string[];
+}
+
+/**
+ * 「本人の感想」に入れられるブログの抜粋 (ミーグリ・ライブの記事と同じ選び方: 本人のブログで抜粋のあるもの)。
+ * 企画のアイテムの抜粋から組む。抜粋そのものは「感想」タブの提案 (ExcerptStep) か素材の整理で付ける
+ */
+export async function studioQuotesAction(dossierId: string): Promise<StudioQuoteBlog[]> {
+  const user = await requireRole(["admin", "member"]);
+  const dossier = await withSession(user, (tx) => loadDossierForArticle(tx, dossierId));
+  if (!dossier) return [];
+  const { blogs } = classifyMaterials(shapeDossierMaterials(dossier).assets);
+  return quotedBlogs(blogs).flatMap((b) =>
+    b.ref ? [{ assetId: b.ref, label: blogLabel(b), date: b.date, url: b.url, excerpts: b.excerpts }] : []
+  );
+}
+
+export interface StudioReportTweet {
+  id: string;
+  tweetId: string;
+  url: string;
+  author: string;
+  text: string;
+  tweetedAt: string | null;
+  likeCount: number;
+  status: RepoTweetStatus;
+  media: { id: string; type: string; imageUrl: string | null }[];
+}
+
+export type StudioReports =
+  | { kind: "meetgreet" | "live"; containerId: string; collectionId: string | null; tweets: StudioReportTweet[] }
+  | { kind: null };
+
+/** ミーグリ・ライブの X レポ (収集したポストすべて。採用・不採用は作業台で切り替える) */
+export async function studioReportsAction(dossierId: string): Promise<StudioReports> {
+  const user = await requireRole(["admin", "member"]);
+  const workflow = await getDossierArticleWorkflow(user, dossierId);
+  const container = workflow?.dossier.container;
+  if (!workflow || !container) return { kind: null };
+  const owner = container.kind === "meetgreet" ? await getMeetGreet(user, container.id) : await getLive(user, container.id);
+  if (!owner) return { kind: null };
+  const collectionId = owner.repoCollectionId ?? null;
+  const tweets = collectionId ? await listTweets(collectionId, { sort: "newest" }, user.clearance) : [];
+  return {
+    kind: container.kind,
+    containerId: owner.id,
+    collectionId,
+    tweets: tweets.map((t) => ({
+      id: t.id,
+      tweetId: t.tweetId,
+      url: normalizeTweetUrl(t.url),
+      author: t.authorName || t.authorUsername,
+      text: t.text,
+      tweetedAt: t.tweetedAt?.toISOString() ?? null,
+      likeCount: t.likeCount,
+      status: t.status,
+      media: t.media.map((m) => ({ id: m.id, type: m.type, imageUrl: m.imageUrl })),
+    })),
+  };
 }
