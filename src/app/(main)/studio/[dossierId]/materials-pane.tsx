@@ -35,11 +35,11 @@ export interface StudioMaterial {
   } | null;
 }
 
-type Tab = "materials" | "search" | "clips" | "candidates" | "quotes" | "reports" | "sketch" | "setlist";
+type Tab = "materials" | "search" | "clips" | "places" | "candidates" | "quotes" | "reports" | "sketch" | "setlist";
 
 /**
  * 作業台の左の欄。テンプレートでタブが変わる:
- * - 一般の企画: 素材 / 検索 / クリップ
+ * - 一般の企画: 素材 / 検索 / クリップ (+ おでかけは場所)
  * - ミーグリ: 素材 / 候補 / 感想 / レポ / スケッチ (準備画面に戻らずに 1 本作れるように)
  * - ライブ: ミーグリと同じ + 公演 (公演と披露曲)
  * タブは外さずに隠す (検索結果・候補のチェックを保つ)。検索・クリップ・候補・感想・レポは開いたときに引く。
@@ -63,8 +63,10 @@ export function MaterialsPane({
   editable: boolean;
   /** ミーグリ・ライブの企画なら器 (タブが変わる) */
   container: StudioContainer | null;
-  /** ミーグリ・ライブのスケッチ・公演の欄 (サーバーで描いたもの) */
-  slots?: { sketch?: ReactNode; setlist?: ReactNode };
+  /**
+   * サーバーで描いた欄: ミーグリ・ライブのスケッチ・公演、おでかけの場所候補 (`places`。渡したときだけ「場所」タブが出る)
+   */
+  slots?: { sketch?: ReactNode; setlist?: ReactNode; places?: ReactNode };
   /** 検索・クリップの読み込みの差し替え (画面の確認用。既定は Server Action) */
   loaders?: StudioLoaders;
 }) {
@@ -84,6 +86,7 @@ export function MaterialsPane({
         { key: "materials", label: `素材 ${items.length}` },
         { key: "search", label: "検索" },
         { key: "clips", label: "クリップ" },
+        ...(slots?.places ? [{ key: "places" as const, label: "場所" }] : []),
       ];
   const open = (t: Tab) => {
     setTab(t);
@@ -123,6 +126,13 @@ export function MaterialsPane({
       {opened.has("clips") && (
         <div hidden={tab !== "clips"}>
           <ClipsTab dossierId={dossierId} articleId={articleId} editable={editable} insert={insert} load={loaders?.clips} />
+        </div>
+      )}
+      {/* 地図は見えている状態で作らないと大きさを取れない (灰色になる) ので、開いたときに入れる。
+          欄が狭いのでカードは 1 列にする */}
+      {!container && slots?.places && opened.has("places") && (
+        <div hidden={tab !== "places"} className="[&_.grid]:!grid-cols-1">
+          {slots.places}
         </div>
       )}
       {container && opened.has("candidates") && (

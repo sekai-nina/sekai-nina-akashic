@@ -200,6 +200,13 @@ describe("renderOutingArticle", () => {
     expect(p.system[0]).not.toContain("おそらく");
   });
 
+  it("場所の無い出来事 (観た作品・思い出) もこのテンプレートで書けるよう指示する", () => {
+    const p = outingPrompt(input([blog]), { existingTitles: [], tagVocabulary: [] });
+    expect(p.system[0]).toContain("場所の無い出来事・作品の記事も同じテンプレートで書く");
+    expect(p.system[0]).toContain("話題が 1 つなら `##` を立てず");
+    expect(p.system[0]).toContain("date も dateDisplay も null");
+  });
+
   it("画面で直したルール文があれば system の前半を差し替え、語彙のブロックはそのまま", () => {
     const base = { existingTitles: ["ひとりパフェ"], tagVocabulary: ["飲食店"] };
     const p = outingPrompt(input([blog]), { ...base, rules: "直したルール" });
