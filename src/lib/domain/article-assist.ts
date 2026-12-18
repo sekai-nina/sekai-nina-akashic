@@ -34,6 +34,7 @@ import { loadRenderInput } from "./dossier-article";
 import { getDossierArticleWorkflow } from "./dossier-article-workflow";
 import type { ActingUser } from "./article-workflow";
 import { logAudit } from "./audit";
+import { getArticlePromptRules } from "./article-prompt-setting";
 
 export interface AssistRequest {
   /** 整える部分 (本文の番号のまま) */
@@ -66,7 +67,9 @@ const fail = (error: string): AssistResult => ({ ok: false, error });
 
 export async function assistArticleText(user: ActingUser, dossierId: string, req: AssistRequest): Promise<AssistResult> {
   const target = String(req.target ?? "");
-  if (!target.trim()) return fail("整える部分が空です。本文にメモを書いてください");
+  const instructionText = String(req.instruction ?? "").trim();
+  // 本文が空なら指示から書く (指示が無いと何を書くか決まらない)
+  if (!target.trim() && !instructionText) return fail("どんな記事にしたいか (何を中心に書くか) を指示に書いてください");
   if (target.length > MAX_TARGET_CHARS) return fail(`一度に頼めるのは ${MAX_TARGET_CHARS} 字までです。部分を選んで頼んでください`);
   if (!isArticleAiConfigured()) return fail("AI が使えません (ANTHROPIC_API_KEY が未設定です)");
 
@@ -119,6 +122,11 @@ export async function assistArticleText(user: ActingUser, dossierId: string, req
     whole: req.whole === true,
     instruction: String(req.instruction ?? "").slice(0, 1000),
     rounds,
+    // 本文が空で書くときだけ、記事の形の参考にテンプレートのルール文を渡す (画面で直したものがあればそれ)
+    templateRules:
+      !target.trim() && workflow.template && template.needsAi
+        ? ((await getArticlePromptRules(template.key)) ?? template.defaultRules)
+        : null,
   });
 
   let generated;

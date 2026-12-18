@@ -7,20 +7,22 @@ import type { AiDraft } from "@/lib/article-workflow/templates/types";
 import { MAX_ARTICLE_CLEARANCE } from "@/lib/meetgreet/config";
 import { MarkdownEditor, type MarkdownEditorHandle } from "@/app/(main)/articles/[shortId]/edit/markdown-editor";
 import { previewDossierDraftAction, saveDossierArticleAction } from "@/app/(main)/dossiers/[id]/article/actions";
+import { applyArticleNumbers } from "@/lib/article-workflow/assist";
 import { AiAssistPanel, type AssistAdapter } from "./ai-assist";
-import type { studioAssistAction } from "./actions";
+import { studioAssistAction } from "./actions";
 
 /**
  * 作業台の下書き (段階 3)。本文を AI が書くテンプレート (スナップ・状況つき・おでかけ・物) の新規作成で、
  * **記事を作る前に**下書きをエディタで直す。
  *
- * 1. 「AI に下書きを書かせる」(費用がかかる) か「手で書く」(骨組み・費用なし) で下書きを受け取る
+ * 1. 「指示で書く」(どんな記事にしたいかを書く・費用がかかる)、「AI に下書きを書かせる」(テンプレートどおり・費用がかかる)
+ *    か「手で書く」(骨組み・費用なし) で下書きを受け取る
  * 2. エディタで直す。出典の番号は確定しているので、出典の一覧から ^[n] を差し込める
  * 3. 「この本文で記事を作る」。直した本文を下書きとして保存に渡す (指紋は出典だけを見る)。
  *    「素材と見比べて確かめた」を付けると「AI 書きたて（未確認）」にしない
  *
  * 下書きは端末 (localStorage) に控え、開き直しても消えない (AI の費用を払い直さない)。作ったら消す。
- * エディタの下の「AI に頼む」で、手で書いたメモを素材と脚注で整えさせられる (番号はこの下書きの出典の番号)
+ * エディタの上の「AI に頼む」で、手で書いたメモを素材と脚注で整えさせられる (番号はこの下書きの出典の番号)
  */
 
 type Saved = {
@@ -63,6 +65,8 @@ export function StudioDraft({
   /** 下書きのあとで素材が増減して、作るのが止まった */
   const [stale, setStale] = useState(false);
   const editorRef = useRef<MarkdownEditorHandle>(null);
+  /** 記事を作る前の「指示で書く」の指示 */
+  const [instruction, setInstruction] = useState("");
 
   // 前回の下書きを戻す (描画のあとで読む。サーバーの HTML と食い違わないように)
   useEffect(() => {
@@ -106,6 +110,52 @@ export function StudioDraft({
             ? "出典の番号を振りました。本文を書いて ^[n] で出典を付けてください"
             : `AI が使えなかったので、本文は手で書いてください（${p.ai?.reason ?? "理由不明"}）`
       );
+    });
+  }
+
+  /**
+   * 指示から書く: 出典の番号を振り (骨組み・AI なし)、その素材で「AI に頼む」に本文を書かせる。
+   * AI が失敗しても骨組みは残す (手で書くか、エディタの上の「AI に頼む」で頼み直せる)
+   */
+  function writeFromInstruction() {
+    const instr = instruction.trim();
+    if (!instr) {
+      setMsg("どんな記事にしたいか (何を中心に書くか) を書いてから押してください");
+      return;
+    }
+    setMsg("AI が指示どおりに下書きを書いています…（数十秒〜1 分）");
+    startTransition(async () => {
+      const fail = (e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : "通信に失敗しました" });
+      const res = await actions.preview(dossierId, true).catch(fail);
+      if (!res.ok) {
+        setMsg(`エラー: ${res.error}`);
+        return;
+      }
+      const p = res.preview;
+      const ai = await (actions.assist ?? studioAssistAction)(dossierId, {
+        target: "",
+        body: "",
+        whole: true,
+        articleTitle: p.title,
+        instruction: instr,
+        rounds: [],
+        citations: p.newSources.map((x) => ({ no: x.sourceNo, assetId: x.assetId })),
+      }).catch(fail);
+      if (!ai.ok) {
+        setSaved({ v: 1, preview: p, body: "", skeleton: true });
+        setMsg(`AI が書けませんでした（${ai.error}）。出典の番号は振ったので、手で書くか、エディタの上の「AI に頼む」で頼み直してください`);
+        return;
+      }
+      const map = new Map(
+        ai.sources.flatMap((u) => {
+          const hit = u.assetId ? p.newSources.find((x) => x.assetId === u.assetId) : undefined;
+          return hit ? [[u.no, hit.sourceNo] as const] : [];
+        })
+      );
+      setSaved({ v: 1, preview: p, body: applyArticleNumbers(ai.text, map), skeleton: false });
+      setReviewed(false);
+      setInstruction("");
+      setMsg("指示どおりの下書きをエディタに入れました。直したい部分を選んで、エディタの上の「AI に頼む」で指示を足して直せます");
     });
   }
 
@@ -193,6 +243,33 @@ export function StudioDraft({
 
   return (
     <div className="space-y-3">
+      {!saved && (
+        <section className="rounded-lg border border-indigo-200 bg-indigo-50/40 p-3" aria-label="指示で書く">
+          <div className="flex items-center gap-1.5">
+            <Sparkles size={14} className="text-indigo-600" />
+            <h2 className="text-xs font-semibold text-slate-700">AI に頼む（指示から書く）</h2>
+          </div>
+          <p className="mt-1 text-[11px] text-slate-500">
+            どんな記事にしたいか・何を中心に書くかを書いて「指示で書く」。AI が企画の素材を読み、^[n] 付きの下書きをエディタに入れます（1 回数円〜数十円）。そのあと、選んだ部分を指示で直せます
+          </p>
+          <textarea
+            value={instruction}
+            onChange={(e) => setInstruction(e.target.value)}
+            disabled={pending}
+            rows={3}
+            placeholder="例: 焼肉屋での会話を中心に、時系列で"
+            className="mt-2 w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm"
+          />
+          <button
+            type="button"
+            onClick={writeFromInstruction}
+            disabled={pending || !instruction.trim()}
+            className="mt-1.5 inline-flex items-center gap-1 h-8 px-3 rounded-md bg-indigo-600 text-white text-xs hover:bg-indigo-700 disabled:opacity-50"
+          >
+            <Sparkles size={12} /> 指示で書く
+          </button>
+        </section>
+      )}
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
@@ -200,7 +277,7 @@ export function StudioDraft({
           disabled={pending}
           className="inline-flex items-center gap-1 h-8 px-3 rounded-md bg-indigo-600 text-white text-xs hover:bg-indigo-700 disabled:opacity-50"
         >
-          <Sparkles size={12} /> {saved && !saved.skeleton ? "AI にもう一度書かせる" : "AI に下書きを書かせる"}
+          <Sparkles size={12} /> {saved && !saved.skeleton ? "AI にもう一度書かせる" : "指示なしで AI に書かせる"}
         </button>
         <button
           type="button"
@@ -223,7 +300,7 @@ export function StudioDraft({
       </div>
       {!saved && (
         <p className="text-[11px] text-slate-500">
-          AI が素材を読んで下書きを書きます（1 回数十円）。下書きはここで直してから記事にします。「手で書く」は AI を使わず、出典の番号だけ振ります
+          「指示なしで AI に書かせる」はテンプレートどおりに下書きを書きます（1 回数十円）。下書きはここで直してから記事にします。「手で書く」は AI を使わず、出典の番号だけ振ります
         </p>
       )}
       {msg && (
@@ -277,6 +354,14 @@ export function StudioDraft({
           </dl>
           <p className="text-[11px] text-slate-400">タイトル・時期・タグは、記事を作ったあとエディタの欄で直せます</p>
 
+          <AiAssistPanel
+            dossierId={dossierId}
+            articleTitle={preview.title}
+            adapter={assistAdapter}
+            disabled={pending}
+            {...(actions.assist ? { action: actions.assist } : {})}
+          />
+
           <MarkdownEditor
             ref={editorRef}
             value={saved.body}
@@ -285,14 +370,6 @@ export function StudioDraft({
             candidates={[]}
             knownSourceNos={sources.map((s) => s.sourceNo)}
             className="min-h-[24rem]"
-          />
-
-          <AiAssistPanel
-            dossierId={dossierId}
-            articleTitle={preview.title}
-            adapter={assistAdapter}
-            disabled={pending}
-            {...(actions.assist ? { action: actions.assist } : {})}
           />
 
           {saved.body.includes("{{場所:") && (

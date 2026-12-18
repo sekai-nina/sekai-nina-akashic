@@ -53,4 +53,17 @@ describe("buildAssistPrompt", () => {
     expect(p.user).toContain("## 1 回目にあなたが返した案\n\n坂井新奈は焼肉を食べた^[1]");
     expect(p.user).toContain("## 今回の指示 (前の案を、この指示で直す)\n\nもっと短く");
   });
+
+  it("本文が空なら指示から書く: 文脈・メモの章を出さず、テンプレートのルール文を参考に渡す", () => {
+    const p = buildAssistPrompt({ ...base, body: "", target: "", whole: true, instruction: "焼肉の話を中心に", templateRules: "リード 1 文 + 箇条書き" });
+    expect(p.user).toContain("## 本文\n\n(まだ空。指示に沿って、素材から本文を書く)");
+    expect(p.user).not.toContain("人のメモ");
+    expect(p.user).toContain("## 指示\n\n焼肉の話を中心に");
+    expect(p.system).toHaveLength(3);
+    expect(p.system[2]).toContain("リード 1 文 + 箇条書き");
+  });
+
+  it("本文があるときはテンプレートのルール文を渡さない", () => {
+    expect(buildAssistPrompt({ ...base, templateRules: "x" }).system).toHaveLength(2);
+  });
 });
