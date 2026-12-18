@@ -243,3 +243,29 @@ export function unreferencedSourceIds(
     .filter((s) => s.sourceNo != null && !used.has(s.sourceNo) && !(s.url && s.url.trim() && body.includes(s.url.trim())))
     .map((s) => s.id);
 }
+
+/**
+ * 行の中の位置 `pos` (0 起点) にある `^[n]` の番号。`^` の前から `]` の直後までを「上」とみなす
+ * (打ち終えた直後のカーソルでも拾う)。無ければ null。作業台で素材と出典を光らせるのに使う
+ */
+/**
+ * 行の中の位置 pos が ^[n] の内側 (両端を除く) にあれば、その ^[n] の直後の位置を返す。外なら pos のまま。
+ * カーソルが ^[2] の中にあるときに差し込むと ^[2^[3]] と割ってしまうので、差し込む前に外へ出す
+ */
+export function footnoteSafeInsertPos(line: string, pos: number): number {
+  for (const m of line.matchAll(/\^\[(\d+)\]/g)) {
+    const start = m.index ?? 0;
+    const end = start + m[0].length;
+    if (pos > start && pos < end) return end;
+  }
+  return pos;
+}
+
+export function footnoteNoAt(line: string, pos: number): number | null {
+  for (const m of line.matchAll(/\^\[(\d+)\]/g)) {
+    const start = m.index ?? 0;
+    const end = start + m[0].length;
+    if (pos >= start && pos <= end) return Number(m[1]);
+  }
+  return null;
+}

@@ -30,6 +30,7 @@ import {
   type WikiLinkCandidate,
 } from "@/lib/articles/wiki-link-complete";
 import { ARTICLE_FLAG_LABELS, ARTICLE_TYPE_LABELS, cn } from "@/lib/utils";
+import { footnoteNoAt, footnoteSafeInsertPos } from "@/lib/articles/footnotes";
 
 /** 親から本文を操作する口 (記事パネルの「挿入」など) */
 export interface MarkdownEditorHandle {
@@ -52,6 +53,7 @@ export function MarkdownEditor({
   knownSourceNos,
   className,
   ref,
+  onCursorFootnote,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -61,12 +63,16 @@ export function MarkdownEditor({
   knownSourceNos: number[];
   className?: string;
   ref?: Ref<MarkdownEditorHandle>;
+  /** カーソルが乗っている ^[n] の番号 (無ければ null)。変わったときだけ呼ぶ (作業台のハイライト) */
+  onCursorFootnote?: (no: number | null) => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const editable = useRef(new Compartment());
   // 拡張は 1 回しか作らないので、最新の値は ref 越しに読む
   const onChangeRef = useRef(onChange);
+  const onCursorFootnoteRef = useRef(onCursorFootnote);
+  const lastFootnote = useRef<number | null>(null);
   const candidatesRef = useRef(candidates);
   /** 直近に onChange で親へ渡した値。親から戻ってきた古い値で上書きしないために持つ */
   const lastSent = useRef(value);
@@ -80,6 +86,7 @@ export function MarkdownEditor({
   }, [knownKey]);
   useEffect(() => {
     onChangeRef.current = onChange;
+    onCursorFootnoteRef.current = onCursorFootnote;
     candidatesRef.current = candidates;
   });
 
@@ -107,6 +114,15 @@ export function MarkdownEditor({
           editable.current.of(EditorView.editable.of(!disabled)),
           EditorView.updateListener.of((u: ViewUpdate) => {
             if (u.focusChanged && u.view.hasFocus) touched.current = true;
+            if ((u.selectionSet || u.docChanged) && onCursorFootnoteRef.current) {
+              const head = u.state.selection.main.head;
+              const line = u.state.doc.lineAt(head);
+              const no = footnoteNoAt(line.text, head - line.from);
+              if (no !== lastFootnote.current) {
+                lastFootnote.current = no;
+                onCursorFootnoteRef.current(no);
+              }
+            }
             if (!u.docChanged) return;
             lastSent.current = u.state.doc.toString();
             onChangeRef.current(lastSent.current);
@@ -142,8 +158,14 @@ export function MarkdownEditor({
     insertAtCursor(text: string) {
       const view = viewRef.current;
       if (!view) return;
-      if (touched.current) {
+      const sel = view.state.selection.main;
+      if (touched.current && !sel.empty) {
         view.dispatch(view.state.replaceSelection(text), { scrollIntoView: true, userEvent: "input" });
+      } else if (touched.current) {
+        // カーソルが ^[n] の中なら、割らないようにその後ろに入れる
+        const line = view.state.doc.lineAt(sel.head);
+        const at = line.from + footnoteSafeInsertPos(line.text, sel.head - line.from);
+        view.dispatch({ changes: { from: at, insert: text }, selection: { anchor: at + text.length }, scrollIntoView: true, userEvent: "input" });
       } else {
         // 一度も触っていなければカーソルは先頭にある。先頭に入れるより末尾に足す方が自然
         const end = view.state.doc.length;

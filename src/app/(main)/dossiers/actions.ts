@@ -105,6 +105,8 @@ export async function addAssetToDossierAction(
   });
   invalidateDossiers();
   revalidatePath(`/dossiers/${dossierId}`);
+  // 作業台の「企画の素材」(検索タブの「素材に」・「作業台に送る」)
+  revalidatePath(`/studio/${dossierId}`);
   // アセット詳細の「含まれているドシエ」を追従させる
   revalidatePath(`/assets/${assetId}`);
 }

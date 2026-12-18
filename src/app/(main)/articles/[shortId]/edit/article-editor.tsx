@@ -113,6 +113,7 @@ export function ArticleEditor({
   };
 }) {
   const studioCtx = useStudio();
+  const activeNo = studio ? (studioCtx?.activeNo ?? null) : null;
   const [values, setValues] = useState(initial);
   const set = <K extends keyof ArticleEditFormValues>(key: K, v: ArticleEditFormValues[K]) =>
     setValues((prev) => ({ ...prev, [key]: v }));
@@ -416,6 +417,18 @@ export function ArticleEditor({
             onCancelMerge={() => studioCtx?.apiRef.current?.cancelMerge()}
           />
         )}
+        {studio && activeNo != null && (
+          <ActiveFootnoteBar
+            no={activeNo}
+            label={
+              sources.find((x) => (x.sourceNo ?? numberOf(x.id)) === activeNo)?.label ??
+              reservedSources.find((x) => x.sourceNo === activeNo)?.title ??
+              null
+            }
+            onShowMaterials={() => studioCtx?.showPane("materials")}
+            onClear={() => studioCtx?.setActiveNo(null)}
+          />
+        )}
         {draftOffer && (
           <div className="mb-2 text-xs rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900 flex flex-wrap items-center gap-2">
             <span>
@@ -475,6 +488,7 @@ export function ArticleEditor({
           ]}
           className={cn(tab !== "edit" && "hidden")}
           ref={editorRef}
+          onCursorFootnote={studio ? (no) => studioCtx?.setActiveNo(no) : undefined}
         />
 
         {tab === "preview" && (
@@ -485,7 +499,24 @@ export function ArticleEditor({
               </div>
             )}
             {preview && <FootnoteAuditWarnings audit={preview.audit} className="mb-2" />}
-            <div className="bg-[#f8f7f4] border border-slate-200 rounded-lg p-5 min-h-[60vh]">
+            {studio && activeNo != null && (
+              // 作業台: 押した [n] を光らせる (本文の HTML は描画済みなので CSS で当てる)
+              <style>{`.studio-preview a.footnote-link[data-source-no="${activeNo}"]{background:#c7d2fe;border-radius:3px;outline:2px solid #818cf8}`}</style>
+            )}
+            <div
+              className={cn("bg-[#f8f7f4] border border-slate-200 rounded-lg p-5 min-h-[60vh]", studio && "studio-preview")}
+              onClick={
+                studio
+                  ? (e) => {
+                      // 作業台: [n] を押すと素材と出典を光らせる (出典の欄へ飛ばない)
+                      const link = (e.target as HTMLElement).closest<HTMLElement>("a.footnote-link[data-source-no]");
+                      if (!link) return;
+                      e.preventDefault();
+                      studioCtx?.setActiveNo(Number(link.dataset.sourceNo));
+                    }
+                  : undefined
+              }
+            >
               {preview && !isPreviewing ? (
                 <div
                   ref={previewRef}
@@ -817,9 +848,16 @@ export function ArticleEditor({
                 <li key={s.id}>
                   <button
                     type="button"
-                    onClick={() => setOpenSourceId(s.id)}
+                    onClick={() => {
+                      setOpenSourceId(s.id);
+                      const no = s.sourceNo ?? numberOf(s.id);
+                      if (studio && no != null) studioCtx?.setActiveNo(no);
+                    }}
                     title="中身を横に出す"
-                    className="w-full flex items-baseline gap-1.5 text-left rounded px-1 -mx-1 hover:bg-slate-50"
+                    className={cn(
+                      "w-full flex items-baseline gap-1.5 text-left rounded px-1 -mx-1 hover:bg-slate-50",
+                      studio && activeNo != null && (s.sourceNo ?? numberOf(s.id)) === activeNo && "bg-indigo-50 ring-1 ring-indigo-300"
+                    )}
                   >
                     <span className="font-mono text-slate-400 shrink-0 w-7">
                       {s.sourceNo != null ? `[${s.sourceNo}]` : numberOf(s.id) != null ? `[${numberOf(s.id)}]` : "—"}
@@ -964,6 +1002,36 @@ function StudioSideTabs({ value, onChange }: { value: "article" | "ai"; onChange
           {t.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** 作業台: いま注目している ^[n] の出典。スマホでは素材の枚へ移るボタンを出す */
+function ActiveFootnoteBar({
+  no,
+  label,
+  onShowMaterials,
+  onClear,
+}: {
+  no: number;
+  label: string | null;
+  onShowMaterials: () => void;
+  onClear: () => void;
+}) {
+  return (
+    <div className="mb-2 flex items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs text-indigo-900">
+      <span className="font-mono shrink-0">^[{no}]</span>
+      <span className="truncate">{label ?? "この番号の出典はまだありません"}</span>
+      <button
+        type="button"
+        onClick={onShowMaterials}
+        className="md:hidden ml-auto shrink-0 rounded border border-indigo-300 bg-white px-2 py-0.5"
+      >
+        素材で見る
+      </button>
+      <button type="button" onClick={onClear} aria-label="ハイライトを消す" className="shrink-0 px-1 text-indigo-400 hover:text-indigo-700 md:ml-auto">
+        ✕
+      </button>
     </div>
   );
 }

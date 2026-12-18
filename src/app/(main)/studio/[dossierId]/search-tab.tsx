@@ -1,0 +1,176 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import Link from "next/link";
+import { Check, FolderPlus, Loader2, Plus, Search } from "lucide-react";
+import { addAssetToDossierAction } from "@/app/(main)/dossiers/actions";
+import { ASSET_KIND_LABELS } from "@/lib/utils";
+import { pickMaterialSource, type MaterialSourceRef } from "./material-source";
+import { studioSearchAction, type StudioSearchItem } from "./actions";
+import type { StudioInsert, StudioMaterial } from "./materials-pane";
+
+/**
+ * 作業台の検索タブ。検索ページと同じ検索で探し、「＋素材に」で企画へ、「＋本文に」で本文のカーソル位置に ^[n] を入れる
+ * (本文に入れたものは出典になり、企画にも写る #337)。絞り込みの細かい条件は検索ページで
+ */
+export function SearchTab({
+  dossierId,
+  articleId,
+  sources,
+  items,
+  editable,
+  insert,
+  load = studioSearchAction,
+}: {
+  dossierId: string;
+  articleId: string | null;
+  sources: MaterialSourceRef[];
+  items: StudioMaterial[];
+  editable: boolean;
+  insert: StudioInsert;
+  load?: typeof studioSearchAction;
+}) {
+  const [q, setQ] = useState("");
+  const [result, setResult] = useState<{ q: string; items: StudioSearchItem[]; total: number; hasMore: boolean; page: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [searching, startSearch] = useTransition();
+  const [adding, setAdding] = useState<string | null>(null);
+  const [added, setAdded] = useState<Set<string>>(new Set());
+  const [, startAdd] = useTransition();
+  const inDossier = new Set(items.flatMap((i) => (i.asset ? [i.asset.id] : [])));
+
+  function run(page: number) {
+    const query = page === 1 ? q.trim() : result?.q ?? "";
+    if (!query) return;
+    setError(null);
+    startSearch(async () => {
+      try {
+        const res = await load(query, page);
+        setResult((prev) => ({
+          q: query,
+          total: res.total,
+          hasMore: res.hasMore,
+          page,
+          items: page === 1 || !prev ? res.items : [...prev.items, ...res.items.filter((x) => !prev.items.some((p) => p.assetId === x.assetId))],
+        }));
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "検索できませんでした");
+      }
+    });
+  }
+
+  function addToDossier(item: StudioSearchItem) {
+    setAdding(item.assetId);
+    setError(null);
+    startAdd(async () => {
+      try {
+        await addAssetToDossierAction(dossierId, item.assetId, { caption: item.title });
+        setAdded((prev) => new Set([...prev, item.assetId]));
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "企画に入れられませんでした");
+      } finally {
+        setAdding(null);
+      }
+    });
+  }
+
+  return (
+    <div className="space-y-2">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(1);
+        }}
+        className="flex gap-1"
+      >
+        <input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="素材を検索 (本文・題)"
+          aria-label="素材を検索"
+          className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-400"
+        />
+        <button type="submit" disabled={searching || !q.trim()} className="shrink-0 rounded bg-slate-900 px-2 text-white disabled:opacity-50" aria-label="検索">
+          {searching ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
+        </button>
+      </form>
+      {error && <p className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1">{error}</p>}
+      {result && (
+        <p className="text-[11px] text-slate-500">
+          「{result.q}」{result.total.toLocaleString("ja-JP")} 件
+          <Link href={`/search?q=${encodeURIComponent(result.q)}`} target="_blank" className="ml-2 hover:underline">
+            検索ページで絞り込む →
+          </Link>
+        </p>
+      )}
+      <ul className="space-y-2">
+        {result?.items.map((item) => {
+          const source = pickMaterialSource({ asset: { id: item.assetId }, excerpt: "" }, sources);
+          const isIn = inDossier.has(item.assetId) || added.has(item.assetId);
+          return (
+            <li key={item.assetId} className="rounded-lg border border-slate-200 bg-white p-2 text-xs">
+              <div className="flex gap-2">
+                {item.thumbnailUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element -- R2 / Drive のサムネイル。最適化の中継を通さない
+                  <img src={item.thumbnailUrl} alt="" loading="lazy" className="h-12 w-12 shrink-0 rounded object-cover bg-slate-100" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="text-[10px] text-slate-400">
+                    {ASSET_KIND_LABELS[item.kind] ?? item.kind}
+                    {item.date ? ` · ${item.date.slice(0, 10)}` : ""}
+                  </div>
+                  <Link href={`/assets/${item.assetId}`} target="_blank" className="font-medium text-slate-800 line-clamp-2 break-all hover:underline">
+                    {item.title || "(無題)"}
+                  </Link>
+                </div>
+              </div>
+              {item.snippet && <p className="mt-1 text-slate-500 line-clamp-3 whitespace-pre-wrap">{item.snippet}</p>}
+              {editable && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  {isIn ? (
+                    <span className="inline-flex items-center gap-0.5 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] text-emerald-700">
+                      <Check size={10} /> 企画の素材
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={adding !== null}
+                      onClick={() => addToDossier(item)}
+                      className="inline-flex items-center gap-0.5 rounded border border-slate-300 px-1.5 py-0.5 text-[11px] text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      {adding === item.assetId ? <Loader2 size={10} className="animate-spin" /> : <FolderPlus size={10} />}
+                      素材に
+                    </button>
+                  )}
+                  {articleId && (
+                    <button
+                      type="button"
+                      disabled={!insert.canInsert}
+                      onClick={() => insert.insert({ key: `s:${item.assetId}`, assetId: item.assetId, label: item.title })}
+                      className="ml-auto inline-flex items-center gap-0.5 rounded border border-indigo-300 bg-indigo-50 px-1.5 py-0.5 text-[11px] text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
+                    >
+                      {insert.pendingKey === `s:${item.assetId}` ? <Loader2 size={10} className="animate-spin" /> : <Plus size={10} />}
+                      {source?.sourceNo != null ? `本文に ^[${source.sourceNo}]` : "本文に ^[n]"}
+                    </button>
+                  )}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {result?.hasMore && (
+        <button
+          type="button"
+          onClick={() => run(result.page + 1)}
+          disabled={searching}
+          className="w-full rounded border border-slate-200 bg-white py-1.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+        >
+          {searching ? "読み込み中…" : "もっと見る"}
+        </button>
+      )}
+      {result && result.items.length === 0 && !searching && <p className="text-xs text-slate-400">見つかりませんでした</p>}
+    </div>
+  );
+}

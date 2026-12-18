@@ -169,6 +169,7 @@ export async function applyMaterialsAction(id: string, assetIds: string[]) {
     invalidateDossiers();
     revalidatePath(`/lives/${id}`);
     revalidatePath(`/dossiers/${live.dossierId}`);
+    revalidatePath(`/studio/${live.dossierId}`);
     return { ok: true as const, ...result };
   } catch (e) {
     return { ok: false as const, error: errorMessage(e) };

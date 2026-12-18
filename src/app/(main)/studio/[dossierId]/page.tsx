@@ -141,6 +141,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
 
   return (
     <StudioShell
+      studio={{ dossierId, title: dossier.title || "(無題の企画)", articleId: chosen && article ? article.id : null }}
       header={header}
       hasSide={!!article}
       materials={
@@ -156,6 +157,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
             excerpt: s.excerpt,
           }))}
           editable={workflow.editable}
+          container={workflow.dossier.container?.kind ?? null}
         />
       }
     >

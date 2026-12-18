@@ -44,6 +44,12 @@ export interface StudioContextValue {
   apiRef: RefObject<StudioEditorApi | null>;
   /** スマホで表示する 1 枚を切り替える (PC では何もしない) */
   showPane(pane: StudioPane): void;
+  /**
+   * いま注目している脚注番号。本文のカーソルが ^[n] の上にあるとき・プレビューの [n] を押したとき・
+   * 素材の ^[n] を押したときに変わり、素材のカードと出典の行が光る
+   */
+  activeNo: number | null;
+  setActiveNo(no: number | null): void;
 }
 
 export const StudioContext = createContext<StudioContextValue | null>(null);
