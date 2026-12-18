@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Download, ExternalLink, Film, Loader2, Pause, Play, Volume2, VolumeX, X, ZoomIn } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, ExternalLink, EyeOff, Film, Loader2, Pause, Play, Volume2, VolumeX, X, ZoomIn } from "lucide-react";
 import { AddToDossier, QuickAddToLastDossier } from "@/components/add-to-dossier";
 import { formatDate } from "@/lib/utils";
 import type { GalleryItem } from "./gallery-types";
@@ -117,6 +117,7 @@ export function GalleryViewer({
   onClose,
   onNearEnd,
   editableDossiers,
+  onNotNina,
 }: {
   items: GalleryItem[];
   index: number;
@@ -125,6 +126,8 @@ export function GalleryViewer({
   /** 最後の数枚に来たら続きを読む */
   onNearEnd: () => void;
   editableDossiers: EditableDossier[];
+  /** 「坂井新奈は写っていない」。渡さなければボタンを出さない (編集できない人) */
+  onNotNina?: (item: GalleryItem) => void;
 }) {
   const item = items[index];
   const [uiVisible, setUiVisible] = useState(true);
@@ -742,6 +745,7 @@ export function GalleryViewer({
         inlineVideo={inlinePlayable(item, videoFailed)}
         videoRef={videoRef}
         onTogglePlay={togglePlay}
+        onNotNina={onNotNina}
       />
     </div>
   );
@@ -756,6 +760,7 @@ const InfoBar = memo(function InfoBar({
   inlineVideo,
   videoRef,
   onTogglePlay,
+  onNotNina,
 }: {
   item: GalleryItem;
   visible: boolean;
@@ -766,6 +771,7 @@ const InfoBar = memo(function InfoBar({
   inlineVideo: boolean;
   videoRef: React.RefObject<HTMLVideoElement | null>;
   onTogglePlay: () => void;
+  onNotNina?: (item: GalleryItem) => void;
 }) {
   const dl = downloadUrl(item);
   const drive = driveViewUrl(item);
@@ -832,6 +838,7 @@ const InfoBar = memo(function InfoBar({
             保存
           </a>
         )}
+        {onNotNina && <NotNinaButton key={`nn-${item.id}`} item={item} onNotNina={onNotNina} />}
         {editableDossiers.length > 0 && (
           <>
             <QuickAddToLastDossier
@@ -854,6 +861,47 @@ const InfoBar = memo(function InfoBar({
     </div>
   );
 });
+
+/**
+ * 「坂井新奈は写っていない」。画像・動画は押したらすぐ外す (取り消しは一覧の下に出る)。
+ * 切り抜きは元動画ごと外れるので、もう一度押して確かめる
+ */
+function NotNinaButton({ item, onNotNina }: { item: GalleryItem; onNotNina: (item: GalleryItem) => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const base =
+    "inline-flex min-h-11 items-center gap-1.5 text-sm font-medium rounded-full px-4 py-2 transition-colors";
+  if (item.clip && confirming) {
+    return (
+      <span className="inline-flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => onNotNina(item)}
+          className={`${base} bg-rose-600 text-white active:bg-rose-700 [@media(hover:hover)]:hover:bg-rose-500`}
+        >
+          <EyeOff size={16} />
+          元動画ごと外す
+        </button>
+        <button
+          type="button"
+          onClick={() => setConfirming(false)}
+          className={`${base} bg-white/15 text-white active:bg-white/30 [@media(hover:hover)]:hover:bg-white/25`}
+        >
+          やめる
+        </button>
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => (item.clip ? setConfirming(true) : onNotNina(item))}
+      className={`${base} bg-white/15 text-white active:bg-white/30 [@media(hover:hover)]:hover:bg-white/25`}
+    >
+      <EyeOff size={16} />
+      写っていない
+    </button>
+  );
+}
 
 function formatTime(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return "0:00";

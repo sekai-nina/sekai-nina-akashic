@@ -2,6 +2,8 @@
 
 import { memo, useState, useRef, useCallback, useEffect } from "react";
 import { Loader2, MonitorPlay, Play, ScanFace } from "lucide-react";
+import { markGalleryNinaAbsent, undoGalleryNinaAbsent } from "./actions";
+import type { NinaAbsentUndo } from "@/lib/domain/nina-appearance";
 import { GalleryViewer } from "./gallery-viewer";
 import { GallerySlideshow } from "./gallery-slideshow";
 import { unlockSlideshowMedia } from "./slideshow-media";
@@ -46,14 +48,19 @@ export function GalleryGrid({
   entityId,
   editableDossiers = [],
   filterOptions,
+  canEdit = false,
 }: {
   initialItems: GalleryItem[];
   initialCursor: string | null;
   entityId?: string;
   editableDossiers?: EditableDossier[];
   filterOptions: FilterOptions;
+  /** 「坂井新奈は写っていない」を付けられる (admin / member。アセット詳細の「出ていない」と同じ) */
+  canEdit?: boolean;
 }) {
   const [items, setItems] = useState(initialItems);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
   const [cursor, setCursor] = useState(initialCursor);
   const [loading, setLoading] = useState(false);
   const [lightbox, setLightbox] = useState<number | null>(null);
@@ -193,6 +200,59 @@ export function GalleryGrid({
     return () => window.removeEventListener("popstate", onPop);
   }, [slideshowOpen]);
 
+  // 「坂井新奈は写っていない」(ビューア)。押したらその場で一覧から外し、数秒「取り消す」を出す
+  const [notice, setNotice] = useState<{ text: string; undo?: () => void } | null>(null);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showNotice = useCallback((n: { text: string; undo?: () => void }, ms = 8000) => {
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    setNotice(n);
+    noticeTimer.current = setTimeout(() => setNotice(null), ms);
+  }, []);
+  useEffect(() => () => {
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+  }, []);
+
+  const markNotNina = useCallback(
+    async (target: GalleryItem) => {
+      // 同じアセットの項目 (同じ動画の切り抜き) はまとめて外れる
+      const removed: { index: number; item: GalleryItem }[] = [];
+      itemsRef.current.forEach((it, index) => {
+        if (it.assetId === target.assetId) removed.push({ index, item: it });
+      });
+      setItems((prev) => prev.filter((it) => it.assetId !== target.assetId));
+      const left = itemsRef.current.length - removed.length;
+      if (left === 0) closeViewer();
+      else setLightbox((i) => (i === null ? i : Math.min(left - 1, Math.max(0, i - removed.filter((r) => r.index < i).length))));
+      const restore = () =>
+        setItems((prev) => {
+          const next = [...prev];
+          for (const r of removed) next.splice(Math.min(r.index, next.length), 0, r.item);
+          return next;
+        });
+      const res = await markGalleryNinaAbsent(target.assetId).catch(() => ({ error: "保存できませんでした" }) as { error: string; undo?: NinaAbsentUndo });
+      if (res.error || !res.undo) {
+        restore();
+        showNotice({ text: res.error ?? "保存できませんでした" });
+        return;
+      }
+      const undo = res.undo;
+      showNotice({
+        text: target.clip ? "元動画ごと「写っていない」にしました" : "「写っていない」にしました",
+        undo: async () => {
+          setNotice(null);
+          const r = await undoGalleryNinaAbsent(target.assetId, undo).catch(() => ({ error: "取り消せませんでした" }));
+          if (r.error) {
+            showNotice({ text: r.error });
+            return;
+          }
+          restore();
+          showNotice({ text: "取り消しました" }, 3000);
+        },
+      });
+    },
+    [closeViewer, showNotice]
+  );
+
   const hasBlog = !!filterOptions.blogEntityId;
   const hasTalk = !!filterOptions.talkEntityId;
   const visibleChips = FILTER_CHIPS.filter((c) => {
@@ -277,7 +337,28 @@ export function GalleryGrid({
           onClose={closeViewer}
           onNearEnd={loadMore}
           editableDossiers={editableDossiers}
+          onNotNina={canEdit ? markNotNina : undefined}
         />
+      )}
+
+      {notice && (
+        <div
+          role="status"
+          className="fixed inset-x-0 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-[60] flex justify-center px-4 pointer-events-none"
+        >
+          <div className="pointer-events-auto flex items-center gap-3 rounded-full bg-slate-900/95 text-white text-sm pl-5 pr-2 py-2 shadow-lg ring-1 ring-white/10">
+            <span>{notice.text}</span>
+            {notice.undo && (
+              <button
+                type="button"
+                onClick={notice.undo}
+                className="min-h-10 rounded-full bg-white/15 px-4 font-medium active:bg-white/30 [@media(hover:hover)]:hover:bg-white/25"
+              >
+                取り消す
+              </button>
+            )}
+          </div>
+        </div>
       )}
 
       {slideshowQuery !== null && <GallerySlideshow filterQuery={slideshowQuery} faceEntityId={entityId ?? null} onClose={closeSlideshow} />}

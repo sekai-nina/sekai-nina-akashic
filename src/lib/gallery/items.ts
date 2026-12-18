@@ -83,7 +83,8 @@ export const LARGE_FACE_MIN_HEIGHT = 0.1;
  * Prisma の `some` (`id IN (SELECT …)`) では、顔認識の絞り込み (約 4,500 件) の初回の計測で 5.8 秒かかった
  * (2 回目以降は 0.1〜0.4 秒)。EXISTS の手書きは 0.1〜0.6 秒で、Prisma と同じ id・同じ並びになることを
  * 4 つの絞り込み × 2 つのクリアランスで突き合わせた (2026-12-18)。
- * 返すのは id だけで、中身は `readGalleryItemsByIds` が閲覧者の RLS を通して読む
+ * 返すのは id だけで、中身は `readGalleryItemsByIds` が閲覧者の RLS を通して読む。
+ * 人が「坂井新奈は出ていない」にしたもの (`ninaAbsent`) は外す
  */
 export async function readGalleryIds(clearance: string, filter: GalleryFilter): Promise<string[]> {
   const {
@@ -129,7 +130,7 @@ export async function readGalleryIds(clearance: string, filter: GalleryFilter): 
   }
   const rows = await prismaInternal.$queryRaw<{ id: string }[]>`
     SELECT a.id FROM "Asset" a
-    WHERE ${cond} AND ${classificationFilterSql(clearance)}
+    WHERE ${cond} AND NOT a."ninaAbsent" AND ${classificationFilterSql(clearance)}
     ORDER BY a."canonicalDate" DESC NULLS LAST, a."createdAt" DESC
     LIMIT ${SLIDESHOW_MAX_IDS}`;
   return rows.map((r) => r.id);
@@ -148,7 +149,8 @@ export async function readGalleryItemsByIds(
   if (ids.length === 0) return [];
   const { rows, tasks } = await withClearance(clearance, async (tx) => {
     const rows = await tx.asset.findMany({
-      where: { id: { in: ids }, kind: { in: ["image", "video", "audio"] } },
+      // 人が「坂井新奈は出ていない」にしたもの (ギャラリーの「写っていない」) は、id の一覧のキャッシュに残っていても出さない
+      where: { id: { in: ids }, kind: { in: ["image", "video", "audio"] }, ninaAbsent: false },
       select: GALLERY_SELECT,
     });
     return { rows, tasks: await readSceneTasks(tx, rows) };

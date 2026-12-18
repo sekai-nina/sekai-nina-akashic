@@ -15,14 +15,20 @@ export default async function GalleryPage() {
   // ガードしないと未認証リクエストのたびにサーバー側で例外になる
   if (!session?.user) notFound();
 
+  // どこで待ったかを、遅いときだけ残す (本番で読み込みが遅いと言われたときの切り分け用)
+  const started = Date.now();
+  const lap: Record<string, number> = {};
+  const timed = <T,>(name: string, p: Promise<T>) => p.finally(() => (lap[name] = Date.now() - started));
   const [{ items, nextCursor }, entities, editableDossiers] = await Promise.all([
     // 顔認識の絞り込みは既定でオン (ギャラリーは顔を見るためのもの。人物タグだけだと写っていない動画も出る)
-    getGalleryIds(session.user.clearance, { entityIds: [NINA_ENTITY_ID], faceEntityId: NINA_ENTITY_ID }).then((ids) =>
-      readGalleryPage(session.user.clearance, ids, null)
+    timed("ids", getGalleryIds(session.user.clearance, { entityIds: [NINA_ENTITY_ID], faceEntityId: NINA_ENTITY_ID })).then(
+      (ids) => timed("page", readGalleryPage(session.user.clearance, ids, null))
     ),
-    getCachedEntityList(session.user.clearance as ClearanceLevel),
-    listEditableDossiers(session.user).then((ds) => ds.map((d) => ({ id: d.id, title: d.title }))),
+    timed("entities", getCachedEntityList(session.user.clearance as ClearanceLevel)),
+    timed("dossiers", listEditableDossiers(session.user).then((ds) => ds.map((d) => ({ id: d.id, title: d.title })))),
   ]);
+  const total = Date.now() - started;
+  if (total >= 1_500) console.warn(`[gallery-timing] ${total}ms ${Object.entries(lap).map(([k, v]) => `${k}=${v}`).join(" ")}`);
 
   const blogEntity = entities.find(
     (e) => e.type === "tag" && e.canonicalName === "ブログ"
@@ -41,6 +47,7 @@ export default async function GalleryPage() {
         initialCursor={nextCursor}
         entityId={NINA_ENTITY_ID}
         editableDossiers={editableDossiers}
+        canEdit={session.user.role === "admin" || session.user.role === "member"}
         filterOptions={{
           blogEntityId: blogEntity?.id ?? null,
           talkEntityId: talkEntity?.id ?? null,
