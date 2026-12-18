@@ -57,6 +57,13 @@ describe("sceneCopyKey", () => {
     expect(sceneCopyKey({ id: "x", mimeType: "video/mp4" })).toBe("scenes/x.mp4");
     expect(sceneCopyKey({ id: "y", mimeType: "image/jpeg" })).toBe("scenes/y.jpg");
   });
+  it("分析し直して Drive のファイルが替わると key も替わる (古い切り抜きを使い回さない)", () => {
+    const a = sceneCopyKey({ id: "x", mimeType: "video/mp4", storageKey: "1AbC_d-e" });
+    const b = sceneCopyKey({ id: "x", mimeType: "video/mp4", storageKey: "1XyZ" });
+    expect(a).toBe("scenes/x-1AbC_d-e.mp4");
+    expect(a).not.toBe(b);
+    expect(sceneCopyKey({ id: "x", mimeType: "image/jpeg", storageKey: "../a/b" })).toBe("scenes/x-ab.jpg");
+  });
 });
 
 describe("formatSceneTime", () => {

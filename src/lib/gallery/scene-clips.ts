@@ -53,9 +53,14 @@ export function sceneClips(result: unknown, files: SceneFileRef[]): SceneClip[] 
   return clips.sort((a, b) => a.startSec - b.startSec);
 }
 
-/** R2 に置く key。ファイルの行ごとに 1 つ (同じ切り抜きを作り直すと行の id が変わるので上書きは起きない) */
-export function sceneCopyKey(file: { id: string; mimeType: string }): string {
-  return `scenes/${file.id}.${file.mimeType === "video/mp4" ? "mp4" : "jpg"}`;
+/**
+ * R2 に置く key。Drive のファイルごとに 1 つ。
+ * 分析し直すとワーカーは同じ slot (C0001・S0001…) の行を使い回し、中身だけ別の Drive ファイルに差し替える。
+ * 行の id だけの key だと、写すときに古い切り抜きが「置き済み」として使われ続けるので、Drive のファイル ID も入れる。
+ */
+export function sceneCopyKey(file: { id: string; mimeType: string; storageKey?: string | null }): string {
+  const drive = file.storageKey?.replace(/[^A-Za-z0-9_-]/g, "");
+  return `scenes/${file.id}${drive ? `-${drive}` : ""}.${file.mimeType === "video/mp4" ? "mp4" : "jpg"}`;
 }
 
 /** 「1:02:03」「4:05」 */
