@@ -84,6 +84,8 @@ pgvector は使わない。今は「似た顔を DB で検索する」場面が�
 - キャッシュは一覧だけを捨てる（`invalidateAssetList`）。ダッシュボードの統計（`stats`）まで捨てると、初回の約 7 万回の書き込みのたびに、次に開いた人が重い集計を待つことになる。統計は 60 秒で勝手に更新される
 - queue の残り件数は画像全体を数えるので、`count=1` を付けたときだけ返す
 - queue は RLS をバイパスし、`classificationFilterSql` で明示的に絞る（`listFaceQueue`）。RLS 越しの Prisma の問い合わせだと、トークのタグの AssetEntity 約 8 万行と処理済みの FaceScan の 1 行ずつに親 Asset の確認が走り、1 回 1.5〜12 秒かかって DB 全体を重くしていた（#416）
+- queue は Asset の本体を読まない（2026-12-19）。gdrive の画像・動画の覆い索引（`Asset_face_image_idx` / `Asset_face_video_idx`。id 順で createdAt・classification・fileSize 入り）と FaceScan の `(modelVersion, assetId)` を索引どうしで反結合し、Instagram の動画はタイトルの部分索引（`Asset_insta_video_idx`）で見分ける。本体（72 MB）を読んでいたころは 1 回 12〜20 秒かかり、小さい DB の共有バッファから他のページを追い出していた。`FACE_INSTA_VIDEO_TITLE` を変えたら部分索引も張り直す
+- `/faces` の一覧（`listReviewFaces`）も RLS をバイパスして classification を明示で絞る。RLS 越しだと status（enum）の比較が leakproof でなく索引に使えず、顔 1 つずつ親 Asset を確かめて 1 回 7 秒前後かかっていた。部分索引 `FaceDetection_review_entity_idx` / `FaceDetection_review_all_idx`（`frameSec IS NULL`）を似ている順にたどり、1 ページ分で止まる
 
 ## API
 

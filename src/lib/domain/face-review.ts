@@ -3,11 +3,12 @@
  * 判定の規則 (自動で付けるか) は `src/lib/faces/policy.ts`、ワーカーの書き込みは `faces.ts`。設計は `docs/face-design.md`。
  *
  * FaceDetection / AssetEntity / Asset は保護テーブルなので withClearance の中で触る。
+ * 例外は一覧 (listReviewFaces) とメンバーごとの数で、重いので RLS をバイパスして classification を明示で絞る。
  */
 import { unstable_cache } from "next/cache";
 import { z } from "zod";
-import { Prisma } from "@prisma/client";
-import { classificationFilterSql } from "@/lib/classification";
+import { Prisma, type ClearanceLevel } from "@prisma/client";
+import { accessibleClassifications, classificationFilterSql } from "@/lib/classification";
 import { prismaInternal, withClearance } from "@/lib/db";
 import { FACE_ROLE_LABEL } from "@/lib/faces/policy";
 import { NINA_ENTITY_ID } from "@/lib/nina";
@@ -20,18 +21,6 @@ export const REVIEW_MAX_DECISIONS = 100;
 /** pending = 確認待ち (似ている順) / auto = 自動で付いた顔 (似ていない順。取り消し用) */
 export type ReviewMode = "pending" | "auto";
 
-/**
- * 確認の画面に出す顔の条件。動画の顔 (frameSec あり) は、サムネイルが別のコマで切り抜けないので出さない
- */
-function reviewWhere(mode: ReviewMode, entityId: string | null): Prisma.FaceDetectionWhereInput {
-  return {
-    status: mode,
-    frameSec: null,
-    asset: { kind: "image" },
-    ...(entityId ? { predictedEntityId: entityId } : { predictedEntityId: { not: null } }),
-  };
-}
-
 export type ReviewFace = {
   id: string;
   assetId: string;
@@ -43,8 +32,18 @@ export type ReviewFace = {
 };
 
 /**
- * 確認の画面の 1 ページ分。件数は数えない (確認待ち約 3 万顔を RLS 下で数えると 10 秒かかった。
- * 件数はメンバーごとの数 (getCachedReviewCounts) から出す)
+ * 確認の画面の 1 ページ分。件数は数えない (件数はメンバーごとの数 getCachedReviewCounts から出す)。
+ * 動画の顔 (frameSec あり) は、サムネイルが別のコマで切り抜けないので出さない。
+ *
+ * **RLS をバイパスして classification を明示で絞る** (CLAUDE.md の「重い集計は prismaInternal + classificationFilterSql」)。
+ * RLS 越しだと status (enum) の比較が leakproof でないため索引の条件に使えず、確認待ち約 3 万顔の 1 つずつに
+ * 親 Asset の classification の確認が走って 1 回 7 秒前後 (最大 46 秒) かかっていた。
+ * 部分索引 FaceDetection_review_entity_idx / FaceDetection_review_all_idx (frameSec IS NULL) を似ている順にたどり、
+ * 見えてよい画像の顔が 1 ページ分たまったところで止まる。返すのは見えてよい画像の顔とそのタイトル・サムネイルだけ。
+ *
+ * 並びは確認待ち = 似ている順 (同じなら id の降順)、自動で付いた顔 = 似ていない順 (id の昇順)。
+ * 索引を片方向にたどれるよう、2 つ目の並びも similarity と同じ向きにしている。similarity が null の顔は
+ * 確認待ちでは先頭、自動では末尾 (Postgres の既定)
  */
 export async function listReviewFaces(
   clearance: string,
@@ -52,41 +51,34 @@ export async function listReviewFaces(
   entityId: string | null,
   page: number
 ): Promise<ReviewFace[]> {
-  return withClearance(clearance, async (tx) => {
-    const where = reviewWhere(mode, entityId);
-    const rows = await tx.faceDetection.findMany({
-        where,
-        orderBy: [{ similarity: mode === "pending" ? "desc" : "asc" }, { id: "asc" }],
-        skip: (page - 1) * REVIEW_PAGE_SIZE,
-        take: REVIEW_PAGE_SIZE,
-        select: {
-          id: true,
-          assetId: true,
-          x1: true,
-          y1: true,
-          x2: true,
-          y2: true,
-          similarity: true,
-          predictedEntityId: true,
-          asset: { select: { title: true, thumbnailUrl: true } },
-        },
-      });
-    return rows.map((r) => ({
-        id: r.id,
-        assetId: r.assetId,
-        assetTitle: r.asset.title,
-        thumbnailUrl: r.asset.thumbnailUrl,
-        bbox: [r.x1, r.y1, r.x2, r.y2],
-        similarity: r.similarity,
-        predictedEntityId: r.predictedEntityId,
-      }));
-  });
+  // 知らないクリアランスは RLS と同じく 0 件にする (classificationFilterSql が `IN ()` の構文エラーになるため先に返す)
+  if (accessibleClassifications(clearance as ClearanceLevel).length === 0) return [];
+  const order = mode === "pending" ? Prisma.sql`f.similarity DESC, f.id DESC` : Prisma.sql`f.similarity ASC, f.id ASC`;
+  const rows = await prismaInternal.$queryRaw<
+    { id: string; assetId: string; x1: number; y1: number; x2: number; y2: number; similarity: number | null; predictedEntityId: string | null; title: string; thumbnailUrl: string | null }[]
+  >(Prisma.sql`
+    SELECT f.id, f."assetId", f.x1, f.y1, f.x2, f.y2, f.similarity, f."predictedEntityId", a.title, a."thumbnailUrl"
+    FROM "FaceDetection" f JOIN "Asset" a ON a.id = f."assetId"
+    WHERE f.status = ${mode}::"FaceStatus" AND f."frameSec" IS NULL
+      AND ${entityId ? Prisma.sql`f."predictedEntityId" = ${entityId}` : Prisma.sql`f."predictedEntityId" IS NOT NULL`}
+      AND a.kind = 'image' AND ${classificationFilterSql(clearance)}
+    ORDER BY ${order}
+    LIMIT ${REVIEW_PAGE_SIZE} OFFSET ${(page - 1) * REVIEW_PAGE_SIZE}`);
+  return rows.map((r) => ({
+    id: r.id,
+    assetId: r.assetId,
+    assetTitle: r.title,
+    thumbnailUrl: r.thumbnailUrl,
+    bbox: [r.x1, r.y1, r.x2, r.y2],
+    similarity: r.similarity,
+    predictedEntityId: r.predictedEntityId,
+  }));
 }
 
 export const FACE_REVIEW_CACHE_TAG = "face-review";
 
 /**
- * 推定したメンバーごとの顔の数 (メニュー用)。reviewWhere と同じ条件。
+ * 推定したメンバーごとの顔の数 (メニュー用)。listReviewFaces と同じ条件。
  * RLS 下の groupBy は行ごとに親 Asset の classification を引くので 10 秒かかった。
  * RLS をバイパスして classification を明示で絞る (CLAUDE.md の「重い集計は prismaInternal + classificationFilterSql」)
  */
