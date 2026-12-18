@@ -8,17 +8,22 @@ import { getDossierArticleWorkflow } from "@/lib/domain/dossier-article-workflow
 import { getMeetGreet, listMaterialCandidates as listMeetGreetCandidates } from "@/lib/domain/meetgreets";
 import { getLive, listMaterialCandidates as listLiveCandidates } from "@/lib/domain/lives";
 import type { CandidateGroup } from "@/lib/meetgreet/candidates";
-import type { RepoTweetStatus } from "@prisma/client";
+import type { RepoTweetStatus, TextType } from "@prisma/client";
+import { addAssetItem } from "@/lib/domain/dossiers";
 import { withSession } from "@/lib/db";
 import { loadDossierForArticle, shapeDossierMaterials } from "@/lib/domain/dossier-materials";
 import { blogLabel, classifyMaterials, normalizeTweetUrl, quotedBlogs } from "@/lib/article-workflow/render";
 import { listTweets } from "@/lib/domain/repo";
+import { revalidatePath } from "next/cache";
+import { invalidateDossiers } from "@/lib/cache";
+import { listBlogQuoteProgress, QuoteInputError, startBlogQuoteDossier } from "@/lib/domain/blog-quotes";
 
 /**
  * 作業台の左の欄 (検索・クリップ・素材候補) が読むだけの Server Action。
  * タブを開いたときに引く (作業台の最初の描画を重くしない)。書き込みは既存の Action を使う
  * (企画に入れる `addAssetToDossierAction`・出典にする `addAssetToArticleAction`・クリップを移す `moveClipsAction`・
- * 候補を反映する ミーグリ / ライブの `applyMaterialsAction`)
+ * 候補を反映する ミーグリ / ライブの `applyMaterialsAction`)。
+ * 例外は言葉記事の「抜粋」タブの `studioAddExcerptAction` と「次のブログへ」の `studioNextBlogAction`
  */
 
 export interface StudioSearchItem {
@@ -183,4 +188,57 @@ export async function studioReportsAction(dossierId: string): Promise<StudioRepo
       media: t.media.map((m) => ({ id: m.id, type: m.type, imageUrl: m.imageUrl })),
     })),
   };
+}
+
+/**
+ * 言葉記事 (本人ブログ) の「次のブログへ」。進捗 (/progress/blog) と同じ新しい順で、今のブログより古い未着手の 1 本
+ * (無ければ先頭の未着手) の言葉記事用の企画を用意して、その作業台の URL を返す。未着手が無ければ進捗の一覧へ
+ */
+export async function studioNextBlogAction(currentAssetId: string | null): Promise<{ ok: true; href: string } | { ok: false; error: string }> {
+  const user = await requireRole(["admin", "member"]);
+  try {
+    const rows = await listBlogQuoteProgress(user);
+    const at = currentAssetId ? rows.findIndex((r) => r.assetId === currentAssetId) : -1;
+    const isTodo = (r: (typeof rows)[number]) => r.status === "todo" && r.assetId !== currentAssetId;
+    const next = rows.slice(at + 1).find(isTodo) ?? rows.find(isTodo);
+    if (!next) return { ok: true, href: "/progress/blog" };
+    const dossierId = await startBlogQuoteDossier(user, next.assetId);
+    invalidateDossiers();
+    revalidatePath("/progress/blog");
+    return { ok: true, href: `/studio/${dossierId}` };
+  } catch (e) {
+    if (e instanceof QuoteInputError) return { ok: false, error: e.message };
+    console.error(e);
+    return { ok: false, error: "次のブログを開けませんでした" };
+  }
+}
+
+/**
+ * 「抜粋」タブで選んだ範囲を企画に入れる (アセット詳細の範囲選択と同じ `addAssetItem`)。
+ * 作業台を描き直して、素材・抜粋の一覧に出す
+ */
+export async function studioAddExcerptAction(
+  dossierId: string,
+  assetId: string,
+  input: { caption: string; excerpt: string; excerptType: TextType; excerptStart: number; excerptEnd: number }
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await requireRole(["admin", "member"]);
+  const excerpt = String(input.excerpt ?? "").trim();
+  if (!excerpt) return { ok: false, error: "範囲を選んでください" };
+  try {
+    await addAssetItem(user, dossierId, {
+      assetId,
+      caption: String(input.caption ?? ""),
+      excerpt,
+      excerptType: input.excerptType,
+      excerptStart: input.excerptStart,
+      excerptEnd: input.excerptEnd,
+    });
+  } catch (e) {
+    console.error(e);
+    return { ok: false, error: "抜粋を入れられませんでした" };
+  }
+  invalidateDossiers();
+  revalidatePath(`/studio/${dossierId}`, "layout");
+  return { ok: true };
 }

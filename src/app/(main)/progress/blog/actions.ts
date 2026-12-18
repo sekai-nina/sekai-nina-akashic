@@ -16,14 +16,14 @@ function fail(e: unknown): { ok: false; error: string } {
   return { ok: false, error: "失敗しました" };
 }
 
-/** 言葉記事用のドシエを用意して、ブログ本文の範囲選択 (アセット画面) へ */
+/** 言葉記事用のドシエを用意して、記事の作業台へ (「抜粋」タブでブログ本文の範囲を選ぶ) */
 export async function startBlogQuoteAction(assetId: string): Promise<Result<{ href: string }>> {
   const user = await requireMember();
   try {
     const dossierId = await startBlogQuoteDossier(user, assetId);
     invalidateDossiers();
     revalidatePath("/progress/blog");
-    return { ok: true, href: `/assets/${assetId}?dossier=${dossierId}` };
+    return { ok: true, href: `/studio/${dossierId}` };
   } catch (e) {
     return fail(e);
   }
