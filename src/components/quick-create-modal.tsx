@@ -12,7 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-export function QuickCreateModal({ variant = "desktop" }: { variant?: "desktop" | "fab" }) {
+export function QuickCreateModal({ variant = "desktop" }: { variant?: "desktop" | "tab" }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState("image");
@@ -155,13 +155,17 @@ export function QuickCreateModal({ variant = "desktop" }: { variant?: "desktop" 
           新規登録
         </button>
       ) : (
+        /* スマホの下のタブの真ん中 (src/components/sidebar.tsx) */
         <button
           type="button"
           onClick={handleOpen}
           aria-label="新規登録"
-          className="quick-create-fab md:hidden fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 w-14 h-14 rounded-full bg-blue-600 text-white shadow-lg shadow-blue-600/30 hover:bg-blue-700 active:bg-blue-800 transition-colors flex items-center justify-center"
+          className="flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[10px] text-slate-500"
         >
-          <Plus size={24} />
+          <span className="flex h-7 w-10 items-center justify-center rounded-lg bg-blue-600 text-white active:bg-blue-800">
+            <Plus size={20} />
+          </span>
+          新規
         </button>
       )}
 
