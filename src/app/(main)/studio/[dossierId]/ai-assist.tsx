@@ -65,6 +65,7 @@ export function AiAssistPanel({
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [openState, setOpen] = useState<boolean | null>(null);
 
   function ask(next: Session) {
     setError(null);
@@ -89,14 +90,14 @@ export function AiAssistPanel({
     });
   }
 
-  /** 最初の依頼: 今の選択 (無ければ本文全体) を整える */
+  /** 最初の依頼: 今の選択 (無ければ本文全体) を整える。本文が空なら指示から書く */
   function start() {
     const sel = adapter.getSelection();
     const body = adapter.getBody();
     const whole = sel.from === sel.to || !sel.text.trim();
-    const original = whole ? body : sel.text;
-    if (!original.trim()) {
-      setError("本文が空です。書きたいことを雑に書いてから頼んでください");
+    const original = whole ? (body.trim() ? body : "") : sel.text;
+    if (!original.trim() && !instruction.trim()) {
+      setError("どんな記事にしたいか (何を中心に書くか) を下の欄に書いてから押してください");
       return;
     }
     ask({ from: whole ? 0 : sel.from, to: whole ? body.length : sel.to, original, whole, rounds: [], proposal: null, lastInstruction: "" });
@@ -147,22 +148,48 @@ export function AiAssistPanel({
   }
 
   const proposal = session?.proposal ?? null;
+  /** 本文が空 (指示から書く) */
+  const empty = !adapter.getBody().trim();
+  const writing = session ? !session.original.trim() : empty;
+  // 開き閉じ: 触るまでは、本文が空なら開いておく (エディタを開いてすぐ指示を書ける)
+  const open = openState ?? (empty || !!session);
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="mb-2 flex w-full items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/60 px-3 py-2 text-left text-xs text-indigo-800 hover:bg-indigo-50"
+      >
+        <Sparkles className="h-3.5 w-3.5 shrink-0" />
+        <span className="font-semibold">AI に頼む</span>
+        <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[11px] text-slate-500">指示から書く・選んだ部分を整える</span>
+      </button>
+    );
+  }
 
   return (
-    <section className="mt-3 rounded-lg border border-indigo-200 bg-indigo-50/40 p-3 text-sm" aria-label="AI に頼む">
+    <section className="mb-2 rounded-lg border border-indigo-200 bg-indigo-50/40 p-3 text-sm" aria-label="AI に頼む">
       <div className="flex items-center gap-1.5">
         <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
-        <h2 className="text-xs font-semibold text-slate-700">AI に頼む（雑なメモを整える）</h2>
+        <h2 className="text-xs font-semibold text-slate-700">AI に頼む</h2>
+        <button type="button" onClick={() => setOpen(false)} className="ml-auto text-[11px] text-slate-400 hover:text-slate-600">
+          閉じる
+        </button>
       </div>
       <p className="mt-1 text-[11px] text-slate-500">
-        本文に書きたいことを雑に書き、整えたい部分を選んでから押します（選ばなければ本文全体）。AI が素材で確かめ、^[n] を付けて文にします。1 回数円〜数十円（素材が多いほど高い）
+        {empty
+          ? "本文はまだ空です。どんな記事にしたいか・何を中心に書くかを書いて「指示で書く」。AI が素材を読み、^[n] 付きの下書きを書きます。"
+          : "指示だけで頼むと本文全体を書き直します。雑に書いたメモや直したい部分を選んでから押すと、その部分だけ整えます。AI が素材で確かめ、^[n] を付けます。"}
+        1 回数円〜数十円（素材が多いほど高い）
       </p>
 
       {proposal && session && (
         <div className="mt-2 rounded-md border border-slate-200 bg-white p-2">
           <div className="mb-1 flex items-center justify-between text-[11px] text-slate-500">
             <span>
-              案{session.rounds.length ? ` (${session.rounds.length + 1} 回目)` : ""} · {session.whole ? "本文全体" : `選んだ ${session.original.length} 字`}
+              案{session.rounds.length ? ` (${session.rounds.length + 1} 回目)` : ""} ·{" "}
+              {writing ? "指示から書いた下書き" : session.whole ? "本文全体" : `選んだ ${session.original.length} 字`}
               {proposal.costUsd != null ? ` · 約 $${proposal.costUsd.toFixed(3)}` : ""}
             </span>
           </div>
@@ -185,7 +212,7 @@ export function AiAssistPanel({
               className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-slate-900 text-xs text-white hover:bg-slate-800 disabled:opacity-50"
             >
               <Check className="h-3 w-3" />
-              {session.whole ? "本文を置き換える" : "選んだ部分を置き換える"}
+              {writing ? "本文に入れる" : session.whole ? "本文を置き換える" : "選んだ部分を置き換える"}
             </button>
             <button
               type="button"
@@ -205,7 +232,13 @@ export function AiAssistPanel({
         onChange={(e) => setInstruction(e.target.value)}
         rows={2}
         maxLength={1000}
-        placeholder={proposal ? "直してほしいこと（例: 2 文目を削って / もっと短く）" : "指示（任意）例: 時系列に並べて"}
+        placeholder={
+          proposal
+            ? "直してほしいこと（例: 2 文目を削って / もっと短く）"
+            : empty
+              ? "どんな記事にしたいか（例: 焼肉屋での会話を中心に、時系列で）"
+              : "指示（任意）例: 時系列に並べて"
+        }
         className="mt-2 w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-400"
       />
       <div className="mt-1 flex flex-wrap gap-1">
@@ -239,7 +272,7 @@ export function AiAssistPanel({
             className="inline-flex items-center gap-1 h-8 px-3 rounded-md bg-indigo-600 text-xs text-white hover:bg-indigo-700 disabled:opacity-50"
           >
             {pending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
-            整える
+            {empty ? "指示で書く" : "整える"}
           </button>
         )}
         {pending && <span className="text-[11px] text-slate-500">AI が書いています…（数十秒）</span>}

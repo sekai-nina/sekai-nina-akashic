@@ -6,6 +6,9 @@
  * 2. 指示 (任意) を添えて頼む → AI は選んだ部分だけを書き直して返す。事実には素材の番号で ^[n] を付ける
  * 3. 案を見て「入れる」か、指示を足して直させる (前の案と指示を渡して、もう一度)
  *
+ * 本文が空なら「書く」: 指示 (どんな記事にしたいか・何を中心に) だけで、素材から本文の下書きを書かせる。
+ * 記事の形はテンプレートのルール文 (`templateRules`) を参考に渡す
+ *
  * 番号は 3 種類ある。取り違えると脚注が宛先を失うので、ここで変換する:
  * - 素材の番号 `^[n]`: `buildMaterialsText` の見出しの番号 (`numberSources`)。AI はこれを使う
  * - 本文に既にある番号 (記事 / 下書きの番号): 同じアセットの素材があれば素材の番号に直して渡す。
@@ -34,8 +37,13 @@ export const ASSIST_RULES = `あなたは坂井新奈のアーカイブサイト
 - \`^[E数字]\` の形の脚注は、本文に既にある出典。消さず、指している事実の文に付けたまま返す
 - \`[[…]]\` のリンク・画像・HTML はメモにあるものだけ残す。新しく作らない
 
+## 本文がまだ空のとき (「書く」)
+- メモの代わりに**指示**が書きたいことです。指示に沿って、素材から記事の本文を書く (指示が中心にしたいことを中心に。指示に無い話題は、素材にあっても書きすぎない)
+- 記事の形 (リード・箇条書き・見出し) は「参考: このテンプレートの書き方」に合わせる。無ければリード 1 文 + 事実の箇条書き
+- 事実の文には必ず素材の番号で \`^[n]\` を付ける
+
 ## 返すもの
-- body に、整えた部分**だけ**を Markdown で入れる (前後の本文・前置き・説明は書かない)
+- body に、整えた部分**だけ** (本文が空なら書いた本文) を Markdown で入れる (前後の本文・前置き・説明は書かない)
 - tags は空配列、title・date・dateDisplay は null`;
 
 export interface AssistRound {
@@ -58,6 +66,13 @@ export interface AssistPromptInput {
   whole: boolean;
   instruction: string;
   rounds: AssistRound[];
+  /** テンプレートのルール文 (本文が空で「書く」ときだけ、記事の形の参考に渡す) */
+  templateRules?: string | null;
+}
+
+/** 本文が空で、指示から書く */
+export function isWriteMode(input: { target: string }): boolean {
+  return !input.target.trim();
 }
 
 function clip(text: string, max: number): string {
@@ -71,15 +86,18 @@ export function buildAssistPrompt(input: AssistPromptInput): { system: string[];
     `# 記事「${input.articleTitle}」${input.templateLabel ? ` (${input.templateLabel})` : ""}`,
     "",
   ];
-  if (!input.whole) {
+  const write = isWriteMode(input);
+  if (!input.whole && !write) {
     parts.push("## 本文全体 (文脈。ここは書き直さない)", "", clip(input.body, MAX_CONTEXT_CHARS).trimEnd() || "(空)", "");
   }
-  parts.push(
-    input.whole ? "## 整える本文 (人のメモ。本文全体)" : "## 整える部分 (人のメモ)",
-    "",
-    clip(input.target, MAX_TARGET_CHARS).trimEnd(),
-    ""
-  );
+  if (write) parts.push("## 本文", "", "(まだ空。指示に沿って、素材から本文を書く)", "");
+  else
+    parts.push(
+      input.whole ? "## 整える本文 (人のメモ。本文全体)" : "## 整える部分 (人のメモ)",
+      "",
+      clip(input.target, MAX_TARGET_CHARS).trimEnd(),
+      ""
+    );
   const rounds = input.rounds.slice(-MAX_ROUNDS);
   rounds.forEach((r, i) => {
     parts.push(
@@ -99,7 +117,13 @@ export function buildAssistPrompt(input: AssistPromptInput): { system: string[];
     input.instruction.trim() || "(指示なし。メモを記事の文に整える)",
     ""
   );
-  return { system: [ASSIST_RULES, EDITORIAL_RULES], user: parts.join("\n") };
+  const system = [ASSIST_RULES, EDITORIAL_RULES];
+  if (write && input.templateRules?.trim()) {
+    system.push(
+      `## 参考: このテンプレートの書き方 (記事の形・文体だけ参考にする。tags・title・date の指示は無視してよい)\n\n${input.templateRules}`
+    );
+  }
+  return { system, user: parts.join("\n") };
 }
 
 /**

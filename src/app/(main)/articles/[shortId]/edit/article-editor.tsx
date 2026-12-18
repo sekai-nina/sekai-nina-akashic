@@ -111,8 +111,8 @@ export function ArticleEditor({
     articleId: string;
     /** 右の欄の「AI・準備」タブの中身 */
     side: ReactNode;
-    /** 本文のエディタのすぐ下 (編集タブのとき)。「AI に頼む」 */
-    belowBody?: ReactNode;
+    /** 本文のエディタのすぐ上 (編集タブのとき)。「AI に頼む」 */
+    aboveBody?: ReactNode;
   };
 }) {
   const studioCtx = useStudio();
@@ -504,6 +504,7 @@ export function ArticleEditor({
 
         {/* 送信はこの hidden input が持つ (エディタはタブに依らずマウントしたまま) */}
         <input type="hidden" name="body" value={values.body} />
+        {studio?.aboveBody && <div className={cn(tab !== "edit" && "hidden")}>{studio.aboveBody}</div>}
         <MarkdownEditor
           value={values.body}
           onChange={(v) => set("body", v)}
@@ -519,7 +520,6 @@ export function ArticleEditor({
           ref={editorRef}
           onCursorFootnote={studio ? (no) => studioCtx?.setActiveNo(no) : undefined}
         />
-        {studio?.belowBody && <div className={cn(tab !== "edit" && "hidden")}>{studio.belowBody}</div>}
 
         {tab === "preview" && (
           <div>
