@@ -1,0 +1,49 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>サイドメニュー モック</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN",sans-serif;color:#0f172a;background:#fff}
+svg.lucide{width:16px;height:16px;stroke-width:2;flex:none}
+.app{display:flex;height:100vh}
+.side{width:224px;flex:none;border-right:1px solid #e2e8f0;display:flex;flex-direction:column;background:#fff}
+.brand{display:flex;gap:10px;align-items:center;padding:12px 16px;border-bottom:1px solid #e2e8f0}
+.logo{width:32px;height:32px;border-radius:6px;background:linear-gradient(135deg,#818cf8,#f472b6)}
+.brand b{display:block;font-size:14px}.brand small{font-size:12px;color:#64748b}
+.new{margin:8px 12px;padding:7px;border-radius:6px;background:#2563eb;color:#fff;font-size:13px;display:flex;gap:6px;justify-content:center;align-items:center}
+.nav{flex:1;overflow:hidden;padding:8px}
+.item{display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:6px;font-size:14px;color:#475569}
+.item.on{background:#f1f5f9;color:#0f172a;font-weight:600}
+.badge{margin-left:auto;font-size:10px;padding:1px 6px;border-radius:9px;background:#e0f2fe;color:#0369a1}
+.sep{border-top:1px solid #f1f5f9;margin:8px 12px}
+.gh{display:flex;align-items:center;justify-content:space-between;padding:10px 12px 3px;font-size:11px;font-weight:600;color:#94a3b8;letter-spacing:.04em}
+.gh svg.lucide{width:12px;height:12px}
+.foot{border-top:1px solid #e2e8f0;padding:10px 16px;font-size:12px;display:flex;align-items:center;gap:8px}
+.foot .grow{flex:1}.foot .ic{color:#64748b;display:flex;gap:12px}
+.main{flex:1;padding:24px;background:#fff;overflow:hidden}
+.h1{font-size:20px;font-weight:700;margin-bottom:12px}
+.box{height:38px;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.grid div{aspect-ratio:4/3;background:#f1f5f9;border-radius:8px}
+.cap{position:fixed;right:10px;top:10px;font-size:11px;background:#0f172acc;color:#fff;padding:3px 8px;border-radius:5px}
+/* スマホ */
+.phone{width:390px;height:844px;position:relative;overflow:hidden;background:#fff}
+.top{height:48px;margin-top:47px;border-bottom:1px solid #e2e8f0;display:flex;align-items:center;gap:8px;padding:0 12px}
+.status{position:absolute;top:0;left:0;right:0;height:47px;display:flex;justify-content:space-between;align-items:center;padding:0 28px;font-size:15px;font-weight:600}
+.pill{margin-left:auto;display:flex;gap:4px;align-items:center;border:1px solid #c7d2fe;background:#eef2ff;color:#4338ca;border-radius:999px;padding:5px 12px;font-size:12px}
+.pbody{padding:12px 16px}
+.pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.pgrid div{aspect-ratio:1;background:#f1f5f9;border-radius:6px}
+.fab{position:absolute;right:16px;bottom:34px;width:56px;height:56px;border-radius:50%;background:#2563eb;color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px #2563eb55}
+.fab svg.lucide{width:24px;height:24px}
+.scrim{position:absolute;inset:0;background:#0000004d}
+.drawer{position:absolute;top:0;left:0;bottom:0;width:256px;background:#fff;padding-top:47px;border-right:1px solid #e2e8f0;display:flex;flex-direction:column}
+.drawer .nav{padding:8px}
+.tabs{position:absolute;left:0;right:0;bottom:0;height:83px;border-top:1px solid #e2e8f0;background:#fffffff2;display:flex;padding-bottom:30px}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;color:#64748b}
+.tab svg.lucide{width:22px;height:22px}
+.tab.on{color:#4338ca}
+.tab .plus{width:44px;height:32px;border-radius:10px;background:#2563eb;color:#fff;display:flex;align-items:center;justify-content:center}
+.sheet{position:absolute;left:0;right:0;bottom:0;top:95px;background:#f8fafc;border-radius:14px 14px 0 0;overflow:hidden;padding:8px 14px 100px}
+.grab{width:36px;height:5px;border-radius:3px;background:#cbd5e1;margin:2px auto 8px}
+.sec{font-size:12px;font-weight:600;color:#64748b;margin:10px 4px 6px}
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.tile{background:#fff;border:1px solid #e2e8f0;border-radius:12px;height:62px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:10px;color:#334155;text-align:center;line-height:1.2}
+.tile svg.lucide{width:20px;height:20px;color:#4338ca}
+.more{font-size:12px;color:#4338ca;margin:8px 4px}
+</style><script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script></head><body style="background:#e2e8f0"><div class="phone"><div class="status"><span>9:41</span><span>●●●</span></div><div class="top"><b style="font-size:17px">検索</b></div><div class="scrim"></div><div class="sheet"><div class="grab"></div><div class="sec">記事をつくる</div><div class="tiles"><div class="tile"><i data-lucide="list-checks"></i>記事化の進捗</div><div class="tile"><i data-lucide="file-text"></i>記事</div><div class="tile"><i data-lucide="scissors"></i>クリップ</div><div class="tile"><i data-lucide="sparkles"></i>ミーグリ</div><div class="tile"><i data-lucide="music"></i>ライブ</div></div><div class="sec">サイトに出す</div><div class="tiles"><div class="tile"><i data-lucide="lightbulb"></i>今日の発見</div><div class="tile"><i data-lucide="megaphone"></i>お知らせ</div><div class="tile"><i data-lucide="calendar-heart"></i>記念日</div><div class="tile"><i data-lucide="map-pin"></i>聖地マップ</div><div class="tile"><i data-lucide="message-circle-question"></i>案内AI</div></div><div class="sec">見る</div><div class="tiles"><div class="tile"><i data-lucide="image"></i>ギャラリー</div><div class="tile"><i data-lucide="clapperboard"></i>動画の場面</div><div class="tile"><i data-lucide="archive"></i>アセット</div></div><div class="sec">整える</div><div class="tiles"><div class="tile"><i data-lucide="scan-face"></i>顔の確認</div><div class="tile"><i data-lucide="inbox"></i>Inbox</div><div class="tile"><i data-lucide="tag"></i>エンティティ</div><div class="tile"><i data-lucide="list-music"></i>曲</div><div class="tile"><i data-lucide="message-circle"></i>口コミ</div></div><div class="sec">集める</div><div class="tiles"><div class="tile"><i data-lucide="twitter"></i>レポ収集</div><div class="tile"><i data-lucide="radar"></i>X 言及監視</div><div class="tile"><i data-lucide="grid-3x3"></i>収集状況</div></div><div class="sec">分析・運用</div><div class="tiles"><div class="tile"><i data-lucide="layout-dashboard"></i>ダッシュボード</div><div class="tile"><i data-lucide="bar-chart-3"></i>テキスト分析</div><div class="tile"><i data-lucide="network"></i>グラフ</div><div class="tile"><i data-lucide="activity"></i>ステータス</div></div><div class="more"><i data-lucide="settings" style="width:12px;height:12px"></i> 設定・ログアウト</div></div><div class="tabs"><div class="tab"><i data-lucide="search"></i>検索</div><div class="tab"><i data-lucide="image"></i>ギャラリー</div><div class="tab"><span class="plus"><i data-lucide="plus"></i></span>新規</div><div class="tab"><i data-lucide="hammer"></i>作業台</div><div class="tab on"><i data-lucide="layout-grid"></i>メニュー</div></div><div class="cap">提案: 「メニュー」はグループごとのタイル</div></div><script>lucide.createIcons()</script></body></html>

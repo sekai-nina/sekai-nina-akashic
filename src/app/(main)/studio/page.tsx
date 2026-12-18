@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { listDossiers, listPublishedDossierIds } from "@/lib/domain/dossiers";
 import { listPendingDossiers } from "@/lib/domain/dossier-sync-queue";
+import { StudioListTabs } from "@/components/studio-list-tabs";
 import { DossierGrid, type PendingByDossier } from "@/app/(main)/dossiers/dossier-grid";
 
 /** 作業台の一覧 (旧 `/dossiers` の企画一覧)。カードを押すと作業台 (`/studio/[dossierId]`) が開く */
@@ -22,6 +23,7 @@ export default async function StudioListPage({ searchParams }: { searchParams: P
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-6">
+      <StudioListTabs />
       <div className="mb-6 flex items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">

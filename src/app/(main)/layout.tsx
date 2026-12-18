@@ -5,7 +5,6 @@ import { Sidebar } from "@/components/sidebar";
 import { getCachedClipCount } from "@/lib/cache";
 import type { ClearanceLevel } from "@prisma/client";
 import { NavigationProgress } from "@/components/navigation-progress";
-import { QuickCreateModal } from "@/components/quick-create-modal";
 
 export default async function MainLayout({
   children,
@@ -30,11 +29,10 @@ export default async function MainLayout({
       {/* relative: sr-only などの absolute 要素の基準を main にする。無いと main のスクロールを
           抜けて body まで伸び、サイドバーごと動く余白のスクロールができる */}
       {/* overscroll-contain: 端まで来たスクロールを画面全体に渡さない (引っ張って再読み込みが出ない)。
-          mt はモバイルの固定ヘッダーの高さ (ノッチの分を足す) */}
+          mt はモバイルの固定ヘッダーの高さ (ノッチの分を足す)。下のタブの分は中の pb-24 で空ける */}
       <main className="relative flex-1 overflow-auto overscroll-contain mt-[calc(3rem+env(safe-area-inset-top))] md:mt-0 pl-[env(safe-area-inset-left)] md:pl-0 pr-[env(safe-area-inset-right)]">
-        <div className="px-4 pt-2 pb-24 md:px-6 md:pt-6 md:pb-6">{children}</div>
+        <div className="px-4 pt-2 pb-28 md:px-6 md:pt-6 md:pb-6">{children}</div>
       </main>
-      <QuickCreateModal variant="fab" />
     </div>
   );
 }

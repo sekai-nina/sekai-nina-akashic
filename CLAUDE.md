@@ -147,7 +147,7 @@ RLS は `clearance_rank(classification::text) <= clearance_rank(current_setting(
 src/
 ├── app/
 │   ├── (auth)/     # login, invite/[token], mfa/*
-│   ├── (main)/     # 認証済みレイアウト（サイドバー付き）
+│   ├── (main)/     # 認証済みレイアウト（PC はサイドバー、スマホは下のタブ。項目の定義は src/lib/nav.ts → docs/sidebar-nav-design.md）
 │   └── api/        # 内部用 + api/v1/ (公開 REST, API キー認証)
 ├── components/     # 共通 + components/ui (shadcn 相当を手写し)
 ├── lib/
@@ -161,7 +161,7 @@ src/
 └── middleware.ts
 ```
 
-主要ページ: `/search`（既定）, `/gallery`, `/assets`, `/inbox`, `/entities`, `/faces`（顔の確認。顔認識の確認待ちを人が確定・却下）, `/places`（聖地マップ）, `/anniversaries`（記念日）, `/announcements`（お知らせ。公開サイトのトップ / `/news` の正）, `/studio`（記事の作業台の一覧 = 企画の一覧。サイドバーとスマホの上のバーに入口）, `/studio/[dossierId]`（記事の作業台。企画の素材・本文・出典・AI を 1 画面で。ミーグリ・ライブも。企画のアイテム整理・共有設定は `/studio/[dossierId]/materials`。旧 `/dossiers`・`/dossiers/[id]`・企画の記事化・企画のある記事の編集画面はここへ転送 → `docs/article-studio-design.md`）, `/testimonials`, `/repo`, `/mentions`（X 言及監視）, `/meetgreets`（ミーグリ記事ワークフロー）, `/lives`（ライブ記事ワークフロー）, `/progress`（記事化の進捗。ブログ → 言葉記事・ひなあい・まだまだ・ひななり）, `/songs`（曲マスタ）, `/discoveries`（今日の発見。Claude の下書きを人が確かめて直す・材料名と分類の整理）, `/coverage`, `/graph`, `/analysis`, `/dashboard`, `/status`（パイプライン監視）, `/costs`（LLM コスト・admin のみ）, `/admin/*`（`/admin/article-prompts` は企画 → 記事の AI のルール文）
+主要ページ: `/search`（既定）, `/gallery`, `/assets`, `/inbox`, `/entities`, `/faces`（顔の確認。顔認識の確認待ちを人が確定・却下）, `/places`（聖地マップ）, `/anniversaries`（記念日）, `/announcements`（お知らせ。公開サイトのトップ / `/news` の正）, `/studio`（記事の作業台の一覧 = 企画の一覧。上のタブ 企画 | 記事 | 進捗 で `/articles`・`/progress` と行き来する。サイドバーの検索の下とスマホの下のタブに入口）, `/studio/[dossierId]`（記事の作業台。企画の素材・本文・出典・AI を 1 画面で。ミーグリ・ライブも。企画のアイテム整理・共有設定は `/studio/[dossierId]/materials`。旧 `/dossiers`・`/dossiers/[id]`・企画の記事化・企画のある記事の編集画面はここへ転送 → `docs/article-studio-design.md`）, `/testimonials`, `/repo`, `/mentions`（X 言及監視）, `/meetgreets`（ミーグリ記事ワークフロー）, `/lives`（ライブ記事ワークフロー）, `/progress`（記事化の進捗。ブログ → 言葉記事・ひなあい・まだまだ・ひななり）, `/songs`（曲マスタ）, `/discoveries`（今日の発見。Claude の下書きを人が確かめて直す・材料名と分類の整理）, `/coverage`, `/graph`, `/analysis`, `/dashboard`, `/status`（パイプライン監視）, `/costs`（LLM コスト・admin のみ）, `/admin`（設定。admin の管理ページの一覧。サイドバー足元の ⚙）, `/admin/*`（`/admin/article-prompts` は企画 → 記事の AI のルール文）
 
 ## コード規約
 
