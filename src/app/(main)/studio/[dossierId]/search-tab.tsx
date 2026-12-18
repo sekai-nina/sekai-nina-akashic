@@ -2,16 +2,18 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { Check, FolderPlus, Loader2, Plus, Search } from "lucide-react";
+import { Check, FolderPlus, Loader2, Plus, Search, X } from "lucide-react";
 import { addAssetToDossierAction } from "@/app/(main)/dossiers/actions";
 import { ASSET_KIND_LABELS } from "@/lib/utils";
 import { pickMaterialSource, type MaterialSourceRef } from "./material-source";
-import { studioSearchAction, type StudioSearchItem } from "./actions";
+import { studioSearchAction, type StudioSearchFilters, type StudioSearchItem } from "./actions";
+import type { StudioSearchDefaults } from "./search-defaults";
 import type { StudioInsert, StudioMaterial } from "./materials-pane";
 
 /**
  * 作業台の検索タブ。検索ページと同じ検索で探し、「＋素材に」で企画へ、「＋本文に」で本文のカーソル位置に ^[n] を入れる
- * (本文に入れたものは出典になり、企画にも写る #337)。絞り込みの細かい条件は検索ページで
+ * (本文に入れたものは出典になり、企画にも写る #337)。絞り込みの細かい条件は検索ページで。
+ * おでかけは既定で「同じ時期・本人か同行者」に絞る (`defaults`)。条件は押して外せる (外すと今の語で引き直す)
  */
 export function SearchTab({
   dossierId,
@@ -21,6 +23,7 @@ export function SearchTab({
   editable,
   insert,
   load = studioSearchAction,
+  defaults = null,
 }: {
   dossierId: string;
   articleId: string | null;
@@ -29,9 +32,18 @@ export function SearchTab({
   editable: boolean;
   insert: StudioInsert;
   load?: typeof studioSearchAction;
+  /** 既定の絞り込み (おでかけ: 同じ時期・同行者) */
+  defaults?: StudioSearchDefaults | null;
 }) {
   const [q, setQ] = useState("");
-  const [result, setResult] = useState<{ q: string; items: StudioSearchItem[]; total: number; hasMore: boolean; page: number } | null>(null);
+  const hasPeriod = !!(defaults?.dateFrom && defaults?.dateTo);
+  const [usePeriod, setUsePeriod] = useState(hasPeriod);
+  const [people, setPeople] = useState<Set<string>>(new Set(defaults?.people.map((p) => p.id) ?? []));
+  const filters = (): StudioSearchFilters => ({
+    ...(usePeriod && hasPeriod ? { dateFrom: defaults!.dateFrom, dateTo: defaults!.dateTo } : {}),
+    ...(people.size ? { personIds: [...people] } : {}),
+  });
+  const [result, setResult] = useState<{ q: string; filters: StudioSearchFilters; items: StudioSearchItem[]; total: number; hasMore: boolean; page: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [searching, startSearch] = useTransition();
   const [adding, setAdding] = useState<string | null>(null);
@@ -39,15 +51,18 @@ export function SearchTab({
   const [, startAdd] = useTransition();
   const inDossier = new Set(items.flatMap((i) => (i.asset ? [i.asset.id] : [])));
 
-  function run(page: number) {
+  function run(page: number, override?: StudioSearchFilters) {
     const query = page === 1 ? q.trim() : result?.q ?? "";
+    // 「もっと見る」は最初に引いたときの条件で続ける
+    const f = page === 1 ? (override ?? filters()) : (result?.filters ?? {});
     if (!query) return;
     setError(null);
     startSearch(async () => {
       try {
-        const res = await load(query, page);
+        const res = await load(query, page, f);
         setResult((prev) => ({
           q: query,
+          filters: f,
           total: res.total,
           hasMore: res.hasMore,
           page,
@@ -57,6 +72,17 @@ export function SearchTab({
         setError(e instanceof Error ? e.message : "検索できませんでした");
       }
     });
+  }
+
+  /** 条件を変えたら、今の語で引き直す */
+  function rerun(next: { usePeriod?: boolean; people?: Set<string> }) {
+    const period = next.usePeriod ?? usePeriod;
+    const ppl = next.people ?? people;
+    const f: StudioSearchFilters = {
+      ...(period && hasPeriod ? { dateFrom: defaults!.dateFrom, dateTo: defaults!.dateTo } : {}),
+      ...(ppl.size ? { personIds: [...ppl] } : {}),
+    };
+    if (q.trim()) run(1, f);
   }
 
   function addToDossier(item: StudioSearchItem) {
@@ -95,11 +121,42 @@ export function SearchTab({
           {searching ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
         </button>
       </form>
+      {defaults && (hasPeriod || defaults.people.length > 0) && (
+        <div className="flex flex-wrap items-center gap-1 text-[11px]">
+          <span className="text-slate-500">絞り込み (押すと外す):</span>
+          {hasPeriod && (
+            <Chip
+              on={usePeriod}
+              label={`時期 ${defaults.dateFrom!.slice(5).replace("-", "/")}〜${defaults.dateTo!.slice(5).replace("-", "/")}`}
+              onToggle={() => {
+                setUsePeriod(!usePeriod);
+                rerun({ usePeriod: !usePeriod });
+              }}
+            />
+          )}
+          {defaults.people.length > 0 && <span className="text-slate-500">本人か</span>}
+          {defaults.people.map((p) => (
+            <Chip
+              key={p.id}
+              on={people.has(p.id)}
+              label={p.name}
+              onToggle={() => {
+                const next = new Set(people);
+                if (next.has(p.id)) next.delete(p.id);
+                else next.add(p.id);
+                setPeople(next);
+                rerun({ people: next });
+              }}
+            />
+          ))}
+        </div>
+      )}
       {error && <p className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1">{error}</p>}
       {result && (
         <p className="text-[11px] text-slate-500">
-          「{result.q}」{result.total.toLocaleString("ja-JP")} 件
-          <Link href={`/search?q=${encodeURIComponent(result.q)}`} target="_blank" className="ml-2 hover:underline">
+          「{result.q}」{result.filters.dateFrom ? "・同じ時期" : ""}
+          {result.filters.personIds?.length ? "・本人か同行者" : ""} {result.total.toLocaleString("ja-JP")} 件
+          <Link href={`/search?q=${encodeURIComponent(result.q)}${result.filters.dateFrom ? `&dateFrom=${result.filters.dateFrom}&dateTo=${result.filters.dateTo}` : ""}`} target="_blank" className="ml-2 hover:underline">
             検索ページで絞り込む →
           </Link>
         </p>
@@ -172,5 +229,24 @@ export function SearchTab({
       )}
       {result && result.items.length === 0 && !searching && <p className="text-xs text-slate-400">見つかりませんでした</p>}
     </div>
+  );
+}
+
+/** 絞り込みの条件 1 つ。押すと付け外しする */
+function Chip({ on, label, onToggle }: { on: boolean; label: string; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-pressed={on}
+      className={
+        on
+          ? "inline-flex items-center gap-0.5 rounded-full border border-indigo-300 bg-indigo-50 px-2 py-0.5 text-indigo-800"
+          : "inline-flex items-center gap-0.5 rounded-full border border-slate-200 px-2 py-0.5 text-slate-400 line-through"
+      }
+    >
+      {label}
+      {on && <X size={10} />}
+    </button>
   );
 }
