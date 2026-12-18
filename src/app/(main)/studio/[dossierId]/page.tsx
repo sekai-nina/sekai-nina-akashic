@@ -25,6 +25,7 @@ import { deriveAssetPlaceSuggestions } from "@/lib/domain/dossier-view";
 import { toVisibleCandidate } from "@/lib/domain/place-candidate-location";
 import { PlaceCandidateList } from "@/app/(main)/dossiers/[id]/place-candidate-list";
 import { ItemLinksTab } from "./item-links-tab";
+import { StudioAiAssist } from "./ai-assist";
 import { loadOutingSearchDefaults } from "./search-defaults-load";
 import { StudioExcerptPanel } from "./excerpt-panel";
 import { StudioSameTopicPanel } from "./same-topic-panel";
@@ -299,7 +300,14 @@ export default async function StudioPage({ params, searchParams }: Props) {
           initialRelated={readRelated(article.frontmatterExtra)}
           backlinks={backlinks}
           needsReview={article.needsReview}
-          studio={{ dossierId, articleId: article.id, side: generation }}
+          studio={{
+            dossierId,
+            articleId: article.id,
+            side: generation,
+            belowBody: workflow.editable ? (
+              <StudioAiAssist dossierId={dossierId} articleId={article.id} articleTitle={article.title} sources={materialSources} />
+            ) : undefined,
+          }}
         />
       ) : (
         <div className={canDraft ? "studio-body max-w-3xl" : "studio-body max-w-2xl"}>{generation}</div>

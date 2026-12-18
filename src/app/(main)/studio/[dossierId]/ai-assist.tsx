@@ -1,0 +1,313 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { Check, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
+import { addAssetToArticleAction } from "@/app/(main)/articles/actions";
+import { applyArticleNumbers } from "@/lib/article-workflow/assist";
+import type { AssistResult } from "@/lib/domain/article-assist";
+import { useStudio } from "../studio-context";
+import { studioAssistAction } from "./actions";
+import { pickMaterialSource, type MaterialSourceRef } from "./material-source";
+
+/**
+ * 「AI に頼む」の対象のエディタ。記事のエディタ (作業台) と、記事を作る前の下書きのエディタで中身が違う
+ */
+export interface AssistAdapter {
+  /** 今の選択範囲 (空なら本文全体を頼む) */
+  getSelection(): { from: number; to: number; text: string };
+  getBody(): string;
+  /** from〜to を置き換える。できなければ false */
+  replace(from: number, to: number, text: string): boolean;
+  /** 本文の番号が指すアセット (AI に渡すと、同じ素材の番号に直して読ませる) */
+  citations(): { no: number; assetId: string | null }[];
+  /** 案で使った素材 → 本文の番号 (出典が無ければ作る)。できなかったものは入れない */
+  resolve(sources: { no: number; assetId: string | null; label: string }[]): Promise<Map<number, number>>;
+}
+
+type Ok = Extract<AssistResult, { ok: true }>;
+
+interface Session {
+  /** 頼んだときの範囲と中身 (入れるときに本文が変わっていないかを見る) */
+  from: number;
+  to: number;
+  original: string;
+  whole: boolean;
+  rounds: { instruction: string; result: string }[];
+  proposal: Ok | null;
+  lastInstruction: string;
+}
+
+const EXAMPLES = ["箇条書きにして", "時系列に並べて", "もっと短く", "素材にある細部も足して"];
+
+/**
+ * 人が雑に書いたメモを、素材と脚注を使って記事の文に整える (`docs/article-studio-design.md` の「AI に頼む」)。
+ * 1. 本文に書きたいことを雑に書き、整えたい部分を選ぶ (選ばなければ本文全体)
+ * 2. 指示 (任意) を書いて「整える」→ 案が出る (費用がかかる)
+ * 3. 「入れる」で選んだ部分を置き換える / 指示を書いて「この指示で直す」で何度でも直させる
+ * 入れたものは保存するまで記事にならない (いつもの保存)
+ */
+export function AiAssistPanel({
+  dossierId,
+  articleTitle,
+  adapter,
+  disabled = false,
+  action = studioAssistAction,
+}: {
+  dossierId: string;
+  articleTitle: string;
+  adapter: AssistAdapter;
+  disabled?: boolean;
+  /** 差し替え口 (画面の確認で架空の案を返すときだけ) */
+  action?: typeof studioAssistAction;
+}) {
+  const [instruction, setInstruction] = useState("");
+  const [session, setSession] = useState<Session | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function ask(next: Session) {
+    setError(null);
+    setNote(null);
+    const instr = instruction;
+    startTransition(async () => {
+      const res = await action(dossierId, {
+        target: next.original,
+        body: adapter.getBody(),
+        whole: next.whole,
+        articleTitle,
+        instruction: instr,
+        rounds: next.rounds,
+        citations: adapter.citations(),
+      }).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : "通信に失敗しました" }));
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+      setSession({ ...next, proposal: res, lastInstruction: instr });
+      setInstruction("");
+    });
+  }
+
+  /** 最初の依頼: 今の選択 (無ければ本文全体) を整える */
+  function start() {
+    const sel = adapter.getSelection();
+    const body = adapter.getBody();
+    const whole = sel.from === sel.to || !sel.text.trim();
+    const original = whole ? body : sel.text;
+    if (!original.trim()) {
+      setError("本文が空です。書きたいことを雑に書いてから頼んでください");
+      return;
+    }
+    ask({ from: whole ? 0 : sel.from, to: whole ? body.length : sel.to, original, whole, rounds: [], proposal: null, lastInstruction: "" });
+  }
+
+  /** 前の案に指示を足して直させる */
+  function refine() {
+    if (!session?.proposal) return;
+    ask({ ...session, rounds: [...session.rounds, { instruction: session.lastInstruction, result: session.proposal.text }] });
+  }
+
+  function apply() {
+    const s = session;
+    if (!s?.proposal) return;
+    const proposal = s.proposal;
+    setError(null);
+    startTransition(async () => {
+      const body = adapter.getBody();
+      // 頼んだあとで本文を触っていたら、元の中身を探し直す (見つからなければ入れない)
+      let { from, to } = s;
+      if (body.slice(from, to) !== s.original) {
+        const at = body.indexOf(s.original);
+        if (at < 0) {
+          setError("頼んだあとで本文のその部分が変わったので入れられません。もう一度選んで頼んでください");
+          return;
+        }
+        from = at;
+        to = at + s.original.length;
+      }
+      let map: Map<number, number>;
+      try {
+        map = await adapter.resolve(proposal.sources);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "出典にできませんでした");
+        return;
+      }
+      const dropped = proposal.sources.filter((x) => !map.has(x.no)).length;
+      const text = applyArticleNumbers(proposal.text, map);
+      if (!adapter.replace(from, to, text)) {
+        setError("いまは入れられません (AI の組み込みの最中など)");
+        return;
+      }
+      setSession(null);
+      setNote(
+        `本文に入れました。素材と見比べて確かめてから保存してください${dropped ? `（出典にできなかった素材 ${dropped} 件の ^[n] は外しました）` : ""}`
+      );
+    });
+  }
+
+  const proposal = session?.proposal ?? null;
+
+  return (
+    <section className="mt-3 rounded-lg border border-indigo-200 bg-indigo-50/40 p-3 text-sm" aria-label="AI に頼む">
+      <div className="flex items-center gap-1.5">
+        <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
+        <h2 className="text-xs font-semibold text-slate-700">AI に頼む（雑なメモを整える）</h2>
+      </div>
+      <p className="mt-1 text-[11px] text-slate-500">
+        本文に書きたいことを雑に書き、整えたい部分を選んでから押します（選ばなければ本文全体）。AI が素材で確かめ、^[n] を付けて文にします。1 回数円〜数十円（素材が多いほど高い）
+      </p>
+
+      {proposal && session && (
+        <div className="mt-2 rounded-md border border-slate-200 bg-white p-2">
+          <div className="mb-1 flex items-center justify-between text-[11px] text-slate-500">
+            <span>
+              案{session.rounds.length ? ` (${session.rounds.length + 1} 回目)` : ""} · {session.whole ? "本文全体" : `選んだ ${session.original.length} 字`}
+              {proposal.costUsd != null ? ` · 約 $${proposal.costUsd.toFixed(3)}` : ""}
+            </span>
+          </div>
+          <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-slate-800">{proposal.text}</pre>
+          {proposal.sources.length > 0 && (
+            <ul className="mt-1.5 space-y-0.5 border-t border-slate-100 pt-1.5 text-[11px] text-slate-500">
+              {proposal.sources.map((s) => (
+                <li key={s.no}>
+                  <span className="font-mono text-indigo-700">^[{s.no}]</span> {s.label}
+                </li>
+              ))}
+              <li className="text-slate-400">番号は入れるときに記事の出典の番号に直します（無い出典は足します）</li>
+            </ul>
+          )}
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={apply}
+              disabled={pending || disabled}
+              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-slate-900 text-xs text-white hover:bg-slate-800 disabled:opacity-50"
+            >
+              <Check className="h-3 w-3" />
+              {session.whole ? "本文を置き換える" : "選んだ部分を置き換える"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSession(null)}
+              disabled={pending}
+              className="inline-flex items-center gap-1 h-7 px-2 rounded-md text-xs text-slate-500 hover:bg-slate-100 disabled:opacity-50"
+            >
+              <X className="h-3 w-3" />
+              やめる
+            </button>
+          </div>
+        </div>
+      )}
+
+      <textarea
+        value={instruction}
+        onChange={(e) => setInstruction(e.target.value)}
+        rows={2}
+        maxLength={1000}
+        placeholder={proposal ? "直してほしいこと（例: 2 文目を削って / もっと短く）" : "指示（任意）例: 時系列に並べて"}
+        className="mt-2 w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-400"
+      />
+      <div className="mt-1 flex flex-wrap gap-1">
+        {EXAMPLES.map((ex) => (
+          <button
+            key={ex}
+            type="button"
+            onClick={() => setInstruction((v) => (v.trim() ? `${v.trim()}。${ex}` : ex))}
+            className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] text-slate-600 hover:bg-slate-50"
+          >
+            {ex}
+          </button>
+        ))}
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {proposal ? (
+          <button
+            type="button"
+            onClick={refine}
+            disabled={pending || disabled || !instruction.trim()}
+            className="inline-flex items-center gap-1 h-8 px-3 rounded-md bg-indigo-600 text-xs text-white hover:bg-indigo-700 disabled:opacity-50"
+          >
+            {pending ? <Loader2 className="h-3 w-3 animate-spin" /> : <RotateCcw className="h-3 w-3" />}
+            この指示で直す
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={start}
+            disabled={pending || disabled}
+            className="inline-flex items-center gap-1 h-8 px-3 rounded-md bg-indigo-600 text-xs text-white hover:bg-indigo-700 disabled:opacity-50"
+          >
+            {pending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
+            整える
+          </button>
+        )}
+        {pending && <span className="text-[11px] text-slate-500">AI が書いています…（数十秒）</span>}
+      </div>
+      {error && (
+        <p role="alert" className="mt-1.5 text-[11px] text-red-700">
+          {error}
+        </p>
+      )}
+      {note && (
+        <p role="status" className="mt-1.5 text-[11px] text-emerald-700">
+          {note}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** 作業台の記事のエディタ向け。出典は記事の出典 (無ければ未反映の出典を作り、番号を付ける) */
+export function StudioAiAssist({
+  dossierId,
+  articleId,
+  articleTitle,
+  sources,
+  action,
+}: {
+  dossierId: string;
+  articleId: string;
+  articleTitle: string;
+  sources: MaterialSourceRef[];
+  /** 差し替え口 (画面の確認で架空の案を返すときだけ) */
+  action?: typeof studioAssistAction;
+}) {
+  const studio = useStudio();
+  const editor = studio?.editor ?? null;
+  const api = () => studio?.apiRef.current ?? null;
+  const adapter: AssistAdapter = {
+    getSelection: () => api()?.getSelection() ?? { from: 0, to: 0, text: "" },
+    getBody: () => editor?.body ?? "",
+    replace: (from, to, text) => {
+      const ok = api()?.replaceRange(from, to, text) ?? false;
+      if (ok) studio?.showPane("body");
+      return ok;
+    },
+    citations: () => sources.flatMap((s) => (s.sourceNo != null ? [{ no: s.sourceNo, assetId: s.assetId }] : [])),
+    async resolve(used) {
+      const map = new Map<number, number>();
+      for (const u of used) {
+        if (!u.assetId) continue;
+        const source = pickMaterialSource({ asset: { id: u.assetId }, excerpt: "" }, sources);
+        if (source?.sourceNo != null) {
+          map.set(u.no, source.sourceNo);
+          continue;
+        }
+        const id = source?.id ?? (await addAssetToArticleAction(articleId, u.assetId, { label: u.label })).id;
+        const no = api()?.sourceNoFor(id);
+        if (no != null) map.set(u.no, no);
+      }
+      return map;
+    },
+  };
+  return (
+    <AiAssistPanel
+      dossierId={dossierId}
+      articleTitle={articleTitle}
+      adapter={adapter}
+      disabled={!editor || editor.saving || editor.merging}
+      {...(action ? { action } : {})}
+    />
+  );
+}
