@@ -51,6 +51,10 @@
     {
       "path": "/api/cron/article-tweets",
       "schedule": "5,20,35,50 * * * *"
+    },
+    {
+      "path": "/api/cron/gallery-ids",
+      "schedule": "1-56/5 * * * *"
     }
   ]
 }

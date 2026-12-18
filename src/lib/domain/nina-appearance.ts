@@ -25,6 +25,16 @@ export async function clearNinaAbsentIfLinking(tx: TransactionClient, assetId: s
 }
 
 /**
+ * 「出ていない」を取り消すときに、押す前の状態へ戻すための控え (ギャラリーの「写っていない」の取り消し)。
+ * 外した坂井新奈の紐づきの roleLabel と、自動 (auto) から確認待ち (pending) に戻した顔の id
+ */
+export interface NinaAbsentUndo {
+  before: NinaAppearance;
+  removedRoleLabel: string | null;
+  pendedFaceIds: string[];
+}
+
+/**
  * 3 状態のどれかに置く。アセットが見えない (無い・クリアランス外) なら null。
  * 既に「出ている」ものを appears にしても roleLabel は変えない (「author」を「出演」で潰さない)
  */
@@ -34,6 +44,25 @@ export async function setNinaAppearance(
   userId: string | null,
   clearance: string
 ): Promise<NinaAppearance | null> {
+  const r = await applyNinaAppearance(assetId, status, userId, clearance);
+  return r ? status : null;
+}
+
+/** 「出ていない」にして、取り消し用の控えを返す。見えないアセットなら null */
+export async function markNinaAbsent(
+  assetId: string,
+  userId: string | null,
+  clearance: string
+): Promise<NinaAbsentUndo | null> {
+  return applyNinaAppearance(assetId, "absent", userId, clearance);
+}
+
+async function applyNinaAppearance(
+  assetId: string,
+  status: NinaAppearance,
+  userId: string | null,
+  clearance: string
+): Promise<NinaAbsentUndo | null> {
   const result = await withClearance(clearance, async (tx) => {
     // bot の ✅ / ❌ と画面の操作が同時に来ても両方立たないよう、Asset の行をロックしてから読む。
     // RLS 下なので見えない行は 0 件になる
@@ -45,6 +74,8 @@ export async function setNinaAppearance(
     });
     const before = ninaAppearanceOf(asset);
     const link = asset.entities[0];
+    let removedRoleLabel: string | null = null;
+    let pendedFaceIds: string[] = [];
 
     if (status === "appears") {
       if (!link) {
@@ -60,36 +91,87 @@ export async function setNinaAppearance(
         if (status === "unchecked") throw new NinaAuthorConflictError();
       } else {
         await tx.assetEntity.deleteMany({ where: { assetId, entityId: NINA_ENTITY_ID } });
+        removedRoleLabel = link.roleLabel ?? "";
       }
     }
     if (status !== "appears") {
       // 顔認識 (#384) が坂井新奈として自動で付けた顔は、人が「出ていない」「未確認」にしたら確認待ちに戻す
       // (タグは上で外れているのに auto のまま残ると、「自動で付けた = タグがある」が崩れる)
-      await tx.faceDetection.updateMany({
+      const auto = await tx.faceDetection.findMany({
         where: { assetId, predictedEntityId: NINA_ENTITY_ID, status: "auto" },
-        data: { status: "pending" },
+        select: { id: true },
       });
+      pendedFaceIds = auto.map((f) => f.id);
+      if (pendedFaceIds.length > 0) {
+        await tx.faceDetection.updateMany({ where: { id: { in: pendedFaceIds } }, data: { status: "pending" } });
+      }
     }
-        const ninaAbsent = status === "absent";
+    const ninaAbsent = status === "absent";
     if (asset.ninaAbsent !== ninaAbsent) {
       await tx.asset.update({ where: { id: assetId }, data: { ninaAbsent, updatedById: userId } });
     }
-    return { before };
+    return { before, removedRoleLabel, pendedFaceIds };
   });
   if (!result) return null;
+  if (result.before !== status) await afterAppearanceChanged(assetId, userId, result.before, status);
+  return result;
+}
 
-  if (result.before !== status) {
-    await logAudit({
-      actorId: userId,
-      action: "asset.nina_appearance",
-      targetType: "Asset",
-      targetId: assetId,
-      metadata: { from: result.before, to: status },
+/**
+ * `markNinaAbsent` を取り消す。押す前の状態 (紐づきの roleLabel・自動の顔) に戻す。
+ * 控えはクライアントから戻ってくるので信用しない: 顔はこのアセットの、坂井新奈と推定して今も確認待ちのものだけを自動に戻す。
+ * その間に人が「出ていない」以外へ変えていたら何もしない。見えないアセットなら null
+ */
+export async function undoNinaAbsent(
+  assetId: string,
+  undo: NinaAbsentUndo,
+  userId: string | null,
+  clearance: string
+): Promise<NinaAppearance | null> {
+  const result = await withClearance(clearance, async (tx) => {
+    const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Asset" WHERE id = ${assetId} FOR UPDATE`;
+    if (locked.length === 0) return null;
+    const asset = await tx.asset.findUniqueOrThrow({
+      where: { id: assetId },
+      select: { ninaAbsent: true, entities: { where: { entityId: NINA_ENTITY_ID }, select: { entityId: true } } },
     });
-    // Drive のバックアップに出演の状態も載っているので更新する (updateAsset と同じく非同期)
-    backupAssetToDrive(assetId).catch((err) => console.error("Asset backup to Drive failed:", err));
-  }
-  return status;
+    const now = ninaAppearanceOf(asset);
+    if (now !== "absent" || undo.before === "absent") return { from: now, to: now };
+
+    if (undo.removedRoleLabel !== null && asset.entities.length === 0) {
+      await tx.assetEntity.createMany({
+        data: [{ assetId, entityId: NINA_ENTITY_ID, roleLabel: undo.removedRoleLabel || null }],
+        skipDuplicates: true,
+      });
+    }
+    if (undo.pendedFaceIds.length > 0) {
+      await tx.faceDetection.updateMany({
+        where: { id: { in: undo.pendedFaceIds.slice(0, 500) }, assetId, predictedEntityId: NINA_ENTITY_ID, status: "pending" },
+        data: { status: "auto" },
+      });
+    }
+    await tx.asset.update({ where: { id: assetId }, data: { ninaAbsent: false, updatedById: userId } });
+    const after = await tx.asset.findUniqueOrThrow({
+      where: { id: assetId },
+      select: { ninaAbsent: true, entities: { where: { entityId: NINA_ENTITY_ID }, select: { entityId: true } } },
+    });
+    return { from: now, to: ninaAppearanceOf(after) };
+  });
+  if (!result) return null;
+  if (result.from !== result.to) await afterAppearanceChanged(assetId, userId, result.from, result.to);
+  return result.to;
+}
+
+async function afterAppearanceChanged(assetId: string, userId: string | null, from: NinaAppearance, to: NinaAppearance) {
+  await logAudit({
+    actorId: userId,
+    action: "asset.nina_appearance",
+    targetType: "Asset",
+    targetId: assetId,
+    metadata: { from, to },
+  });
+  // Drive のバックアップに出演の状態も載っているので更新する (updateAsset と同じく非同期)
+  backupAssetToDrive(assetId).catch((err) => console.error("Asset backup to Drive failed:", err));
 }
 
 export interface ClipMedia {

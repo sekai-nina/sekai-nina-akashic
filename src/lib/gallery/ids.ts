@@ -4,7 +4,8 @@ import { readGalleryIds } from "@/lib/gallery/items";
 import { getSceneClipAssetIds } from "@/lib/gallery/scene-clip-assets";
 
 /**
- * 絞り込みごとの id の一覧 (ギャラリーの一覧とスライドショーで共有)。5 分覚えておく。
+ * 絞り込みごとの id の一覧 (ギャラリーの一覧とスライドショーで共有)。4 分で古くなり、5 分ごとの cron
+ * (`/api/cron/gallery-ids`) がよく開く絞り込みを読み直しておく。
  *
  * 一覧の条件 (人物タグ・顔認識の EXISTS) は、DB のキャッシュが冷えていると FaceDetection (顔の埋め込みで行が大きい)・
  * AssetEntity・Asset を読みに行って 5〜10 秒かかる (2026-12-18 の計測)。ページを開くたびに払わないよう、ここで覚える。
@@ -22,7 +23,8 @@ const cachedIds = unstable_cache(
     });
   },
   ["gallery-ids"],
-  { revalidate: 300 }
+  // cron (5 分ごと) より短くして、cron が読むたびに裏で作り直させる
+  { revalidate: 240 }
 );
 
 export function getGalleryIds(clearance: string, filter: GalleryFilter): Promise<string[]> {
