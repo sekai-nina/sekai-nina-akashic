@@ -115,7 +115,7 @@ python scripts/video-scene-worker.py --refs /path/to/refs-full.npz --max-jobs 1 
 
 ギャラリーは坂井新奈の顔を見るためのもので、3 分を超える動画（番組・配信）は大半の時間に本人が映っていない。そこで、場面の切り抜き（mp4）を非公開 R2 に写した動画は、ギャラリーでは元動画の 1 枚の代わりに**切り抜きを場面の順に並べる**（タイルの印は「切り抜き」）。ビューアの「元動画を開く」で `/video-scenes/:assetId?t=<場面の開始秒>` に飛ぶ。「詳細」と企画への追加は元動画のアセットに対して行う。
 
-- 写すのは `pnpm cli:scene-clips`（`src/cli/prepare-scene-clips.ts`。既定は下見、`--apply` で写す）。対象はギャラリーに出る動画（坂井新奈の人物タグとサムネイルがある）の、ready の分析の場面の切り抜き mp4 と、その表紙のスクショの縮小（`thumb-S…`、640px）。作り直さずに Drive から落として R2 の `scenes/<VideoSceneFile の id>.mp4|jpg` に PUT し、`VideoSceneFile.playbackKey` を書く。Vercel は通らない
+- 写すのは `pnpm cli:scene-clips`（`src/cli/prepare-scene-clips.ts`。既定は下見、`--apply` で写す）。対象はギャラリーに出る動画（坂井新奈の人物タグとサムネイルがある）の、ready の分析の場面の切り抜き mp4 と、その表紙のスクショの縮小（`thumb-S…`、640px）。作り直さずに Drive から落として R2 の `scenes/<VideoSceneFile の id>-<Drive のファイル ID>.mp4|jpg` に PUT し（分析し直すと同じ slot の行に別の Drive ファイルが入るので、行の id だけの key だと古い切り抜きを使い回してしまう。2026-12-19 までに写したものは `scenes/<id>.mp4|jpg`）、`VideoSceneFile.playbackKey` を書く。Vercel は通らない
 - バケットは動画の再生用コピーと同じ `R2_VIDEO_BUCKET_NAME`。配るときは `withClearance` で読めた行にだけ 6 時間の署名付き URL を付ける（`src/lib/gallery/items.ts`）。key は画面に渡さない
 - 毎日の実行は `deploy/video-playback.service` の 2 つ目の `ExecStart`（再生用コピーの後）。新しい場面は翌日の 04:30 JST ごろに写る。写す前の動画はギャラリーで元動画のまま出る
 - 写せなかった（Drive に無い・200 MB 超）ものは `playbackError` を書いて外す（`--retry-failed` でやり直す）。Drive の認証切れ・流量制限・5xx は書かずに次回へ回す
