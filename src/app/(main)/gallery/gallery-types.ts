@@ -10,6 +10,11 @@ export interface GalleryItem {
   storageProvider: string | null;
   /** 動画の再生用コピー (非公開 R2) の署名付き URL。無ければ Drive で再生する */
   playbackUrl: string | null;
+  /**
+   * スライドショーを PC で流すときの大きい画像 (長い辺 1920px、非公開 R2 の署名付き URL)。スライドショーの API だけが付ける。
+   * まだ作っていない画像では 404 になるので、読めなければ thumbnailUrl に戻す
+   */
+  largeUrl?: string | null;
   /** 長い動画の場面の切り抜きなら、元動画の中での位置 (秒) */
   clip: { startSec: number; endSec: number } | null;
   canonicalDate: string | null;

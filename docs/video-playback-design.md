@@ -48,7 +48,7 @@ pnpm cli:video-playback --apply               # 全部置く (--limit N / --asse
 
 ## 毎日の自動実行（sekai の `video-playback.timer`）
 
-後から入った動画は、`sekai` のユーザーユニットが毎日 04:30 JST ごろ（最大 10 分ずらす）に `--gallery --apply --heartbeat --concurrency 1` で置く。対象はギャラリーに出る 100 MB 以下の動画と、坂井新奈のトークの音声（下の「スライドショー」の音声）。同じユニットの 2 つ目の `ExecStart` で、長い動画の場面の切り抜きも写す（`pnpm cli:scene-clips --apply`。[動画の場面の設計](./video-scenes-design.md#ギャラリーで切り抜きを見せる)）。
+後から入った動画は、`sekai` のユーザーユニットが毎日 04:30 JST ごろ（最大 10 分ずらす）に `--gallery --apply --heartbeat --concurrency 1` で置く。対象はギャラリーに出る 100 MB 以下の動画と、坂井新奈のトークの音声（下の「スライドショー」の音声）。3 つ目の `ExecStart` で、スライドショーの大きい画像も足りない分だけ作る（`pnpm cli:large-images --apply --concurrency 2`）。2 つ目の `ExecStart` で、長い動画の場面の切り抜きも写す（`pnpm cli:scene-clips --apply`。[動画の場面の設計](./video-scenes-design.md#ギャラリーで切り抜きを見せる)）。
 
 - ユニットは `deploy/video-playback.service` / `.timer`（`~/.config/systemd/user/` に置く）。コードは専用のチェックアウト `~/akashic-video-playback`（`main`）、Node は nvm の v22.23.0
 - 鍵は `~/.config/akashic-video-playback/playback.env`（0600）。`DIRECT_URL`（`akashic_cli`。DDL 不可）・`DATABASE_URL`（`app_runtime`。ハートビートの `Job` を書く）・`R2_*` と `R2_VIDEO_BUCKET_NAME`・Drive は場面ワーカーと同じ `drive.readonly` の OAuth（`~/.config/akashic-video-scenes/drive-readonly.json` の値。読むだけで足りる）
@@ -82,7 +82,7 @@ cd ~/akashic-video-playback && git pull --ff-only && PATH=~/.nvm/versions/node/v
 - **並び**: 順番（一覧と同じ）かランダム。1 周 = 絞り込みに入るアセットすべてで、最後まで行ったら最初へ、ランダムは全件を回ってから混ぜ直す（周の最後と次の周の最初が同じにならない）。周の変わり目で id を読み直すので、流している間に増えたものは次の周から入る。決め方は `src/lib/gallery/slideshow.ts`（純粋・テストあり）
 - **読み方**: `GET /api/gallery/slideshow?<一覧と同じ絞り込み>[&audio=1]` で id だけをすべて取り（約 4,500 件で 130 KB。RLS をバイパスし `classificationFilterSql` で明示して絞る手書きの EXISTS。0.1〜0.6 秒。5 分キャッシュ）、中身は `?ids=` で 8 件ずつ閲覧者の RLS を通して読む。署名付き URL は使う直前に付くので 6 時間の期限に当たらない
 - **流し方**: 画像は 4〜30 秒（既定 8 秒）で次へ。動画・音声は最後まで再生して次へ。長いものは上限（既定 5 分。1 分〜最後まで）で打ち切る。次のものは最初の 1 コマが出せるまで読んでから重ねて切り替える（黒い画面を挟まない。12 秒で読めなければ飛ばす）
-- **メディア**: 画像は公開 R2 のサムネイル（640px）、動画・音声は非公開 R2 の再生用コピーだけ。Drive の中継（`/api/drive-image`）は使わないので、流しっぱなしでも Vercel の転送量は増えない。再生用コピーの無い動画・音声は飛ばす
+- **メディア**: 画像はスマホでは公開 R2 のサムネイル（640px）、PC では非公開 R2 の大きい画像（長い辺 1920px の webp、`images/large/<assetId>.webp`、署名付き URL）。大きい画像は `pnpm cli:large-images --apply` が R2 に無いものだけ作る（置いたかは DB に持たない）。まだ無い画像は 404 になり、その場でサムネイルに戻す。動画・音声は非公開 R2 の再生用コピーだけ。Drive の中継（`/api/drive-image`）は使わないので、流しっぱなしでも Vercel の転送量は増えない。再生用コピーの無い動画・音声は飛ばす
 - **先読みと解放**: 画像 2 枚・動画か音声 1 本まで。`<video>` 3 つ・`<audio>` 2 つを使い回し（`slideshow-media.ts`）、使い終わったら src を外して手放す。戻れる履歴は 50 件。何時間流しても要素・バッファ・手元の項目は増えない
 - **音声**（設定の「音声も流す」）: 顔認識・種類の絞り込みは掛けず、エンティティ（坂井新奈・トークなど）だけで絞る。画面には、最後に見せた画像・動画をぼかして敷き、真ん中に音符・タイトル・日付を出す。流れるのは再生用コピーのある音声だけで、置くのは**坂井新奈のトーク**（`pnpm cli:video-playback --audio`、毎日の `--gallery` にも入る）: 坂井新奈が書き手（`author`）・タグ「トーク」・文字起こしが空でないもの。AAC はそのまま faststart の m4a に詰め直し（`audio/sha256/<sha>.m4a`、`audio/mp4`）、それ以外は AAC 128 kbps に作り直す
   - 2026-12-18 時点: 坂井新奈タグの音声 52 件のうち 43 件を置いた（約 40 MB）。外したのは、ほかのメンバーと出たラジオ番組の全体 8 件（タグ「ラジオ」、書き手が付かない）と、声の入っていないトーク 1 件（2026-01-03 13:17。14 秒で文字起こしが空、Whisper は無音の決まり文句しか返さない）
