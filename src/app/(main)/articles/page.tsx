@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArticleType } from "@prisma/client";
 import { auth } from "@/lib/auth";
+import { StudioListTabs } from "@/components/studio-list-tabs";
 import { listArticles, getArticleStats, ARTICLE_PAGE_SIZE } from "@/lib/domain/articles";
 import { ARTICLE_FLAG_LABELS, ARTICLE_REVIEW_LABELS, ARTICLE_TYPE_LABELS, formatDate } from "@/lib/utils";
 
@@ -47,6 +48,7 @@ export default async function ArticlesPage({
 
   return (
     <div className="max-w-5xl mx-auto">
+      <StudioListTabs />
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">記事</h1>
         <p className="text-slate-500 text-sm mt-1">
