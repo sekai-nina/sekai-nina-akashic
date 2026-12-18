@@ -32,6 +32,10 @@ export interface StudioMergeInput {
 
 export interface StudioEditorApi {
   insertAtCursor(text: string): void;
+  /** 本文の今の選択範囲 (空なら from === to)。「AI に頼む」が整える部分を取る */
+  getSelection(): { from: number; to: number; text: string };
+  /** 本文の from〜to を置き換える (「AI に頼む」の案を入れる)。差し込み中は false */
+  replaceRange(from: number, to: number, text: string): boolean;
   /** 番号の無い未反映の出典に番号を付け、本文に ^[n] が無ければカーソル位置に入れる */
   numberSource(sourceId: string): void;
   /** 出典の番号を返す (番号の無い未反映の出典なら次の空き番号を付ける)。本文には入れない */

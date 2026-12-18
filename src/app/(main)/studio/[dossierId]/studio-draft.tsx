@@ -7,6 +7,8 @@ import type { AiDraft } from "@/lib/article-workflow/templates/types";
 import { MAX_ARTICLE_CLEARANCE } from "@/lib/meetgreet/config";
 import { MarkdownEditor, type MarkdownEditorHandle } from "@/app/(main)/articles/[shortId]/edit/markdown-editor";
 import { previewDossierDraftAction, saveDossierArticleAction } from "@/app/(main)/dossiers/[id]/article/actions";
+import { AiAssistPanel, type AssistAdapter } from "./ai-assist";
+import type { studioAssistAction } from "./actions";
 
 /**
  * 作業台の下書き (段階 3)。本文を AI が書くテンプレート (スナップ・状況つき・おでかけ・物) の新規作成で、
@@ -17,7 +19,8 @@ import { previewDossierDraftAction, saveDossierArticleAction } from "@/app/(main
  * 3. 「この本文で記事を作る」。直した本文を下書きとして保存に渡す (指紋は出典だけを見る)。
  *    「素材と見比べて確かめた」を付けると「AI 書きたて（未確認）」にしない
  *
- * 下書きは端末 (localStorage) に控え、開き直しても消えない (AI の費用を払い直さない)。作ったら消す
+ * 下書きは端末 (localStorage) に控え、開き直しても消えない (AI の費用を払い直さない)。作ったら消す。
+ * エディタの下の「AI に頼む」で、手で書いたメモを素材と脚注で整えさせられる (番号はこの下書きの出典の番号)
  */
 
 type Saved = {
@@ -50,6 +53,7 @@ export function StudioDraft({
   actions?: {
     preview: typeof previewDossierDraftAction;
     save: (...args: Parameters<typeof saveDossierArticleAction>) => ReturnType<typeof saveDossierArticleAction>;
+    assist?: typeof studioAssistAction;
   };
 }) {
   const [pending, startTransition] = useTransition();
@@ -168,6 +172,24 @@ export function StudioDraft({
   const preview = saved?.preview ?? null;
   const sources = preview?.newSources ?? [];
   const draftMeta = preview?.aiDraft;
+  // 「AI に頼む」の対象: この下書きのエディタ。出典は下書きの出典 (同じアセットの番号に直す。無ければ ^[n] を外す)
+  const assistAdapter: AssistAdapter = {
+    getSelection: () => editorRef.current?.getSelection() ?? { from: 0, to: 0, text: "" },
+    getBody: () => saved?.body ?? "",
+    replace: (from, to, text) => {
+      if (!editorRef.current) return false;
+      editorRef.current.replaceRange(from, to, text);
+      return true;
+    },
+    citations: () => sources.map((s) => ({ no: s.sourceNo, assetId: s.assetId })),
+    resolve: async (used) =>
+      new Map(
+        used.flatMap((u) => {
+          const hit = u.assetId ? sources.find((s) => s.assetId === u.assetId) : undefined;
+          return hit ? [[u.no, hit.sourceNo] as const] : [];
+        })
+      ),
+  };
 
   return (
     <div className="space-y-3">
@@ -263,6 +285,14 @@ export function StudioDraft({
             candidates={[]}
             knownSourceNos={sources.map((s) => s.sourceNo)}
             className="min-h-[24rem]"
+          />
+
+          <AiAssistPanel
+            dossierId={dossierId}
+            articleTitle={preview.title}
+            adapter={assistAdapter}
+            disabled={pending}
+            {...(actions.assist ? { action: actions.assist } : {})}
           />
 
           {saved.body.includes("{{場所:") && (

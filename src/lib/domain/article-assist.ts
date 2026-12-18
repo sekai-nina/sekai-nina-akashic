@@ -1,0 +1,178 @@
+/**
+ * 作業台の「AI に頼む」(人のメモを素材と脚注で整える) のサーバー側。DB の記事には書かない (費用はかかる)。
+ * 組み立て・番号の変換は `src/lib/article-workflow/assist.ts` (純粋関数)。
+ *
+ * - 全テンプレートで使う。テンプレートが本文を機械で組む型 (言葉・ミーグリなど) でも、素材を外部の AI に出すので
+ *   企画の機密は `MAX_EXTERNAL_AI_CLEARANCE` 以下に限る (アセットは `loadRenderInput` が記事に載せられるものに絞る)
+ * - モデルは組み込みと同じ (`ARTICLE_MERGE_AI_MODEL`)。部分の書き直しで、人が見比べてから入れる
+ */
+
+import { ARTICLE_TEMPLATE_LABELS } from "@/lib/utils";
+import { MAX_EXTERNAL_AI_CLEARANCE } from "@/lib/meetgreet/config";
+import { classifyMaterials, numberSources } from "@/lib/article-workflow/render";
+import { buildMaterialsText } from "@/lib/article-workflow/materials";
+import { getTemplate } from "@/lib/article-workflow/templates";
+import { TemplateInputError } from "@/lib/article-workflow/errors";
+import {
+  ARTICLE_AI_FEATURE,
+  ARTICLE_MERGE_AI_MODEL,
+  ArticleAiError,
+  generateArticleDraft,
+  isArticleAiConfigured,
+} from "@/lib/article-workflow/llm";
+import {
+  MAX_ROUNDS,
+  MAX_TARGET_CHARS,
+  buildAssistPrompt,
+  finishAssistText,
+  toAssistCitations,
+  type AssistRound,
+} from "@/lib/article-workflow/assist";
+import { recordUsage } from "@/lib/costs/usage";
+import { EXTERNAL_AI_OK } from "./dossier-materials";
+import { loadRenderInput } from "./dossier-article";
+import { getDossierArticleWorkflow } from "./dossier-article-workflow";
+import type { ActingUser } from "./article-workflow";
+import { logAudit } from "./audit";
+
+export interface AssistRequest {
+  /** 整える部分 (本文の番号のまま) */
+  target: string;
+  /** 本文全体 (文脈) */
+  body: string;
+  /** 本文全体を頼んでいる */
+  whole: boolean;
+  articleTitle: string;
+  instruction: string;
+  /** これまでの案と指示 (素材の番号のまま。前の返り値をそのまま渡す) */
+  rounds: AssistRound[];
+  /** 本文 (target・body) にある番号と、それが指すアセット (記事の出典 / 下書きの出典) */
+  citations: { no: number; assetId: string | null }[];
+}
+
+export type AssistResult =
+  | {
+      ok: true;
+      /** 案 (素材の番号 `^[n]` と、本文に元からあった番号 `^[E<k>]`) */
+      text: string;
+      /** 案で使った素材の番号と、そのアセット (画面が記事の番号に直す) */
+      sources: { no: number; assetId: string | null; label: string }[];
+      model: string;
+      costUsd: number | null;
+    }
+  | { ok: false; error: string };
+
+const fail = (error: string): AssistResult => ({ ok: false, error });
+
+export async function assistArticleText(user: ActingUser, dossierId: string, req: AssistRequest): Promise<AssistResult> {
+  const target = String(req.target ?? "");
+  if (!target.trim()) return fail("整える部分が空です。本文にメモを書いてください");
+  if (target.length > MAX_TARGET_CHARS) return fail(`一度に頼めるのは ${MAX_TARGET_CHARS} 字までです。部分を選んで頼んでください`);
+  if (!isArticleAiConfigured()) return fail("AI が使えません (ANTHROPIC_API_KEY が未設定です)");
+
+  const workflow = await getDossierArticleWorkflow(user, dossierId);
+  if (!workflow) return fail("企画が見つかりません");
+  if (!workflow.editable) return fail("この企画を編集する権限がありません");
+  const { dossier } = workflow;
+  if (!EXTERNAL_AI_OK.has(dossier.classification)) {
+    return fail(`企画が ${dossier.classification} なので AI に渡せません (${MAX_EXTERNAL_AI_CLEARANCE} 以下のみ)`);
+  }
+  // 素材の読み方はテンプレートに依らない (本文全文を読む)。未設定なら AI テンプレートの既定で読む
+  const template = getTemplate(workflow.template ?? "attribute") ?? getTemplate("attribute")!;
+  let input;
+  try {
+    ({ input } = await loadRenderInput(user, dossier, template, { withTexts: true }));
+  } catch (e) {
+    if (e instanceof TemplateInputError) return fail(e.message);
+    throw e;
+  }
+
+  const { blogs, talks } = classifyMaterials(input.assets);
+  const { sources } = numberSources(blogs, talks);
+  const materials = buildMaterialsText(input);
+  const byAsset = new Map<string, number>();
+  for (const s of sources) if (s.assetId && !byAsset.has(s.assetId)) byAsset.set(s.assetId, s.sourceNo);
+  // 本文の番号 → 素材の番号 (同じアセットの素材があるもの)。無いものは E を付けて残させる
+  const toMaterial = new Map<number, number>();
+  const kept = new Set<number>();
+  for (const c of Array.isArray(req.citations) ? req.citations : []) {
+    const no = Number(c?.no);
+    if (!Number.isInteger(no) || no < 1) continue;
+    const m = typeof c.assetId === "string" ? byAsset.get(c.assetId) : undefined;
+    if (m !== undefined) toMaterial.set(no, m);
+    else kept.add(no);
+  }
+  // 本文にあるのに対応の来なかった番号も残させる
+  for (const [, n] of `${target}\n${req.body ?? ""}`.matchAll(/\^\[(\d+)\]/g)) {
+    if (!toMaterial.has(Number(n))) kept.add(Number(n));
+  }
+
+  const rounds = (Array.isArray(req.rounds) ? req.rounds : [])
+    .slice(-MAX_ROUNDS)
+    .map((r) => ({ instruction: String(r?.instruction ?? "").slice(0, 1000), result: String(r?.result ?? "").slice(0, MAX_TARGET_CHARS * 2) }));
+  const prompt = buildAssistPrompt({
+    templateLabel: workflow.template ? ARTICLE_TEMPLATE_LABELS[workflow.template] : null,
+    articleTitle: String(req.articleTitle ?? "").slice(0, 200) || dossier.title,
+    materialsText: materials.text,
+    body: toAssistCitations(String(req.body ?? ""), toMaterial),
+    target: toAssistCitations(target, toMaterial),
+    whole: req.whole === true,
+    instruction: String(req.instruction ?? "").slice(0, 1000),
+    rounds,
+  });
+
+  let generated;
+  try {
+    generated = await generateArticleDraft(
+      { ...prompt, included: materials.included, truncated: materials.truncated },
+      ARTICLE_MERGE_AI_MODEL
+    );
+  } catch (e) {
+    if (e instanceof ArticleAiError) return fail(e.message);
+    throw e;
+  }
+
+  let costUsd: number | null = null;
+  try {
+    const recorded = await recordUsage({
+      provider: "anthropic",
+      model: generated.model,
+      feature: ARTICLE_AI_FEATURE,
+      inputTokens: generated.usage.inputTokens,
+      cachedInputTokens: generated.usage.cachedInputTokens,
+      outputTokens: generated.usage.outputTokens,
+      requests: 1,
+    });
+    costUsd = recorded.costUsd;
+  } catch (e) {
+    console.error("[article-assist] recordUsage failed", e);
+  }
+  await logAudit({
+    actorId: user.id,
+    action: "dossier.article.ai_assist",
+    targetType: "Dossier",
+    targetId: dossierId,
+    metadata: {
+      template: workflow.template,
+      model: generated.model,
+      ...generated.usage,
+      costUsd,
+      targetChars: target.length,
+      whole: req.whole === true,
+      round: rounds.length + 1,
+    },
+  }).catch((e: unknown) => console.error("[article-assist] logAudit failed", e));
+
+  const done = finishAssistText(generated.draft.body, new Set(sources.map((s) => s.sourceNo)), kept);
+  if (!done.text.trim()) return fail("AI が何も返しませんでした。指示を変えてやり直してください");
+  return {
+    ok: true,
+    text: done.text,
+    sources: done.used.map((no) => {
+      const s = sources.find((x) => x.sourceNo === no)!;
+      return { no, assetId: s.assetId, label: s.label };
+    }),
+    model: generated.model,
+    costUsd,
+  };
+}

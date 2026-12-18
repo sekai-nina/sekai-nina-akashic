@@ -111,6 +111,8 @@ export function ArticleEditor({
     articleId: string;
     /** 右の欄の「AI・準備」タブの中身 */
     side: ReactNode;
+    /** 本文のエディタのすぐ下 (編集タブのとき)。「AI に頼む」 */
+    belowBody?: ReactNode;
   };
 }) {
   const studioCtx = useStudio();
@@ -251,6 +253,15 @@ export function ArticleEditor({
       insertAtCursor(text) {
         setTab("edit");
         editorRef.current?.insertAtCursor(text);
+      },
+      getSelection() {
+        return editorRef.current?.getSelection() ?? { from: 0, to: 0, text: "" };
+      },
+      replaceRange(from, to, text) {
+        if (latest.current.merge || !editorRef.current) return false;
+        setTab("edit");
+        editorRef.current.replaceRange(from, to, text);
+        return true;
       },
       numberSource(id) {
         latest.current.numberSource(id);
@@ -508,6 +519,7 @@ export function ArticleEditor({
           ref={editorRef}
           onCursorFootnote={studio ? (no) => studioCtx?.setActiveNo(no) : undefined}
         />
+        {studio?.belowBody && <div className={cn(tab !== "edit" && "hidden")}>{studio.belowBody}</div>}
 
         {tab === "preview" && (
           <div>

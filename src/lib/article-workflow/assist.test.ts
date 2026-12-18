@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { applyArticleNumbers, buildAssistPrompt, finishAssistText, toAssistCitations } from "./assist";
+
+describe("toAssistCitations", () => {
+  it("同じアセットの素材があれば素材の番号に、無ければ E を付ける", () => {
+    const map = new Map([[1, 3]]);
+    expect(toAssistCitations("焼肉を食べた^[1]。帰りに雨^[2]", map)).toBe("焼肉を食べた^[3]。帰りに雨^[E2]");
+  });
+});
+
+describe("finishAssistText", () => {
+  it("素材に無い番号を落とし、残した E は本文にあった番号だけ残す。使った素材の番号を返す", () => {
+    const r = finishAssistText("\n- 食べた^[3]^[9]\n- 雨^[E2]^[E7]  \n", new Set([1, 3]), new Set([2]));
+    expect(r).toEqual({ text: "- 食べた^[3]\n- 雨^[E2]", used: [3] });
+  });
+});
+
+describe("applyArticleNumbers", () => {
+  it("素材の番号を記事の番号に、E を元の番号に直す。直せない番号は落とす", () => {
+    expect(applyArticleNumbers("a^[3] b^[E2] c^[5]", new Map([[3, 4]]))).toBe("a^[4] b^[2] c");
+  });
+});
+
+describe("buildAssistPrompt", () => {
+  const base = {
+    templateLabel: "スナップ",
+    articleTitle: "焼肉",
+    materialsText: "# 素材\n^[1] ブログ",
+    body: "リード\n\nメモ: 焼肉たべた",
+    target: "メモ: 焼肉たべた",
+    whole: false,
+    instruction: "",
+    rounds: [],
+  };
+
+  it("選んだ部分だけなら本文全体を文脈として渡し、指示が無ければその旨を書く", () => {
+    const p = buildAssistPrompt(base);
+    expect(p.system).toHaveLength(2);
+    expect(p.user).toContain("## 本文全体 (文脈。ここは書き直さない)");
+    expect(p.user).toContain("## 整える部分 (人のメモ)\n\nメモ: 焼肉たべた");
+    expect(p.user).toContain("(指示なし。メモを記事の文に整える)");
+  });
+
+  it("本文全体なら文脈を重ねず、前の案と指示を順に渡す", () => {
+    const p = buildAssistPrompt({
+      ...base,
+      whole: true,
+      target: base.body,
+      instruction: "もっと短く",
+      rounds: [{ instruction: "", result: "坂井新奈は焼肉を食べた^[1]" }],
+    });
+    expect(p.user).not.toContain("本文全体 (文脈");
+    expect(p.user).toContain("## 1 回目にあなたが返した案\n\n坂井新奈は焼肉を食べた^[1]");
+    expect(p.user).toContain("## 今回の指示 (前の案を、この指示で直す)\n\nもっと短く");
+  });
+});

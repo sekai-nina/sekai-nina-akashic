@@ -38,6 +38,10 @@ export interface MarkdownEditorHandle {
   insertAtCursor: (text: string) => void;
   /** 本文の pos (先頭からの文字数) に入れ、入れた末尾にカーソルを置いて見せる (作業台の章への差し込み) */
   insertAt: (pos: number, text: string) => void;
+  /** 今の選択範囲 (空なら from === to)。エディタから外れても最後の選択が残る */
+  getSelection: () => { from: number; to: number; text: string };
+  /** from〜to を text に置き換え、置き換えた範囲を選んで見せる (作業台の「AI に頼む」) */
+  replaceRange: (from: number, to: number, text: string) => void;
 }
 
 /**
@@ -157,6 +161,22 @@ export function MarkdownEditor({
   }, [value]);
 
   useImperativeHandle(ref, () => ({
+    getSelection() {
+      const view = viewRef.current;
+      if (!view) return { from: 0, to: 0, text: "" };
+      const { from, to } = view.state.selection.main;
+      return { from, to, text: view.state.sliceDoc(from, to) };
+    },
+    replaceRange(from: number, to: number, text: string) {
+      const view = viewRef.current;
+      if (!view) return;
+      const len = view.state.doc.length;
+      const a = Math.max(0, Math.min(from, len));
+      const b = Math.max(a, Math.min(to, len));
+      view.dispatch({ changes: { from: a, to: b, insert: text }, selection: { anchor: a, head: a + text.length }, scrollIntoView: true, userEvent: "input" });
+      touched.current = true;
+      requestAnimationFrame(() => view.focus());
+    },
     insertAt(pos: number, text: string) {
       const view = viewRef.current;
       if (!view) return;

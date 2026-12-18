@@ -11,6 +11,8 @@ import type { CandidateGroup } from "@/lib/meetgreet/candidates";
 import type { RepoTweetStatus, TextType } from "@prisma/client";
 import { addAssetItem } from "@/lib/domain/dossiers";
 import { NINA_ENTITY_ID } from "@/lib/nina";
+import { assistArticleText, type AssistRequest, type AssistResult } from "@/lib/domain/article-assist";
+import { WorkflowInputError } from "@/lib/domain/article-workflow";
 import { withSession } from "@/lib/db";
 import { loadDossierForArticle, shapeDossierMaterials } from "@/lib/domain/dossier-materials";
 import { blogLabel, classifyMaterials, normalizeTweetUrl, quotedBlogs } from "@/lib/article-workflow/render";
@@ -24,7 +26,8 @@ import { listBlogQuoteProgress, QuoteInputError, startBlogQuoteDossier } from "@
  * タブを開いたときに引く (作業台の最初の描画を重くしない)。書き込みは既存の Action を使う
  * (企画に入れる `addAssetToDossierAction`・出典にする `addAssetToArticleAction`・クリップを移す `moveClipsAction`・
  * 候補を反映する ミーグリ / ライブの `applyMaterialsAction`)。
- * 例外は言葉記事の「抜粋」タブの `studioAddExcerptAction` と「次のブログへ」の `studioNextBlogAction`
+ * 例外は言葉記事の「抜粋」タブの `studioAddExcerptAction` と「次のブログへ」の `studioNextBlogAction`、
+ * 「AI に頼む」の `studioAssistAction` (記事には書かないが、AI の費用がかかる)
  */
 
 export interface StudioSearchItem {
@@ -272,4 +275,19 @@ export async function studioAddExcerptAction(
   invalidateDossiers();
   revalidatePath(`/studio/${dossierId}`, "layout");
   return { ok: true };
+}
+
+/**
+ * 「AI に頼む」: 人のメモ (選んだ部分か本文全体) を、素材と脚注で整えた案を返す (`src/lib/domain/article-assist.ts`)。
+ * 記事には書かない (案は画面がエディタに入れ、人が保存する)。費用がかかる
+ */
+export async function studioAssistAction(dossierId: string, req: AssistRequest): Promise<AssistResult> {
+  const user = await requireRole(["admin", "member"]);
+  try {
+    return await assistArticleText(user, dossierId, req);
+  } catch (e) {
+    if (e instanceof WorkflowInputError) return { ok: false, error: e.message };
+    console.error(e);
+    return { ok: false, error: "AI に頼めませんでした" };
+  }
 }
