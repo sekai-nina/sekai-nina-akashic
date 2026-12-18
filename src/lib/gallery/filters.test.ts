@@ -1,62 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { galleryWhere, parseGalleryParams } from "./filters";
-
-describe("galleryWhere", () => {
-  it("顔認識の絞り込みは auto と confirmed だけを数える", () => {
-    const where = galleryWhere({ entityIds: ["nina"], faceEntityId: "nina" });
-    expect(where.AND).toEqual([
-      { entities: { some: { entityId: "nina" } } },
-      {
-        faceDetections: {
-          some: {
-            OR: [
-              { status: "auto", predictedEntityId: "nina" },
-              { status: "confirmed", confirmedEntityId: "nina" },
-            ],
-          },
-        },
-      },
-    ]);
-  });
-
-  it("切り抜きを写した動画は顔認識の結果が無くても通す", () => {
-    const where = galleryWhere({ entityIds: ["nina"], faceEntityId: "nina", sceneClipAssetIds: ["v1", "v2"] });
-    expect(where.AND).toEqual([
-      { entities: { some: { entityId: "nina" } } },
-      {
-        OR: [
-          {
-            faceDetections: {
-              some: {
-                OR: [
-                  { status: "auto", predictedEntityId: "nina" },
-                  { status: "confirmed", confirmedEntityId: "nina" },
-                ],
-              },
-            },
-          },
-          { id: { in: ["v1", "v2"] } },
-        ],
-      },
-    ]);
-  });
-
-  it("顔認識を切ればタグだけで絞る", () => {
-    const where = galleryWhere({ entityIds: ["nina", "blog"], kind: "video" });
-    expect(where.kind).toBe("video");
-    expect(where.AND).toEqual([
-      { entities: { some: { entityId: "nina" } } },
-      { entities: { some: { entityId: "blog" } } },
-    ]);
-  });
-
-  it("条件が無ければ画像と動画のサムネイルがあるものすべて", () => {
-    expect(galleryWhere({ entityIds: [] })).toEqual({
-      kind: { in: ["image", "video"] },
-      thumbnailUrl: { not: null },
-    });
-  });
-});
+import { galleryFilterKey, galleryPageSlice, parseGalleryParams } from "./filters";
 
 describe("parseGalleryParams", () => {
   it("face と entityIds と kind を読む", () => {
@@ -65,34 +8,68 @@ describe("parseGalleryParams", () => {
       kind: "image",
       faceEntityId: "a",
       includeAudio: false,
+      clipsOnly: false,
+      largeFace: false,
     });
   });
 
   it("知らない kind と空の face は無視する", () => {
-    expect(parseGalleryParams(new URLSearchParams("entityId=a&kind=text&face="))).toEqual({
+    expect(parseGalleryParams(new URLSearchParams("entityId=a&kind=text&face="))).toMatchObject({
       entityIds: ["a"],
       kind: null,
       faceEntityId: null,
-      includeAudio: false,
     });
+  });
+
+  it("audio=1 / clips=1 / large=1 を読む", () => {
+    const f = parseGalleryParams(new URLSearchParams("audio=1&clips=1&large=1"));
+    expect([f.includeAudio, f.clipsOnly, f.largeFace]).toEqual([true, true, true]);
+    const g = parseGalleryParams(new URLSearchParams(""));
+    expect([g.includeAudio, g.clipsOnly, g.largeFace]).toEqual([false, false, false]);
   });
 });
 
-describe("galleryWhere (音声も加える)", () => {
-  it("音声は顔認識・種類の絞り込みを掛けず、エンティティと再生用コピーだけで絞る", () => {
-    const where = galleryWhere({ entityIds: ["nina"], kind: "image", faceEntityId: "nina", includeAudio: true });
-    expect(where.OR).toHaveLength(2);
-    const [visual, audio] = where.OR!;
-    expect(visual.kind).toBe("image");
-    expect(audio).toEqual({
-      kind: "audio",
-      playbackKey: { not: null },
-      AND: [{ entities: { some: { entityId: "nina" } } }],
+describe("galleryFilterKey", () => {
+  it("エンティティの順や重複が違っても同じキーになり、読み戻せる", () => {
+    const a = galleryFilterKey({ entityIds: ["b", "a", "b"], faceEntityId: "a", largeFace: true, includeAudio: true });
+    const b = galleryFilterKey({ entityIds: ["a", "b"], faceEntityId: "a", largeFace: true, includeAudio: true });
+    expect(a).toBe(b);
+    expect(parseGalleryParams(new URLSearchParams(a))).toEqual({
+      entityIds: ["a", "b"],
+      kind: null,
+      faceEntityId: "a",
+      includeAudio: true,
+      clipsOnly: false,
+      largeFace: true,
     });
   });
 
-  it("audio=1 を読む", () => {
-    expect(parseGalleryParams(new URLSearchParams("audio=1")).includeAudio).toBe(true);
-    expect(parseGalleryParams(new URLSearchParams("")).includeAudio).toBe(false);
+  it("効かない組み合わせは落とす (切り抜きだけの顔・大きさ、顔なしの大きさ)", () => {
+    expect(galleryFilterKey({ entityIds: ["a"], clipsOnly: true, faceEntityId: "a", largeFace: true })).toBe(
+      galleryFilterKey({ entityIds: ["a"], clipsOnly: true })
+    );
+    expect(galleryFilterKey({ entityIds: ["a"], largeFace: true })).toBe(galleryFilterKey({ entityIds: ["a"] }));
+  });
+});
+
+describe("galleryPageSlice", () => {
+  const ids = ["a", "b", "c", "d", "e"];
+
+  it("最初のページと続き", () => {
+    expect(galleryPageSlice(ids, null, 2)).toEqual({ pageIds: ["a", "b"], nextCursor: "b" });
+    expect(galleryPageSlice(ids, "b", 2)).toEqual({ pageIds: ["c", "d"], nextCursor: "d" });
+    expect(galleryPageSlice(ids, "d", 2)).toEqual({ pageIds: ["e"], nextCursor: null });
+  });
+
+  it("ちょうど割り切れる最後のページは続きを出さない", () => {
+    expect(galleryPageSlice(["a", "b"], null, 2)).toEqual({ pageIds: ["a", "b"], nextCursor: null });
+  });
+
+  it("一覧に無い cursor は空で終える", () => {
+    expect(galleryPageSlice(ids, "zz", 2)).toEqual({ pageIds: [], nextCursor: null });
+  });
+
+  it("空の一覧", () => {
+    expect(galleryPageSlice([], null, 40)).toEqual({ pageIds: [], nextCursor: null });
   });
 });

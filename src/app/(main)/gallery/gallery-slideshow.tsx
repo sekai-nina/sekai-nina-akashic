@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  Loader2, Maximize, Minimize, Music, Pause, Play, Repeat, Settings, Shuffle,
+  Loader2, Maximize, Minimize, Music, Pause, Play, Repeat, ScanFace, Settings, Shuffle,
   SkipBack, SkipForward, Volume2, VolumeX, X,
 } from "lucide-react";
 import { formatDate } from "@/lib/utils";
@@ -18,11 +18,19 @@ interface Settings {
   intervalSec: number;
   /** 音声も流す */
   includeAudio: boolean;
+  /** 坂井新奈の顔が大きく写っているものだけ (顔認識の枠の大きさで絞る。切り抜きはそのまま) */
+  largeOnly: boolean;
   /** 動画・音声をここで打ち切って次へ (秒)。0 なら最後まで */
   maxMediaSec: number;
 }
 
-const DEFAULT_SETTINGS: Settings = { order: "sequential", intervalSec: 8, includeAudio: false, maxMediaSec: 300 };
+const DEFAULT_SETTINGS: Settings = {
+  order: "sequential",
+  intervalSec: 8,
+  includeAudio: false,
+  largeOnly: true,
+  maxMediaSec: 300,
+};
 const INTERVALS = [4, 6, 8, 12, 20, 30];
 const MEDIA_CAPS = [
   { sec: 60, label: "1分" },
@@ -52,6 +60,7 @@ function loadSettings(): Settings {
       order: s.order === "random" ? "random" : "sequential",
       intervalSec: INTERVALS.includes(s.intervalSec ?? -1) ? s.intervalSec! : DEFAULT_SETTINGS.intervalSec,
       includeAudio: s.includeAudio === true,
+      largeOnly: s.largeOnly !== false,
       maxMediaSec: MEDIA_CAPS.some((c) => c.sec === s.maxMediaSec) ? s.maxMediaSec! : DEFAULT_SETTINGS.maxMediaSec,
     };
   } catch {
@@ -108,10 +117,13 @@ function canFullscreen(): boolean {
  */
 export function GallerySlideshow({
   filterQuery,
+  faceEntityId,
   onClose,
 }: {
   /** 一覧と同じ絞り込み (/api/gallery のクエリ文字列) */
   filterQuery: string;
+  /** 「大きく写っているものだけ」で顔の大きさを見る人 (一覧の顔認識を切っていても、この人の顔で絞る) */
+  faceEntityId: string | null;
   onClose: () => void;
 }) {
   const [settings, setSettings] = useState<Settings>(loadSettings);
@@ -154,19 +166,26 @@ export function GallerySlideshow({
       new SlideshowQueue(
         {
           ids: async () => {
-            const res = await fetch(`/api/gallery/slideshow?${filterQuery}${s.includeAudio ? "&audio=1" : ""}`);
+            const q = new URLSearchParams(filterQuery);
+            if (s.largeOnly && faceEntityId && q.get("clips") !== "1") {
+              q.set("face", faceEntityId);
+              q.set("large", "1");
+            }
+            if (s.includeAudio) q.set("audio", "1");
+            const res = await fetch(`/api/gallery/slideshow?${q}`);
             if (!res.ok) throw new Error(`ids ${res.status}`);
             return ((await res.json()) as { ids: string[] }).ids;
           },
           items: async (ids) => {
-            const res = await fetch(`/api/gallery/slideshow?ids=${ids.map(encodeURIComponent).join(",")}`);
+            const clips = new URLSearchParams(filterQuery).get("clips") === "1" ? "&clips=1" : "";
+            const res = await fetch(`/api/gallery/slideshow?ids=${ids.map(encodeURIComponent).join(",")}${clips}`);
             if (!res.ok) throw new Error(`items ${res.status}`);
             return ((await res.json()) as { items: GalleryItem[] }).items;
           },
         },
         s.order
       ),
-    [filterQuery]
+    [filterQuery, faceEntityId]
   );
   const queueRef = useRef<SlideshowQueue | null>(null);
   if (!queueRef.current) queueRef.current = makeQueue(settings);
@@ -361,8 +380,8 @@ export function GallerySlideshow({
     }
   }, [settings]);
 
-  // 順番・ランダム、音声の有無を変えたら、次から新しい並びで流す (今のものはそのまま)
-  const queueKey = `${settings.order}:${settings.includeAudio}`;
+  // 順番・ランダム、音声の有無、大きさの絞り込みを変えたら、次から新しい並びで流す (今のものはそのまま)
+  const queueKey = `${settings.order}:${settings.includeAudio}:${settings.largeOnly}`;
   const lastQueueKey = useRef(queueKey);
   useEffect(() => {
     if (lastQueueKey.current === queueKey) return;
@@ -1061,32 +1080,51 @@ function SettingsPanel({ settings, onChange }: { settings: Settings; onChange: (
           ))}
         </div>
       </div>
-      <div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={settings.includeAudio}
-          onClick={() => onChange({ includeAudio: !settings.includeAudio })}
-          className="flex w-full items-center justify-between gap-3 text-left"
-        >
-          <span>
-            <span className="flex items-center gap-1.5 text-sm">
-              <Music size={16} />
-              音声も流す
-            </span>
-            <span className="mt-0.5 block text-xs text-white/60">音声だけのデータも混ぜます (再生用のコピーがあるものだけ)</span>
-          </span>
-          <span
-            className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${settings.includeAudio ? "bg-emerald-500" : "bg-white/25"}`}
-          >
-            <span
-              className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${
-                settings.includeAudio ? "translate-x-5" : "translate-x-0.5"
-              }`}
-            />
-          </span>
-        </button>
-      </div>
+      <SwitchRow
+        checked={settings.largeOnly}
+        onToggle={() => onChange({ largeOnly: !settings.largeOnly })}
+        icon={<ScanFace size={16} />}
+        label="大きく写っているものだけ"
+        note="顔が画像の高さの 1 割以上のもの (切り抜きはそのまま)"
+      />
+      <SwitchRow
+        checked={settings.includeAudio}
+        onToggle={() => onChange({ includeAudio: !settings.includeAudio })}
+        icon={<Music size={16} />}
+        label="音声も流す"
+        note="音声だけのデータも混ぜます (再生用のコピーがあるものだけ)"
+      />
     </div>
+  );
+}
+
+function SwitchRow({
+  checked,
+  onToggle,
+  icon,
+  label,
+  note,
+}: {
+  checked: boolean;
+  onToggle: () => void;
+  icon: ReactNode;
+  label: string;
+  note: string;
+}) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} onClick={onToggle} className="flex w-full items-center justify-between gap-3 text-left">
+      <span>
+        <span className="flex items-center gap-1.5 text-sm">
+          {icon}
+          {label}
+        </span>
+        <span className="mt-0.5 block text-xs text-white/60">{note}</span>
+      </span>
+      <span className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${checked ? "bg-emerald-500" : "bg-white/25"}`}>
+        <span
+          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${checked ? "translate-x-5" : "translate-x-0.5"}`}
+        />
+      </span>
+    </button>
   );
 }

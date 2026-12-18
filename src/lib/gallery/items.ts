@@ -1,12 +1,14 @@
 import { Prisma } from "@prisma/client";
 import { prismaInternal, withClearance, type TransactionClient } from "@/lib/db";
 import { classificationFilterSql } from "@/lib/classification";
-import type { GalleryFilter } from "@/lib/gallery/filters";
+import { galleryPageSlice, type GalleryFilter } from "@/lib/gallery/filters";
 import { isVideoPlaybackConfigured, largeImageKey, signPlaybackUrl } from "@/lib/r2/videos";
 import { formatSceneTime, sceneClips } from "@/lib/gallery/scene-clips";
 import type { GalleryItem } from "@/app/(main)/gallery/gallery-types";
 
 export const GALLERY_PAGE_SIZE = 40;
+/** 「切り抜きだけ」の 1 ページの動画の数 (1 本が平均 15 本ほどの切り抜きに開くので、40 本だと 600 枚を超える) */
+export const CLIPS_PAGE_SIZE = 6;
 
 /** ギャラリーの一覧で読む列 */
 const GALLERY_SELECT = {
@@ -40,48 +42,42 @@ interface SceneTaskRow {
 }
 
 /**
- * ギャラリーの 1 ページ (ページと /api/gallery で同じもの)。
+ * ギャラリーの 1 ページ (ページと /api/gallery で同じもの)。`ids` は `getGalleryIds` の一覧 (並びも条件もそちらで決まる)。
  *
  * 長い動画で、場面の切り抜き (VideoSceneFile の mp4) が非公開 R2 に写してあるものは、元動画の 1 枚の代わりに
  * 切り抜きを場面の順に並べる (ギャラリーは顔を見るためのもので、長い動画の大半は本人が映っていない)。
  * 元動画へはビューアの「元動画を開く」で飛ぶ。写す前の動画は元動画のまま出る。
  *
  * ページ送りはアセットの単位 (cursor はアセットの id)。切り抜きに開いた分だけ 1 ページの項目は 40 を超える。
- * アセットと場面は同じ withClearance のトランザクションで読む (場面は親の動画の classification で RLS が効く)
+ * 以前は RLS 越しに一覧の条件 (顔認識の EXISTS など) を毎回評価していて、本番の p90 が 4〜20 秒だった (2026-12-18)。
+ * 今は id の一覧 (キャッシュ) から 40 件を切り出し、その 40 件だけを閲覧者の RLS を通して読む
  */
 export async function readGalleryPage(
   clearance: string,
-  where: Prisma.AssetWhereInput,
-  cursor: string | null
+  ids: string[],
+  cursor: string | null,
+  options: { clipsOnly?: boolean } = {}
 ): Promise<{ items: GalleryItem[]; nextCursor: string | null }> {
-  const { rows, tasks } = await withClearance(clearance, async (tx) => {
-    const rows = await tx.asset.findMany({
-      where,
-      orderBy: GALLERY_ORDER,
-      take: GALLERY_PAGE_SIZE + 1,
-      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-      select: GALLERY_SELECT,
-    });
-    return { rows, tasks: await readSceneTasks(tx, rows.slice(0, GALLERY_PAGE_SIZE)) };
-  });
-
-  const hasMore = rows.length > GALLERY_PAGE_SIZE;
-  const page = rows.slice(0, GALLERY_PAGE_SIZE);
-  return { items: await rowsToItems(page, tasks), nextCursor: hasMore ? page[page.length - 1].id : null };
+  const size = options.clipsOnly ? CLIPS_PAGE_SIZE : GALLERY_PAGE_SIZE;
+  const { pageIds, nextCursor } = galleryPageSlice(ids, cursor, size);
+  const items = await readGalleryItemsByIds(clearance, pageIds, { clipsOnly: options.clipsOnly });
+  return { items, nextCursor };
 }
 
-const GALLERY_ORDER: Prisma.AssetOrderByWithRelationInput[] = [
-  { canonicalDate: { sort: "desc", nulls: "last" } },
-  { createdAt: "desc" },
-];
-
-/** スライドショーが 1 周で回す数の上限 (2026-12 時点で顔認識の絞り込みは約 4,500 件) */
+/** id の一覧の上限 (2026-12 時点で顔認識の絞り込みは約 4,600 件) */
 export const SLIDESHOW_MAX_IDS = 20_000;
 
 /**
- * スライドショーで回すアセットの id を、一覧と同じ並び・同じ条件 (`galleryWhere`) ですべて返す。
+ * 「大きく写っているもの」とみなす、坂井新奈の顔の枠の高さ (画像の高さに対する割合) の下限。
+ * 本番の画像 3,872 枚の分布 (2026-12-18) は 0.06〜0.10 に山があり (ステージの引きの集合写真)、0.10 から上は平ら
+ * (立ち姿の 1 人・寄りの写真)。谷の 0.10 で切る。動画は顔を見つけたコマの中で最大のもの
+ */
+export const LARGE_FACE_MIN_HEIGHT = 0.1;
+
+/**
+ * ギャラリーの一覧・スライドショーで回すアセットの id を、並べる順にすべて返す。直接呼ばず `getGalleryIds` (キャッシュ) を使う。
  *
- * 一覧は 41 件で打ち切れるが、こちらは全件を読む。RLS 越しだと行ごとにポリシーが走って重い (docs/performance.md) ので、
+ * RLS 越しだと行ごとにポリシーが走って重い (docs/performance.md) ので、
  * RLS をバイパスし、閲覧者のクリアランスを `classificationFilterSql` で明示して絞る
  * (FaceDetection / AssetEntity の RLS は親の Asset の classification だけで決まるので同じ結果になる)。
  * Prisma の `some` (`id IN (SELECT …)`) では、顔認識の絞り込み (約 4,500 件) の初回の計測で 5.8 秒かかった
@@ -90,7 +86,15 @@ export const SLIDESHOW_MAX_IDS = 20_000;
  * 返すのは id だけで、中身は `readGalleryItemsByIds` が閲覧者の RLS を通して読む
  */
 export async function readGalleryIds(clearance: string, filter: GalleryFilter): Promise<string[]> {
-  const { entityIds, kind, faceEntityId, sceneClipAssetIds = [], includeAudio = false } = filter;
+  const {
+    entityIds,
+    kind,
+    faceEntityId,
+    sceneClipAssetIds = [],
+    includeAudio = false,
+    clipsOnly = false,
+    largeFace = false,
+  } = filter;
   const byEntities = entityIds.map(
     (id) => Prisma.sql`EXISTS (SELECT 1 FROM "AssetEntity" ae WHERE ae."assetId" = a.id AND ae."entityId" = ${id})`
   );
@@ -99,10 +103,19 @@ export async function readGalleryIds(clearance: string, filter: GalleryFilter): 
     Prisma.sql`a."thumbnailUrl" IS NOT NULL`,
     ...byEntities,
   ];
-  if (faceEntityId) {
+  if (clipsOnly) {
+    // 切り抜きを写した動画だけ (切り抜き自体が場面ワーカーの顔の追跡で切り出したもの。顔の絞り込みは掛けない)
+    visual.push(
+      sceneClipAssetIds.length > 0
+        ? Prisma.sql`a.kind = 'video' AND a.id IN (${Prisma.join(sceneClipAssetIds)})`
+        : Prisma.sql`FALSE`
+    );
+  } else if (faceEntityId) {
+    // 切り抜きには顔の枠が無い (場面の分析の結果は時刻とファイルだけ) ので、大きさの絞り込みは顔認識の結果にだけ掛ける
+    const large = largeFace ? Prisma.sql` AND (fd.y2 - fd.y1) >= ${LARGE_FACE_MIN_HEIGHT}` : Prisma.empty;
     const byFace = Prisma.sql`EXISTS (SELECT 1 FROM "FaceDetection" fd WHERE fd."assetId" = a.id AND (
       (fd.status = 'auto' AND fd."predictedEntityId" = ${faceEntityId})
-      OR (fd.status = 'confirmed' AND fd."confirmedEntityId" = ${faceEntityId})))`;
+      OR (fd.status = 'confirmed' AND fd."confirmedEntityId" = ${faceEntityId}))${large})`;
     visual.push(
       sceneClipAssetIds.length > 0
         ? Prisma.sql`(${byFace} OR a.id IN (${Prisma.join(sceneClipAssetIds)}))`
@@ -122,8 +135,16 @@ export async function readGalleryIds(clearance: string, filter: GalleryFilter): 
   return rows.map((r) => r.id);
 }
 
-/** 渡した id の項目を、渡した順に返す (読めないもの・ギャラリーに出せない種類は抜ける)。切り抜きはその場で開く */
-export async function readGalleryItemsByIds(clearance: string, ids: string[]): Promise<GalleryItem[]> {
+/**
+ * 渡した id の項目を、渡した順に返す (読めないもの・ギャラリーに出せない種類は抜ける)。切り抜きはその場で開く。
+ * `largeImages` は PC のスライドショー用の大きい画像の署名付き URL を付ける (一覧には付けない)。
+ * `clipsOnly` は切り抜きに開けなかった動画 (場面の結果が読めないもの) を落とす
+ */
+export async function readGalleryItemsByIds(
+  clearance: string,
+  ids: string[],
+  options: { largeImages?: boolean; clipsOnly?: boolean } = {}
+): Promise<GalleryItem[]> {
   if (ids.length === 0) return [];
   const { rows, tasks } = await withClearance(clearance, async (tx) => {
     const rows = await tx.asset.findMany({
@@ -134,8 +155,10 @@ export async function readGalleryItemsByIds(clearance: string, ids: string[]): P
   });
   const order = new Map(ids.map((id, i) => [id, i]));
   rows.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-  const items = await rowsToItems(rows, tasks);
-  // PC のスライドショー用の大きい画像 (一覧の API には付けない。読めた行の画像にだけ署名する)
+  const all = await rowsToItems(rows, tasks);
+  const items = options.clipsOnly ? all.filter((it) => it.clip) : all;
+  if (!options.largeImages) return items;
+  // 読めた行の画像にだけ署名する
   return Promise.all(
     items.map(async (it) => (it.kind === "image" ? { ...it, largeUrl: await signPlaybackUrl(largeImageKey(it.assetId)) } : it))
   );
