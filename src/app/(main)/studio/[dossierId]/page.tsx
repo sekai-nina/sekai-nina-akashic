@@ -24,6 +24,7 @@ import { accessibleClassifications } from "@/lib/classification";
 import { deriveAssetPlaceSuggestions } from "@/lib/domain/dossier-view";
 import { toVisibleCandidate } from "@/lib/domain/place-candidate-location";
 import { PlaceCandidateList } from "@/app/(main)/dossiers/[id]/place-candidate-list";
+import { ItemLinksTab } from "./item-links-tab";
 import { ARTICLE_TEMPLATE_LABELS, ARTICLE_WORKFLOW_LABELS as L } from "@/lib/utils";
 import { ArticleEditor } from "@/app/(main)/articles/[shortId]/edit/article-editor";
 import { StudioShell } from "./studio-shell";
@@ -93,6 +94,14 @@ export default async function StudioPage({ params, searchParams }: Props) {
   const [articlePlaces, backlinks] = article
     ? await Promise.all([listArticlePlaces(article.id, user.clearance), listArticleBacklinks(article, user.clearance)])
     : [[], []];
+
+  const materialSources = (article?.sources ?? []).map((s) => ({
+    id: s.id,
+    assetId: s.assetId,
+    sourceNo: s.sourceNo,
+    status: s.status,
+    excerpt: s.excerpt,
+  }));
 
   const materials: StudioMaterial[] = dossier.items.map((i) => ({
     id: i.id,
@@ -177,13 +186,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
           dossierId={dossierId}
           articleId={article?.id ?? null}
           items={materials}
-          sources={(article?.sources ?? []).map((s) => ({
-            id: s.id,
-            assetId: s.assetId,
-            sourceNo: s.sourceNo,
-            status: s.status,
-            excerpt: s.excerpt,
-          }))}
+          sources={materialSources}
           editable={workflow.editable}
           container={container}
           slots={
@@ -223,7 +226,20 @@ export default async function StudioPage({ params, searchParams }: Props) {
                       </div>
                     ),
                   }
-                : undefined
+                : current === "item"
+                  ? {
+                      links: (
+                        <ItemLinksTab
+                          dossierId={dossierId}
+                          dossierTitle={dossier.title}
+                          articleId={article?.id ?? null}
+                          items={materials}
+                          sources={materialSources}
+                          editable={workflow.editable}
+                        />
+                      ),
+                    }
+                  : undefined
           }
         />
       }
