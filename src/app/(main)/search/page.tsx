@@ -6,6 +6,7 @@ import { getCachedEntityList } from "@/lib/cache";
 import { listDossierMembershipForAssets, listEditableDossiers, type AssetDossierMembership } from "@/lib/domain/dossiers";
 import { isNinaAppearance } from "@/lib/nina";
 import { AddToDossier } from "@/components/add-to-dossier";
+import { SendToStudio } from "@/components/send-to-studio";
 import { ASSET_KIND_LABELS, formatDate } from "@/lib/utils";
 import { SearchForm } from "./search-form";
 import { SEARCH_PARAM_KEYS } from "./params";
@@ -319,7 +320,8 @@ async function SearchResults({
               </Link>
               {editableDossiers.length > 0 && (
                 // ホバーで出すのはマウスのある端末だけ。スマホはホバーが無いので常に出す
-                <div className="absolute top-1.5 right-1.5 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100">
+                <div className="absolute top-1.5 right-1.5 flex items-center gap-1 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100">
+                  <SendToStudio assetId={item.assetId} caption={item.assetTitle} />
                   <AddToDossier
                     assetId={item.assetId}
                     dossiers={editableDossiers}
@@ -385,11 +387,14 @@ async function SearchResults({
                   </a>
                 )}
                 {editableDossiers.length > 0 && (
-                  <AddToDossier
-                    assetId={item.assetId}
-                    dossiers={editableDossiers}
-                    defaultCaption={item.assetTitle}
-                  />
+                  <>
+                    <SendToStudio assetId={item.assetId} caption={item.assetTitle} />
+                    <AddToDossier
+                      assetId={item.assetId}
+                      dossiers={editableDossiers}
+                      defaultCaption={item.assetTitle}
+                    />
+                  </>
                 )}
               </div>
             </div>

@@ -1,13 +1,17 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ExternalLink, FileText, Image as ImageIcon, Link2, Loader2, Plus } from "lucide-react";
-import { addAssetToArticleAction } from "@/app/(main)/articles/actions";
 import { footnoteRefsInBody } from "@/lib/articles/footnotes";
 import { ASSET_KIND_LABELS, cn } from "@/lib/utils";
 import { useStudio } from "../studio-context";
 import { pickMaterialSource, type MaterialSourceRef } from "./material-source";
+import { useStudioInsert } from "./use-studio-insert";
+import { SearchTab } from "./search-tab";
+import { ClipsTab } from "./clips-tab";
+import { CandidatesTab } from "./candidates-tab";
+import type { studioClipsAction, studioSearchAction } from "./actions";
 
 export interface StudioMaterial {
   id: string;
@@ -29,9 +33,11 @@ export interface StudioMaterial {
   } | null;
 }
 
+type Tab = "materials" | "search" | "clips" | "candidates";
+
 /**
- * 作業台の左の欄。企画の素材 (アイテム) と、記事の出典との対応。
- * 記事があれば、カーソル位置に ^[n] を入れられる (出典が無ければ未反映の出典を作って番号を付ける)
+ * 作業台の左の欄。タブで 企画の素材 / 検索 / クリップ / (ミーグリ・ライブの) 素材候補 を切り替える。
+ * タブは外さずに隠す (検索結果・候補のチェックを保つ)。検索・クリップ・候補は開いたときに引く
  */
 export function MaterialsPane({
   dossierId,
@@ -39,61 +45,117 @@ export function MaterialsPane({
   items,
   sources,
   editable,
+  container,
+  loaders,
 }: {
   dossierId: string;
-  /** 記事がまだ無ければ null (挿入できない) */
+  /** 記事がまだ無ければ null (本文に入れられない) */
   articleId: string | null;
   items: StudioMaterial[];
   sources: MaterialSourceRef[];
   editable: boolean;
+  /** ミーグリ・ライブの企画なら素材候補のタブを出す */
+  container: "meetgreet" | "live" | null;
+  /** 検索・クリップの読み込みの差し替え (画面の確認用。既定は Server Action) */
+  loaders?: StudioLoaders;
 }) {
-  const studio = useStudio();
-  const editor = studio?.editor ?? null;
-  const used = new Set(footnoteRefsInBody(editor?.body ?? ""));
-  const [pendingId, setPendingId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
-  const canInsert = editable && !!articleId && !!editor && !editor.saving && !editor.merging;
-
-  function insert(item: StudioMaterial) {
-    const api = studio?.apiRef.current;
-    if (!api || !item.asset || !articleId) return;
-    setError(null);
-    const source = pickMaterialSource(item, sources);
-    if (source?.sourceNo != null) {
-      api.insertAtCursor(`^[${source.sourceNo}]`);
-      studio?.showPane("body");
-      return;
-    }
-    if (source) {
-      api.numberSource(source.id);
-      studio?.showPane("body");
-      return;
-    }
-    // 出典がまだ無い。未反映の出典を作り、番号を付けて入れる (保存で反映済みになる)
-    setPendingId(item.id);
-    const asset = item.asset;
-    startTransition(async () => {
-      try {
-        const created = await addAssetToArticleAction(articleId, asset.id, {
-          label: item.caption || asset.title,
-          excerpt: item.excerpt || undefined,
-          excerptType: item.excerptType ?? undefined,
-          excerptStart: item.excerptStart ?? undefined,
-          excerptEnd: item.excerptEnd ?? undefined,
-        });
-        studio?.apiRef.current?.numberSource(created.id);
-        studio?.showPane("body");
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "出典にできませんでした");
-      } finally {
-        setPendingId(null);
-      }
-    });
-  }
+  const [tab, setTab] = useState<Tab>("materials");
+  const [opened, setOpened] = useState<Set<Tab>>(new Set(["materials"]));
+  const insert = useStudioInsert(editable ? articleId : null, sources);
+  const tabs: { key: Tab; label: string }[] = [
+    { key: "materials", label: `素材 ${items.length}` },
+    { key: "search", label: "検索" },
+    { key: "clips", label: "クリップ" },
+    ...(container ? [{ key: "candidates" as const, label: "候補" }] : []),
+  ];
+  const open = (t: Tab) => {
+    setTab(t);
+    setOpened((prev) => (prev.has(t) ? prev : new Set([...prev, t])));
+  };
 
   return (
     <div className="space-y-2 pb-4">
+      <div className="flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs" role="tablist" aria-label="素材の欄">
+        {tabs.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            onClick={() => open(t.key)}
+            className={cn(
+              "flex-1 rounded-md px-1.5 py-1.5 whitespace-nowrap",
+              tab === t.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-50"
+            )}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {insert.error && (
+        <p className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1">{insert.error}</p>
+      )}
+      <div hidden={tab !== "materials"}>
+        <DossierMaterials dossierId={dossierId} articleId={articleId} items={items} sources={sources} editable={editable} insert={insert} />
+      </div>
+      {opened.has("search") && (
+        <div hidden={tab !== "search"}>
+          <SearchTab dossierId={dossierId} articleId={articleId} sources={sources} items={items} editable={editable} insert={insert} load={loaders?.search} />
+        </div>
+      )}
+      {opened.has("clips") && (
+        <div hidden={tab !== "clips"}>
+          <ClipsTab dossierId={dossierId} articleId={articleId} editable={editable} insert={insert} load={loaders?.clips} />
+        </div>
+      )}
+      {container && opened.has("candidates") && (
+        <div hidden={tab !== "candidates"}>
+          <CandidatesTab dossierId={dossierId} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+export type StudioInsert = ReturnType<typeof useStudioInsert>;
+
+export interface StudioLoaders {
+  search?: typeof studioSearchAction;
+  clips?: typeof studioClipsAction;
+}
+
+/** 企画の素材 (アイテム) と、記事の出典との対応 */
+function DossierMaterials({
+  dossierId,
+  articleId,
+  items,
+  sources,
+  editable,
+  insert,
+}: {
+  dossierId: string;
+  articleId: string | null;
+  items: StudioMaterial[];
+  sources: MaterialSourceRef[];
+  editable: boolean;
+  insert: StudioInsert;
+}) {
+  const studio = useStudio();
+  const editor = studio?.editor ?? null;
+  const activeNo = studio?.activeNo ?? null;
+  const used = new Set(footnoteRefsInBody(editor?.body ?? ""));
+  const listRef = useRef<HTMLUListElement>(null);
+
+  // 本文で ^[n] にカーソルを置いた・[n] を押したら、その素材まで送る
+  useEffect(() => {
+    if (activeNo == null) return;
+    listRef.current
+      ?.querySelector<HTMLElement>(`[data-source-no="${activeNo}"]`)
+      ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [activeNo]);
+
+  return (
+    <div className="space-y-2">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-xs font-semibold text-slate-500">企画の素材 {items.length}</h2>
         <Link href={`/dossiers/${dossierId}`} className="text-[11px] text-slate-500 hover:underline">
@@ -106,22 +168,26 @@ export function MaterialsPane({
       {articleId && editor?.merging && (
         <p className="text-[11px] text-indigo-700">AI の差し込み中は挿入できません（保存か取り消しの後で）</p>
       )}
-      {error && <p className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1">{error}</p>}
       {items.length === 0 ? (
         <div className="rounded-lg border border-dashed border-slate-300 bg-white p-4 text-center text-xs text-slate-500">
-          素材はまだありません。
-          <Link href="/search" className="block mt-1 text-indigo-600 hover:underline">
-            検索ページで探して企画に入れる →
-          </Link>
+          素材はまだありません。「検索」のタブで探して入れられます
         </div>
       ) : (
-        <ul className="space-y-2">
+        <ul ref={listRef} className="space-y-2">
           {items.map((item) => {
             const source = item.asset ? pickMaterialSource(item, sources) : null;
             const no = source ? source.sourceNo ?? editor?.numbered[source.id] ?? null : null;
             const inBody = no != null && used.has(no);
+            const active = no != null && no === activeNo;
             return (
-              <li key={item.id} className="rounded-lg border border-slate-200 bg-white p-2 text-xs">
+              <li
+                key={item.id}
+                data-source-no={no ?? undefined}
+                className={cn(
+                  "rounded-lg border bg-white p-2 text-xs transition-colors",
+                  active ? "border-indigo-400 ring-2 ring-indigo-200 bg-indigo-50/40" : "border-slate-200"
+                )}
+              >
                 <div className="flex gap-2">
                   {(item.asset?.thumbnailUrl || item.imageUrl) && (
                     // eslint-disable-next-line @next/next/no-img-element -- R2 のサムネイル。最適化の中継を通さない
@@ -137,7 +203,7 @@ export function MaterialsPane({
                       {item.kind === "external_link" ? <Link2 size={10} /> : item.kind === "external_image" ? <ImageIcon size={10} /> : <FileText size={10} />}
                       <span>
                         {item.asset
-                          ? `${ASSET_KIND_LABELS[item.asset.kind as keyof typeof ASSET_KIND_LABELS] ?? item.asset.kind}${item.asset.date ? ` · ${item.asset.date.slice(0, 10)}` : ""}`
+                          ? `${ASSET_KIND_LABELS[item.asset.kind] ?? item.asset.kind}${item.asset.date ? ` · ${item.asset.date.slice(0, 10)}` : ""}`
                           : item.kind === "external_link"
                             ? "外部リンク"
                             : "外部画像"}
@@ -166,9 +232,14 @@ export function MaterialsPane({
                 {articleId && item.asset && (
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                     {no != null ? (
-                      <span className={cn("rounded px-1.5 py-0.5 text-[10px]", inBody ? "bg-indigo-50 text-indigo-700" : "bg-orange-50 text-orange-700")}>
+                      <button
+                        type="button"
+                        onClick={() => studio?.setActiveNo(active ? null : no)}
+                        title="本文と出典で光らせる"
+                        className={cn("rounded px-1.5 py-0.5 text-[10px]", inBody ? "bg-indigo-50 text-indigo-700" : "bg-orange-50 text-orange-700")}
+                      >
                         ^[{no}] {inBody ? "本文で使用" : "本文で未使用"}
-                      </span>
+                      </button>
                     ) : source ? (
                       <span className="rounded px-1.5 py-0.5 text-[10px] bg-amber-50 text-amber-800">未反映の出典</span>
                     ) : (
@@ -177,11 +248,21 @@ export function MaterialsPane({
                     {editable && (
                       <button
                         type="button"
-                        disabled={!canInsert || pendingId !== null}
-                        onClick={() => insert(item)}
+                        disabled={!insert.canInsert}
+                        onClick={() =>
+                          insert.insert({
+                            key: item.id,
+                            assetId: item.asset!.id,
+                            label: item.caption || item.asset!.title,
+                            excerpt: item.excerpt,
+                            excerptType: item.excerptType,
+                            excerptStart: item.excerptStart,
+                            excerptEnd: item.excerptEnd,
+                          })
+                        }
                         className="ml-auto inline-flex items-center gap-0.5 rounded border border-slate-300 px-1.5 py-0.5 text-[11px] text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                       >
-                        {pendingId === item.id ? <Loader2 size={10} className="animate-spin" /> : <Plus size={10} />}
+                        {insert.pendingKey === item.id ? <Loader2 size={10} className="animate-spin" /> : <Plus size={10} />}
                         {no != null ? `^[${no}] を挿入` : source ? "番号を付けて挿入" : "出典にして挿入"}
                       </button>
                     )}

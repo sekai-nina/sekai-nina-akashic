@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { rememberStudio } from "@/components/last-studio-store";
 import { cn } from "@/lib/utils";
 import {
   StudioContext,
@@ -26,7 +27,10 @@ export function StudioShell({
   materials,
   children,
   hasSide,
+  studio,
 }: {
+  /** 「作業台に送る」の宛先として覚える */
+  studio: { dossierId: string; title: string; articleId: string | null };
   header: ReactNode;
   materials: ReactNode;
   /** 本文 (`.studio-body`) と右の欄 (`.studio-side`) */
@@ -37,6 +41,7 @@ export function StudioShell({
   const [pane, setPane] = useState<StudioPane>("body");
   const [editor, setEditor] = useState<StudioEditorState | null>(null);
   const apiRef = useRef<StudioEditorApi | null>(null);
+  const [activeNo, setActiveNo] = useState<number | null>(null);
   const value = useMemo<StudioContextValue>(
     () => ({
       editor,
@@ -45,9 +50,15 @@ export function StudioShell({
       showPane: (p) => {
         if (window.matchMedia("(max-width: 767px)").matches) setPane(p);
       },
+      activeNo,
+      setActiveNo,
     }),
-    [editor]
+    [editor, activeNo]
   );
+  const { dossierId, title, articleId } = studio;
+  useEffect(() => {
+    rememberStudio({ dossierId, title, articleId });
+  }, [dossierId, title, articleId]);
   const panes = hasSide ? PANES : PANES.filter((p) => p.key !== "side");
 
   return (

@@ -5,6 +5,7 @@ import { listArticlesForPicker, listArticleReferencesForAsset } from "@/lib/doma
 import { excerptOf, listClipsForAsset } from "@/lib/domain/clips";
 import { AddToDossier } from "@/components/add-to-dossier";
 import { AddToArticle } from "@/components/add-to-article";
+import { SendToStudio } from "@/components/send-to-studio";
 import { ClipButton } from "@/components/clip-dialog";
 import { findMaterialClipProgressForAsset } from "@/lib/domain/material-clip-progress";
 import { MaterialClipPanel } from "./material-clip-panel";
@@ -477,6 +478,8 @@ export default async function AssetDetailPage({
             variant="button"
           />
           {canClip && <ClipButton assetId={asset.id} hasTexts={asset.texts.length > 0} />}
+          {/* 最後に開いた記事の作業台 (/studio) の企画へ素材として送る。編集できる人だけ */}
+          {isEditor && <SendToStudio assetId={asset.id} caption={asset.title || ""} variant="button" />}
           <CopySourceRef
             assetId={asset.id}
             title={asset.title || "(無題)"}

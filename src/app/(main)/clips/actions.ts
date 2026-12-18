@@ -90,6 +90,7 @@ export async function moveClipsAction(
   if (result.ok) {
     revalidateClips();
     revalidatePath(`/dossiers/${result.dossierId}`);
+    revalidatePath(`/studio/${result.dossierId}`);
   }
   return result;
 }

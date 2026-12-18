@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   auditFootnotes,
+  footnoteNoAt,
+  footnoteSafeInsertPos,
   footnoteRefsInBody,
   paragraphsCiting,
   parseBodySegments,
@@ -232,5 +234,31 @@ describe("unreferencedSourceIds", () => {
 
   it("^[1] が ^[12] の参照に化けない", () => {
     expect(unreferencedSourceIds("本文^[12]", [src("a", 1), src("b", 12)])).toEqual(["a"]);
+  });
+});
+
+describe("footnoteNoAt", () => {
+  const line = "栗ごはん^[1]と焼き芋^[12]。";
+  it("^[n] の上・直後のカーソルで番号を返す", () => {
+    expect(footnoteNoAt(line, line.indexOf("^[1]"))).toBe(1);
+    expect(footnoteNoAt(line, line.indexOf("^[1]") + 4)).toBe(1);
+    expect(footnoteNoAt(line, line.indexOf("^[12]") + 2)).toBe(12);
+  });
+  it("^[n] の外では null", () => {
+    expect(footnoteNoAt(line, 0)).toBeNull();
+    expect(footnoteNoAt("脚注なし", 2)).toBeNull();
+  });
+});
+
+describe("footnoteSafeInsertPos", () => {
+  const line = "a^[2]、b^[13]";
+  it("^[n] の内側なら直後へ出す", () => {
+    expect(footnoteSafeInsertPos(line, 3)).toBe(5);
+    expect(footnoteSafeInsertPos(line, 10)).toBe(12);
+  });
+  it("両端と外はそのまま", () => {
+    expect(footnoteSafeInsertPos(line, 1)).toBe(1);
+    expect(footnoteSafeInsertPos(line, 5)).toBe(5);
+    expect(footnoteSafeInsertPos(line, 6)).toBe(6);
   });
 });
