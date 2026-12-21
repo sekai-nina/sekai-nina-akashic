@@ -11,13 +11,14 @@
  * 文を読むのは `prismaInternal` (RLS をバイパスして `public` / `internal` だけに明示で絞る)。
  * 人が触る読み書きは `withClearance`。
  */
-import type { DictionaryKind, WordCandidateStatus } from "@prisma/client";
+import type { DictionaryKind, Prisma, WordCandidateStatus } from "@prisma/client";
 import { unstable_cache } from "next/cache";
+import { after } from "next/server";
 import { prisma, withClearance } from "@/lib/db";
 import { generateShortId } from "@/lib/articles/create";
 import { compilePattern, escapeRegExp, kataToHira, type CorpusDoc, type DictionarySource } from "@/lib/dictionary/text";
 import { logAudit } from "./audit";
-import { loadNinaCorpus, readStats, recountEntries } from "./dictionary-corpus";
+import { loadNinaCorpus, readStats, recountEntries, type EntryStats } from "./dictionary-corpus";
 
 export { readStats, type EntryStats } from "./dictionary-corpus";
 
@@ -123,6 +124,9 @@ export async function adoptCandidate(user: Actor, id: string): Promise<string> {
           reading: /^[\p{sc=Hiragana}\p{sc=Katakana}ー]+$/u.test(c.term) ? kataToHira(c.term) : "",
           kind: c.kind ?? "phrase",
           patterns: [c.pattern],
+          // 数え直し (本人の文を読むので 7 秒ほど) は返したあとで回す。それまでは候補の数字を見せる
+          stats: statsFromCandidate(c) as unknown as Prisma.InputJsonValue,
+          statsAt: c.computedAt,
           firstAssetId: c.firstAssetId,
           firstAt: c.firstAt,
           createdById: user.id,
@@ -145,8 +149,36 @@ export async function adoptCandidate(user: Actor, id: string): Promise<string> {
     return entry.id;
   });
   await logAudit({ actorId: user.id, action: "dictionary.adopt", targetType: "DictionaryEntry", targetId: entryId });
-  await recountEntries([entryId], await getCorpusCached());
+  recountLater(entryId);
   return entryId;
+}
+
+/** 画面の操作を待たせないよう、数え直しは応答を返したあとに回す (失敗しても毎日の cron が拾う) */
+function recountLater(entryId: string) {
+  after(async () => {
+    try {
+      // 画面は毎回描くので、ここで描き直しを頼まなくても次に開けば新しい数字が出る
+      await recountEntries([entryId], await getCorpusCached());
+    } catch (e) {
+      console.error(`[dictionary] 数え直しに失敗 ${entryId}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  });
+}
+
+/** 採った直後に見せる数字 (候補出しのときの数え)。見つかった使用例は候補の例文 3 件だけ */
+function statsFromCandidate(c: { count: number; docCount: number; monthly: Prisma.JsonValue; bySource: Prisma.JsonValue; examples: Prisma.JsonValue }): EntryStats {
+  const examples = (c.examples ?? []) as unknown as CandidateExample[];
+  const monthly = (c.monthly ?? {}) as Record<string, number>;
+  return {
+    total: c.count,
+    docCount: c.docCount,
+    bySource: (c.bySource ?? {}) as EntryStats["bySource"],
+    monthly,
+    lastAt: examples.at(-1)?.at ?? null,
+    first: examples[0] ?? null,
+    occurrences: examples,
+    articles: [],
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -242,7 +274,7 @@ export async function saveEntry(user: Actor, id: string, input: EntryInput): Pro
     return cur.patterns;
   });
   await logAudit({ actorId: user.id, action: "dictionary.save", targetType: "DictionaryEntry", targetId: id });
-  if (before.join("\n") !== patterns.join("\n")) await recountEntries([id], await getCorpusCached());
+  if (before.join("\n") !== patterns.join("\n")) recountLater(id);
 }
 
 /** 見つかった使用例を、選んだ使用例に入れる・外す */

@@ -74,7 +74,7 @@ export function EntryEditor({
   const save = () =>
     run(
       () => saveEntryAction(entry.id, { ...form, patterns: form.patterns.split("\n") }),
-      "保存しました。サイトにはサイトの次のビルドで出ます",
+      "保存しました。数える書き方を変えたときは数秒後に数え直します (開き直すと出ます)。サイトにはサイトの次のビルドで出ます",
     );
 
   const occurrences = stats.occurrences.filter((o) => srcFilter === "all" || o.src === srcFilter).slice().reverse();
