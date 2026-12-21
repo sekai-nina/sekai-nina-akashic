@@ -40,12 +40,43 @@ const basePrisma =
 if (process.env.NODE_ENV !== "production") globalForPrisma.basePrisma = basePrisma;
 
 /**
+ * Vercel 上の prismaInternal の接続プール。DIRECT_URL は Supabase の pooler の session mode (5432) で、
+ * session mode はクライアントの接続 1 本が DB の接続 1 本を握り、ロールごとに pool_size (15) 本までしか入れない。
+ * Vercel の関数はインスタンスが多く、Prisma の既定 (CPU 数 × 2 + 1 本・使わない接続を 300 秒抱える) のままだと、
+ * インスタンスごとに数本ずつ握ったまま 15 本を食い潰し、ほかのインスタンスの接続が EMAXCONNSESSION で落ちる
+ * (2026-12-22 に /api/v1/faces/queue・/api/v1/stats・cron などが 500 になった)。
+ * そのため 1 インスタンス 2 本までにし、使わない接続はすぐ返す。手元の CLI はこれまでどおり (Vercel のときだけ)。
+ * URL に明示してあればそちらを優先する。
+ */
+const INTERNAL_POOL_PARAMS_ON_VERCEL: Record<string, string> = {
+  connection_limit: "2",
+  // 使わない接続を返すまでの秒数 (Prisma 既定 300)
+  max_idle_connection_lifetime: "20",
+  // 2 本を待つ時間 (既定 10 秒)。Promise.all で十数本の問い合わせを並べる API が順番待ちで落ちないように
+  pool_timeout: "30",
+};
+
+function internalDatabaseUrl(): string | undefined {
+  const raw = process.env.DIRECT_URL;
+  if (!raw || !process.env.VERCEL) return raw;
+  try {
+    const url = new URL(raw);
+    for (const [key, value] of Object.entries(INTERNAL_POOL_PARAMS_ON_VERCEL)) {
+      if (!url.searchParams.has(key)) url.searchParams.set(key, value);
+    }
+    return url.toString();
+  } catch {
+    return raw;
+  }
+}
+
+/**
  * Internal Prisma client — connects via DIRECT_URL (`app_internal` on Vercel, `akashic_cli` locally; no DDL).
  * Bypasses RLS. Only for CLI, bot, migrations, and internal stats.
  */
 const internalPrisma =
   globalForPrisma.internalPrisma ||
-  new PrismaClient({ datasources: { db: { url: process.env.DIRECT_URL } } });
+  new PrismaClient({ datasources: { db: { url: internalDatabaseUrl() } } });
 if (process.env.NODE_ENV !== "production") globalForPrisma.internalPrisma = internalPrisma;
 
 /**
