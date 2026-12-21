@@ -4,7 +4,7 @@ import { accessibleClassifications, classificationFilter, classificationFilterSq
 import { NINA_ENTITY_ID } from "@/lib/nina";
 import { getR2PublicUrl, isR2Configured } from "@/lib/r2";
 import { archiveRange, jstDay, type ArchiveRange, type ArchiveVolume } from "@/lib/archive/config";
-import { redactTalkQuote } from "@/lib/archive/quotes";
+import { redactTalkItem } from "@/lib/archive/talk";
 import { getWordFrequencies, type WordFrequency } from "./wordcloud";
 import { listPublicEntries, type PublicEntry } from "./dictionary";
 
@@ -100,10 +100,10 @@ export async function getArchiveChapters(volume: ArchiveVolume, opts: { clearanc
     generatedAt: new Date().toISOString(),
     clearance,
     numbers: { ...chars, words, lives, tv },
-    timeline,
-    // トーク (有料) の文は載せない (辞典と同じ。src/lib/archive/quotes.ts)
-    quotes: quotes.map(redactTalkQuote),
-    firsts,
+    // トーク (有料) の文は載せない (辞典と同じ。src/lib/archive/talk.ts)
+    timeline: timeline.map(redactTalkItem),
+    quotes: quotes.map(redactTalkItem),
+    firsts: firsts.map(redactTalkItem),
     newWords,
     places,
     sketches,
