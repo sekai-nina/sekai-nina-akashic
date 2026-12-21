@@ -50,7 +50,8 @@
     "cli:large-images": "tsx src/cli/prepare-large-images.ts",
     "cli:scene-clips": "tsx src/cli/prepare-scene-clips.ts",
     "cli:requeue-short-scenes": "tsx src/cli/requeue-short-scenes.ts",
-    "cli:x-authorize": "tsx src/cli/x-authorize.ts"
+    "cli:x-authorize": "tsx src/cli/x-authorize.ts",
+    "cli:youtube-captions": "tsx src/cli/youtube-captions.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
