@@ -434,8 +434,10 @@ export default async function AssetDetailPage({
         </nav>
       )}
 
-      {/* ===== Header (full width) ===== */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+      {/* ===== Header (full width) =====
+          タイトルを上の行で全幅に出し、ボタンはその下で折り返す。横に並べると、
+          ボタンが増えたとき (作業台に送る など) にタイトルが細い列に押し込まれる */}
+      <div className="flex flex-col gap-3">
         <div className="min-w-0">
           <div className="mb-2"><BackButton /></div>
           <h1 className="text-2xl font-bold text-slate-900 break-words">{asset.title || "(無題)"}</h1>
@@ -457,7 +459,7 @@ export default async function AssetDetailPage({
             )}
           </div>
         </div>
-        <div className="flex flex-wrap gap-2 items-center sm:shrink-0 sm:flex-nowrap">
+        <div className="flex flex-wrap gap-2 items-center">
           <AddToDossier
             assetId={asset.id}
             dossiers={editableDossiers}
