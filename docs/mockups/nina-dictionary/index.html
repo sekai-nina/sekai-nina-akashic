@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>坂井新奈辞典 画面案</title>
+<style>
+:root{--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;--accent:#4338ca;--bg:#f8fafc;
+--teal:#5a9a92;--teal-ink:#3d7a73;--coral:#d97959;--sun:#e6a65d;--cream:#f8ede3;--site-text:#2d4a52;--site-muted:rgba(45,74,82,.65);--site-border:rgba(45,74,82,.12);--site-bg:#f8f7f4}
+*{box-sizing:border-box}
+body{margin:0;background:#e9edf2;color:var(--ink);font:14px/1.65 system-ui,-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN",sans-serif}
+button{font:inherit;cursor:pointer;touch-action:manipulation}
+a{color:inherit}
+.demo{padding:8px 20px;background:#eef2ff;color:#3730a3;border-bottom:1px solid #c7d2fe;font-size:12px}
+.bar{position:sticky;top:0;z-index:20;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 20px;background:#fff;border-bottom:1px solid var(--line)}
+.bar .seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.bar .seg button{border:0;background:#fff;padding:6px 12px;font-size:13px;color:#334155}
+.bar .seg button.on{background:#0f172a;color:#fff}
+.bar .flowhint{font-size:12px;color:var(--muted);margin-left:auto}
+.stage{padding:24px;display:flex;justify-content:center}
+.pc{width:min(1180px,100%);background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:0 10px 40px #0f172a14}
+.phone{width:390px;height:780px;border-radius:44px;border:12px solid #0f172a;background:#fff;overflow:hidden;position:relative;box-shadow:0 20px 60px #0f172a33}
+.phone .screen{position:absolute;inset:0;overflow:auto}
+.notes{max-width:1180px;margin:0 auto 40px;padding:0 24px;font-size:13px;color:#334155}
+.notes h3{font-size:13px;margin:0 0 6px}
+.notes ol{margin:0;padding-left:20px}
+/* ---- Akashic ---- */
+.ak{display:grid;grid-template-columns:200px 1fr;min-height:720px}
+.ak-side{background:#f8fafc;border-right:1px solid var(--line);padding:14px 10px;font-size:13px}
+.ak-side .g{font-size:11px;color:#94a3b8;margin:14px 8px 4px}
+.ak-side .it{padding:6px 10px;border-radius:6px;color:#334155}
+.ak-side .it.on{background:#e0e7ff;color:#3730a3;font-weight:600}
+.ak-main{padding:20px 24px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:8px 0 14px}
+.tabs button{border:0;background:none;padding:8px 12px;color:var(--muted);border-bottom:2px solid transparent}
+.tabs button.on{color:var(--ink);border-color:var(--ink);font-weight:600}
+h1{font-size:20px;margin:0}
+.sub{font-size:12px;color:var(--muted)}
+.cand{display:grid;grid-template-columns:340px 1fr;gap:16px}
+.list{border:1px solid var(--line);border-radius:10px;overflow:auto;max-height:600px}
+.row{display:flex;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid #f1f5f9;cursor:pointer}
+.row:hover{background:#f8fafc}.row.on{background:#eef2ff}
+.row .w{font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip{display:inline-block;padding:1px 8px;border-radius:12px;background:#f1f5f9;color:#475569;font-size:11px;white-space:nowrap}
+.chip.k{background:#eef2ff;color:#4338ca}
+.chip.done{background:#dcfce7;color:#166534}.chip.out{background:#fee2e2;color:#991b1b}.chip.later{background:#fef9c3;color:#854d0e}
+.ev{border:1px solid var(--line);border-radius:10px;padding:18px}
+.ev h2{font-size:22px;margin:0 0 2px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.stat{background:#f8fafc;border-radius:8px;padding:8px 10px}
+.stat b{display:block;font-size:18px}
+.stat span{font-size:11px;color:var(--muted)}
+.spark{display:flex;align-items:flex-end;gap:2px;height:46px;margin:6px 0 2px}
+.spark i{flex:1;background:#a5b4fc;border-radius:2px 2px 0 0;min-height:1px}
+.spark.teal i{background:var(--teal)}
+.axis{display:flex;justify-content:space-between;font-size:10px;color:#94a3b8}
+.ex{border-left:3px solid #c7d2fe;padding:4px 10px;margin:8px 0;background:#fafafa}
+.ex .m{font-size:11px;color:var(--muted)}
+.play{display:inline-flex;align-items:center;gap:4px;border:1px solid #c7d2fe;background:#eef2ff;color:#3730a3;border-radius:14px;padding:1px 9px;font-size:12px}
+.acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:#fff;color:#334155;border-radius:7px;padding:7px 14px;font-size:13px}
+.btn.pri{background:#0f172a;color:#fff;border-color:#0f172a}
+.btn.acc{background:#4338ca;color:#fff;border-color:#4338ca}
+.btn.ghost{border-color:transparent}
+.kbd{font:11px ui-monospace,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;color:#64748b}
+.warn{font-size:12px;background:#fffbeb;color:#92400e;border:1px solid #fde68a;border-radius:7px;padding:7px 10px;margin-top:8px}
+.form{display:grid;grid-template-columns:1fr 300px;gap:18px}
+.f{margin-bottom:12px}
+.f label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
+.f input,.f textarea,.f select{width:100%;border:1px solid var(--line);border-radius:7px;padding:7px 10px;font:inherit}
+.f textarea{min-height:110px}
+.pin{display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-bottom:1px solid #f1f5f9}
+.pin input{margin-top:5px;accent-color:var(--accent)}
+.side-card{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px;font-size:13px}
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#0f172a;color:#fff;padding:9px 16px;border-radius:20px;font-size:13px;z-index:50}
+/* phone akashic */
+.sp-head{position:sticky;top:0;background:#fffffff2;backdrop-filter:blur(8px);padding:44px 16px 8px;border-bottom:1px solid var(--line);z-index:3}
+.sp-head h1{font-size:17px}
+.sp-body{padding:14px 16px 120px}
+.card{border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:0 8px 24px #0f172a12;background:#fff;transition:transform .25s,opacity .25s}
+.card h2{font-size:26px;margin:4px 0}
+.card.gone-l{transform:translateX(-120%) rotate(-8deg);opacity:0}
+.card.gone-r{transform:translateX(120%) rotate(8deg);opacity:0}
+.sp-actions{position:absolute;left:0;right:0;bottom:0;display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding:10px 14px 26px;background:#fffffff2;border-top:1px solid var(--line)}
+.sp-actions button{border-radius:14px;padding:12px 0;font-size:15px;border:1px solid var(--line);background:#fff}
+.sp-actions .yes{background:#4338ca;color:#fff;border-color:#4338ca}
+.sp-tabbar{position:absolute;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,1fr);padding:8px 0 24px;border-top:1px solid var(--line);background:#fff;font-size:10px;text-align:center;color:#94a3b8}
+.sp-tabbar .on{color:#4338ca;font-weight:600}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:78%;overflow:auto;background:#fff;border-radius:18px 18px 0 0;box-shadow:0 -10px 40px #0f172a33;padding:8px 16px 30px;z-index:10;transition:transform .25s}
+.sheet .grab{width:40px;height:5px;background:#cbd5e1;border-radius:3px;margin:4px auto 10px}
+.dim{position:absolute;inset:0;background:#0f172a55;z-index:9}
+.progress{height:4px;background:#e2e8f0;border-radius:2px;margin-top:8px}.progress i{display:block;height:100%;background:#4338ca;border-radius:2px}
+/* ---- site ---- */
+.site{background:var(--site-bg);color:var(--site-text);font-family:"Hiragino Maru Gothic ProN","Hiragino Kaku Gothic ProN",system-ui,sans-serif;min-height:720px}
+.site-nav{display:flex;gap:16px;align-items:center;padding:12px 28px;background:#fff;border-bottom:1px solid var(--site-border);font-size:13px}
+.site-nav b{color:var(--teal-ink);font-size:15px;margin-right:12px}
+.site-nav span.on{color:var(--teal-ink);font-weight:700;border-bottom:2px solid var(--teal)}
+.site-main{max-width:860px;margin:0 auto;padding:26px 28px 60px}
+.site h1{font-size:26px;color:var(--site-text)}
+.site .desc{color:var(--site-muted);font-size:14px;margin:6px 0 14px}
+.gojuon{display:flex;gap:4px;flex-wrap:wrap;margin:12px 0}
+.gojuon button{width:34px;height:34px;border-radius:50%;border:1px solid var(--site-border);background:#fff;color:var(--teal-ink);font-weight:700}
+.gojuon button:disabled{color:#cbd5e1}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 16px}
+.filters button{white-space:nowrap;flex:none;border:1px solid var(--site-border);background:#fff;border-radius:16px;padding:3px 12px;font-size:12px;color:var(--site-text)}
+.filters button.on{background:var(--teal);color:#fff;border-color:var(--teal)}
+.sec-h{font-size:15px;color:var(--teal-ink);border-bottom:2px solid var(--cream);padding:4px 0;margin:22px 0 8px}
+.entries{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.entry{background:#fff;border:1px solid var(--site-border);border-radius:14px;padding:12px 14px;cursor:pointer}
+.entry:hover{box-shadow:0 6px 16px rgba(45,74,82,.08)}
+.entry .hw{font-size:17px;font-weight:700}
+.entry .yo{font-size:11px;color:var(--site-muted)}
+.entry .gist{font-size:12px;color:var(--site-muted);margin-top:4px}
+.dots{letter-spacing:1px;color:var(--coral);font-size:12px}
+.dots .off{color:#e5d5c8}
+.sitechip{display:inline-block;font-size:11px;background:var(--cream);color:#8a5a3b;border-radius:10px;padding:0 8px}
+.search{width:100%;border:1px solid var(--site-border);border-radius:22px;padding:9px 16px;font:inherit;background:#fff}
+.hero-hw{font-size:40px;font-weight:800;margin:6px 0 0;line-height:1.2}
+.box{background:#fff;border:1px solid var(--site-border);border-radius:14px;padding:16px 18px;margin:14px 0}
+.box h2{font-size:14px;color:var(--teal-ink);margin:0 0 8px}
+.first{background:var(--cream);border:0}
+.quote{border-left:3px solid var(--teal);padding:2px 12px;margin:8px 0}
+.quote .m{font-size:11px;color:var(--site-muted)}
+.xref{color:var(--teal-ink);text-decoration:underline;text-decoration-style:dotted;cursor:pointer}
+.relchips{display:flex;gap:6px;flex-wrap:wrap}
+.relchips span{background:#fff;border:1px solid var(--site-border);border-radius:16px;padding:3px 12px;font-size:13px;cursor:pointer}
+.pn{display:flex;justify-content:space-between;font-size:13px;margin-top:20px}
+.back{font-size:13px;color:var(--teal-ink);cursor:pointer}
+.index-rail{position:absolute;right:2px;top:130px;display:flex;flex-direction:column;gap:1px;font-size:10px;font-weight:700;color:var(--teal-ink);z-index:4}
+.index-rail span{padding:1px 4px;text-align:center}
+.player{position:absolute;left:0;right:0;bottom:0;background:#0f172a;color:#fff;padding:12px 16px 26px;z-index:12;border-radius:16px 16px 0 0}
+.player .vid{height:180px;background:#334155;border-radius:10px;display:grid;place-items:center;font-size:13px;color:#cbd5e1}
+.pcplayer{position:fixed;right:24px;bottom:24px;width:360px;background:#0f172a;color:#fff;padding:12px;border-radius:14px;z-index:40}
+.pcplayer .vid{height:190px;background:#334155;border-radius:10px;display:grid;place-items:center;font-size:13px;color:#cbd5e1}
+@media(max-width:900px){.cand,.form{grid-template-columns:1fr}.ak{grid-template-columns:1fr}.ak-side{display:none}.entries{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="demo">坂井新奈辞典の画面案 (2026-12-22)。候補・回数・例文は本番データから取った見本です。「意味」の文はオーナーが書く欄の見本で、事実はブログ本文にあるものだけを使っています。押しても本番には何も保存されません。</div>
+<div class="bar">
+  <div class="seg" id="screens">
+    <button data-s="cand" class="on">① Akashic: 候補を見る</button>
+    <button data-s="edit">② Akashic: 項目を育てる</button>
+    <button data-s="list">③ サイト: 辞典を引く</button>
+    <button data-s="entry">④ サイト: 1 項目</button>
+  </div>
+  <div class="seg" id="device">
+    <button data-d="pc" class="on">PC</button>
+    <button data-d="sp">スマホ</button>
+  </div>
+  <span class="flowhint" id="hint"></span>
+</div>
+<div class="stage" id="stage"></div>
+<div class="notes" id="notes"></div>
+<script>
+const DATA = [{"w": "◯どめまして", "k": "造語・言葉遊び", "yomi": "まるどめまして", "n": 124, "docs": 121, "by": {"blog": 124}, "first": "2025-04-20", "last": "2026-12-20", "months": {"2025-04": 3, "2025-05": 3, "2025-06": 3, "2025-07": 3, "2025-08": 3, "2025-09": 3, "2025-10": 13, "2025-11": 7, "2025-12": 4, "2026-01": 6, "2026-02": 4, "2026-03": 9, "2026-04": 5, "2026-05": 8, "2026-06": 6, "2026-07": 7, "2026-08": 7, "2026-09": 8, "2026-10": 6, "2026-11": 9, "2026-12": 7}, "other": 1, "otherMembers": 1, "repo": 3, "arts": [], "nArts": 0, "caps": [], "nCaps": 0, "stars": 5, "ex": [{"d": "2025-04-20", "src": "ブログ", "ref": "坂井新奈ブログ「日向坂で会いましょう坂井新奈」", "text": "皆さん、にどめまして！ 神奈川県出身の高校2年生16歳 坂井新奈です🩰"}, {"d": "2026-04-11", "src": "ブログ", "ref": "坂井新奈ブログ「大切に過ごします」", "text": "64どめまして よんとろくで よろしくお願いします 神奈川県出身"}, {"d": "2026-12-20", "src": "ブログ", "ref": "坂井新奈ブログ「すいすいあざらし」", "text": "126どめまして 26 2と6 なんかフォルムかわいい 神奈川県"}]}, {"w": "笑顔にぃな〜", "k": "造語・言葉遊び", "yomi": "えがおにぃな", "n": 30, "docs": 26, "by": {"blog": 29, "talk": 1}, "first": "2025-04-10", "last": "2026-11-04", "months": {"2025-04": 3, "2025-05": 4, "2025-06": 2, "2025-07": 2, "2025-08": 2, "2025-09": 1, "2025-10": 2, "2025-12": 1, "2026-01": 3, "2026-02": 1, "2026-03": 2, "2026-04": 1, "2026-05": 1, "2026-07": 1, "2026-08": 1, "2026-09": 1, "2026-10": 1, "2026-11": 1}, "other": 4, "otherMembers": 3, "repo": 2, "arts": ["明治神宮外苑いちょう並木", "笑顔にぃな〜の英訳", "【1年目】ブログ一覧"], "nArts": 11, "caps": [{"title": "【アーカイブ】「7回目のひな誕祭」をもっと楽しく！横浜コラボ解禁生配信！", "sec": 2488, "text": "笑顔にいなと思ったんの?え、"}], "nCaps": 2, "stars": 4, "ex": [{"d": "2025-04-10", "src": "ブログ", "ref": "坂井新奈ブログ「一生一度の坂井新奈」", "text": "さいごに！！ おひさまの皆さん毎日笑顔に、いな〜です.ᐟ‪ 皆さんのまいにちが笑顔で溢れますように"}, {"d": "2025-10-26", "src": "ブログ", "ref": "坂井新奈ブログ「お菓子くれなきゃ~？」", "text": "お話しに来てくださり本当にありがとうございます！ 笑顔にぃな〜にできるようになります！ 今日もオンラインミーグリあ"}, {"d": "2026-11-04", "src": "ブログ", "ref": "坂井新奈ブログ「ふたつの選択肢」", "text": "コとたくあん 意外とね 今日も最高の日にしようね！ 笑顔にぃな～～☺️ 📢"}]}, {"w": "にぃ担", "k": "造語・言葉遊び", "yomi": "にぃたん(ふぁん)", "n": 14, "docs": 13, "by": {"blog": 8, "talk": 6}, "first": "2025-07-29", "last": "2026-12-02", "months": {"2025-07": 2, "2025-08": 1, "2025-10": 1, "2025-11": 1, "2025-12": 1, "2026-07": 2, "2026-09": 1, "2026-10": 1, "2026-11": 3, "2026-12": 1}, "other": 6, "otherMembers": 4, "repo": 3, "arts": ["2026年7月19日 オンラインミーグリ", "2026年7月20日 オンラインミーグリ"], "nArts": 2, "caps": [], "nCaps": 0, "stars": 2, "ex": [{"d": "2025-07-29", "src": "ブログ", "ref": "坂井新奈ブログ「白いひまわり🌻坂井新奈」", "text": "なんと、 プリン🍮でした まねできるかな、、 にぃ担のみなさんそれ以外の方も〜 （にぃ担という言葉はこのブ"}, {"d": "2026-07-21", "src": "ブログ", "ref": "坂井新奈ブログ「今は今しかない🫧」", "text": "く色々なお話をさせていただけてとても嬉しかったです！ にぃ担の皆さんも2日間こうしてお話できて本当に、嬉しかった！い"}, {"d": "2026-12-02", "src": "ブログ", "ref": "坂井新奈ブログ「しあわせは心の空模様次第」", "text": "オンラインミーグリって、いつも応援してくださる皆さんと、にぃ担の皆さんと お話しできる大切な機会だなとおもいます ラ"}]}, {"w": "HappyライフHappyにぃな", "k": "造語・言葉遊び", "yomi": "はっぴーらいふはっぴーにぃな", "n": 7, "docs": 6, "by": {"blog": 7}, "first": "2025-04-30", "last": "2026-01-27", "months": {"2025-04": 1, "2025-05": 3, "2025-10": 2, "2026-01": 1}, "other": 1, "otherMembers": 1, "repo": 1, "arts": ["ひなあい登場時のプロフィール", "世界新奈が坂井新奈理解度クイズに挑む", "ひなあい初登場時の自己紹介"], "nArts": 3, "caps": [], "nCaps": 0, "stars": 2, "ex": [{"d": "2025-04-30", "src": "ブログ", "ref": "坂井新奈ブログ「笑顔に、いな~坂井新奈」", "text": "さんどめまして カリフォルニアから参上 HAPPYLIFE HAPPYにいな~ 神奈川県出身 高校2年生 16歳"}, {"d": "2025-05-30", "src": "ブログ", "ref": "坂井新奈ブログ「余韻から目が覚めずふわっとしたなかで浮遊している16歳（~穴空い", "text": "出身 高校二年生 16歳 五期生の坂井新奈です🩰 HappyライフHappyにぃな~ にこちゃんからバトンをいただきまし"}, {"d": "2026-01-27", "src": "ブログ", "ref": "坂井新奈ブログ「こんな気持ちはじめてさ」", "text": "溢れますように！ 明日からの日々も毎日応援しています！ Happyライフ〜 {{IMG:cmn3mljxf017emowwu9"}]}, {"w": "おやすにぃ", "k": "造語・言葉遊び", "yomi": "おやすにぃ", "n": 8, "docs": 8, "by": {"talk": 8}, "first": "2025-11-09", "last": "2026-09-26", "months": {"2025-11": 4, "2025-12": 1, "2026-03": 2, "2026-09": 1}, "other": 1, "otherMembers": 1, "repo": 0, "arts": [], "nArts": 0, "caps": [], "nCaps": 0, "stars": 2, "ex": [{"d": "2025-11-09", "src": "トーク", "ref": "坂井新奈トーク 2025.11.9 23:27", "text": "おやすにぃ"}, {"d": "2025-12-17", "src": "トーク", "ref": "坂井新奈トーク 2025.12.17 23:11", "text": "おやすみん おやすにぃたん きょうもおつかれさま 水曜日を乗り越えた"}, {"d": "2026-09-26", "src": "トーク", "ref": "坂井新奈トーク 2026.9.26 22:49", "text": "たっくさんねてねおやすにぃ"}]}, {"w": "にぃ占い", "k": "造語・言葉遊び", "yomi": "にぃうらない", "n": 16, "docs": 16, "by": {"talk": 16}, "first": "2026-05-16", "last": "2026-07-13", "months": {"2026-05": 11, "2026-06": 4, "2026-07": 1}, "other": 0, "otherMembers": 0, "repo": 1, "arts": [], "nArts": 0, "caps": [], "nCaps": 0, "stars": 3, "ex": [{"d": "2026-05-16", "src": "トーク", "ref": "坂井新奈トーク 2026.5.16 8:24", "text": "おはよ！！ 今日からにぃ占いというコーナーをちょくちょくはじめます！！ 今日の"}, {"d": "2026-05-28", "src": "トーク", "ref": "坂井新奈トーク 2026.5.28 13:32", "text": "にぃ占い さいきん忘れすぎてたよね、！ なんだろーう"}, {"d": "2026-07-13", "src": "トーク", "ref": "坂井新奈トーク 2026.7.13 10:12", "text": "にぃ占い忘れすぎだよねにいな🤦🏻‍♀️ なんだろう〜日常の"}]}, {"w": "カリフォルニア出身", "k": "造語・言葉遊び", "yomi": "かりふぉるにあしゅっしん", "n": 3, "docs": 3, "by": {"blog": 3}, "first": "2025-04-10", "last": "2025-10-01", "months": {"2025-04": 2, "2025-10": 1}, "other": 0, "otherMembers": 0, "repo": 0, "arts": ["ひなあい登場時のプロフィール", "基本プロフィール", "カリフォルニアに住んでいた"], "nArts": 12, "caps": [{"title": "日向坂ちゃんねる「【ぎこちない3人!?】人見知りメンバーで愛知1泊2日した結果は", "sec": 704, "text": "え、やっぱカリフォルニアそれをやっ"}], "nCaps": 2, "stars": 1, "ex": [{"d": "2025-04-10", "src": "ブログ", "ref": "坂井新奈ブログ「一生一度の坂井新奈」", "text": "をさせていただきます！ いきなりですが 私 実は カリフォルニア出身なんです!! ・呼び方 にぃたん、にぃな、にぃちゃ"}, {"d": "2025-04-30", "src": "ブログ", "ref": "坂井新奈ブログ「笑顔に、いな~坂井新奈」", "text": "さんどめまして カリフォルニアから参上 HAPPYLIFE HAPPYにいな~ 神奈"}, {"d": "2025-10-01", "src": "ブログ", "ref": "坂井新奈ブログ「真っ青な空坂井新奈」", "text": "あらためまして 神奈川県出身（生まれはカリフォルニア） 高校二年生 16歳 3月14日ホワイトデ"}]}, {"w": "にいな (一人称)", "k": "呼び名", "yomi": "にいな", "n": 310, "docs": 225, "by": {"blog": 131, "talk": 179}, "first": "2025-05-30", "last": "2026-12-21", "months": {"2025-05": 1, "2025-06": 5, "2025-07": 2, "2025-08": 9, "2025-09": 7, "2025-10": 6, "2025-11": 4, "2025-12": 15, "2026-01": 16, "2026-02": 8, "2026-03": 12, "2026-04": 11, "2026-05": 18, "2026-06": 12, "2026-07": 32, "2026-08": 28, "2026-09": 38, "2026-10": 30, "2026-11": 29, "2026-12": 27}, "other": 28, "otherMembers": 7, "repo": 5, "arts": ["2026年10月25日 オンラインミーグリ", "ブログ「きらきらとした夜」", "ブログ「TrickorPanda？」"], "nArts": 12, "caps": [{"title": "【アーカイブ】「7回目のひな誕祭」をもっと楽しく！横浜コラボ解禁生配信！", "sec": 2488, "text": "笑顔にいなと思ったんの?え、"}], "nCaps": 2, "stars": 5, "ex": [{"d": "2025-05-30", "src": "ブログ", "ref": "坂井新奈ブログ「余韻から目が覚めずふわっとしたなかで浮遊している16歳（~穴空い", "text": "った可愛い衣装とっても嬉しいです♩♩ 出番前に緊張してるにいなです みなさん、ろくどめまして ノドクロまして(食べた"}, {"d": "2026-07-21", "src": "トーク", "ref": "坂井新奈トーク 2026.7.21 11:52", "text": "にいなもずっと頑張れ〜って思ってるよ！ にいなも今日はやるべき事があるんだ！ %%%のペースで 完"}, {"d": "2026-12-21", "src": "トーク", "ref": "坂井新奈トーク 2026.12.21 14:38", "text": "っちゃうよね %%%も自分のこと認めてあげてね にいなも%%%だいすきだよー"}]}, {"w": "ニーナ (話すときの一人称)", "k": "呼び名", "yomi": "にーな", "n": 38, "docs": 23, "by": {"blog": 2, "talk_voice": 36}, "first": "2025-05-10", "last": "2026-12-18", "months": {"2025-05": 1, "2025-09": 1, "2025-11": 3, "2026-03": 1, "2026-04": 1, "2026-05": 1, "2026-06": 3, "2026-07": 2, "2026-08": 4, "2026-09": 4, "2026-10": 1, "2026-11": 3, "2026-12": 13}, "other": 4, "otherMembers": 3, "repo": 1, "arts": [], "nArts": 0, "caps": [{"title": "日向坂46五期生・坂井新奈【リレー生配信4人目】", "sec": 7, "text": "。社会ニーナです"}], "nCaps": 14, "stars": 4, "ex": [{"d": "2025-05-10", "src": "ブログ", "ref": "坂井新奈ブログ「白い彗星坂井新奈」", "text": "どめまして ⸝⸝⸝˘◡˘♡ Happyライフhappyニーナ にこちゃーんからバトンをいただきました にこちゃんと"}, {"d": "2026-09-14", "src": "トーク(声)", "ref": "坂井新奈トーク 2026.9.14 23:04", "text": "り越えてしまったようなものなので、完璧ですね。 なんか、ニーナの月曜日の楽しみ、密かな楽しみはシータキュー占いなんです"}, {"d": "2026-12-18", "src": "トーク(声)", "ref": "坂井新奈トーク 2026.12.18 17:45", "text": "番嬉しいですか？ やっぱニータンかな。 え、でも何、結構ニーナでも嬉しいけど、一番ニータンが嬉しい。 なんか反応できる"}]}, {"w": "にぃたん", "k": "呼び名", "yomi": "にぃたん", "n": 115, "docs": 73, "by": {"blog": 52, "talk": 36, "talk_voice": 27}, "first": "2025-04-10", "last": "2026-12-19", "months": {"2025-04": 10, "2025-05": 4, "2025-06": 7, "2025-07": 6, "2025-08": 7, "2025-09": 1, "2025-10": 1, "2025-11": 6, "2025-12": 4, "2026-01": 5, "2026-02": 2, "2026-03": 6, "2026-04": 3, "2026-05": 1, "2026-06": 2, "2026-07": 4, "2026-08": 4, "2026-09": 7, "2026-10": 4, "2026-11": 6, "2026-12": 25}, "other": 827, "otherMembers": 21, "repo": 415, "arts": ["「にぃたん」というニックネームについて", "【2年目】日向坂で会いましょう出演一覧", "にぃたんミームまとめ"], "nArts": 22, "caps": [{"title": "【アーカイブ】「7回目のひな誕祭」をもっと楽しく！横浜コラボ解禁生配信！", "sec": 2058, "text": "これはね、マニータンが使えない。"}], "nCaps": 4, "stars": 5, "ex": [{"d": "2025-04-10", "src": "ブログ", "ref": "坂井新奈ブログ「一生一度の坂井新奈」", "text": "実は カリフォルニア出身なんです!! ・呼び方 にぃたん、にぃな、にぃちゃん、にーたん 呼んで頂けたらなんでも嬉"}, {"d": "2026-03-23", "src": "ブログ", "ref": "坂井新奈ブログ「お散歩すると穏やかになれる」", "text": "ると嬉しいです✨️ みーちゃんまなみんさきてぃひなのんにぃたんゆうちゃんいずきりかたんにこちゃんさくら～ https:"}, {"d": "2026-12-19", "src": "トーク", "ref": "坂井新奈トーク 2026.12.19 19:53", "text": "きょうのうゆにぃたん"}]}, {"w": "まなみぃ", "k": "呼び名", "yomi": "まなみぃ", "n": 5, "docs": 4, "by": {"blog": 4, "talk": 1}, "first": "2025-04-20", "last": "2026-02-08", "months": {"2025-04": 3, "2025-05": 1, "2026-02": 1}, "other": 27, "otherMembers": 7, "repo": 0, "arts": [], "nArts": 0, "caps": [], "nCaps": 0, "stars": 1, "ex": [{"d": "2025-04-20", "src": "ブログ", "ref": "坂井新奈ブログ「日向坂で会いましょう坂井新奈」", "text": "ましたか??  まなみぃ（まなみん）がドキュメンタリーの解説をしてくれています"}, {"d": "2025-04-30", "src": "ブログ", "ref": "坂井新奈ブログ「笑顔に、いな~坂井新奈」", "text": "前半組の うさき、ひなのん、さくらぶりー、 にこちゃん、まなみぃん 後半組 さとうゆ、いずきち、りかたん、私 ピンク先"}, {"d": "2026-02-08", "src": "トーク", "ref": "坂井新奈トーク 2026.2.8 17:43", "text": "まなみぃんが撮ってくれた"}]}, {"w": "きょうもおつかれさま", "k": "口癖・あいさつ", "yomi": "きょうもおつかれさま", "n": 52, "docs": 52, "by": {"talk": 52}, "first": "2025-12-07", "last": "2026-12-17", "months": {"2025-12": 6, "2026-01": 2, "2026-02": 1, "2026-03": 1, "2026-04": 2, "2026-05": 1, "2026-06": 4, "2026-07": 5, "2026-08": 2, "2026-09": 11, "2026-10": 5, "2026-11": 9, "2026-12": 3}, "other": 12, "otherMembers": 4, "repo": 0, "arts": [], "nArts": 0, "caps": [], "nCaps": 0, "stars": 4, "ex": [{"d": "2025-12-07", "src": "トーク", "ref": "坂井新奈トーク 2025.12.7 23:36", "text": "おやすみ！ きょうもおつかれさま ゆっくり休んでねー！！ 美月おめでとう"}, {"d": "2026-09-16", "src": "トーク", "ref": "坂井新奈トーク 2026.9.16 23:07", "text": "おやすみ！ きょうもおつかれさまだよー！"}, {"d": "2026-12-17", "src": "トーク", "ref": "坂井新奈トーク 2026.12.17 22:51", "text": "%%%きょうもおつかれさまーーー！"}]}, {"w": "ゆっくりねてね", "k": "口癖・あいさつ", "yomi": "ゆっくりねてね", "n": 18, "docs": 18, "by": {"talk": 18}, "first": "2025-11-07", "last": "2026-12-20", "months": {"2025-11": 1, "2025-12": 1, "2026-02": 4, "2026-03": 4, "2026-04": 4, "2026-06": 1, "2026-07": 1, "2026-09": 1, "2026-12": 1}, "other": 2, "otherMembers": 1, "repo": 0, "arts": [], "nArts": 0, "caps": [], "nCaps": 0, "stars": 3, "ex": [{"d": "2025-11-07", "src": "トーク", "ref": "坂井新奈トーク 2025.11.7 23:16", "text": "乗り越えた%%%さんは💮だよーーーーー ゆっくりねてね"}, {"d": "2026-03-28", "src": "トーク", "ref": "坂井新奈トーク 2026.3.28 19:55", "text": "最近はよく踊ってるんだ～ よく眠れそう ゆっくりねてね！"}, {"d": "2026-12-20", "src": "トーク", "ref": "坂井新奈トーク 2026.12.20 23:12", "text": "ゆっくりねてねーーぇ"}]}, {"w": "きょうはどんな日だった", "k": "口癖・あいさつ", "yomi": "きょうはどんなひだった", "n": 20, "docs": 20, "by": {"talk": 19, "talk_voice": 1}, "first": "2025-11-13", "last": "2026-09-22", "months": {"2025-11": 1, "2025-12": 2, "2026-01": 1, "2026-02": 2, "2026-03": 2, "2026-04": 1, "2026-05": 2, "2026-06": 2, "2026-07": 2, "2026-08": 4, "2026-09": 1}, "other": 7, "otherMembers": 7, "repo": 0, "arts": [], "nArts": 0, "caps": [], "nCaps": 0, "stars": 3, "ex": [{"d": "2025-11-13", "src": "トーク", "ref": "坂井新奈トーク 2025.11.13 23:18", "text": "きょうはどんな日だった~ 明日頑張ったらもう土日だね！ どんなこと"}, {"d": "2026-05-26", "src": "トーク", "ref": "坂井新奈トーク 2026.5.26 19:10", "text": "今日はどんな日だった〜？"}, {"d": "2026-09-22", "src": "トーク", "ref": "坂井新奈トーク 2026.9.22 21:34", "text": "%%%きょうはどんな日だったー？"}]}, {"w": "おーはよ", "k": "口癖・あいさつ", "yomi": "おーはよ", "n": 10, "docs": 10, "by": {"talk": 10}, "first": "2025-11-04", "last": "2026-02-07", "months": {"2025-11": 2, "2025-12": 7, "2026-02": 1}, "other": 1, "otherMembers": 1, "repo": 0, "arts": [], "nArts": 0, "caps": [], "nCaps": 0, "stars": 2, "ex": [{"d": "2025-11-04", "src": "トーク", "ref": "坂井新奈トーク 2025.11.4 9:22", "text": "おーはよう！ 今日もいい日だよ〜 頑張ろうね！"}, {"d": "2025-12-19", "src": "トーク", "ref": "坂井新奈トーク 2025.12.19 9:07", "text": "おーはよ！ 金曜日 金色になろう！！ きょうも"}, {"d": "2026-02-07", "src": "トーク", "ref": "坂井新奈トーク 2026.2.7 9:38", "text": "おーはよ！ 楽しみだ〜"}]}, {"w": "げんきー？", "k": "口癖・あいさつ", "yomi": "げんきー", "n": 10, "docs": 10, "by": {"talk": 10}, "first": "2025-11-07", "last": "2026-11-15", "months": {"2025-11": 1, "2026-01": 1, "2026-02": 1, "2026-05": 1, "2026-06": 1, "2026-07": 2, "2026-08": 1, "2026-10": 1, "2026-11": 1}, "other": 1, "otherMembers": 1, "repo": 0, "arts": [], "nArts": 0, "caps": [], "nCaps": 0, "stars": 2, "ex": [{"d": "2025-11-07", "src": "トーク", "ref": "坂井新奈トーク 2025.11.7 19:22", "text": "%%%げんきー？ なーにしてる〜？"}, {"d": "2026-07-08", "src": "トーク", "ref": "坂井新奈トーク 2026.7.8 12:11", "text": "お昼だね〜げんきー？"}, {"d": "2026-11-15", "src": "トーク", "ref": "坂井新奈トーク 2026.11.15 16:39", "text": "夕方になったよ%%%げんきー？"}]}, {"w": "ぜったいいい日", "k": "口癖・あいさつ", "yomi": "ぜったいいいひ", "n": 7, "docs": 7, "by": {"talk": 7}, "first": "2025-11-05", "last": "2026-09-10", "months": {"2025-11": 2, "2026-01": 1, "2026-03": 2, "2026-05": 1, "2026-09": 1}, "other": 0, "otherMembers": 0, "repo": 0, "arts": [], "nArts": 0, "caps": [], "nCaps": 0, "stars": 2, "ex": [{"d": "2025-11-05", "src": "トーク", "ref": "坂井新奈トーク 2025.11.5 9:53", "text": "%%%~おはよう！ 今日もぜったいいい日になるよー！ 応援してる！"}, {"d": "2026-03-06", "src": "トーク", "ref": "坂井新奈トーク 2026.3.6 11:20", "text": "日だね！ %%%はなにがあるの〜 でも今日もぜったいいい日だったー！って日になるよ 応援してるね！"}, {"d": "2026-09-10", "src": "トーク", "ref": "坂井新奈トーク 2026.9.10 13:38", "text": "大好きなお二人のお誕生日！ぜったいいい日になる"}]}, {"w": "〜で溢れますように", "k": "口癖・あいさつ", "yomi": "であふれますように", "n": 25, "docs": 24, "by": {"blog": 22, "talk_voice": 1, "talk": 2}, "first": "2025-04-10", "last": "2026-11-08", "months": {"2025-04": 1, "2025-07": 1, "2025-08": 2, "2025-09": 2, "2025-10": 3, "2025-11": 1, "2026-01": 5, "2026-02": 2, "2026-03": 5, "2026-05": 1, "2026-10": 1, "2026-11": 1}, "other": 11, "otherMembers": 5, "repo": 0, "arts": ["2026年3月20日 オンラインミーグリ", "ブログ「わくわく 坂井新奈」"], "nArts": 2, "caps": [], "nCaps": 0, "stars": 3, "ex": [{"d": "2025-04-10", "src": "ブログ", "ref": "坂井新奈ブログ「一生一度の坂井新奈」", "text": "さん毎日笑顔に、いな〜です.ᐟ‪ 皆さんのまいにちが笑顔で溢れますように 頑張ろうとか、そんな力になれる存在になれたら嬉しいで"}, {"d": "2026-01-27", "src": "ブログ", "ref": "坂井新奈ブログ「こんな気持ちはじめてさ」", "text": "キャラメルを感じてみてください🍨 毎日が沢山の幸せと愛で溢れますように！ 明日からの日々も毎日応援しています！ Happyライ"}, {"d": "2026-11-08", "src": "ブログ", "ref": "坂井新奈ブログ「ひだまり」", "text": "日々頑張れそうです🍅 みなさんの毎日が幸せなメモリで溢れますように {{IMG:cmw7o62e10052mj02h7j"}]}, {"w": "乗り越えた◯◯さんは💮", "k": "口癖・あいさつ", "yomi": "のりこえた", "n": 17, "docs": 9, "by": {"blog": 6, "talk": 11}, "first": "2025-08-08", "last": "2026-03-27", "months": {"2025-08": 3, "2025-10": 1, "2025-11": 2, "2025-12": 10, "2026-03": 1}, "other": 28, "otherMembers": 11, "repo": 1, "arts": [], "nArts": 0, "caps": [], "nCaps": 0, "stars": 3, "ex": [{"d": "2025-08-08", "src": "ブログ", "ref": "坂井新奈ブログ「素敵な思い出にしよう今日を~坂井新奈」", "text": "まってるよ 毎日本当にこの暑さを乗り越えてる皆さんが💮すぎます ということでみなさんは暑い夏をどう過ごしてい"}, {"d": "2025-12-05", "src": "トーク", "ref": "坂井新奈トーク 2025.12.5 14:39", "text": "金曜日だね 乗り越えてきた%%%は最高です💮 どうしてもしんどいなと感じてしまう瞬間もあるかも"}, {"d": "2026-03-27", "src": "トーク", "ref": "坂井新奈トーク 2026.3.27 9:15", "text": "な日ですね✨️ いい日になることまちがいなし！💮 どちらもおめでとうございます！"}]}, {"w": "〜てーね", "k": "言い回し", "yomi": "てーね", "n": 7, "docs": 7, "by": {"talk": 7}, "first": "2026-01-09", "last": "2026-07-09", "months": {"2026-01": 2, "2026-02": 1, "2026-05": 1, "2026-06": 1, "2026-07": 2}, "other": 0, "otherMembers": 0, "repo": 0, "arts": [], "nArts": 0, "caps": [], "nCaps": 0, "stars": 2, "ex": [{"d": "2026-01-09", "src": "トーク", "ref": "坂井新奈トーク 2026.1.9 9:52", "text": "今日も寒いね あったかくしてーね"}, {"d": "2026-05-01", "src": "トーク", "ref": "坂井新奈トーク 2026.5.1 18:56", "text": "た質問返しの動画近いうちに撮ろうっておもってるからまっててーね"}, {"d": "2026-07-09", "src": "トーク", "ref": "坂井新奈トーク 2026.7.9 16:59", "text": "しんどい時こそ気楽に考えてーね"}]}, {"w": "沢山沢山", "k": "言い回し", "yomi": "たくさんたくさん", "n": 26, "docs": 23, "by": {"blog": 18, "talk": 8}, "first": "2025-06-29", "last": "2026-12-06", "months": {"2025-06": 1, "2025-10": 2, "2025-11": 1, "2026-01": 1, "2026-02": 1, "2026-03": 1, "2026-04": 2, "2026-05": 3, "2026-06": 2, "2026-07": 3, "2026-09": 4, "2026-10": 4, "2026-12": 1}, "other": 14, "otherMembers": 7, "repo": 0, "arts": ["2026年5月31日 オンラインミーグリ"], "nArts": 1, "caps": [], "nCaps": 0, "stars": 3, "ex": [{"d": "2025-06-29", "src": "ブログ", "ref": "坂井新奈ブログ「氷の溶ける音坂井新奈」", "text": "特別編!!五期生ちゃんに今伝えておきたい事！後半戦】 沢山沢山学ばせていただきました！ 勉強になりました✒️ 今回、"}, {"d": "2026-06-21", "src": "ブログ", "ref": "坂井新奈ブログ「追いかけていた」", "text": "ていただけたり、近い距離で、尊重してくださり、同期からも沢山沢山刺激を貰えて素敵な所を沢山改めて感じて、 支えてくださり"}, {"d": "2026-12-06", "src": "トーク", "ref": "坂井新奈トーク 2026.12.6 23:29", "text": "感じられるポジションだと思います。 学ぶべきことは沢山沢山あります %%%いつもありがとう ぜんぶ吸収"}]}, {"w": "気楽に", "k": "言い回し", "yomi": "きらくに", "n": 34, "docs": 33, "by": {"blog": 20, "talk": 14}, "first": "2025-08-28", "last": "2026-12-09", "months": {"2025-08": 1, "2025-10": 8, "2025-11": 3, "2025-12": 4, "2026-01": 1, "2026-03": 2, "2026-04": 1, "2026-05": 1, "2026-06": 2, "2026-07": 2, "2026-08": 1, "2026-09": 3, "2026-10": 3, "2026-12": 2}, "other": 14, "otherMembers": 7, "repo": 0, "arts": ["ブログ「日々」"], "nArts": 1, "caps": [], "nCaps": 0, "stars": 4, "ex": [{"d": "2025-08-28", "src": "ブログ", "ref": "坂井新奈ブログ「ねえねえ見て〜坂井新奈」", "text": "れそうな気がしてきます🧹 💭 お仕事もバイトも学校も気楽に力を抜いて楽しんでください💪🏻"}, {"d": "2026-03-07", "src": "トーク", "ref": "坂井新奈トーク 2026.3.7 20:54", "text": "と大丈夫です なんとかなります必ず だから考えすぎず気楽に、そしてゆっくり寝てください！ 今日は1日楽しくて"}, {"d": "2026-12-09", "src": "ブログ", "ref": "坂井新奈ブログ「心が動く瞬間って」", "text": "どくなっちゃうような感情吹き飛ばしてあげるからねー！ 気楽にきてね！ https://fortunemusic.jp"}]}, {"w": "むりせず", "k": "言い回し", "yomi": "むりせず", "n": 10, "docs": 9, "by": {"blog": 6, "talk": 4}, "first": "2025-10-31", "last": "2026-12-06", "months": {"2025-10": 1, "2026-02": 3, "2026-04": 1, "2026-08": 3, "2026-10": 1, "2026-12": 1}, "other": 6, "otherMembers": 3, "repo": 0, "arts": ["2026年10月25日 オンラインミーグリ"], "nArts": 1, "caps": [], "nCaps": 0, "stars": 2, "ex": [{"d": "2025-10-31", "src": "ブログ", "ref": "坂井新奈ブログ「かぼちゃたべたいな」", "text": "ト、部活、習い事などあるよって方も全力応援しています むりせず ハッピーハロウィン🎃過ごそうね~ ちなみに もうクリ"}, {"d": "2026-08-01", "src": "トーク", "ref": "坂井新奈トーク 2026.8.1 10:31", "text": "今日は暑いからむりせずお水飲んでねたくさん"}, {"d": "2026-12-06", "src": "トーク", "ref": "坂井新奈トーク 2026.12.6 20:35", "text": "りがとう！ これからも頑張るからね %%%はむりせず、毎日が楽しいものでありますように☺️"}]}, {"w": "させていただけた", "k": "言い回し", "yomi": "させていただけた", "n": 189, "docs": 101, "by": {"blog": 161, "talk": 27, "talk_voice": 1}, "first": "2025-04-10", "last": "2026-12-14", "months": {"2025-04": 5, "2025-05": 6, "2025-06": 11, "2025-07": 4, "2025-08": 8, "2025-09": 5, "2025-10": 13, "2025-11": 15, "2025-12": 20, "2026-01": 7, "2026-02": 7, "2026-03": 5, "2026-04": 16, "2026-05": 6, "2026-06": 22, "2026-07": 8, "2026-08": 9, "2026-09": 5, "2026-10": 7, "2026-11": 7, "2026-12": 3}, "other": 601, "otherMembers": 26, "repo": 0, "arts": ["2026年11月8日 オンラインミーグリ", "2026年8月8日 オンラインミーグリ", "2026年8月9日 オンラインミーグリ"], "nArts": 12, "caps": [{"title": "日向坂ちゃんねる「【サシご飯】ひなの先輩はにぃたんに焼肉を食べさせたい！【月島】", "sec": 523, "text": "あのチャレンジさせていただけるじゃないですか。うん。"}], "nCaps": 10, "stars": 5, "ex": [{"d": "2025-04-10", "src": "ブログ", "ref": "坂井新奈ブログ「一生一度の坂井新奈」", "text": "お知らせコーナー》 そして、五期生おもてなし会を開催させていただけることになりました！ 5月27日（火曜日）@国立代々木"}, {"d": "2026-02-02", "src": "ブログ", "ref": "坂井新奈ブログ「気付いたんだ」", "text": "来るような人になれるように ならなきゃな そう強く感じさせていただけました 尊敬する先輩です そして、卒業セレモニーで私は"}, {"d": "2026-12-14", "src": "ブログ", "ref": "坂井新奈ブログ「風にそよぐ可憐で優しい花」", "text": "てはくださらなくなります 加入させていただいてから過ごさせていただけた時間は限られた日々でしたが 背中を見させていただいた"}]}, {"w": "˘͈ᵕ˘͈", "k": "記号・顔文字", "yomi": "(かおもじ)", "n": 154, "docs": 98, "by": {"blog": 105, "talk": 49}, "first": "2025-04-30", "last": "2026-12-07", "months": {"2025-04": 1, "2025-06": 7, "2025-07": 14, "2025-08": 9, "2025-09": 11, "2025-10": 17, "2025-11": 22, "2025-12": 4, "2026-01": 5, "2026-02": 11, "2026-03": 12, "2026-04": 7, "2026-05": 7, "2026-06": 3, "2026-07": 1, "2026-08": 5, "2026-09": 7, "2026-10": 1, "2026-11": 7, "2026-12": 3}, "other": 4, "otherMembers": 1, "repo": 0, "arts": ["2026年11月8日 オンラインミーグリ", "【1年目】ブログ一覧", "2026年5月31日 オンラインミーグリ"], "nArts": 5, "caps": [], "nCaps": 0, "stars": 5, "ex": [{"d": "2025-04-30", "src": "ブログ", "ref": "坂井新奈ブログ「笑顔に、いな~坂井新奈」", "text": "いっちょう！ に関しましては、直にお話いたします ˘͈ᵕ˘͈ もろもろ含めて 100000000000000000"}, {"d": "2025-11-17", "src": "トーク", "ref": "坂井新奈トーク 2025.11.17 15:23", "text": "ただいていた目標 叶えられるように がんばります˘͈ᵕ˘͈"}, {"d": "2026-12-07", "src": "ブログ", "ref": "坂井新奈ブログ「小雨だね」", "text": "グルよろしくお願いいたします！ ひなも2列目おめでとう˘͈ᵕ˘͈ そして！ 19th Single ひなた坂46LIV"}]}, {"w": "🩰", "k": "記号・顔文字", "yomi": "(ばれえしゅーず)", "n": 139, "docs": 120, "by": {"blog": 137, "talk": 2}, "first": "2025-04-10", "last": "2026-12-20", "months": {"2025-04": 7, "2025-05": 6, "2025-06": 7, "2025-07": 6, "2025-08": 4, "2025-09": 4, "2025-10": 14, "2025-11": 7, "2025-12": 4, "2026-01": 6, "2026-02": 4, "2026-03": 7, "2026-04": 5, "2026-05": 8, "2026-06": 6, "2026-07": 8, "2026-08": 7, "2026-09": 8, "2026-10": 6, "2026-11": 8, "2026-12": 7}, "other": 197, "otherMembers": 19, "repo": 61, "arts": ["深大寺フィールドワーク"], "nArts": 1, "caps": [], "nCaps": 0, "stars": 5, "ex": [{"d": "2025-04-10", "src": "ブログ", "ref": "坂井新奈ブログ「一生一度の坂井新奈」", "text": "川県出身高校2年生16歳 坂井新奈（さかい にいな）です🩰 {{IMG:cmn3m8kgr000emoww2ad"}, {"d": "2026-03-07", "src": "ブログ", "ref": "坂井新奈ブログ「ゆったり~」", "text": "神奈川県出身 高校2年生 16歳 坂井新奈です🩰  （最近あっ"}, {"d": "2026-12-20", "src": "ブログ", "ref": "坂井新奈ブログ「すいすいあざらし」", "text": "いい 神奈川県出身 高校三年生17歳 坂井新奈です🩰  18枚目シ"}]}, {"w": ".ᐟ", "k": "記号・顔文字", "yomi": "(びっくり)", "n": 101, "docs": 48, "by": {"blog": 92, "talk": 9}, "first": "2025-04-10", "last": "2026-09-22", "months": {"2025-04": 8, "2025-05": 4, "2025-06": 18, "2025-07": 8, "2025-08": 9, "2025-09": 8, "2025-10": 12, "2025-11": 2, "2025-12": 2, "2026-01": 2, "2026-02": 1, "2026-03": 4, "2026-04": 8, "2026-05": 1, "2026-06": 2, "2026-07": 1, "2026-08": 3, "2026-09": 8}, "other": 32, "otherMembers": 5, "repo": 0, "arts": ["2026年7月20日 オンラインミーグリ", "【1年目】今日の発見一覧"], "nArts": 2, "caps": [], "nCaps": 0, "stars": 5, "ex": [{"d": "2025-04-10", "src": "ブログ", "ref": "坂井新奈ブログ「一生一度の坂井新奈」", "text": "さいごに！！ おひさまの皆さん毎日笑顔に、いな〜です.ᐟ‪ 皆さんのまいにちが笑顔で溢れますように 頑張ろうと"}, {"d": "2025-09-17", "src": "ブログ", "ref": "坂井新奈ブログ「夢の中坂井新奈」", "text": "いただきました！ 表紙は金村美玖さん裏表紙はいずきです.ᐟ にこちゃんと一緒で安心してお話出来ました！ ぜひお手"}, {"d": "2026-09-22", "src": "ブログ", "ref": "坂井新奈ブログ「いまたべたいものは？」", "text": "8ozsai}} 読んでくださりありがとうございました.ᐟ‪ 改めてありがとうございました！"}]}, {"w": "#ninablog", "k": "記号・顔文字", "yomi": "(はっしゅたぐ)", "n": 10, "docs": 10, "by": {"blog": 10}, "first": "2025-06-09", "last": "2025-10-25", "months": {"2025-06": 2, "2025-07": 2, "2025-08": 1, "2025-09": 1, "2025-10": 4}, "other": 2, "otherMembers": 1, "repo": 1, "arts": [], "nArts": 0, "caps": [], "nCaps": 0, "stars": 2, "ex": [{"d": "2025-06-09", "src": "ブログ", "ref": "坂井新奈ブログ「世界には幸せが溢れている坂井新奈（配信ありがとうBigLOVE）", "text": "に行きました👀🍿*゜ なんの映画でーしょうか！！っ👓 #nina🩰7 月曜日𝙈𝙤𝙣𝙙𝙖𝙮~ 今日も一日ほんとうにおつか"}, {"d": "2025-09-27", "src": "ブログ", "ref": "坂井新奈ブログ「わくわく坂井新奈」", "text": "mn3mclhl00dymowwi9xh9am5}} #ninablog18🩰ྀི ありがとうございました！ 毎日笑"}, {"d": "2025-10-25", "src": "ブログ", "ref": "坂井新奈ブログ「今日はどんな1日になるかな~」", "text": "ficial/news/detail/O100221 #ninablog28"}]}, {"w": "今日の発見", "k": "ブログの定番", "yomi": "きょうのはっけん", "n": 119, "docs": 110, "by": {"blog": 117, "talk": 1, "talk_voice": 1}, "first": "2025-04-20", "last": "2026-12-20", "months": {"2025-04": 2, "2025-05": 3, "2025-06": 4, "2025-07": 4, "2025-08": 5, "2025-09": 3, "2025-10": 12, "2025-11": 7, "2025-12": 7, "2026-01": 6, "2026-02": 5, "2026-03": 6, "2026-04": 4, "2026-05": 8, "2026-06": 5, "2026-07": 7, "2026-08": 7, "2026-09": 6, "2026-10": 5, "2026-11": 8, "2026-12": 5}, "other": 4, "otherMembers": 2, "repo": 1, "arts": ["今日の発見はどのようにして見つけているか", "今日の発見一覧", "【2年目】今日の発見一覧"], "nArts": 5, "caps": [], "nCaps": 0, "stars": 5, "ex": [{"d": "2025-04-20", "src": "ブログ", "ref": "坂井新奈ブログ「日向坂で会いましょう坂井新奈」", "text": "買い直しました！ 日向坂で会いましょう楽しみですね 《今日の発見》 焼きちくわを食べた後にトマトを食べたらたらこになりま"}, {"d": "2026-03-07", "src": "ブログ", "ref": "坂井新奈ブログ「ゆったり~」", "text": "ここまで読んでくださり本当にありがとうございます！ <今日の発見> さとうゆが、たべていたりんごのパン美味しそうだった"}, {"d": "2026-12-20", "src": "ブログ", "ref": "坂井新奈ブログ「すいすいあざらし」", "text": "いま！  <今日の発見> おしることチーズ ここまで読んでくださりほんとう"}]}, {"w": "ドラえもん", "k": "好きなもの", "yomi": "どらえもん", "n": 29, "docs": 23, "by": {"blog": 15, "talk": 12, "talk_voice": 2}, "first": "2025-06-09", "last": "2026-12-19", "months": {"2025-06": 2, "2025-08": 5, "2025-09": 2, "2025-10": 1, "2025-11": 1, "2026-01": 5, "2026-03": 4, "2026-04": 2, "2026-05": 3, "2026-06": 3, "2026-12": 1}, "other": 23, "otherMembers": 10, "repo": 8, "arts": ["ひなあい登場時のプロフィール", "好きなキャラクター", "映画『ハリー・ポッター』シリーズを観た"], "nArts": 13, "caps": [{"title": "【京都遠征】あんこ大好き平岡海月が京都のぜんざいを徹底食リポ！【第3弾】", "sec": 654, "text": "ドラえもんの電ハブラシをね、使ってても"}], "nCaps": 1, "stars": 3, "ex": [{"d": "2025-06-09", "src": "ブログ", "ref": "坂井新奈ブログ「世界には幸せが溢れている坂井新奈（配信ありがとうBigLOVE）", "text": "きなんですよね 💭💭💭 どら焼きって… 小さい頃はドラえもんが大好き過ぎて、押し入れで寝ようと工夫していました でも"}, {"d": "2026-01-12", "src": "トーク", "ref": "坂井新奈トーク 2026.1.12 18:10", "text": "ドラえもんの漫画読んだ～ ドラえもんってかわいい"}, {"d": "2026-12-19", "src": "トーク", "ref": "坂井新奈トーク 2026.12.19 20:29", "text": "さきてぃが、ドラえもんのドロップシールとちいかわのチョコをくれたよ サンタさ"}]}, {"w": "ブラックジャック", "k": "好きなもの", "yomi": "ぶらっくじゃっく", "n": 8, "docs": 4, "by": {"blog": 5, "talk": 2, "talk_voice": 1}, "first": "2025-04-30", "last": "2026-05-11", "months": {"2025-04": 5, "2026-01": 1, "2026-04": 1, "2026-05": 1}, "other": 0, "otherMembers": 0, "repo": 0, "arts": ["ブラック・ジャックが好き", "【1年目】ブログ一覧"], "nArts": 2, "caps": [], "nCaps": 0, "stars": 2, "ex": [{"d": "2025-04-30", "src": "ブログ", "ref": "坂井新奈ブログ「笑顔に、いな~坂井新奈」", "text": "少しずつ私の好きなものを書いていきたいなと思います 【ブラックジャック】 ブラックジャックが大大大好きです！ 魅力はまず、"}, {"d": "2025-04-30", "src": "ブログ", "ref": "坂井新奈ブログ「笑顔に、いな~坂井新奈」", "text": "うことを基準にしてお仕事をされてるところが大好きです ブラックジャック先生のような かっこいい人間に憧れます ほかに「笑ゥ"}, {"d": "2026-05-11", "src": "トーク(声)", "ref": "坂井新奈トーク 2026.5.11 12:14", "text": "めの自然スポットを教えてください。 えっと、好きな、あ、ブラックジャックの好きなお話、ピノコ誕生ですかね。 一番好きです。 えっ"}]}, {"w": "川崎フロンターレ", "k": "好きなもの", "yomi": "かわさきふろんたーれ", "n": 12, "docs": 7, "by": {"blog": 11, "talk": 1}, "first": "2025-04-30", "last": "2026-08-15", "months": {"2025-04": 2, "2025-05": 4, "2025-09": 1, "2026-08": 5}, "other": 0, "otherMembers": 0, "repo": 0, "arts": ["サッカー観戦", "【2年目】外番組出演一覧"], "nArts": 2, "caps": [], "nCaps": 0, "stars": 2, "ex": [{"d": "2025-04-30", "src": "ブログ", "ref": "坂井新奈ブログ「笑顔に、いな~坂井新奈」", "text": "なので今回 父の影響で応援させていただいている 川崎フロンターレさんVS横浜F・マリノスさん として 宮地すみれさん"}, {"d": "2025-09-07", "src": "ブログ", "ref": "坂井新奈ブログ「空飛びたい坂井新奈」", "text": "さいごに 8月31日の FC町田ゼルビアさん 対 川崎フロンターレさん 父がチケットを取ってくれてほんとうに久しぶりに観に"}, {"d": "2026-08-15", "src": "ブログ", "ref": "坂井新奈ブログ「🐬」", "text": "ンのはじまりを感じました🙇🏻‍♀️ そして今日は、川崎フロンターレさんのホーム開幕戦となります そして、 富田鈴花さんの始"}]}, {"w": "あざらし", "k": "好きなもの", "yomi": "あざらし", "n": 6, "docs": 3, "by": {"blog": 4, "talk": 2}, "first": "2025-09-17", "last": "2026-12-20", "months": {"2025-09": 2, "2026-12": 4}, "other": 1, "otherMembers": 1, "repo": 0, "arts": ["好きな動物"], "nArts": 1, "caps": [], "nCaps": 0, "stars": 1, "ex": [{"d": "2025-09-17", "src": "ブログ", "ref": "坂井新奈ブログ「夢の中坂井新奈」", "text": "は中に浮きました！ （ランダムめじるしチャームは 実はあざらし好きで、 自分の動物ってなんだろうって迷って、あざらしに"}, {"d": "2026-12-18", "src": "トーク", "ref": "坂井新奈トーク 2026.12.18 19:15", "text": "とへ～♡ だよ！ しゅわしゅわしていて、かわいいあざらしがのっていて、さわやかで甘さもあるドリンク！ ぜひ飲み"}, {"d": "2026-12-20", "src": "ブログ", "ref": "坂井新奈ブログ「すいすいあざらし」", "text": "いることと、 SHUWASHUWAしていることです🪄 あざらしがあなたのもとへ行きたがってるよ〜〜 https://"}]}];
+const ENTRIES = [{"cand": "◯どめまして", "hw": "◯どめまして", "yomi": "なんどめまして", "k": "造語・言葉遊び", "gist": "ブログの書き出し。何本目かを数えるあいさつ", "meaning": "ブログの書き出しのあいさつ。「はじめまして」の「はじ」を、そのブログが何本目かに置きかえる。2 本目の「にどめまして」から始まり、2026-12-20 の「126どめまして」まで続いている。数字のあとに語呂合わせや計算 (「63+1＝64 ひっくり返して46」) が付くことが多い。「ずっと間違えていました56どめましてでした！」と数え直した回もある。", "rel": ["🩰", "今日の発見", "笑顔にぃな〜"], "stars": 5}, {"cand": "笑顔にぃな〜", "hw": "笑顔にぃな〜", "yomi": "えがおにぃな", "k": "造語・言葉遊び", "gist": "「笑顔になー」と名前の「にいな」をかけた言葉", "meaning": "「笑顔になー」に自分の名前「にいな」をかけた言葉。初めてのブログ (2025-04-10) の結びに「毎日笑顔に、いな〜です」とあり、2025-04-30 のブログのタイトルも「笑顔に、いな~」。「沢山笑顔にぃな~にします」のように、人を笑顔にするという意味でも使う。同じ作りの言葉に「しあわせにぃな~」や [[おやすにぃ]] がある。", "rel": ["おやすにぃ", "HappyライフHappyにぃな", "にいな"], "stars": 4}, {"cand": "にぃ担", "hw": "にぃ担", "yomi": "にぃたん(にぃ担)", "k": "造語・言葉遊び", "gist": "坂井新奈を推す人。本人が思いついた言葉", "meaning": "坂井新奈を推す人のこと (「◯◯担」の形)。本人が 2025-07-29 のブログで「にぃ担という言葉はこのブログ書いている時に謎に閃きましたなぞの言葉です」と書いたのが最初。そのあと、ミーグリのあとのブログやトークで「にぃ担の皆さん」と呼びかけている。ニックネームの [[にぃたん]] とは別の語。", "rel": ["にぃたん", "にいな"], "stars": 2}, {"cand": "にぃたん", "hw": "にぃたん", "yomi": "にぃたん", "k": "呼び名", "gist": "ニックネーム。小さい「ぃ」は大野愛実の考え", "meaning": "坂井新奈のニックネーム。初めてのブログで、呼び方として「にぃたん、にぃな、にぃちゃん、にーたん」を挙げている。「ぃ」を小さく書くのは大野愛実 (まなみん) の考えで、本人は「気に入っています」と書いている (2025-04-20)。推す人のことは [[にぃ担]]。", "rel": ["にぃ担", "にいな"], "stars": 5}, {"cand": "にいな (一人称)", "hw": "にいな", "yomi": "にいな", "k": "呼び名", "gist": "自分の呼び方。ブログでは「私」から少しずつ増えた", "meaning": "自分を指すときの言い方。ブログでは最初の 3 か月 (2025-04〜06) は「私」が 61 回、「にいな」が 6 回だったが、2026-07〜12 は「私」72 回に対して「にいな」79 回と、半々ほどになった。トークでは 179 回使っている。", "rel": ["にぃたん", "笑顔にぃな〜"], "stars": 5}, {"cand": "今日の発見", "hw": "今日の発見", "yomi": "きょうのはっけん", "k": "ブログの定番", "gist": "ブログの終わりにある小さなコーナー", "meaning": "ブログの終わりのほうにある小さなコーナー。食べ物の組み合わせなど、その日に気づいたことを書く。最初は 2025-04-20 の「焼きちくわを食べた後にトマトを食べたらたらこになります」。サイトの「今日の発見」一覧はこのコーナーを集めたもの。", "rel": ["◯どめまして"], "stars": 5}, {"cand": "˘͈ᵕ˘͈", "hw": "˘͈ᵕ˘͈", "yomi": "(かおもじ)", "k": "記号・顔文字", "gist": "いちばんよく使う顔文字", "meaning": "ブログとトークでよく使う顔文字。2025-04-30 から 154 回。ほかのメンバーでは 4 回しか見つからない。2026-01-28 のブログはタイトルがこの顔文字だけ。", "rel": ["🩰"], "stars": 5}, {"cand": "🩰", "hw": "🩰", "yomi": "(ばれえしゅーず)", "k": "記号・顔文字", "gist": "名乗りのあとに付けるバレエシューズ", "meaning": "名乗りのあとに付けるバレエシューズの絵文字。初めてのブログの「坂井新奈（さかい にいな）です🩰」から、ほぼ毎回の書き出しに付いている (ブログで 137 回)。", "rel": ["◯どめまして", "˘͈ᵕ˘͈"], "stars": 5}, {"cand": "おやすにぃ", "hw": "おやすにぃ", "yomi": "おやすにぃ", "k": "造語・言葉遊び", "gist": "「おやすみ」と「にぃ」を合わせた夜のあいさつ", "meaning": "トークでの夜のあいさつ。「おやすみ」と「にぃ」を合わせた形で、「おやすにぃたん」「おやすにぃな〜」とも書く。2025-11-09 から 8 回。[[きょうもおつかれさま]] と続けて送ることもある。", "rel": ["笑顔にぃな〜", "きょうもおつかれさま"], "stars": 2}, {"cand": "きょうもおつかれさま", "hw": "きょうもおつかれさま", "yomi": "きょうもおつかれさま", "k": "口癖・あいさつ", "gist": "夜のトークの決まり文句", "meaning": "夜のトークの決まり文句。「きょう」をひらがなで書く。トークで 52 回。", "rel": ["おやすにぃ"], "stars": 4}, {"cand": "ドラえもん", "hw": "ドラえもん", "yomi": "どらえもん", "k": "好きなもの", "gist": "子どものころから好きなキャラクター", "meaning": "子どものころから好きなキャラクター。2025-06-09 のブログで「小さい頃はドラえもんが大好き過ぎて、押し入れで寝ようと工夫していました」と書いている。ブログのタイトルに道具の名前 (「もしもボックスがほしい」) を使った回もある。", "rel": ["ブラックジャック"], "stars": 3}, {"cand": "ブラックジャック", "hw": "ブラックジャック", "yomi": "ぶらっくじゃっく", "k": "好きなもの", "gist": "大好きな漫画", "meaning": "大好きな漫画。2025-04-30 のブログで「ブラックジャック先生のような かっこいい人間に憧れます」と書いている。", "rel": ["ドラえもん"], "stars": 2}, {"cand": "川崎フロンターレ", "hw": "川崎フロンターレ", "yomi": "かわさきふろんたーれ", "k": "好きなもの", "gist": "父の影響で応援しているサッカーのクラブ", "meaning": "父の影響で応援しているサッカーのクラブ (2025-04-30 のブログ)。試合を見に行った話をブログに書いている。", "rel": [], "stars": 2}, {"cand": "カリフォルニア出身", "hw": "カリフォルニア出身", "yomi": "かりふぉるにあしゅっしん", "k": "造語・言葉遊び", "gist": "自己紹介のつかみ", "meaning": "自己紹介のつかみ。初めてのブログで「実は カリフォルニア出身なんです!!」と書き、のちのブログでは「神奈川県出身（生まれはカリフォルニア）」と名乗っている。ひなあいで紹介されたキャッチコピーは「カリフォルニアから参上 HAPPYLIFE, HAPPY にいな」。", "rel": ["HappyライフHappyにぃな"], "stars": 1}, {"cand": "HappyライフHappyにぃな", "hw": "HappyライフHappyにぃな", "yomi": "はっぴーらいふはっぴーにぃな", "k": "造語・言葉遊び", "gist": "キャッチコピーの後半", "meaning": "キャッチコピーの後半。2025 年の春のブログの書き出しで「HappyLife Happyにぃな」などと書いている。前半は [[カリフォルニア出身]] の「カリフォルニアから参上」。", "rel": ["カリフォルニア出身", "笑顔にぃな〜"], "stars": 2}];
+let S = {screen:"cand", dev:"pc", idx:0, decided:{}, kindFilter:"すべて", entry:"どめまして", siteKind:"すべて", q:"", sheet:false, player:null};
+const KINDS = ["すべて","造語・言葉遊び","呼び名","口癖・あいさつ","言い回し","記号・顔文字","ブログの定番","好きなもの"];
+const SITEKINDS = ["すべて","造語・言葉遊び","呼び名","口癖・あいさつ","記号・顔文字","ブログの定番","好きなもの"];
+const esc = s => String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmtSec = s => `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;
+const months = (() => {const out=[];let y=2025,m=4;while(y<2026||(y===2026&&m<=12)){out.push(`${y}-${String(m).padStart(2,"0")}`);m++;if(m>12){m=1;y++;}}return out;})();
+function spark(ms, cls=""){const mx=Math.max(1,...months.map(k=>ms[k]||0));return `<div class="spark ${cls}">${months.map(k=>`<i title="${k}: ${ms[k]||0}" style="height:${(ms[k]||0)/mx*100}%"></i>`).join("")}</div><div class="axis"><span>2025-04</span><span>2025-10</span><span>2026-04</span><span>2026-12</span></div>`}
+function dots(n){return `<span class="dots">${"●".repeat(n)}<span class="off">${"●".repeat(5-n)}</span></span>`}
+function bySrc(by){const L={blog:"ブログ",talk:"トーク",talk_voice:"トーク(声)"};return Object.entries(by).map(([k,v])=>`${L[k]||k} ${v}`).join(" ・ ")}
+function toast(t){const d=document.createElement("div");d.className="toast";d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),1800)}
+function cands(){return DATA.filter(c=>S.kindFilter==="すべて"||c.k===S.kindFilter)}
+function cur(){const l=cands();return l[Math.min(S.idx,l.length-1)]}
+function decide(v){const c=cur();if(!c)return;S.decided[c.w]=v;toast(v==="採る"?`「${c.w}」を項目の下書きにしました`:v==="外す"?`「${c.w}」を外しました (次からは出ません)`:`「${c.w}」をあとで見ます`);
+  if(v==="採る"&&S.dev==="pc"){S.screen="edit";S.editing=c.w;render();return}
+  const l=cands();S.idx=Math.min(S.idx+1,l.length-1);render()}
+function evidence(c, compact){
+  const ratio = c.other? (c.n/195)/(c.other/4408)*1 : null;
+  return `
+  <div class="stats">
+    <div class="stat"><b>${c.n}</b><span>回 (${c.docs} 件の投稿)</span></div>
+    <div class="stat"><b>${c.first||"-"}</b><span>はじめて</span></div>
+    <div class="stat"><b>${c.other}</b><span>ほかのメンバー計 (${c.otherMembers} 人)</span></div>
+    <div class="stat"><b>${ratio? (ratio>=100?"100+":ratio.toFixed(0))+"倍":"本人だけ"}</b><span>使う割合 (他メンバー比)</span></div>
+  </div>
+  <div class="sub">出どころ: ${bySrc(c.by)}${c.repo?` ・ ファンのレポ ${c.repo}`:""}${c.nArts?` ・ 記事 ${c.nArts}`:""}${c.nCaps?` ・ 配信の字幕 ${c.nCaps}`:""}</div>
+  ${spark(c.months)}
+  ${c.ex.slice(0,compact?2:3).map((e,i)=>`<div class="ex"><div class="m">${i===0?"はじめて ・ ":""}${e.d} ${esc(e.src)} ・ ${esc(e.ref)}</div>${esc(e.text.replace(/%%%/g,"◯◯"))}</div>`).join("")}
+  ${c.caps.map(p=>`<div class="ex"><div class="m">配信の字幕 (話者は未確認) ・ ${esc(p.title)}</div><button class="play" data-play="${esc(p.title)}|${p.sec}">▶ ${fmtSec(p.sec)}</button> ${esc(p.text)}</div>`).join("")}
+  ${c.by.talk||c.by.talk_voice?`<div class="warn">トークは有料の内容です。サイトには回数だけを出し、文は出さない案です (決めてほしい点 2)。${c.first&&c.first>="2025-10-31"&&!c.by.blog?" トークの取り込みは 2025-10-31 から。それより前の初出は分かりません。":""}</div>`:""}`;
+}
+/* ---------- ① 候補 ---------- */
+function candPC(){
+  const l=cands();const c=cur();
+  return `<div class="ak">${akSide()}<div class="ak-main">
+  <div style="display:flex;justify-content:space-between;align-items:flex-end"><div><h1>辞典</h1><div class="sub">坂井新奈がよく使う語を、他のメンバーと比べて自動で拾った候補です。採ると項目の下書きになります。</div></div><div class="sub"><span class="kbd">J</span><span class="kbd">K</span> 移動 <span class="kbd">A</span> 採る <span class="kbd">X</span> 外す <span class="kbd">L</span> あとで</div></div>
+  <div class="tabs"><button class="on">候補 ${DATA.length-Object.keys(S.decided).length}</button><button data-go="list-ak">項目 ${Object.values(S.decided).filter(v=>v==="採る").length+ENTRIES.length}</button><button>外したもの ${Object.values(S.decided).filter(v=>v==="外す").length}</button></div>
+  <div class="filters" style="margin:0 0 10px">${KINDS.map(k=>`<button class="btn ${S.kindFilter===k?"pri":""}" style="padding:3px 10px;font-size:12px" data-kind="${k}">${k}</button>`).join("")}</div>
+  <div class="cand"><div class="list">${l.map((x,i)=>`<div class="row ${x===c?"on":""}" data-i="${i}"><span class="w">${esc(x.w)}</span><span class="chip">${x.n}回</span>${S.decided[x.w]?`<span class="chip ${S.decided[x.w]==="採る"?"done":S.decided[x.w]==="外す"?"out":"later"}">${S.decided[x.w]}</span>`:`<span class="chip k">${esc(x.k)}</span>`}</div>`).join("")}</div>
+  <div class="ev">${c?`<span class="chip k">${esc(c.k)}</span><h2>${esc(c.w)}</h2>${evidence(c)}
+  <div class="acts"><button class="btn acc" data-dec="採る">採って項目にする <span class="kbd" style="color:#c7d2fe;border-color:#6366f1">A</span></button><button class="btn" data-dec="あとで">あとで <span class="kbd">L</span></button><button class="btn" data-dec="外す">外す <span class="kbd">X</span></button><span class="sub" style="align-self:center">外した語は次の候補出しで出しません</span></div>`:"候補はありません"}</div></div>
+  </div></div>`;
+}
+function candSP(){
+  const l=cands();const c=cur();const done=Object.keys(S.decided).length;
+  return `<div class="sp-head"><div style="display:flex;justify-content:space-between;align-items:center"><span class="sub">‹ 戻る</span><h1>辞典の候補</h1><span class="sub">${done}/${DATA.length}</span></div><div class="progress"><i style="width:${done/DATA.length*100}%"></i></div></div>
+  <div class="sp-body">${c?`<div class="card" id="card"><span class="chip k">${esc(c.k)}</span><h2>${esc(c.w)}</h2>
+   <div class="sub">${c.n} 回 ・ はじめて ${c.first} ・ ほかのメンバー ${c.other} 回</div>${spark(c.months)}
+   ${c.ex.slice(0,1).map(e=>`<div class="ex"><div class="m">はじめて ・ ${e.d} ${esc(e.src)}</div>${esc(e.text.replace(/%%%/g,"◯◯"))}</div>`).join("")}
+   <button class="btn" style="width:100%;margin-top:8px" data-sheet="1">根拠をぜんぶ見る</button>
+   <p class="sub" style="text-align:center;margin-top:10px">左にはらうと外す ・ 右にはらうと採る</p></div>`:"<p>候補はありません</p>"}</div>
+  <div class="sp-actions"><button data-dec="外す">外す</button><button data-dec="あとで">あとで</button><button class="yes" data-dec="採る">採る</button></div>
+  ${S.sheet&&c?`<div class="dim" data-sheet="0"></div><div class="sheet"><div class="grab"></div><h2 style="font-size:20px;margin:0">${esc(c.w)}</h2>${evidence(c,false)}</div>`:""}
+  ${spPlayer()}`;
+}
+function akSide(){return `<div class="ak-side"><div class="it">検索</div><div class="it">作業台</div><div class="g">記事をつくる</div><div class="it">クリップ</div><div class="it">ミーグリ</div><div class="g">サイトに出す</div><div class="it">今日の発見</div><div class="it on">辞典 <span class="chip" style="background:#c7d2fe">${DATA.length-Object.keys(S.decided).length}</span></div><div class="it">お知らせ</div><div class="it">記念日</div><div class="it">聖地マップ</div><div class="g">見る</div><div class="it">ギャラリー</div></div>`}
+/* ---------- ② 編集 ---------- */
+function entryFor(w){return ENTRIES.find(e=>e.w===w||e.cand===w)}
+function editPC(){
+  const w=S.editing||"◯どめまして";const c=DATA.find(x=>x.w===w)||DATA[0];const e=entryFor(c.w)||{hw:c.w.replace(/ \(.*\)/,""),yomi:c.yomi,meaning:"",rel:[]};
+  const pins=[...c.ex,...c.caps.map(p=>({d:"",src:"配信",ref:p.title,text:p.text,sec:p.sec}))];
+  return `<div class="ak">${akSide()}<div class="ak-main"><div class="sub">辞典 / 項目</div><h1>${esc(e.hw)}</h1>
+  <div class="tabs"><button class="on">項目</button><button>使用例をさがす</button><button>履歴</button></div>
+  <div class="form"><div>
+   <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+    <div class="f"><label>見出し語</label><input value="${esc(e.hw)}"></div>
+    <div class="f"><label>読み (五十音の並びに使う)</label><input value="${esc(e.yomi)}"></div>
+    <div class="f"><label>種類</label><select>${KINDS.slice(1).map(k=>`<option ${k===c.k?"selected":""}>${k}</option>`).join("")}</select></div>
+   </div>
+   <div class="f"><label>意味・由来 (オーナーが書く。<code>[[語]]</code> で他の項目にリンク)</label><textarea placeholder="だ・である調で 1〜3 文。分からないことは「〜らしい」と書く">${esc(e.meaning)}</textarea></div>
+   <div class="f"><label>この語として数える書き方 (表記ゆれ。回数・使用例・初出はこれで数え直す)</label><input value="${esc(e.variants||c.w)}"></div>
+   <h3 style="font-size:13px;margin:16px 0 4px">使用例 <span class="sub">チェックしたものをサイトに出す (ブログ・配信のみ。トークは回数だけ)</span></h3>
+   ${pins.map((p,i)=>`<label class="pin"><input type="checkbox" ${i<2&&p.src!=="トーク"?"checked":""} ${p.src==="トーク"||p.src==="トーク(声)"?"disabled":""}><span><span class="sub">${i===0?"はじめて ・ ":""}${p.d} ${esc(p.src)} ・ ${esc(p.ref)}</span><br>${p.sec!=null?`<button class="play" data-play="${esc(p.ref)}|${p.sec}">▶ ${fmtSec(p.sec)}</button> `:""}${esc(p.text.replace(/%%%/g,"◯◯"))}${p.src==="トーク"?' <span class="chip">サイトには出さない</span>':""}</span></label>`).join("")}
+   <button class="btn ghost" style="color:var(--accent);padding-left:0">＋ 検索して使用例を足す (アセット・時刻を選ぶ)</button>
+  </div><div>
+   <div class="side-card"><b>数字 (自動)</b><div class="sub">${c.n} 回 ・ ${bySrc(c.by)}</div><div class="sub">はじめて ${c.first} ・ さいご ${c.last}</div><div style="margin-top:6px">頻出度 ${dots(c.stars)}</div>${spark(c.months)}</div>
+   <div class="side-card"><b>関連する語</b><div class="relchips" style="margin-top:6px">${(e.rel||[]).map(r=>`<span class="chip k">${esc(r)} ×</span>`).join(" ")}<span class="chip">＋ 足す</span></div>
+   <div class="sub" style="margin-top:8px">候補: 同じ投稿によく一緒に出る語</div></div>
+   <div class="side-card"><b>関連する記事</b>${c.arts.length?c.arts.map(a=>`<div class="sub">☑ ${esc(a)}</div>`).join(""):`<div class="sub">本文にこの語がある記事はまだありません</div>`}<div class="sub">＋ 記事を足す</div></div>
+   <div class="side-card"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked> サイトに出す</label><div class="sub">保存すると次のサイトのビルドで出ます (今日の発見と同じ「サイトを更新」ボタン)</div></div>
+   <button class="btn pri" style="width:100%" data-save="1">保存</button>
+  </div></div></div></div>`;
+}
+function editSP(){
+  const w=S.editing||"◯どめまして";const c=DATA.find(x=>x.w===w)||DATA[0];const e=entryFor(c.w)||{hw:c.w,yomi:c.yomi,meaning:"",rel:[]};
+  return `<div class="sp-head"><div style="display:flex;justify-content:space-between"><span class="sub" data-go="cand">‹ 候補</span><b>${esc(e.hw)}</b><span style="color:var(--accent);font-weight:600" data-save="1">保存</span></div></div>
+  <div class="sp-body">
+  <div class="f"><label>見出し語</label><input value="${esc(e.hw)}"></div>
+  <div class="f"><label>読み</label><input value="${esc(e.yomi)}"></div>
+  <div class="f"><label>意味・由来</label><textarea style="min-height:140px">${esc(e.meaning)}</textarea></div>
+  <div class="sub" style="margin:4px 0 2px">使用例 (サイトに出すものをオン)</div>
+  ${c.ex.slice(0,3).map((p,i)=>`<label class="pin"><input type="checkbox" ${i<2&&p.src==="ブログ"?"checked":""} ${p.src!=="ブログ"?"disabled":""}><span><span class="sub">${p.d} ${esc(p.src)}</span><br>${esc(p.text.replace(/%%%/g,"◯◯").slice(0,46))}…</span></label>`).join("")}
+  <div class="side-card" style="margin-top:12px">${c.n} 回 ・ はじめて ${c.first}<br>頻出度 ${dots(c.stars)}${spark(c.months)}</div>
+  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked> サイトに出す</label>
+  </div>
+  <div class="sp-tabbar"><div>検索</div><div>ギャラリー</div><div>＋</div><div>作業台</div><div class="on">メニュー</div></div>`;
+}
+/* ---------- ③ サイト一覧 ---------- */
+const ROWS=["あ","か","さ","た","な","は","ま","や","ら","わ","記号"];
+function rowOf(y){if(!y||/^[(（]/.test(y))return "記号";const c=y[0];const t="あいうえおぁぃぅぇぉ|かきくけこがぎぐげご|さしすせそざじずぜぞ|たちつてとだぢづでどっ|なにぬねの|はひふへほばびぶべぼぱぴぷぺぽ|まみむめも|やゆよゃゅょ|らりるれろ|わをん".split("|");const i=t.findIndex(s=>s.includes(c));return i<0?"記号":ROWS[i]}
+function siteEntries(){return ENTRIES.filter(e=>(S.siteKind==="すべて"||e.k===S.siteKind)&&(!S.q||e.hw.includes(S.q)||e.yomi.includes(S.q)||(e.meaning||"").includes(S.q))).sort((a,b)=>a.yomi.localeCompare(b.yomi,"ja"))}
+function siteNav(){return `<div class="site-nav"><b>世界新奈</b><span>記事</span><span>名言集</span><span class="on">辞典</span><span>聖地マップ</span><span>ミーグリ</span></div>`}
+function listBody(sp){
+  const es=siteEntries();const by={};es.forEach(e=>{(by[rowOf(e.yomi)]=by[rowOf(e.yomi)]||[]).push(e)});
+  return `<h1>坂井新奈辞典</h1><p class="desc">坂井新奈が使ってきた言葉を、意味・はじめて使った日・使われ方といっしょにまとめています。文ごとの名言は <span class="xref">名言集</span> へ。</p>
+  <input class="search" placeholder="ことばを引く (例: にぃ)" value="${esc(S.q)}" id="q">
+  ${sp?"":`<div class="gojuon">${ROWS.map(r=>`<button ${by[r]?"":"disabled"} data-jump="${r}">${r==="記号"?"＃":r}</button>`).join("")}</div>`}
+  <div class="filters" style="${sp?"margin-top:10px;flex-wrap:nowrap;overflow:auto":""}">${SITEKINDS.map(k=>`<button class="${S.siteKind===k?"on":""}" data-sk="${k}">${k}</button>`).join("")}</div>
+  <div class="sub" style="color:var(--site-muted)">${es.length} 語 ・ 頻出度 ${dots(3)} は使った回数の目安</div>
+  ${ROWS.filter(r=>by[r]).map(r=>`<h2 class="sec-h" id="row-${r}">${r==="記号"?"記号・絵文字":r+" 行"}</h2><div class="entries">${by[r].map(e=>`<div class="entry" data-entry="${esc(e.hw)}"><div style="display:flex;justify-content:space-between;gap:8px"><span class="hw">${esc(e.hw)}</span>${dots(e.stars)}</div><div class="yo">${esc(e.yomi)} ・ <span class="sitechip">${esc(e.k)}</span></div><div class="gist">${esc(e.gist)}</div></div>`).join("")}</div>`).join("")}`;
+}
+function listPC(){return `<div class="site">${siteNav()}<div class="site-main">${listBody(false)}</div></div>`}
+function listSP(){return `<div class="site" style="min-height:100%"><div class="sp-head" style="background:#f8f7f4f2"><div style="display:flex;justify-content:space-between"><b style="color:var(--teal-ink)">世界新奈</b><span>☰</span></div></div><div class="index-rail">${ROWS.map(r=>`<span data-jump="${r}">${r==="記号"?"＃":r}</span>`).join("")}</div><div class="sp-body" style="padding-right:26px">${listBody(true)}</div></div>`}
+/* ---------- ④ サイト 1 項目 ---------- */
+function linkify(t){return esc(t).replace(/\[\[(.+?)\]\]/g,(_,w)=>`<span class="xref" data-entry="${w}">${w}</span>`)}
+function entryBody(sp){
+  const es=siteEntries();const e=ENTRIES.find(x=>x.hw===S.entry)||ENTRIES[0];const c=DATA.find(x=>x.w===e.cand);const i=es.indexOf(e);
+  const ex=c.ex.filter(x=>x.src==="ブログ");
+  return `<span class="back" data-go="list">← 辞典にもどる</span>
+  <div class="hero-hw">${esc(e.hw)}</div><div class="yo" style="color:var(--site-muted)">${esc(e.yomi)} ・ <span class="sitechip">${esc(e.k)}</span> ・ 頻出度 ${dots(e.stars)}</div>
+  <div class="box"><h2>意味</h2><p style="margin:0">${linkify(e.meaning)}</p></div>
+  <div class="box first"><h2>はじめて</h2>${ex[0]?`<div class="quote"><div class="m">${ex[0].d} ・ ${esc(ex[0].ref)}</div>${esc(ex[0].text)}</div>`:""}</div>
+  <div class="box"><h2>使用例</h2>${ex.slice(1).map(x=>`<div class="quote"><div class="m">${x.d} ・ ${esc(x.ref)}</div>${esc(x.text)}</div>`).join("")}
+   ${c.caps.length?c.caps.map(p=>`<div class="quote"><div class="m">${esc(p.title)}</div><button class="play" style="background:#e7f2f0;border-color:#c4d9d4;color:var(--teal-ink)" data-play="${esc(p.title)}|${p.sec}">▶ ${fmtSec(p.sec)} から見る</button></div>`).join(""):""}
+  </div>
+  <div class="box"><h2>いつ使われたか</h2><div style="font-size:13px">${c.n} 回 ・ ${bySrc(c.by).replace(/トーク\(声\) \d+/,"").replace(/ ・ $/,"")} ・ ${c.first} 〜 ${c.last}</div>${spark(c.months,"teal")}</div>
+  <div class="box"><h2>関連する語</h2><div class="relchips">${e.rel.map(r=>`<span data-entry="${esc(r)}">${esc(r)}</span>`).join("")}</div>
+   ${c.arts.length?`<h2 style="margin-top:14px">この語が出てくる記事</h2>${c.arts.map(a=>`<div style="font-size:13px"><span class="xref">${esc(a)}</span></div>`).join("")}`:""}</div>
+  <div class="pn"><span class="xref" data-entry="${esc(es[(i-1+es.length)%es.length].hw)}">‹ ${esc(es[(i-1+es.length)%es.length].hw)}</span><span class="xref" data-entry="${esc(es[(i+1)%es.length].hw)}">${esc(es[(i+1)%es.length].hw)} ›</span></div>`;
+}
+function entryPC(){return `<div class="site">${siteNav()}<div class="site-main">${entryBody(false)}</div></div>${pcPlayer()}`}
+function entrySP(){return `<div class="site" style="min-height:100%"><div class="sp-head" style="background:#f8f7f4f2"><div style="display:flex;justify-content:space-between"><span data-go="list" style="color:var(--teal-ink)">‹ 辞典</span><b>${esc(S.entry)}</b><span>⤴</span></div></div><div class="sp-body">${entryBody(true)}</div></div>${spPlayer()}`}
+function spPlayer(){if(!S.player)return"";const [t,s]=S.player.split("|");return `<div class="dim" data-close="1"></div><div class="player"><div class="grab" style="background:#475569"></div><div class="vid">▶ ${fmtSec(+s)} から再生 (${esc(t).slice(0,26)}…)</div><div style="display:flex;justify-content:space-between;margin-top:8px;font-size:12px"><span>${fmtSec(+s)} の前後を再生</span><span data-close="1">閉じる</span></div></div>`}
+function pcPlayer(){if(!S.player||S.dev!=="pc")return"";const [t,s]=S.player.split("|");return `<div class="pcplayer"><div class="vid">▶ ${fmtSec(+s)} から再生</div><div style="font-size:12px;margin-top:6px">${esc(t)}</div><div style="text-align:right;font-size:12px" data-close="1">閉じる</div></div>`}
+const NOTES={
+ cand:["Akashic のサイドバー「サイトに出す」→「辞典」。数字は未判定の候補の数","左の一覧から語を選ぶ (J/K)。右に回数・はじめて・他メンバー比・月ごとの棒・例文が出る","採る (A) → その場で ② の項目の下書きが開く。外す (X) は次の候補出しで出さない。あとで (L) は残す","スマホ: 1 枚ずつカード。右にはらうと採る・左で外す。「根拠をぜんぶ見る」で下からシートが出る"],
+ edit:["採った語は下書きの項目になる。見出し語・読み・種類は候補から埋まっている","オーナーは「意味・由来」を書く。[[語]] で他の項目にリンク","使用例は自動で並ぶ。サイトに出すものにチェック (トークは回数だけで、文は出さない)。動画は ▶ 時刻つき","「サイトに出す」をオンにして保存 → 今日の発見と同じ「サイトを更新」でサイトに出る"],
+ list:["サイトの上のメニュー「辞典」(名言集のとなり)","五十音の行ボタン (スマホは右端の行インデックス) で飛ぶ。種類で絞る。検索欄で引く","カードには見出し語・読み・種類・頻出度と一言。押すと ④ へ"],
+ entry:["意味 → はじめて → 使用例 → いつ使われたか → 関連する語・記事 の順","本文の点線の語を押すと別の項目へ。▶ を押すと配信のその時刻から再生","下の ‹ › で五十音の前後の語へ"]};
+function render(){
+  document.querySelectorAll("#screens button").forEach(b=>b.classList.toggle("on",b.dataset.s===S.screen));
+  document.querySelectorAll("#device button").forEach(b=>b.classList.toggle("on",b.dataset.d===S.dev));
+  const f={cand:[candPC,candSP],edit:[editPC,editSP],list:[listPC,listSP],entry:[entryPC,entrySP]}[S.screen][S.dev==="pc"?0:1];
+  const st=document.getElementById("stage");
+  st.innerHTML=S.dev==="pc"?`<div class="pc">${f()}</div>`:`<div class="phone"><div class="screen">${f()}</div></div>`;
+  document.getElementById("notes").innerHTML=`<h3>この画面での操作の流れ</h3><ol>${NOTES[S.screen].map(n=>`<li>${n}</li>`).join("")}</ol>`;
+  document.getElementById("hint").textContent=S.screen.startsWith("c")||S.screen==="edit"?"作る人 (オーナー) の画面":"読む人の画面";
+  const q=document.getElementById("q");if(q){q.oninput=()=>{S.q=q.value;const p=q.selectionStart;render();const n=document.getElementById("q");n.focus();n.setSelectionRange(p,p)}}
+  // swipe
+  const card=document.getElementById("card");if(card){let x0=null;card.addEventListener("pointerdown",e=>{x0=e.clientX});card.addEventListener("pointerup",e=>{if(x0==null)return;const dx=e.clientX-x0;x0=null;if(Math.abs(dx)>60){card.classList.add(dx>0?"gone-r":"gone-l");setTimeout(()=>decide(dx>0?"採る":"外す"),200)}})}
+}
+document.addEventListener("click",e=>{
+  const t=e.target.closest("[data-s],[data-d],[data-i],[data-dec],[data-kind],[data-sheet],[data-go],[data-entry],[data-sk],[data-jump],[data-play],[data-close],[data-save]");if(!t)return;
+  if(t.dataset.s){S.screen=t.dataset.s;S.player=null}
+  if(t.dataset.d){S.dev=t.dataset.d;S.player=null}
+  if(t.dataset.i){S.idx=+t.dataset.i}
+  if(t.dataset.kind){S.kindFilter=t.dataset.kind;S.idx=0}
+  if(t.dataset.sheet){S.sheet=t.dataset.sheet==="1"}
+  if(t.dataset.go){S.screen=t.dataset.go==="list-ak"?"edit":t.dataset.go;S.player=null}
+  if(t.dataset.sk){S.siteKind=t.dataset.sk}
+  if(t.dataset.entry&&ENTRIES.find(x=>x.hw===t.dataset.entry)){S.entry=t.dataset.entry;S.screen="entry";S.player=null;window.scrollTo(0,0)}
+  if(t.dataset.play){S.player=t.dataset.play}
+  if(t.dataset.close){S.player=null}
+  if(t.dataset.save){toast("保存しました。サイトには次の更新で出ます");S.screen="list"}
+  if(t.dataset.jump){const el=document.getElementById("row-"+t.dataset.jump);if(el)el.scrollIntoView({behavior:"smooth",block:"start"});return}
+  if(t.dataset.dec){decide(t.dataset.dec);return}
+  render();
+});
+document.addEventListener("keydown",e=>{if(S.screen!=="cand"||S.dev!=="pc"||e.target.tagName==="INPUT")return;const l=cands();
+  if(e.key==="j"){S.idx=Math.min(S.idx+1,l.length-1);render()}if(e.key==="k"){S.idx=Math.max(S.idx-1,0);render()}
+  if(e.key==="a")decide("採る");if(e.key==="x")decide("外す");if(e.key==="l")decide("あとで")});
+const p=new URLSearchParams(location.search);if(p.get("s"))S.screen=p.get("s");if(p.get("d"))S.dev=p.get("d");if(p.get("e"))S.entry=p.get("e");if(p.get("sheet"))S.sheet=true;if(p.get("play"))S.player=p.get("play");
+render();
+</script>
+</body>
+</html>
