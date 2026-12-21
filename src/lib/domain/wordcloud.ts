@@ -146,12 +146,14 @@ function extractWords(text: string, tokenizer: kuromoji.Tokenizer<kuromoji.Ipadi
 export async function getWordFrequencies(
   limit = 100,
   since?: Date,
-  clearance: string = "public"
+  clearance: string = "public",
+  until?: Date,
 ): Promise<WordFrequency[]> {
   const tokenizer = await getTokenizer();
 
   // 坂井新奈のブログ本文を取得
-  const dateFilter = since ? { canonicalDate: { gte: since } } : {};
+  // until は含まない (Sekai Nina Archive の締めの時刻)
+  const dateFilter = since || until ? { canonicalDate: { ...(since ? { gte: since } : {}), ...(until ? { lt: until } : {}) } } : {};
   // prismaInternal (RLS バイパス) + classificationFilter の明示フィルタで絞る。
   // - 素の prisma だと app.clearance 未設定で無言の 0 件になり、空配列が 200 で返る
   // - withClearance だと本文全走査がインタラクティブトランザクションの 15 秒上限に

@@ -126,6 +126,7 @@ APIキーは `pnpm cli:keygen <user-email> <key-name> [permissions]` で発行�
 | POST | `/faces/reviews` | write | 顔認識: 顔の確定・却下（画面の「顔の確認」と同じ規則） |
 | GET | `/discoveries` | read | 今日の発見の全件（通し番号・材料・できあがる味・確信度つき） |
 | GET | `/dictionary` | read | 坂井新奈辞典の「サイトに出す」項目（回数・時期・ブログの使用例。トークの文は返さない） |
+| GET | `/archive` | read | Sekai Nina Archive（年鑑）の章データ。巻（`year`）と締めの時刻（`until`）を渡す。internal まで |
 | GET | `/insta/targets` | 有効なキー | insta-watch が見張るハンドルの一覧 |
 | GET / POST | `/insta/account` | 有効なキー / write | story 取得に使うアカウントの状態 |
 | GET | `/insta/jobs` | read | story ジョブ一覧（iPad ワーカー） |
@@ -2816,6 +2817,80 @@ for item in results["items"]:
 | `examples` | 人が選んだブログの使用例（前後 30 字ほど） |
 | `related` | 関連する項目の `shortId`（「サイトに出す」の項目だけ） |
 | `articles` | この語が出てくる記事（人が選んだもの。下書きは除く） |
+## Sekai Nina Archive (Archive)
+
+公開サイトの年鑑（sekai-nina-site#9）。1 巻は誕生日から誕生日まで（3/14 0:00 JST 〜 翌年 3/14 0:00 JST）で、翌年 3/14 0:00 に公開する。
+巻の期間と、人が選ぶ章の企画（年表・名言・はじめて）の ID は `src/lib/archive/config.ts` の `ARCHIVE_VOLUMES` にある（毎年 1 巻足す）。
+
+**公開する前提なので、キーのクリアランスに関わらず `internal` までしか返さない**（機密の聖地を地図に出さない、と同じ線）。
+0 章（その年の AI が 1 年を日本語 314 文字・英語 314 words にまとめる）の材料は有料・機密を含むので、この API では出さない。
+材料は `pnpm cli:archive-corpus --year 2026 --until <締め> --out <path>` が 1 つの Markdown にまとめる（引数なしなら大きさだけ出す）。
+
+### GET /archive
+
+| パラメータ | 説明 |
+|---|---|
+| `year` | 巻（始まりの年。例 `2026` = 2026/3/14〜2027/3/13）。必須 |
+| `until` | 締めの時刻（ISO 8601。例 `2027-03-13T23:45:00+09:00`）。この時刻を含まない。省くと期間の終わりまで |
+
+1 年分のブログを形態素解析するので、応答に 10 秒ほどかかる。
+
+```json
+{
+  "year": 2026,
+  "period": { "from": "2026-03-14", "to": "2027-03-13" },
+  "range": { "start": "2026-03-13T15:00:00.000Z", "end": "2027-03-13T14:45:00.000Z" },
+  "generatedAt": "2027-03-13T14:45:30.000Z",
+  "clearance": "internal",
+  "numbers": {
+    "blog": { "posts": 68, "chars": 135392 },
+    "talk": { "messages": 2051, "chars": 63417 },
+    "words": [{ "word": "楽曲", "score": 100.93 }],
+    "lives": {
+      "total": { "lives": 11, "performances": 24, "songsPerformed": 143, "distinctSongs": 56, "centers": 6 },
+      "items": [
+        {
+          "name": "日向坂46 7回目のひな誕祭",
+          "performances": [{ "date": "2026-04-04", "venue": "横浜スタジアム", "label": "" }],
+          "songsPerformed": 23, "distinctSongs": 14, "centers": 0
+        }
+      ]
+    },
+    "tv": { "count": 2, "items": [{ "date": "2026-06-28", "title": "テレ東音楽祭 2026初夏(日向坂46 五期生)" }] }
+  },
+  "timeline": [
+    {
+      "id": "…", "kind": "asset_ref", "sortOrder": 0, "caption": "", "note": "…", "excerpt": "…", "date": "2026-04-04",
+      "asset": { "id": "…", "title": "…", "kind": "text", "sourceType": "web", "url": "https://…" },
+      "externalUrl": null, "imageUrl": null
+    }
+  ],
+  "quotes": [],
+  "firsts": [],
+  "newWords": [{ "shortId": "…", "headword": "…", "addedAt": "2026-12-20T10:00:00.000Z", "…": "GET /dictionary の項目と同じ形" }],
+  "places": [
+    {
+      "name": "東京ディズニーランド", "latitude": 35.633, "longitude": 139.881, "kind": "leisure", "area": "舞浜・幕張",
+      "visits": [{ "date": "2026-04-20", "article": { "shortId": "iqNmRxt", "title": "大田美月とディズニー" } }]
+    }
+  ],
+  "sketches": [
+    { "kind": "meetgreet", "date": "2026-08-08", "name": "17thシングル「Kind of love」 通常", "sketchKey": "meetgreet/…/sketch/….png", "url": "https://r2.sekai-nina.com/…" }
+  ]
+}
+```
+
+| フィールド | 説明 |
+|---|---|
+| `numbers.blog` / `numbers.talk` | 本人のブログ（`sourceType=web`）・トーク（`import`）の本文の件数と文字数。`GET /stats` と同じ定義 |
+| `numbers.words` | ブログだけのワードクラウド（`GET /stats/words` と同じ作り方。上位 80 語） |
+| `numbers.lives` | ライブの公演数・延べ披露曲数（本人が出た曲）・異なり曲数・センター回数。公演の日付が期間内のもの |
+| `numbers.tv` | 「外番組」タグと坂井新奈が付いたアセット 1 件 = 出演 1 回 |
+| `timeline` / `quotes` / `firsts` | 1・3・4 章。章ごとの企画のアイテム（並び順どおり）。`asset.sourceType` が `import` ならトーク |
+| `newWords` | 5 章。坂井新奈辞典の「サイトに出す」項目のうち、期間内に作った（`addedAt`）もの |
+| `places` | 6 章。日付が期間内の記事（下書きを除く）に紐づく、確定した聖地。`visits` は記事ごと |
+| `sketches` | 7 章。期間内のミーグリ・ライブのスケッチ |
+
 ## YouTube の字幕 (VideoCaption)
 
 sakura の字幕ワーカー (`scripts/youtube-captions-worker.py`、cron で 1 時間おき) が使う。キーは `caption_worker` だけを持つ internal のユーザーに発行する。読み書きはキーの clearance で絞る (`classificationFilterSql`)。
