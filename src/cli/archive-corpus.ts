@@ -4,6 +4,7 @@
  *
  * オーナーの決定で、材料は **その年の Akashic の情報すべて** (有料のトーク・機密の場所を含む)。
  * そのため API では出さず、この CLI が prismaInternal で読む。公開の API (`/api/v1/archive`) とは別物。
+ * ただし年表・はじめての行は、出典がトークなら本文を書かず日付と「(トーク)」だけ (オーナーの決定。名言の章と同じ)。
  *
  * Usage:
  *   pnpm cli:archive-corpus --year 2026                       # 大きさだけ出す (章ごとの文字数と、おおよそのトークン数)。ファイルは書かない
@@ -17,6 +18,7 @@ import { writeFileSync } from "fs";
 import { Prisma } from "@prisma/client";
 import { prismaInternal } from "@/lib/db";
 import { ARCHIVE_VOLUMES, archiveRange, jstDay, type ArchiveRange } from "@/lib/archive/config";
+import { redactTalkItem, TALK_SOURCE_TYPE } from "@/lib/archive/talk";
 import { NINA_ENTITY_ID } from "@/lib/nina";
 
 const argv = process.argv.slice(2);
@@ -144,16 +146,24 @@ async function places(r: ArchiveRange): Promise<Section> {
   };
 }
 
-async function curated(title: string, dossierId: string): Promise<Section> {
-  const items = await prismaInternal.dossierItem.findMany({
+/** hideTalk: トーク (有料) の行は本文を空にし、日付と「トーク」だけ書く (年表・はじめて。src/lib/archive/talk.ts) */
+async function curated(title: string, dossierId: string, opts: { hideTalk?: boolean } = {}): Promise<Section> {
+  const rows = await prismaInternal.dossierItem.findMany({
     where: { dossierId },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-    select: { caption: true, note: true, excerpt: true, externalUrl: true, asset: { select: { title: true, canonicalDate: true } } },
+    select: { caption: true, note: true, excerpt: true, externalUrl: true, asset: { select: { title: true, canonicalDate: true, sourceType: true } } },
+  });
+  const items = rows.map((i) => {
+    const item = { ...i, asset: i.asset ? { ...i.asset, sourceType: String(i.asset.sourceType), url: null } : null };
+    return opts.hideTalk ? redactTalkItem(item) : item;
   });
   return {
     title: `${title} (人が選んだもの ${items.length} 件)`,
     body: items
-      .map((i) => `- ${i.asset ? `${day(i.asset.canonicalDate)} ${i.asset.title}` : (i.externalUrl ?? "")}${i.caption ? ` / ${i.caption}` : ""}${i.excerpt ? `\n  「${squeeze(i.excerpt)}」` : ""}${i.note ? `\n  メモ: ${squeeze(i.note)}` : ""}`)
+      .map((i) => {
+        const head = i.asset ? `${day(i.asset.canonicalDate)} ${opts.hideTalk && i.asset.sourceType === TALK_SOURCE_TYPE ? "(トーク)" : i.asset.title}` : (i.externalUrl ?? "");
+        return `- ${head}${i.caption ? ` / ${i.caption}` : ""}${i.excerpt ? `\n  「${squeeze(i.excerpt)}」` : ""}${i.note ? `\n  メモ: ${squeeze(i.note)}` : ""}`;
+      })
       .join("\n"),
   };
 }
@@ -180,13 +190,13 @@ async function main() {
   const r = archiveRange(volume, until);
 
   const sections = await Promise.all([
-    curated("年表", volume.dossiers.timeline),
+    curated("年表", volume.dossiers.timeline, { hideTalk: true }),
     events(r),
     blogs(r),
     talks(r),
     articles(r),
     curated("名言", volume.dossiers.quotes),
-    curated("はじめて", volume.dossiers.firsts),
+    curated("はじめて", volume.dossiers.firsts, { hideTalk: true }),
     newWords(r),
     places(r),
   ]);

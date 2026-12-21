@@ -2822,7 +2822,7 @@ for item in results["items"]:
 公開サイトの年鑑（sekai-nina-site#9）。1 巻は誕生日から誕生日まで（3/14 0:00 JST 〜 翌年 3/14 0:00 JST）で、翌年 3/14 0:00 に公開する。
 巻の期間と、人が選ぶ章の企画（年表・名言・はじめて）の ID は `src/lib/archive/config.ts` の `ARCHIVE_VOLUMES` にある（毎年 1 巻足す）。
 
-**公開する前提なので、キーのクリアランスに関わらず `internal` までしか返さない**（機密の聖地を地図に出さない、と同じ線）。名言（`quotes`）にはトークの文を載せない（下の表）。
+**公開する前提なので、キーのクリアランスに関わらず `internal` までしか返さない**（機密の聖地を地図に出さない、と同じ線）。年表・名言・はじめて（`timeline` / `quotes` / `firsts`）にはトークの文を載せない（下の表）。
 0 章（その年の AI が 1 年を日本語 314 文字・英語 314 words にまとめる）の材料は有料・機密を含むので、この API では出さない。
 材料は `pnpm cli:archive-corpus --year 2026 --until <締め> --out <path>` が 1 つの Markdown にまとめる（引数なしなら大きさだけ出す）。
 
@@ -2887,7 +2887,7 @@ for item in results["items"]:
 | `numbers.lives` | ライブの公演数・延べ披露曲数（本人が出た曲）・異なり曲数・センター回数。公演の日付が期間内のもの |
 | `numbers.tv` | 「外番組」タグと坂井新奈が付いたアセット 1 件 = 出演 1 回 |
 | `timeline` / `quotes` / `firsts` | 1・3・4 章。章ごとの企画のアイテム（並び順どおり）。`asset.sourceType` が `import` ならトーク |
-| `quotes` のトーク | **トーク（有料）の文は返さない**（坂井新奈辞典と同じ「回数と時期だけ」）。`asset.sourceType` が `import` の行は残し、`date` と出典の種類は返すが、`caption` / `note` / `excerpt` / `asset.title` を空文字、`asset.url` を `null` にする。行ごと外さないのは、トークの名言が何件・いつあったかまで消さないため。サイトは文の無い行を本文として出さない |
+| 年表・名言・はじめてのトーク | **トーク（有料）の文は返さない**（坂井新奈辞典と同じ「回数と時期だけ」）。`timeline` / `quotes` / `firsts` とも、`asset.sourceType` が `import` の行は残し、`date` と出典の種類は返すが、`caption` / `note` / `excerpt` / `asset.title` を空文字、`asset.url` を `null` にする。行ごと外さないのは、トークの行が何件・いつあったかまで消さないため。サイトは文の無い行を本文として出さず「トークで」と出典の種類だけ出す。`pnpm cli:archive-corpus` も年表・はじめてのトークの行は日付と「(トーク)」だけ書く |
 | `newWords` | 5 章。坂井新奈辞典の「サイトに出す」項目のうち、期間内に作った（`addedAt`）もの |
 | `places` | 6 章。日付が期間内の記事（下書きを除く）に紐づく、確定した聖地。`visits` は記事ごと |
 | `sketches` | 7 章。期間内のミーグリ・ライブのスケッチ |
