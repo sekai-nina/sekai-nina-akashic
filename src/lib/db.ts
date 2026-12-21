@@ -40,28 +40,44 @@ const basePrisma =
 if (process.env.NODE_ENV !== "production") globalForPrisma.basePrisma = basePrisma;
 
 /**
- * Vercel 上の prismaInternal の接続プール。DIRECT_URL は Supabase の pooler の session mode (5432) で、
+ * Vercel 上の prismaInternal の接続先。DIRECT_URL は Supabase の pooler の session mode (5432) で、
  * session mode はクライアントの接続 1 本が DB の接続 1 本を握り、ロールごとに pool_size (15) 本までしか入れない。
- * Vercel の関数はインスタンスが多く、Prisma の既定 (CPU 数 × 2 + 1 本・使わない接続を 300 秒抱える) のままだと、
- * インスタンスごとに数本ずつ握ったまま 15 本を食い潰し、ほかのインスタンスの接続が EMAXCONNSESSION で落ちる
- * (2026-12-22 に /api/v1/faces/queue・/api/v1/stats・cron などが 500 になった)。
- * そのため 1 インスタンス 2 本までにし、使わない接続はすぐ返す。手元の CLI はこれまでどおり (Vercel のときだけ)。
- * URL に明示してあればそちらを優先する。
+ * Vercel の関数はインスタンスが多く、インスタンスごとに数本ずつ握ったまま 15 本を食い潰し、ほかのインスタンスの接続が
+ * EMAXCONNSESSION で落ちた (2026-12-22 に /api/v1/faces/queue・/api/v1/stats・cron などが 500)。
+ *
+ * - `INTERNAL_DB_TRANSACTION_MODE=1` のときは同じ pooler の transaction mode (6543・`pgbouncer=true`) に替える。
+ *   接続はトランザクション 1 本の間だけ DB の接続を借りるので、15 本の枠に当たらない。prismaInternal は
+ *   セッションに残る状態 (SET・LISTEN・セッションの advisory lock・一時表) を使っていない (advisory lock は xact のみ)。
+ *   DIRECT_URL 自体はマイグレーション用にそのまま残すので、ここで書き換える。戻すときは環境変数を消して再デプロイ
+ * - そうでなければ session mode のまま、1 インスタンス 2 本までにし、使わない接続はすぐ返す
+ *
+ * 手元の CLI はこれまでどおり (Vercel のときだけ)。URL に明示してあればそちらを優先する。
  */
-const INTERNAL_POOL_PARAMS_ON_VERCEL: Record<string, string> = {
-  connection_limit: "2",
-  // 使わない接続を返すまでの秒数 (Prisma 既定 300)
-  max_idle_connection_lifetime: "20",
-  // 2 本を待つ時間 (既定 10 秒)。Promise.all で十数本の問い合わせを並べる API が順番待ちで落ちないように
-  pool_timeout: "30",
-};
-
-function internalDatabaseUrl(): string | undefined {
-  const raw = process.env.DIRECT_URL;
-  if (!raw || !process.env.VERCEL) return raw;
+export function internalDatabaseUrlFor(
+  raw: string | undefined,
+  env: { VERCEL?: string; INTERNAL_DB_TRANSACTION_MODE?: string; [key: string]: string | undefined }
+): string | undefined {
+  if (!raw || !env.VERCEL) return raw;
   try {
     const url = new URL(raw);
-    for (const [key, value] of Object.entries(INTERNAL_POOL_PARAMS_ON_VERCEL)) {
+    const params: Record<string, string> = {
+      // 使わない接続を返すまでの秒数 (Prisma 既定 300)
+      max_idle_connection_lifetime: "20",
+      // 接続の空きを待つ時間 (既定 10 秒)。Promise.all で十数本の問い合わせを並べる API が順番待ちで落ちないように
+      pool_timeout: "30",
+    };
+    const toTransactionMode =
+      env.INTERNAL_DB_TRANSACTION_MODE === "1" &&
+      url.hostname.endsWith(".pooler.supabase.com") &&
+      url.port === "5432";
+    if (toTransactionMode) {
+      url.port = "6543";
+      url.searchParams.set("pgbouncer", "true");
+      params.connection_limit = "5";
+    } else {
+      params.connection_limit = "2";
+    }
+    for (const [key, value] of Object.entries(params)) {
       if (!url.searchParams.has(key)) url.searchParams.set(key, value);
     }
     return url.toString();
@@ -76,7 +92,7 @@ function internalDatabaseUrl(): string | undefined {
  */
 const internalPrisma =
   globalForPrisma.internalPrisma ||
-  new PrismaClient({ datasources: { db: { url: internalDatabaseUrl() } } });
+  new PrismaClient({ datasources: { db: { url: internalDatabaseUrlFor(process.env.DIRECT_URL, process.env) } } });
 if (process.env.NODE_ENV !== "production") globalForPrisma.internalPrisma = internalPrisma;
 
 /**
