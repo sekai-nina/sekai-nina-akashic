@@ -13,7 +13,10 @@ Python 3.8 の標準ライブラリだけで動く。設定は環境変数 (~/yo
   AKASHIC_URL      例 https://akashic.sekai-nina.com
   AKASHIC_API_KEY  caption_worker だけのキー (pnpm cli:keygen <email> youtube-captions caption_worker)
   YT_PROXY         例 socks5h://10.200.200.2:1080 (空なら直接)
-  BATCH            1 回に取る本数 (既定 30)
+  BATCH            1 回に取る本数 (既定 10)
+
+YouTube は続けて叩くと 429・bot 扱いになり、同じ IP の YouTube のアーカイブ (bot の youtube_watch) まで巻き込むので、
+1 本ごとに PAUSE 秒あけ、一時的な失敗が STOP_AFTER 回続いたらその回はやめる。
 """
 import json
 import os
@@ -28,7 +31,9 @@ import urllib.request
 BASE = os.environ.get("AKASHIC_URL", "").rstrip("/")
 KEY = os.environ.get("AKASHIC_API_KEY", "")
 PROXY = os.environ.get("YT_PROXY", "")
-BATCH = int(os.environ.get("BATCH", "30"))
+BATCH = int(os.environ.get("BATCH", "10"))
+PAUSE = float(os.environ.get("PAUSE", "5"))
+STOP_AFTER = 5
 JOB = "youtube-captions.worker"
 UA = "akashic-youtube-captions/1.0"
 
@@ -118,8 +123,14 @@ def main():
         print("待ち行列を取れなかった:", e)
         heartbeat("error", "待ち行列を取れなかった: %s" % e, 0, started)
         return 1
-    got = failed = later = 0
-    for v in videos:
+    got = failed = later = streak = 0
+    for i, v in enumerate(videos):
+        if streak >= STOP_AFTER:
+            later += len(videos) - i
+            print("一時的な失敗が %d 回続いたので、この回はやめる" % streak)
+            break
+        if i:
+            time.sleep(PAUSE)
         vid = v["youtubeId"]
         try:
             body = fetch(vid)
@@ -127,7 +138,9 @@ def main():
             body = None
         if body is None:
             later += 1
+            streak += 1
             continue
+        streak = 0
         body["youtubeId"] = vid
         try:
             res = api("POST", "/api/v1/captions/youtube", body)
