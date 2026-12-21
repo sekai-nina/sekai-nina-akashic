@@ -43,7 +43,7 @@ export default async function DictionaryEntryPage({ params }: { params: Promise<
           articleIds: entry.articleIds,
           firstAt: entry.firstAt?.toISOString() ?? null,
           statsAt: entry.statsAt?.toISOString() ?? null,
-          examples: entry.examples.map((x) => ({ assetId: x.assetId, text: x.text, at: x.at?.toISOString() ?? null })),
+          examples: entry.examples,
         }}
         stats={entry.stats}
         others={entry.others}

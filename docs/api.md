@@ -2775,7 +2775,7 @@ for item in results["items"]:
 
 本人が使う語の辞典（[nina-dictionary-design.md](./nina-dictionary-design.md)）。サイトの `/dictionary` がビルド時に読む。
 **返すのは `/dictionary` の項目で「サイトに出す」にしたものだけ。** 回数・はじめて・さいごは毎日の cron（`/api/cron/dictionary-stats`）が本人のブログ・トークから数え直す。
-**トークの文は返さない**（トークは有料の内容。回数と時期だけ）。トークの文字起こしもトークに数える。使用例は人が選んだもののうちブログのものだけ。読める範囲はキーの持ち主のクリアランスで決まる（RLS。項目は `internal`）。
+**トークの文は返さない**（トークは有料の内容。回数と時期だけ）。トークの文字起こしもトークに数える。使用例は人が選んだもののうちブログと動画（YouTube の字幕。時刻つき）のものだけ。読める範囲はキーの持ち主のクリアランスで決まる（RLS。項目は `internal`）。
 
 ### GET /dictionary
 
@@ -2798,7 +2798,10 @@ for item in results["items"]:
         "lastAt": "2026-12-20T13:40:00.000Z"
       },
       "first": { "at": "2025-03-14T11:02:00.000Z", "source": "blog", "title": "…", "url": "https://www.hinatazaka46.com/s/official/diary/detail/…", "text": "…どめまして…" },
-      "examples": [{ "at": "…", "title": "…", "url": "…", "text": "…" }],
+      "examples": [
+        { "kind": "blog", "at": "2025-04-20T…", "title": "…", "url": "https://www.hinatazaka46.com/s/official/diary/detail/…", "text": "…どめまして…", "sec": null },
+        { "kind": "video", "at": "2026-11-03T…", "title": "…", "url": "https://www.youtube.com/watch?v=XXXXXXXXXXX&t=754s", "text": "…どめまして〜 坂井新奈です", "sec": 754 }
+      ],
       "related": ["Xy7…"],
       "articles": [{ "shortId": "…", "title": "…" }]
     }
@@ -2814,7 +2817,7 @@ for item in results["items"]:
 | `frequency` | よく使う度 1〜5（`total` が 100 以上で 5、30 以上 4、15 以上 3、7 以上 2） |
 | `stats.monthly` | JST の月 → 回数。使っていない月は入らない |
 | `first` | はじめて使ったところ。`source: "talk"` のときは `at` だけで、`title` / `url` / `text` は `null` |
-| `examples` | 人が選んだブログの使用例（前後 30 字ほど） |
+| `examples` | 人が選んだ使用例（選んだ順）。`kind: "blog"` は公式ブログの文（前後 30 字ほど・`sec: null`）。`kind: "video"` は YouTube の字幕から人が確かめて足したもので、`url` はその時刻から始まる YouTube の URL（`&t=<秒>s`）、`sec` は秒（サイトは「▶ 12:34」と出す）、`text` は前後の字幕を少し付けた行。トークの使用例は返さない |
 | `related` | 関連する項目の `shortId`（「サイトに出す」の項目だけ） |
 | `articles` | この語が出てくる記事（人が選んだもの。下書きは除く） |
 ## Sekai Nina Archive (Archive)
