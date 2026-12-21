@@ -61,6 +61,8 @@ export interface StudioContextValue {
    */
   activeNo: number | null;
   setActiveNo(no: number | null): void;
+  /** 素材の欄で動画を見返している (PC では素材の欄を広げる。幅は見返す用に別に覚える) */
+  setWatching(watching: boolean): void;
 }
 
 export const StudioContext = createContext<StudioContextValue | null>(null);

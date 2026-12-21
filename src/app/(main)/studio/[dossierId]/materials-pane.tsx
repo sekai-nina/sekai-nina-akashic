@@ -108,6 +108,14 @@ export function MaterialsPane({
     setTab(t);
     setOpened((prev) => (prev.has(t) ? prev : new Set([...prev, t])));
   };
+  // 見返している間は、PC で素材の欄を広げる (作業台の枠に伝える)
+  const studioCtx = useStudio();
+  const setStudioWatching = studioCtx?.setWatching;
+  const watchingNow = !!watching && tab === "watch";
+  useEffect(() => {
+    setStudioWatching?.(watchingNow);
+  }, [setStudioWatching, watchingNow]);
+  useEffect(() => () => setStudioWatching?.(false), [setStudioWatching]);
   const watch = (target: WatchTarget) => {
     setWatching(target);
     open("watch");

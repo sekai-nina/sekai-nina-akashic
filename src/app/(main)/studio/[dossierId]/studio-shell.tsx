@@ -11,6 +11,7 @@ import {
   type StudioPane,
 } from "../studio-context";
 import "../studio.css";
+import { ResizeHandle } from "./resize-handle";
 
 const PANES: { key: StudioPane; label: string }[] = [
   { key: "materials", label: "素材" },
@@ -20,6 +21,7 @@ const PANES: { key: StudioPane; label: string }[] = [
 
 /**
  * 作業台の枠。PC は 素材 | 本文 (+ 右の欄) を横に並べ、スマホは下のタブで 1 枚ずつ出す。
+ * PC の境目はドラッグで動かせ、幅はこの端末に覚える (`ResizeHandle`)。見返している間は素材の欄を広げる (幅は別に覚える)。
  * 隠すのは CSS (`studio.css`) だけで、どの枚も外さない (エディタの入力・カーソルを保つ)。
  */
 export function StudioShell({
@@ -42,6 +44,7 @@ export function StudioShell({
   const [editor, setEditor] = useState<StudioEditorState | null>(null);
   const apiRef = useRef<StudioEditorApi | null>(null);
   const [activeNo, setActiveNo] = useState<number | null>(null);
+  const [watching, setWatching] = useState(false);
   const value = useMemo<StudioContextValue>(
     () => ({
       editor,
@@ -52,6 +55,7 @@ export function StudioShell({
       },
       activeNo,
       setActiveNo,
+      setWatching,
     }),
     [editor, activeNo]
   );
@@ -65,10 +69,26 @@ export function StudioShell({
     <StudioContext.Provider value={value}>
       <div className="studio" data-pane={pane}>
         {header}
-        <div className="grid grid-cols-1 md:grid-cols-[260px_minmax(0,1fr)] gap-4 items-start">
+        <div
+          className={cn(
+            "grid grid-cols-1 gap-4 md:gap-0 items-start",
+            watching
+              ? "md:grid-cols-[var(--studio-left-watch,clamp(320px,60%,1200px))_16px_minmax(0,1fr)]"
+              : "md:grid-cols-[var(--studio-left,260px)_16px_minmax(0,1fr)]"
+          )}
+        >
           <aside className="studio-materials min-w-0 md:sticky md:top-0 md:max-h-[calc(100dvh-3rem)] md:overflow-auto">
             {materials}
           </aside>
+          <ResizeHandle
+            cssVar={watching ? "--studio-left-watch" : "--studio-left"}
+            storageKey={watching ? "studio-layout:left-watch" : "studio-layout:left"}
+            from="left"
+            min={220}
+            keep={360}
+            label="素材の欄の幅"
+            className="hidden md:block"
+          />
           <div className="min-w-0">{children}</div>
         </div>
         <nav

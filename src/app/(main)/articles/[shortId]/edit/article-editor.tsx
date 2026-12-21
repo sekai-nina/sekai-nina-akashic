@@ -30,6 +30,7 @@ import type { WikiLinkCandidate } from "@/lib/articles/wiki-link-complete";
 import { isListArticle } from "@/lib/articles/list-article";
 import { saveMergeAction } from "@/app/(main)/dossiers/[id]/article/actions";
 import { useStudio, type StudioMergeInput } from "@/app/(main)/studio/studio-context";
+import { ResizeHandle } from "@/app/(main)/studio/[dossierId]/resize-handle";
 import { insertIntoSection } from "@/lib/articles/section-insert";
 
 declare global {
@@ -414,7 +415,12 @@ export function ArticleEditor({
       className={cn(
         "grid grid-cols-1 gap-6 items-start",
         studio
-          ? cn("studio-editor gap-4", side?.kind === "source" ? "xl:grid-cols-[1fr_400px]" : "xl:grid-cols-[1fr_320px]")
+          ? cn(
+              "studio-editor gap-4 xl:gap-x-0",
+              side?.kind === "source"
+                ? "xl:grid-cols-[minmax(0,1fr)_16px_var(--studio-side,400px)]"
+                : "xl:grid-cols-[minmax(0,1fr)_16px_var(--studio-side,320px)]"
+            )
           : side?.kind === "source" ? "lg:grid-cols-[1fr_440px]" : side?.kind === "articles" ? "lg:grid-cols-[1fr_380px]" : "lg:grid-cols-[1fr_320px]"
       )}
     >
@@ -562,6 +568,11 @@ export function ArticleEditor({
           </div>
         )}
       </div>
+
+      {/* 作業台: 本文と右の欄の境目 (ドラッグで右の欄の幅を変える) */}
+      {studio && (
+        <ResizeHandle cssVar="--studio-side" storageKey="studio-layout:side" from="right" min={260} keep={420} label="右の欄の幅" className="hidden xl:block" />
+      )}
 
       {/* frontmatter */}
       <aside className={cn("studio-side space-y-4", studio ? "min-w-0" : "lg:sticky lg:top-4")}>

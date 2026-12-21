@@ -114,7 +114,9 @@ APIキーは `pnpm cli:keygen <user-email> <key-name> [permissions]` で発行�
 | POST | `/articles/:shortId/sources/:sourceId/apply` | write | 紐づけを反映済みにする（公開判断。internal 以下のみ） |
 | POST | `/articles/:shortId/append` | write | 本文の置き換えと出典の追加を 1 トランザクションで（bot の一覧追記） |
 | POST | `/articles/:shortId/push` | article_push | この記事 1 本だけを公開リポジトリに push |
-| POST | `/jobs/:key/runs` | write（`omokage.*` は face_worker も可） | ハートビート（bot / ワーカーのジョブが実行結果を報告する） |
+| POST | `/jobs/:key/runs` | write（`omokage.*` は face_worker、`youtube-captions.worker` は caption_worker も可） | ハートビート（bot / ワーカーのジョブが実行結果を報告する） |
+| GET | `/captions/youtube` | caption_worker / write | YouTube の字幕: 字幕がまだの YouTube 動画（`?limit=` 1〜200、既定 50） |
+| POST | `/captions/youtube` | caption_worker / write | YouTube の字幕: 取った字幕（json3）か、取れなかった理由を送る |
 | GET | `/faces/queue` | face_worker | 顔認識: まだこのモデルで処理していない画像の一覧 |
 | GET | `/faces/assets/:id/original` | face_worker / read | 顔認識: 元画像のバイナリ（4.4 MB まで） |
 | PUT | `/faces/assets/:id` | face_worker | 顔認識: 1 枚の推論結果を書き込む（閾値以上は人物タグを自動で付ける） |
@@ -2763,3 +2765,25 @@ for item in results["items"]:
 | `foods` | 材料・できあがる味の名前 → 分類。`fruit`（果物）/ `vegetable`（野菜）/ `sweet`（甘いもの）/ `dish`（主食・おかず）/ `dairy`（乳製品）/ `seasoning`（調味料）/ `drink`（飲み物）。返した発見に出てくる名前だけ。分類がまだの名前は入らない |
 | `foodIcons` | 名前 → イラストのアイコンの URL（#436。256px 四方の透過 webp）。`foods` に入る名前のうち、アイコンができたものだけ。作り直すと URL が変わる（前の URL もしばらく残す）。15 分 cron（`/api/cron/discovery-icons`）が OpenAI の画像 API で作り、人が確認ページ（`/discoveries` の「材料と分類」）で指示を付けて作り直す。外部 AI に出してよいブログ（internal 以下）に出てくる名前だけを作る |
 
+## YouTube の字幕 (VideoCaption)
+
+sakura の字幕ワーカー (`scripts/youtube-captions-worker.py`、cron で 1 時間おき) が使う。キーは `caption_worker` だけを持つ internal のユーザーに発行する。読み書きはキーの clearance で絞る (`classificationFilterSql`)。
+
+### GET /captions/youtube
+
+字幕がまだの YouTube 動画。出どころ (`SourceRecord.url`) が YouTube のアセットのうち、字幕が無いもの、または取れなかったもの (最初の試みから 14 日以内で、前の試みから 20 時間たったもの)。
+
+```json
+{ "videos": [{ "youtubeId": "XD0RAZz2BcE", "assetIds": ["cm…"] }] }
+```
+
+### POST /captions/youtube
+
+```json
+{ "youtubeId": "XD0RAZz2BcE", "source": "youtube_auto", "json3": { "events": [ … ] } }
+{ "youtubeId": "XD0RAZz2BcE", "error": "YouTube に日本語の字幕が無い" }
+```
+
+- `source`: `youtube` (手動の字幕) / `youtube_auto` (自動字幕)。json3 はサーバーが行 `{ s, e, t }` に直す (`src/lib/video/captions.ts`)
+- その動画を出どころに持つアセットのうち、字幕が無いか取れなかったものだけに書く (人が入れた・Whisper の字幕は上書きしない)
+- 本文は 4 MB まで (413)。返り値 `{ "written": アセット数, "segments": 行数 }`
