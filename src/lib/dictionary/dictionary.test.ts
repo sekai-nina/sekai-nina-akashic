@@ -83,3 +83,16 @@ describe("findCandidates", () => {
     expect(d.examples).toHaveLength(3);
   });
 });
+
+describe("サロゲート", () => {
+  it("抜き出しが絵文字を半分で切らない", async () => {
+    const { snippet, cleanText } = await import("./text");
+    const text = "🩰".repeat(20) + "どめまして" + "🩰".repeat(20);
+    for (const around of [3, 4, 5, 30]) {
+      const s = snippet(text, 40, 45, around);
+      expect(() => JSON.parse(JSON.stringify(s))).not.toThrow();
+      expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s)).toBe(false);
+    }
+    expect(cleanText("a\uD83Db")).toBe("ab");
+  });
+});

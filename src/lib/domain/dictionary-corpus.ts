@@ -7,7 +7,7 @@ import { Prisma } from "@prisma/client";
 import { prisma, prismaInternal } from "@/lib/db";
 import { countEntry, sortCorpus, type EntryCount, type Occurrence } from "@/lib/dictionary/count";
 import type { Candidate, OtherDoc } from "@/lib/dictionary/candidates";
-import { cleanText, compilePattern, type CorpusDoc, type DictionarySource } from "@/lib/dictionary/text";
+import { cleanText, wellFormed, compilePattern, type CorpusDoc, type DictionarySource } from "@/lib/dictionary/text";
 import { NINA_ENTITY_ID } from "@/lib/nina";
 
 /** 本人の文を読む範囲。confidential 以上の文は項目 (internal) の stats に写さない */
@@ -41,12 +41,12 @@ export async function loadNinaCorpus(): Promise<CorpusDoc[]> {
       WHERE (a.title || '') LIKE '坂井新奈トーク 20%' AND ${READABLE}`,
   ]);
   const docs: CorpusDoc[] = [
-    ...blogs.map((r) => ({ assetId: r.id, src: "blog" as const, at: r.at, title: r.title, text: cleanText(r.content) })),
+    ...blogs.map((r) => ({ assetId: r.id, src: "blog" as const, at: r.at, title: wellFormed(r.title), text: cleanText(r.content) })),
     ...talks.map((r) => ({
       assetId: r.id,
       src: (r.tt === "transcript" ? "talk_voice" : "talk") as DictionarySource,
       at: r.at,
-      title: r.title,
+      title: wellFormed(r.title),
       text: cleanText(r.content),
     })),
   ];

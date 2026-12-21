@@ -34,7 +34,15 @@ export function cleanText(text: string): string {
     // 見た目の空白に使われる点字の空白・方向の制御文字・ゼロ幅の文字 (絵文字をつなぐ U+200D は残す)
     .replace(/[\u2800\u3000]/g, " ")
     .replace(/[\u200B\u200C\u200E\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, "")
-    .replace(/%%%/g, "◯◯");
+    .replace(/%%%/g, "◯◯")
+    .replace(LONE_SURROGATE_RE, "");
+}
+
+/** 片割れのサロゲート (壊れた文字)。JSON に保存できないので落とす */
+const LONE_SURROGATE_RE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
+export function wellFormed(s: string): string {
+  return s.replace(LONE_SURROGATE_RE, "");
 }
 
 /** JST の年月 (例 "2026-07") */
@@ -53,9 +61,16 @@ export function escapeRegExp(s: string): string {
 
 /** start〜end の語を中心に、前後 `around` 文字の抜き出し (空白はつめる) */
 export function snippet(text: string, start: number, end: number, around = 30): string {
-  const s = Math.max(0, start - around);
-  const e = Math.min(text.length, end + around);
+  let s = Math.max(0, start - around);
+  let e = Math.min(text.length, end + around);
+  // 絵文字など 2 単位の文字を半分で切らない (片割れのサロゲートは JSON に保存できない)
+  if (s > 0 && isLowSurrogate(text.charCodeAt(s))) s -= 1;
+  if (e < text.length && isLowSurrogate(text.charCodeAt(e))) e += 1;
   return `${s > 0 ? "…" : ""}${text.slice(s, e).replace(/\s+/g, " ").trim()}${e < text.length ? "…" : ""}`;
+}
+
+function isLowSurrogate(c: number): boolean {
+  return c >= 0xdc00 && c <= 0xdfff;
 }
 
 /**
