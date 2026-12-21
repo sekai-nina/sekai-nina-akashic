@@ -45,6 +45,12 @@ import {
 } from "@/lib/article-workflow/merge";
 import { buildMaterialsText } from "@/lib/article-workflow/materials";
 import { normalizeAiBody } from "@/lib/article-workflow/templates/shared";
+import {
+  assignExtraSources,
+  protectExtraFootnotes,
+  restoreExtraFootnotes,
+  type ExtraSourceInput,
+} from "@/lib/article-workflow/extra-sources";
 import { expandPlaceCards, placesText } from "@/lib/article-workflow/templates/outing";
 import { ArticleAiError } from "@/lib/article-workflow/llm";
 import type { ArticleMode, ArticlePreview } from "@/lib/meetgreet/types";
@@ -591,7 +597,8 @@ async function loadArticleSources(user: ActingUser, articleId: string) {
 async function applySources(
   shortId: string,
   articleId: string,
-  sources: RenderedSource[],
+  /** `syncDossier`: 企画の素材でない出典 (作る前の本文で足した動画など)。企画にも素材として入れる (#337) */
+  sources: (RenderedSource & { syncDossier?: boolean })[],
   user: ActingUser,
   actor: ArticleActor,
   expectedUpdatedAt: Date
@@ -617,8 +624,8 @@ async function applySources(
       continue;
     }
     const created = await addAssetToArticle(
-      // 企画の素材から作る出典なので企画には写さない (#337)
-      { articleId, assetId: s.assetId, label: s.label, actor, skipDossierSync: true },
+      // 企画の素材から作る出典は企画には写さない (#337)。作る前の本文で足した出典は企画にも入れる
+      { articleId, assetId: s.assetId, label: s.label, actor, skipDossierSync: !s.syncDossier },
       user.clearance
     );
     const result = await applyArticleSource(
@@ -790,8 +797,12 @@ export async function saveArticle(
    * 本文は作業台で人が直したものでもよい (指紋は出典だけを見る)
    */
   aiDraft?: AiDraft | null,
-  /** `reviewed`: 本文を AI が書くテンプレートの新規作成で、人が読んで直した (「AI 書きたて」にしない) */
-  options: { reviewed?: boolean } = {}
+  /**
+   * `reviewed`: 本文を AI が書くテンプレートの新規作成で、人が読んで直した (「AI 書きたて」にしない)。
+   * `extraSources`: 作る前の本文で足した出典 (テンプレートが拾わない素材。作業台の「メモ」「見返す」の動画など)。
+   * 本文の `^[no]` はこの番号で書かれている。作るときに記事の番号を振り直す (`extra-sources.ts`)
+   */
+  options: { reviewed?: boolean; extraSources?: ExtraSourceInput[] } = {}
 ): Promise<SaveArticleResult> {
   const actor: ArticleActor = { id: user.id };
   // 素材を読む前の時刻。これより後に入ったクリップは、記事を作ったあとの新しい素材になる
@@ -799,7 +810,13 @@ export async function saveArticle(
   const resolved = resolveTarget(user, target);
   resolved.assertCanSave();
   // 保存で AI を呼ばない: 新規作成は画面から受け取った下書き (無ければ骨組み)、追記は本文を触らない
-  const rendered = await buildOrThrow(resolved, resolved.template.needsAi ? (aiDraft ?? null) : undefined);
+  const extras = !resolved.articleId && aiDraft ? (options.extraSources ?? []) : [];
+  // 足した出典の脚注は、テンプレートが「出典に無い番号」として落とさないよう印に逃がしてから組み立てる
+  const draftForBuild =
+    aiDraft && extras.length > 0
+      ? { ...aiDraft, body: protectExtraFootnotes(aiDraft.body, new Set(extras.map((e) => e.no))) }
+      : aiDraft;
+  const rendered = await buildOrThrow(resolved, resolved.template.needsAi ? (draftForBuild ?? null) : undefined);
 
   const mismatch = (digest: string) => expectedDigest !== undefined && digest !== expectedDigest;
 
@@ -824,13 +841,15 @@ export async function saveArticle(
     const today = todayJst();
     // 聖地のカードにお店の写真と住所、Amazon のカードに商品画像を足す。指紋の照合のあと (写真の URL は取るたびに変わる)、
     // 記事を作る前 (取得に時間がかかっても、本文の空な記事を残さない)
-    const body = await addLinkCardPreviews(rendered.body);
-    // AI が書いた本文は人が見るまで「AI 書きたて (未確認)」にする (#169 → #327)。push 画面で選べない。
-    // サイトに出すかどうか (draft) とは分け、作る記事は下書きにしない (未 push の間が未公開)。
+    // 作る前の本文で足した出典に、テンプレートの出典の続きの番号を振り、印を ^[n@t] に戻す
+    const extra = assignExtraSources(extras, rendered.sources);
+    const body = await addLinkCardPreviews(restoreExtraFootnotes(rendered.body, extra.map));
+    // AI が書いた本文は人が見るまで「AI 書きたて (未確認)」にする (#169 → #327)。公開できない。
     // 機械で完成する型 (テンプレートが draft: false) は確認済みで作る
     // 作業台で人が読んで直してから作るときは確認済みで作る (`options.reviewed`)
     const needsReview = rendered.draft || (resolved.template.needsAi && !options.reviewed);
-    const draft = false;
+    // **作る記事は非公開。** 公開リポジトリには「公開する」を押すまで送らない (まとめて送る push も非公開を飛ばす)
+    const draft = true;
     const created = await createArticle(
       {
         title: rendered.title,
@@ -870,7 +889,17 @@ export async function saveArticle(
     const applied = await applySources(
       shortId,
       articleId,
-      rendered.sources,
+      [
+        ...rendered.sources,
+        ...extra.add.map((e) => ({
+          sourceNo: e.sourceNo,
+          label: e.label,
+          url: e.url,
+          date: null,
+          assetId: e.assetId,
+          syncDossier: true,
+        })),
+      ],
       user,
       actor,
       created.article.updatedAt

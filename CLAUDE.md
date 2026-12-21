@@ -84,7 +84,8 @@ ARTICLES_DIR=<sekai-nina-public のパス> pnpm test              # 実記事 33
 
 - **初めて公開状態で push された記事は告知ツイートのキュー (`ArticleTweet`) に入る** (#463)。1 記事 1 行で、行がある記事は二度と入らない → `docs/article-tweets-design.md`
 - **動画の時刻つきの脚注は `^[n@27:39]`** (出典は動画 1 本につき 1 行・時刻は本文が持つ)。本文の `^[n]` を読む・付け替える所は `src/lib/articles/footnotes.ts` の `footnoteRe` / `renumberFootnotes` を使い、時刻を落とさない。公開サイトが対応するまで push は `^[n]` に戻して書く (`ARTICLE_FOOTNOTE_TIMES=1` で時刻ごと) → `docs/article-footnote-times.md`
-- **push の出力に影響する書き込みは `Article.dirty = true` を立てる。** `dirty` は「DB の出力 ≠ GitHub」の意味で、`/articles/push` はこれしか見ない
+- **push の出力に影響する書き込みは `Article.dirty = true` を立てる。** `dirty` は「DB の出力 ≠ GitHub」の意味で、`/articles/push` はこれと `draft` を見る
+- **非公開 (`draft: true`) の記事は公開リポジトリに送らない** (2026-12-22 オーナー確定)。まとめて送る push・記事 1 本の push API とも飛ばし (`PUSHABLE_WHERE`)、送るのは「公開する」/「隠す」(`setArticleSiteVisibility`) を押したときだけ。作業台から作る記事は非公開で作る。2026-12-22 時点で、非公開のまま公開リポジトリに載っている記事が 17 本ある (消すかはオーナー判断待ち)
 - **`Article.githubSha` は取り込みが埋める git blob SHA。** push の衝突検出に使う。`pnpm cli:import-articles --apply` は checkout が origin/main と一致しないと止まる（pull し忘れで DB が巻き戻るのを防ぐ）
 - GitHub への書き込みは `ARTICLES_GITHUB_TOKEN`（fine-grained PAT）。`src/lib/github/` は素の `fetch`。1 push = 1 コミット
 - **記事の出典 (`ArticleSource`) を足す・外す経路は、コミット後に `src/lib/domain/article-dossier-sync.ts` の `afterArticleSourcesAdded` / `afterArticleSourcesRemoved` を呼ぶ** (#337)。呼ばないと記事の企画とずれ、企画の素材が欠けたり「反映待ち」に居座ったりする。渡すのは足した・外した出典だけ (全部を突き合わせると、人が企画から消したアイテムが復活する)。取りこぼしは `pnpm cli:sync-article-dossiers` (既定は下見)

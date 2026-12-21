@@ -7,6 +7,7 @@ import {
   StudioContext,
   type StudioContextValue,
   type StudioEditorApi,
+  type StudioUnsavedApi,
   type StudioEditorState,
   type StudioAssistNote,
   type StudioPane,
@@ -44,6 +45,7 @@ export function StudioShell({
   const [pane, setPane] = useState<StudioPane>("body");
   const [editor, setEditor] = useState<StudioEditorState | null>(null);
   const apiRef = useRef<StudioEditorApi | null>(null);
+  const unsavedRef = useRef<StudioUnsavedApi | null>(null);
   const [activeNo, setActiveNo] = useState<number | null>(null);
   const [watching, setWatching] = useState(false);
   const [assistNotes, setAssistNotes] = useState<StudioAssistNote[]>([]);
@@ -58,6 +60,7 @@ export function StudioShell({
       editor,
       setEditor,
       apiRef,
+      unsavedRef,
       showPane: (p) => {
         if (window.matchMedia("(max-width: 767px)").matches) setPane(p);
       },
@@ -102,7 +105,8 @@ export function StudioShell({
             label="素材の欄の幅"
             className="hidden md:block"
           />
-          <div className="min-w-0">{children}</div>
+          {/* 本文 | 右の欄 は、この枠の幅で並べるか決める (見返して素材の欄を広げたとき、本文を潰さずに右の欄を下へ) */}
+          <div className="@container min-w-0">{children}</div>
         </div>
         {toast && (
           <div role="status" className="md:hidden fixed inset-x-4 bottom-16 z-40 rounded-lg bg-slate-900/90 px-3 py-2 text-center text-xs text-white shadow-lg">

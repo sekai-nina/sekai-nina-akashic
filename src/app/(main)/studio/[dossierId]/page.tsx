@@ -32,6 +32,8 @@ import { StudioSameTopicPanel } from "./same-topic-panel";
 import { ARTICLE_TEMPLATE_LABELS, ARTICLE_WORKFLOW_LABELS as L } from "@/lib/utils";
 import { ArticleEditor } from "@/app/(main)/articles/[shortId]/edit/article-editor";
 import { StudioShell } from "./studio-shell";
+import { StudioDraft } from "./studio-draft";
+import { SiteVisibility } from "@/app/(main)/articles/[shortId]/site-visibility";
 import { GenerationPanel, StudioHeader } from "./studio-panels";
 import { StudioPendingQueue } from "./pending-queue";
 import { StudioContainerInfo, StudioSetlistPanel, StudioSketchPanel } from "./container-panels";
@@ -145,8 +147,9 @@ export default async function StudioPage({ params, searchParams }: Props) {
   const supported = !!preparation || templates.some((t) => t.key === current);
   // 本文を AI が書くテンプレートの追記は、案をエディタに差し込む (合意 4)
   const canAiMerge = editing && !!current && !!getTemplate(current)?.needsAi;
-  // 記事がまだ無ければ、下書きをエディタで直してから作る (段階 3)
+  // 本文を AI が書くテンプレートは、記事がまだ無くても最初から本文のエディタを出す。最初の保存で記事 (非公開) を作る
   const canDraft = !target && !!current && !!getTemplate(current)?.needsAi;
+  const unsavedEditor = canDraft && !preparation && supported && !needsChoice;
 
   const header = (
     <StudioHeader
@@ -154,8 +157,20 @@ export default async function StudioPage({ params, searchParams }: Props) {
       dossierTitle={dossier.title}
       template={current}
       preparation={preparation}
-      article={article ? { shortId: article.shortId, title: article.title, dirty: article.dirty, editedAt: article.editedAt, needsReview: article.needsReview } : null}
+      article={article ? { shortId: article.shortId, title: article.title, dirty: article.dirty && !article.draft, editedAt: article.editedAt, needsReview: article.needsReview } : null}
       isAdmin={user.role === "admin"}
+      visibility={
+        article ? (
+          <SiteVisibility
+            shortId={article.shortId}
+            draft={article.draft}
+            pushed={article.githubSha != null}
+            dirty={article.dirty}
+            needsReview={article.needsReview}
+            canPush={user.role === "admin"}
+          />
+        ) : undefined
+      }
     />
   );
 
@@ -196,7 +211,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
     <StudioShell
       studio={{ dossierId, title: dossier.title || "(無題の企画)", articleId: chosen && article ? article.id : null }}
       header={header}
-      hasSide={!!article}
+      hasSide={!!article || unsavedEditor}
       materials={
         <MaterialsPane
           dossierId={dossierId}
@@ -311,8 +326,10 @@ export default async function StudioPage({ params, searchParams }: Props) {
             ) : undefined,
           }}
         />
+      ) : unsavedEditor ? (
+        <StudioDraft dossierId={dossierId} side={generation} />
       ) : (
-        <div className={canDraft ? "studio-body max-w-3xl" : "studio-body max-w-2xl"}>{generation}</div>
+        <div className="studio-body max-w-2xl">{generation}</div>
       )}
     </StudioShell>
   );

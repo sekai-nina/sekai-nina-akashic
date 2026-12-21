@@ -140,7 +140,7 @@ export function ItemLinksTab({
                     ) : articleId ? (
                       <button
                         type="button"
-                        disabled={!insert.canInsert}
+                        disabled={!insert.canInsertBlock}
                         onClick={() => {
                           let card: string;
                           try {

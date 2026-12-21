@@ -463,11 +463,11 @@ export const ARTICLE_REVIEW_LABELS = {
 /** 記事のサイトでの見え方と切り替え (#327)。詳細ページの SiteVisibility */
 export const ARTICLE_VISIBILITY_LABELS = {
   unpushed: "未公開（まだ push していません）",
-  hidden: "サイトで非表示",
+  hidden: "非公開（サイトに出していません）",
   published: "サイトに公開中",
-  hide: "サイトから隠す",
-  publish: "サイトに公開する",
-  publishNow: "今すぐ公開する",
+  hide: "サイトから隠す（非公開にする）",
+  publish: "公開する",
+  publishNow: "公開する",
 } as const;
 
 /** 記事の真偽フラグ (frontmatter の draft / unlisted / ongoing) */
@@ -728,7 +728,7 @@ export const MATERIAL_AUTHOR_FILTER_LABELS = {
 
 /** 記事を作る入口の共通文言 (#233 段階2)。 */
 export const ARTICLE_WORKFLOW_LABELS = {
-  makeArticle: "記事にする", writeDraft: "下書きを書いて記事にする", appendArticle: "記事に追記する", openStudio: "作業台で開く", openWorkflow: "企画で記事を作る",
+  makeArticle: "記事にする", writeDraft: "記事（保存すると非公開で作る）", appendArticle: "記事に追記する", openStudio: "作業台で開く", openWorkflow: "企画で記事を作る",
   continueArticle: "記事の差分を確認する", backToDossier: "素材の企画へ", fixedTemplate: "素材の種類に合わせたテンプレートです。",
   template: "1. テンプレート", article: "2. 差分を確認して保存", next: "3. 本文を確認して公開へ",
   preparation: "準備状況", prepareHelp: "開催情報・公演・レポ・スケッチの編集は準備画面で行えます。",

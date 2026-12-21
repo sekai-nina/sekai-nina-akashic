@@ -1006,7 +1006,7 @@ DataSource は classification ベースの RLS 対象。`public` は「公開サ
 
 | フィールド | 既定 | 理由 |
 |---|---|---|
-| `draft` | `true` | 公開サイトの記事ページに出さない。**push そのものは止めないので、本文は公開リポジトリ（`sekai-nina-public`、public）に載る**。公開サイトに出すのは人が記事の詳細ページの「サイトに公開する」（#327。その 1 本をすぐ push する）か PATCH で `draft: false` にしたとき（作成時に `draft: false` を明示することもできる）。あわせて `needsReview: true`（AI 書きたて）で作られ、人が確認済みにするまで push 画面で選べない。PATCH + `POST /articles/:shortId/push` の経路は `needsReview` を見ない |
+| `draft` | `true` | 非公開。**2026-12-22 から push（まとめて・`POST /articles/:shortId/push`）は非公開の記事を送らない**（それ以前に作られた非公開の記事は公開リポジトリに載っている）。公開サイトに出すのは人が記事の詳細ページの「サイトに公開する」（#327。その 1 本をすぐ push する）か PATCH で `draft: false` にしたとき（作成時に `draft: false` を明示することもできる）。あわせて `needsReview: true`（AI 書きたて）で作られ、人が確認済みにするまで push 画面で選べない。PATCH + `POST /articles/:shortId/push` の経路は `needsReview` を見ない |
 | `publishedAt` / `articleUpdatedAt` | 今日（JST） | Obsidian のテンプレートと同じ。呼び出し側が UTC で「今日」を計算すると JST 0〜9 時に 1 日ずれるので、省略してサーバに任せるのが安全 |
 | `date` | null | event 以外はほぼ空。出来事の日は明示する |
 | `tags` / `body` | `[]` / `""` | |
@@ -1190,7 +1190,9 @@ body は省略可（`subject` を省くと既定のコミットメッセージ�
 
 **push はその記事の未 push の変更をすべて出す。** append の応答の `hadPendingEdits` が真（書く前から人の未 push の編集があった）なら、呼び出し側は push せず人に任せること。サーバはこれを強制しない。
 
-**レスポンス:** `{"shortId", "pushed": 1, "unchanged": 0, "blocked": 0, "conflicts": 0, "commitUrl": "https://github.com/…", "dbError": null}`
+**レスポンス:** `{"shortId", "pushed": 1, "unchanged": 0, "blocked": 0, "conflicts": 0, "commitUrl": "https://github.com/…", "dbError": null, "draft": false}`
+
+- **非公開 (`draft: true`) の記事は送らない**（`pushed: 0`・`draft: true` で返す。2026-12-22）。公開リポジトリに出すのは人が「公開する」（記事の詳細・作業台）を押したときだけ。PATCH で `draft: false` にしてから押せば送る
 
 - push 待ちでなければ何もしない（`pushed: 0`）
 - `conflicts: 1` は GitHub 側が先に変わっている（Akashic で `pnpm cli:import-articles` してから押し直す）
@@ -1311,7 +1313,8 @@ body は省略可（`subject` を省くと既定のコミットメッセージ�
 - **本文を AI が書くテンプレートの `dryRun` は Claude を 1 回呼ぶ**（数十秒・数十円。`/costs` に `akashic.article_body` で積まれ、監査ログ `dossier.article.ai` が残る。`dryRun` で書き込むのはこの 2 つと、`item` の購入リンクの題（空か店の名前だけのキャプションにページタイトルを書く）だけ）。**ドシエの編集権限が要る**（見えるだけの人に費用を使わせない。403）。`dryRun` の応答は常に `ai` と `aiDraft` を持ち、AI を使わないテンプレート（`quote_blog` / ミーグリ）では両方 `null`。`ai` は `{ status: "generated" | "unavailable", model, reason, included, truncated, usage: { inputTokens, cachedInputTokens, outputTokens } | null, costUsd }`。`ANTHROPIC_API_KEY` が無い・Claude が失敗したときは `status: "unavailable"` で本文がプレースホルダの骨組みになる（保存はできる）。追記では AI を呼ばない（地の文は人のもの）
 - **新規作成の `expectedDigest` は本文 + 出典で取る**（AI の本文は素材と独立なので、本文だけだと `dryRun` のあとで素材が増減して脚注の宛先がずれても気づけない）。`dryRun` の `digest` をそのまま渡せばよい。**本文を AI が書くテンプレートは出典だけで取る**（`aiDraft.body` は人が直してから渡してよい。作業台は下書きをエディタで直してから作る）
 - `aiDraft.body` の `^[n]` は出典に無い番号（AI が作った / 古い下書き）を落として保存する。宛先の無い脚注を公開リポジトリに出さないため
-- AI が書いた記事は **「AI 書きたて（未確認）」（`needsReview: true`）で保存される**（#327。`draft` は `false`。未 push の間は公開サイトに出ない）。記事の編集画面で読んで直し、「確認済みにする」を付けて保存すると push 画面で選べるようになる。機械で完成するテンプレート（`quote_blog` / `live` / ミーグリ）は確認済みで作る
+- AI が書いた記事は **「AI 書きたて（未確認）」（`needsReview: true`）で保存される**（#327）。記事の編集画面で読んで直し、「確認済みにする」を付けて保存すると公開できる。機械で完成するテンプレート（`quote_blog` / `live` / ミーグリ）は確認済みで作る
+- **作る記事は非公開（`draft: true`）**（2026-12-22）。push（まとめて・1 本とも）は非公開の記事を送らない。公開リポジトリに出すのは人が「公開する」を押したとき
 
 テンプレートごとの形:
 

@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ExternalLink, Loader2, Pencil, Play, Search, SquarePen, Trash2, X } from "lucide-react";
+import { ExternalLink, Loader2, Pencil, Play, Search, SquarePen, Timer, Trash2, X } from "lucide-react";
+import { footnoteMark } from "@/lib/articles/footnotes";
+import { useStudio } from "../studio-context";
+import type { StudioInsert } from "./materials-pane";
 import { captionLineAt, searchSegments, segmentAt, type CaptionSegment } from "@/lib/video/captions";
 import { formatTime, parseTime } from "@/lib/video/watch";
 import type { WatchNoteView } from "@/lib/domain/watch-notes";
@@ -44,6 +47,8 @@ interface Draft {
  *    字幕の文は参考に添えるだけで、メモは自分の言葉で書く →「メモを残して再生に戻る」
  * 3. メモは企画に残る (DB)。企画の「メモ」タブに並び、そこから本文に脚注・引用で入れる・「AI に頼む」に渡す
  * 4. 字幕を言葉で探して、行の「ここでメモ」でもその時刻で書ける
+ * 5. 「今の時刻で脚注を入れる」: 再生を止めずに 1 回押すだけで、本文のカーソル位置に `^[n@27:52]` を入れる
+ *    (記事がまだ無くても入る。スマホは本文の欄へ移らず、知らせだけ出す)
  *
  * コピーが無く Drive の埋め込みで再生するときは、再生位置を読めないので、メモの欄で時刻を入れる
  */
@@ -52,12 +57,15 @@ export function WatchTab({
   editable,
   notes,
   onClose,
+  insert,
   load = studioWatchAction,
 }: {
   target: WatchTarget;
   editable: boolean;
   notes: WatchNotesStore;
   onClose: () => void;
+  /** 本文への差し込み (「今の時刻で脚注を入れる」)。無ければボタンを出さない */
+  insert?: StudioInsert;
   /** 差し替え口 (画面の確認用) */
   load?: typeof studioWatchAction;
 }) {
@@ -67,6 +75,14 @@ export function WatchTab({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [timeText, setTimeText] = useState("");
   const player = useRef<PlayerHandle | null>(null);
+  const studio = useStudio();
+  /** 入れた脚注を少しのあいだ見せる */
+  const [put, setPut] = useState<string | null>(null);
+  useEffect(() => {
+    if (!put) return;
+    const t = setTimeout(() => setPut(null), 3000);
+    return () => clearTimeout(t);
+  }, [put]);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const { importLegacy } = notes;
 
@@ -124,6 +140,28 @@ export function WatchTab({
   function memoHere() {
     const t = player.current?.current();
     open({ id: null, sec: Math.max(0, Math.floor(t ?? 0)), text: "" });
+  }
+
+  /** 今の再生位置の脚注を、本文のカーソル位置に入れる (再生は止めない) */
+  function footnoteHere() {
+    const t = player.current?.current();
+    if (t == null || !info || !insert) return;
+    const sec = Math.max(0, Math.floor(t));
+    insert.insertScene(
+      {
+        key: `w:${info.assetId}:${sec}`,
+        assetId: info.assetId,
+        label: info.title,
+        url: info.youtubeId ? `https://www.youtube.com/watch?v=${info.youtubeId}` : undefined,
+      },
+      (no) => footnoteMark(no, sec),
+      (no) => {
+        const text = `本文に ${footnoteMark(no, sec)} を入れました`;
+        setPut(text);
+        studio?.notify(text);
+      },
+      { stay: true }
+    );
   }
 
   function shift(d: number) {
@@ -198,17 +236,34 @@ export function WatchTab({
                     </button>
                   </>
                 )}
+                {editable && insert && readsTime && (
+                  <button
+                    type="button"
+                    onClick={footnoteHere}
+                    disabled={!insert.canInsert || now == null}
+                    title={insert.canInsert ? undefined : "本文のエディタが開くと押せます"}
+                    className="inline-flex h-11 basis-full items-center justify-center gap-1.5 rounded-md bg-indigo-600 px-3 text-[13px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 @[40rem]:h-9 @[40rem]:basis-auto"
+                  >
+                    <Timer size={15} /> 今の時刻{now != null ? ` ${formatTime(now)} ` : ""}で脚注を入れる
+                  </button>
+                )}
                 {editable && (
                   <button
                     type="button"
                     onClick={memoHere}
                     disabled={!!draft}
-                    className="inline-flex h-8 items-center gap-1 rounded bg-indigo-600 px-2.5 text-[12px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                    className="inline-flex h-8 items-center gap-1 rounded border border-indigo-300 bg-white px-2.5 text-[12px] font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
                   >
                     <SquarePen size={13} /> ここでメモ（止めて書く）
                   </button>
                 )}
                 {!readsTime && <span className="text-[11px] text-slate-500">この再生では位置を読めないので、メモの欄で時刻を入れます</span>}
+                {put && (
+                  <span role="status" className="basis-full text-[11px] text-emerald-700">
+                    {put}
+                  </span>
+                )}
+                {insert?.error && <span className="basis-full text-[11px] text-red-700">{insert.error}</span>}
               </div>
             )}
           </div>

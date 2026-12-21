@@ -217,7 +217,7 @@ export function SearchTab({
                       素材に
                     </button>
                   )}
-                  {articleId && (
+                  {(articleId || insert.unsaved) && (
                     <button
                       type="button"
                       disabled={!insert.canInsert}

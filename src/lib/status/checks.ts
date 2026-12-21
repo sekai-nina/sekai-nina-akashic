@@ -202,13 +202,14 @@ const articlesDirty: CheckDefinition = {
   description: `dirty な記事の件数と最古の編集日。${ARTICLE_DIRTY_MAX_AGE_DAYS} 日以上放置で注意`,
   notify: true,
   async run({ now }) {
+    // 非公開の記事は「公開する」まで送らないので、放置の数に入れない
     const rows = await prisma.article.findMany({
-      where: { dirty: true },
+      where: { dirty: true, draft: false },
       orderBy: [{ editedAt: "asc" }, { updatedAt: "asc" }],
       take: DETAIL_LIMIT,
       select: { shortId: true, title: true, path: true, editedAt: true, updatedAt: true },
     });
-    const count = await prisma.article.count({ where: { dirty: true } });
+    const count = await prisma.article.count({ where: { dirty: true, draft: false } });
     const articles = rows.map((a) => ({
       shortId: a.shortId,
       title: a.title || a.path,

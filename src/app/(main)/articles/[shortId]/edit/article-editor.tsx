@@ -419,10 +419,10 @@ export function ArticleEditor({
         "grid grid-cols-1 gap-6 items-start",
         studio
           ? cn(
-              "studio-editor gap-4 xl:gap-x-0",
+              "studio-editor gap-4 @[48rem]:gap-x-0",
               side?.kind === "source"
-                ? "xl:grid-cols-[minmax(0,1fr)_16px_var(--studio-side,400px)]"
-                : "xl:grid-cols-[minmax(0,1fr)_16px_var(--studio-side,320px)]"
+                ? "@[48rem]:grid-cols-[minmax(0,1fr)_16px_var(--studio-side,400px)]"
+                : "@[48rem]:grid-cols-[minmax(0,1fr)_16px_var(--studio-side,320px)]"
             )
           : side?.kind === "source" ? "lg:grid-cols-[1fr_440px]" : side?.kind === "articles" ? "lg:grid-cols-[1fr_380px]" : "lg:grid-cols-[1fr_320px]"
       )}
@@ -572,7 +572,7 @@ export function ArticleEditor({
 
       {/* 作業台: 本文と右の欄の境目 (ドラッグで右の欄の幅を変える) */}
       {studio && (
-        <ResizeHandle cssVar="--studio-side" storageKey="studio-layout:side" from="right" min={260} keep={420} label="右の欄の幅" className="hidden xl:block" />
+        <ResizeHandle cssVar="--studio-side" storageKey="studio-layout:side" from="right" min={260} keep={420} label="右の欄の幅" className="hidden @[48rem]:block" />
       )}
 
       {/* frontmatter */}

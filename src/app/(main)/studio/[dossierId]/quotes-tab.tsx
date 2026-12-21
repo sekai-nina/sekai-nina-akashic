@@ -125,7 +125,7 @@ export function QuotesTab({
                     ) : (
                       <button
                         type="button"
-                        disabled={!insert.canInsert}
+                        disabled={!insert.canInsertBlock}
                         onClick={() =>
                           insert.insertBlock(
                             { key, assetId: b.assetId, label: b.label },

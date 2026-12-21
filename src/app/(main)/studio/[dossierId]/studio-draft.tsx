@@ -1,56 +1,74 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
-import { FilePlus2, PenLine, Sparkles, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { FilePlus2, Loader2, Sparkles, Trash2 } from "lucide-react";
 import type { ArticlePreview } from "@/lib/meetgreet/types";
 import type { AiDraft } from "@/lib/article-workflow/templates/types";
 import { MAX_ARTICLE_CLEARANCE } from "@/lib/meetgreet/config";
 import { MarkdownEditor, type MarkdownEditorHandle } from "@/app/(main)/articles/[shortId]/edit/markdown-editor";
 import { previewDossierDraftAction, saveDossierArticleAction } from "@/app/(main)/dossiers/[id]/article/actions";
-import { applyArticleNumbers } from "@/lib/article-workflow/assist";
+import {
+  citeUnsavedSource,
+  reconcileUnsaved,
+  type ExtraSourceInput,
+  type UnsavedTemplateSource,
+} from "@/lib/article-workflow/extra-sources";
+import { formatFootnoteTime, footnoteTimesInBody } from "@/lib/articles/footnotes";
+import { cn } from "@/lib/utils";
+import { useStudio } from "../studio-context";
 import { AiAssistPanel, type AssistAdapter } from "./ai-assist";
 import { studioAssistAction } from "./actions";
 
 /**
- * 作業台の下書き (段階 3)。本文を AI が書くテンプレート (スナップ・状況つき・おでかけ・物) の新規作成で、
- * **記事を作る前に**下書きをエディタで直す。
+ * 作業台の本文 (記事がまだ無いとき)。**記事を作る前の段階は無く、最初から本文のエディタが 1 つある**
+ * (`docs/article-studio-design.md` の「最初の保存で記事を作る」)。
  *
- * 1. 「指示で書く」(どんな記事にしたいかを書く・費用がかかる)、「AI に下書きを書かせる」(テンプレートどおり・費用がかかる)
- *    か「手で書く」(骨組み・費用なし) で下書きを受け取る
- * 2. エディタで直す。出典の番号は確定しているので、出典の一覧から ^[n] を差し込める
- * 3. 「この本文で記事を作る」。直した本文を下書きとして保存に渡す (指紋は出典だけを見る)。
- *    「素材と見比べて確かめた」を付けると「AI 書きたて（未確認）」にしない
+ * - 開くと出典の番号を振る (テンプレートの出典。AI は呼ばない)。素材・メモ・見返すから脚注を入れられる
+ * - テンプレートが拾わない素材 (見返した動画など) を脚注にしたら、続きの番号で出典に足す (`extra-sources.ts`)
+ * - 「AI に頼む」は記事があるときと同じ (本文が空なら指示から書く)。テンプレートどおりに書かせることもできる
+ * - 「保存」で記事 (非公開) を作る。公開リポジトリには「公開する」まで送らない。保存すると記事のエディタに替わる
  *
- * 下書きは端末 (localStorage) に控え、開き直しても消えない (AI の費用を払い直さない)。作ったら消す。
- * エディタの上の「AI に頼む」で、手で書いたメモを素材と脚注で整えさせられる (番号はこの下書きの出典の番号)
+ * 保存までの本文は端末 (localStorage) に控え、開き直しても消えない。前の「下書き」もここに戻る
  */
 
 type Saved = {
-  v: 1;
+  v: 2;
   preview: ArticlePreview;
   body: string;
-  /** 骨組み (AI を使っていない) */
-  skeleton: boolean;
+  /** AI が書いた本文か (保存で「AI 書きたて（未確認）」にするかを決める) */
+  fromAi: boolean;
+  /** 作る前に足した出典 (テンプレートの出典の続きの番号) */
+  extras: ExtraSourceInput[];
 };
 
 const storageKey = (dossierId: string) => `studio-draft:${dossierId}`;
 
+/** 端末に控えた本文。前の形 (v1: 記事を作る前の「下書き」) も読む */
 function readSaved(dossierId: string): Saved | null {
   try {
     const raw = localStorage.getItem(storageKey(dossierId));
     if (!raw) return null;
-    const saved = JSON.parse(raw) as Saved;
-    return saved?.v === 1 && saved.preview && typeof saved.body === "string" ? saved : null;
+    const saved = JSON.parse(raw) as Omit<Partial<Saved>, "v"> & { v?: number; skeleton?: boolean };
+    if (!saved?.preview || typeof saved.body !== "string") return null;
+    if (saved.v === 1) return { v: 2, preview: saved.preview, body: saved.body, fromAi: saved.skeleton === false, extras: [] };
+    if (saved.v === 2) return { ...(saved as Saved), extras: Array.isArray(saved.extras) ? saved.extras : [] };
+    return null;
   } catch {
     return null;
   }
 }
 
+const templateSources = (p: ArticlePreview): UnsavedTemplateSource[] =>
+  p.newSources.map((s) => ({ sourceNo: s.sourceNo, assetId: s.assetId, label: s.label, url: s.url }));
+
 export function StudioDraft({
   dossierId,
+  side,
   actions = { preview: previewDossierDraftAction, save: saveDossierArticleAction },
 }: {
   dossierId: string;
+  /** 右の欄 (テンプレート・反映待ちなど) */
+  side?: ReactNode;
   /** 差し替え口 (画面の確認で架空データを流すときだけ渡す) */
   actions?: {
     preview: typeof previewDossierDraftAction;
@@ -58,375 +76,395 @@ export function StudioDraft({
     assist?: typeof studioAssistAction;
   };
 }) {
+  const studio = useStudio();
   const [pending, startTransition] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
-  const [saved, setSaved] = useState<Saved | null>(null);
+  const [saved, setSavedState] = useState<Saved | null>(null);
+  const savedRef = useRef<Saved | null>(null);
+  const setSaved = useCallback((next: Saved | null | ((s: Saved | null) => Saved | null)) => {
+    const value = typeof next === "function" ? next(savedRef.current) : next;
+    savedRef.current = value;
+    setSavedState(value);
+  }, []);
   const [reviewed, setReviewed] = useState(false);
-  /** 下書きのあとで素材が増減して、作るのが止まった */
-  const [stale, setStale] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const editorRef = useRef<MarkdownEditorHandle>(null);
-  /** 記事を作る前の「指示で書く」の指示 */
-  const [instruction, setInstruction] = useState("");
+  /** 端末の本文を戻した / 出典を読んだ (控えるのはこの後だけ) */
+  const [ready, setReady] = useState(false);
 
-  // 前回の下書きを戻す (描画のあとで読む。サーバーの HTML と食い違わないように)
+  const fail = (e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : "通信に失敗しました" });
+
+  // 開いたら: 端末に控えた本文を戻す。無ければ出典の番号だけ振る (AI は呼ばない・費用なし)
   useEffect(() => {
     const prev = readSaved(dossierId);
     if (prev) {
       setSaved(prev);
-      setMsg("前回の下書きを戻しました");
+      setReady(true);
+      if (prev.body.trim()) setMsg("この端末で前に書いていた本文を戻しました。「保存」すると記事（非公開）になります");
+      return;
     }
-  }, [dossierId]);
+    let alive = true;
+    actions
+      .preview(dossierId, true)
+      .catch(fail)
+      .then((res) => {
+        if (!alive) return;
+        if (!res.ok) {
+          setLoadError(res.error);
+          return;
+        }
+        setSaved({ v: 2, preview: res.preview, body: "", fromAi: false, extras: [] });
+        setReady(true);
+      });
+    return () => {
+      alive = false;
+    };
+    // actions は描画ごとに作り直されるので見ない (開いたときに 1 回)
+  }, [dossierId, setSaved]);
 
   // 直すたびに控える
   useEffect(() => {
-    if (!saved) return;
+    if (!ready || !saved) return;
     try {
       localStorage.setItem(storageKey(dossierId), JSON.stringify(saved));
     } catch {
       // 容量超えなどは控えないだけ (作業は続けられる)
     }
-  }, [dossierId, saved]);
+  }, [dossierId, saved, ready]);
 
-  function draft(skeleton: boolean) {
-    if (saved && saved.body.trim() && !window.confirm("いまの下書きを捨てて作り直しますか？")) return;
-    setMsg(skeleton ? "骨組みを組み立てています…" : "AI が下書きを書いています…（1〜2 分かかります）");
+  // 作業台に「本文のエディタ (記事はまだ無い)」として知らせる。素材・メモ・見返すの脚注はここに来る
+  const body = saved?.body ?? "";
+  const setEditor = studio?.setEditor;
+  useEffect(() => {
+    if (!setEditor) return;
+    setEditor(saved ? { body, changed: !!body.trim(), saving: pending, merging: false, numbered: {}, unsaved: true } : null);
+  }, [setEditor, saved, body, pending]);
+  useEffect(() => () => setEditor?.(null), [setEditor]);
+
+  const unsavedRef = studio?.unsavedRef;
+  useEffect(() => {
+    if (!unsavedRef) return;
+    unsavedRef.current = {
+      cite(source, make) {
+        const s = savedRef.current;
+        const editor = editorRef.current;
+        if (!s || !editor) return null;
+        const r = citeUnsavedSource(templateSources(s.preview), s.extras, {
+          assetId: source.assetId,
+          label: source.label,
+          url: source.url ?? null,
+        });
+        if (r.extras.length !== s.extras.length) setSaved({ ...s, extras: r.extras });
+        editor.insertAtCursor(make(r.no));
+        return r.no;
+      },
+    };
+    return () => {
+      unsavedRef.current = null;
+    };
+  }, [unsavedRef, setSaved]);
+
+  /** テンプレートどおりに AI に書かせる (費用がかかる)。出典も取り直す */
+  function draftWithAi() {
+    const s = savedRef.current;
+    if (s && s.body.trim() && !window.confirm("いまの本文を AI の下書きに置き換えますか？")) return;
+    setMsg("AI が下書きを書いています…（1〜2 分かかります）");
     startTransition(async () => {
-      const res = await actions.preview(dossierId, skeleton).catch((e: unknown) => ({
-        ok: false as const,
-        error: e instanceof Error ? e.message : "通信に失敗しました",
-      }));
+      const res = await actions.preview(dossierId, false).catch(fail);
       if (!res.ok) {
         setMsg(`エラー: ${res.error}`);
         return;
       }
       const p = res.preview;
-      const fromAi = !skeleton && p.ai?.status === "generated" && !!p.aiDraft;
-      setSaved({ v: 1, preview: p, body: p.aiDraft?.body ?? "", skeleton: !fromAi });
+      const fromAi = p.ai?.status === "generated" && !!p.aiDraft;
+      if (!fromAi) {
+        setSaved((cur) => (cur ? { ...cur, preview: { ...p, ai: p.ai, aiDraft: cur.preview.aiDraft } } : cur));
+        setMsg(`AI が使えませんでした（${p.ai?.reason ?? "理由不明"}）。本文は手で書くか「AI に頼む」で頼んでください`);
+        return;
+      }
+      setSaved({ v: 2, preview: p, body: p.aiDraft?.body ?? "", fromAi: true, extras: [] });
       setReviewed(false);
-      setMsg(
-        fromAi
-          ? "AI の下書きをエディタに入れました。素材と見比べて直してから「この本文で記事を作る」を押してください"
-          : skeleton
-            ? "出典の番号を振りました。本文を書いて ^[n] で出典を付けてください"
-            : `AI が使えなかったので、本文は手で書いてください（${p.ai?.reason ?? "理由不明"}）`
-      );
+      setMsg("AI の下書きを本文に入れました。素材と見比べて直してから「保存」を押してください");
     });
   }
 
-  /**
-   * 指示から書く: 出典の番号を振り (骨組み・AI なし)、その素材で「AI に頼む」に本文を書かせる。
-   * AI が失敗しても骨組みは残す (手で書くか、エディタの上の「AI に頼む」で頼み直せる)
-   */
-  function writeFromInstruction() {
-    const instr = instruction.trim();
-    if (!instr) {
-      setMsg("どんな記事にしたいか (何を中心に書くか) を書いてから押してください");
-      return;
-    }
-    setMsg("AI が指示どおりに下書きを書いています…（数十秒〜1 分）");
+  /** 素材が増減したとき: 出典を取り直し、本文の番号をアセットで付け替える (AI は呼ばない) */
+  function refreshSources(after?: string) {
+    const s = savedRef.current;
+    if (!s) return;
+    setMsg("出典を取り直しています…");
     startTransition(async () => {
-      const fail = (e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : "通信に失敗しました" });
       const res = await actions.preview(dossierId, true).catch(fail);
       if (!res.ok) {
         setMsg(`エラー: ${res.error}`);
         return;
       }
-      const p = res.preview;
-      const ai = await (actions.assist ?? studioAssistAction)(dossierId, {
-        target: "",
-        body: "",
-        whole: true,
-        articleTitle: p.title,
-        instruction: instr,
-        rounds: [],
-        citations: p.newSources.map((x) => ({ no: x.sourceNo, assetId: x.assetId })),
-      }).catch(fail);
-      if (!ai.ok) {
-        setSaved({ v: 1, preview: p, body: "", skeleton: true });
-        setMsg(`AI が書けませんでした（${ai.error}）。出典の番号は振ったので、手で書くか、エディタの上の「AI に頼む」で頼み直してください`);
-        return;
-      }
-      const map = new Map(
-        ai.sources.flatMap((u) => {
-          const hit = u.assetId ? p.newSources.find((x) => x.assetId === u.assetId) : undefined;
-          return hit ? [[u.no, hit.sourceNo] as const] : [];
-        })
-      );
-      setSaved({ v: 1, preview: p, body: applyArticleNumbers(ai.text, map), skeleton: false });
-      setReviewed(false);
-      setInstruction("");
-      setMsg("指示どおりの下書きをエディタに入れました。直したい部分を選んで、エディタの上の「AI に頼む」で指示を足して直せます");
-    });
-  }
-
-  /** 下書きのあとで素材が増減したとき: 出典だけ取り直す (AI は呼ばない。直した本文は残す) */
-  function refreshSources() {
-    if (!saved) return;
-    setMsg("出典を取り直しています…");
-    startTransition(async () => {
-      const res = await actions.preview(dossierId, true).catch((e: unknown) => ({
-        ok: false as const,
-        error: e instanceof Error ? e.message : "通信に失敗しました",
-      }));
-      if (!res.ok) {
-        setMsg(`エラー: ${res.error}`);
-        return;
-      }
-      const p = res.preview;
-      setSaved((s) =>
-        s ? { ...s, preview: { ...p, ai: s.preview.ai, aiDraft: s.preview.aiDraft } } : s
-      );
-      setStale(false);
-      setMsg("出典を取り直しました。番号がずれていないか、出典の一覧と本文の ^[n] を見比べてください");
+      const cur = savedRef.current ?? s;
+      const r = reconcileUnsaved(cur.body, templateSources(cur.preview), cur.extras, templateSources(res.preview));
+      setSaved({
+        ...cur,
+        body: r.body,
+        extras: r.extras,
+        preview: { ...res.preview, ai: cur.preview.ai, aiDraft: cur.preview.aiDraft },
+      });
+      setMsg(after ?? "出典を取り直し、本文の番号を付け替えました");
     });
   }
 
   function discard() {
-    if (!window.confirm("下書きを捨てますか？")) return;
-    localStorage.removeItem(storageKey(dossierId));
-    setSaved(null);
+    if (!window.confirm("書いた本文を消しますか？（記事はまだ作っていません）")) return;
+    setSaved((s) => (s ? { ...s, body: "", extras: [], fromAi: false } : s));
     setMsg(null);
   }
 
+  /** 最初の保存: この本文で記事 (非公開) を作る */
   function create() {
-    if (!saved) return;
-    const body = saved.body.trim();
-    if (!body) {
+    const s = savedRef.current;
+    if (!s) return;
+    const text = s.body.trim();
+    if (!text) {
       setMsg("本文が空です");
       return;
     }
-    const base = saved.preview.aiDraft;
+    const base = s.preview.aiDraft;
     const aiDraft: AiDraft = {
-      body,
+      body: text,
       tags: base?.tags ?? [],
       title: base?.title ?? null,
       date: base?.date ?? null,
       dateDisplay: base?.dateDisplay ?? null,
     };
-    setMsg("記事を作っています…");
+    // 本文で使っている足した出典だけを渡す (消した脚注の出典は作らない)
+    const usedNos = new Set([...text.matchAll(/\^\[(\d+)/g)].map((m) => Number(m[1])));
+    const extras = s.extras.filter((e) => usedNos.has(e.no));
+    setMsg("保存して記事を作っています…");
     startTransition(async () => {
-      const res = await actions.save(dossierId, null, saved.preview.digest, [], aiDraft, reviewed || saved.skeleton).catch(
-        (e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : "通信に失敗しました" })
-      );
+      const res = await actions.save(dossierId, null, s.preview.digest, [], aiDraft, reviewed || !s.fromAi, extras).catch(fail);
       if (!res.ok) {
-        setStale(res.error.startsWith("内容が変わりました"));
+        if (res.error.startsWith("内容が変わりました")) {
+          // 保存の間に素材が増減した: 出典を取り直して番号を付け替え、もう一度押してもらう
+          refreshSources("素材が変わったので、出典を取り直して本文の番号を付け替えました。本文を確かめて、もう一度「保存」を押してください");
+          return;
+        }
         setMsg(`エラー: ${res.error}`);
         return;
       }
       localStorage.removeItem(storageKey(dossierId));
       // 作業台はサーバー側で描き直され、記事のエディタに切り替わる
-      setMsg(`記事を作りました（出典 ${res.sources} 件）`);
+      setMsg(`記事（非公開）を作りました（出典 ${res.sources} 件）`);
     });
   }
 
   const preview = saved?.preview ?? null;
-  const sources = preview?.newSources ?? [];
+  const sources = preview ? templateSources(preview) : [];
+  const extras = saved?.extras ?? [];
+  const times = footnoteTimesInBody(body);
   const draftMeta = preview?.aiDraft;
-  // 「AI に頼む」の対象: この下書きのエディタ。出典は下書きの出典 (同じアセットの番号に直す。無ければ ^[n] を外す)
+  // 「AI に頼む」の対象: このエディタ。出典は同じアセットの番号に直す (無ければ足す。メモは時刻つき)
   const assistAdapter: AssistAdapter = {
     getSelection: () => editorRef.current?.getSelection() ?? { from: 0, to: 0, text: "" },
-    getBody: () => saved?.body ?? "",
+    getBody: () => savedRef.current?.body ?? "",
     replace: (from, to, text) => {
       if (!editorRef.current) return false;
       editorRef.current.replaceRange(from, to, text);
       return true;
     },
-    citations: () => sources.map((s) => ({ no: s.sourceNo, assetId: s.assetId })),
-    resolve: async (used) =>
-      new Map(
-        used.flatMap((u) => {
-          const hit = u.assetId ? sources.find((s) => s.assetId === u.assetId) : undefined;
-          return hit ? [[u.no, hit.sourceNo] as const] : [];
-        })
-      ),
+    citations: () => [
+      ...sources.map((s) => ({ no: s.sourceNo, assetId: s.assetId })),
+      ...(savedRef.current?.extras ?? []).map((e) => ({ no: e.no, assetId: e.assetId })),
+    ],
+    resolve: async (used) => {
+      const map = new Map<number, number | string>();
+      let s = savedRef.current;
+      if (!s) return map;
+      for (const u of used) {
+        if (!u.assetId) continue;
+        const r = citeUnsavedSource(templateSources(s.preview), s.extras, { assetId: u.assetId, label: u.label, url: u.url ?? null });
+        if (r.extras.length !== s.extras.length) s = { ...s, extras: r.extras };
+        map.set(u.no, u.at != null ? `${r.no}@${formatFootnoteTime(u.at)}` : r.no);
+      }
+      if (s !== savedRef.current) setSaved(s);
+      return map;
+    },
   };
 
+  const saveButton = (
+    <button
+      type="button"
+      onClick={create}
+      disabled={pending || !saved || !body.trim()}
+      className="inline-flex h-9 items-center gap-1 rounded-md bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+    >
+      {pending ? <Loader2 size={13} className="animate-spin" /> : <FilePlus2 size={13} />} 保存（記事を作る）
+    </button>
+  );
+
   return (
-    <div className="space-y-3">
-      {!saved && (
-        <section className="rounded-lg border border-indigo-200 bg-indigo-50/40 p-3" aria-label="指示で書く">
-          <div className="flex items-center gap-1.5">
-            <Sparkles size={14} className="text-indigo-600" />
-            <h2 className="text-xs font-semibold text-slate-700">AI に頼む（指示から書く）</h2>
-          </div>
-          <p className="mt-1 text-[11px] text-slate-500">
-            どんな記事にしたいか・何を中心に書くかを書いて「指示で書く」。AI が企画の素材を読み、^[n] 付きの下書きをエディタに入れます（1 回数円〜数十円）。そのあと、選んだ部分を指示で直せます
-          </p>
-          <textarea
-            value={instruction}
-            onChange={(e) => setInstruction(e.target.value)}
-            disabled={pending}
-            rows={3}
-            placeholder="例: 焼肉屋での会話を中心に、時系列で"
-            className="mt-2 w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-sm"
-          />
-          <button
-            type="button"
-            onClick={writeFromInstruction}
-            disabled={pending || !instruction.trim()}
-            className="mt-1.5 inline-flex items-center gap-1 h-8 px-3 rounded-md bg-indigo-600 text-white text-xs hover:bg-indigo-700 disabled:opacity-50"
-          >
-            <Sparkles size={12} /> 指示で書く
-          </button>
-        </section>
+    <div
+      className={cn(
+        "grid grid-cols-1 items-start gap-6",
+        side && "@[48rem]:grid-cols-[minmax(0,1fr)_var(--studio-side,320px)]"
       )}
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => draft(false)}
-          disabled={pending}
-          className="inline-flex items-center gap-1 h-8 px-3 rounded-md bg-indigo-600 text-white text-xs hover:bg-indigo-700 disabled:opacity-50"
-        >
-          <Sparkles size={12} /> {saved && !saved.skeleton ? "AI にもう一度書かせる" : "指示なしで AI に書かせる"}
-        </button>
-        <button
-          type="button"
-          onClick={() => draft(true)}
-          disabled={pending}
-          className="inline-flex items-center gap-1 h-8 px-3 rounded-md border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-        >
-          <PenLine size={12} /> 手で書く
-        </button>
-        {saved && (
-          <button
-            type="button"
-            onClick={discard}
-            disabled={pending}
-            className="ml-auto inline-flex items-center gap-1 h-8 px-2 rounded-md text-xs text-slate-500 hover:bg-slate-50 disabled:opacity-50"
-          >
-            <Trash2 size={12} /> 下書きを捨てる
-          </button>
+    >
+      <div className="studio-body min-w-0 space-y-3">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+          <p className="min-w-0 flex-1 text-xs text-amber-900">
+            <span className="font-semibold">まだ保存していません。</span>
+            「保存」すると、この本文で記事（非公開）ができます。サイトに出すのは保存のあと「公開する」で
+          </p>
+          {saveButton}
+        </div>
+        {msg && (
+          <p role="status" className="text-xs text-slate-600">
+            {msg}
+          </p>
+        )}
+        {!saved ? (
+          loadError ? (
+            <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+              出典を読み込めませんでした: {loadError}
+            </p>
+          ) : (
+            <p className="flex items-center gap-1 text-xs text-slate-500">
+              <Loader2 size={12} className="animate-spin" /> 出典の番号を振っています…
+            </p>
+          )
+        ) : (
+          <>
+            {preview && preview.droppedByClearance > 0 && (
+              <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">
+                機密レベルが {MAX_ARTICLE_CLEARANCE} を超えるアセット {preview.droppedByClearance} 件は出典に入れていません
+              </p>
+            )}
+            <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+              <div>
+                <dt className="inline text-slate-500">タイトル </dt>
+                <dd className="inline font-medium text-slate-800">{preview?.title}</dd>
+              </div>
+              {draftMeta?.dateDisplay && (
+                <div>
+                  <dt className="inline text-slate-500">時期 </dt>
+                  <dd className="inline">{draftMeta.dateDisplay}</dd>
+                </div>
+              )}
+              {draftMeta && draftMeta.tags.length > 0 && (
+                <div>
+                  <dt className="inline text-slate-500">タグ </dt>
+                  <dd className="inline">{draftMeta.tags.join("、")}</dd>
+                </div>
+              )}
+              <div className="text-[11px] text-slate-400">タイトル・時期・タグは保存のあと直せます</div>
+            </dl>
+
+            <AiAssistPanel
+              dossierId={dossierId}
+              articleTitle={preview?.title ?? ""}
+              adapter={assistAdapter}
+              disabled={pending}
+              {...(actions.assist ? { action: actions.assist } : {})}
+            />
+            {!body.trim() && (
+              <button
+                type="button"
+                onClick={draftWithAi}
+                disabled={pending}
+                className="inline-flex h-8 items-center gap-1 rounded-md border border-indigo-200 bg-white px-3 text-xs text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
+              >
+                <Sparkles size={12} /> 指示なしで、テンプレートどおりに AI に書かせる（1 回数十円）
+              </button>
+            )}
+
+            <MarkdownEditor
+              ref={editorRef}
+              value={body}
+              onChange={(next) => setSaved((s) => (s ? { ...s, body: next } : s))}
+              disabled={pending}
+              candidates={[]}
+              knownSourceNos={[...sources.map((s) => s.sourceNo), ...extras.map((e) => e.no)]}
+              className="min-h-[24rem]"
+            />
+
+            {body.includes("{{場所:") && (
+              <p className="text-[11px] text-slate-500">
+                {"{{場所:K}}"} の行は、保存するときに Google マップのカードになります（その場所の章の末尾に置きます）
+              </p>
+            )}
+
+            {(sources.length > 0 || extras.length > 0) && (
+              <div>
+                <div className="mb-1 text-[11px] font-medium text-slate-600">出典（押すとカーソルの位置に ^[n] を入れます）</div>
+                <ul className="flex flex-col gap-1">
+                  {[
+                    ...sources.map((s) => ({ no: s.sourceNo, label: s.label, added: false })),
+                    ...extras.map((e) => ({ no: e.no, label: e.label, added: true })),
+                  ].map((s) => (
+                    <li key={s.no}>
+                      <button
+                        type="button"
+                        onClick={() => editorRef.current?.insertAtCursor(`^[${s.no}]`)}
+                        disabled={pending}
+                        className="w-full rounded border border-slate-200 px-2 py-1 text-left text-[11px] text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        <span className="mr-1.5 font-mono text-indigo-700">^[{s.no}]</span>
+                        {s.label}
+                        {s.added && <span className="ml-1 text-slate-400">（見返し・メモから）</span>}
+                        {(times.get(s.no) ?? []).map((sec) => (
+                          <span key={sec} className="ml-1.5 font-semibold text-orange-700">
+                            ▶ {formatFootnoteTime(sec)}
+                          </span>
+                        ))}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {preview && (
+              <details className="rounded-md border border-slate-200 p-2">
+                <summary className="cursor-pointer text-[11px] text-slate-600">
+                  保存するときに機械が足す部分（関連メディア・購入リンク・場所のカードなど）の見本
+                </summary>
+                <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all text-[11px] leading-relaxed text-slate-600">
+                  {preview.body}
+                </pre>
+              </details>
+            )}
+
+            <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3">
+              {saved.fromAi && (
+                <label className="inline-flex items-center gap-1.5 text-xs text-slate-700">
+                  <input type="checkbox" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} disabled={pending} />
+                  素材と見比べて確かめた
+                </label>
+              )}
+              {saveButton}
+              {saved.fromAi && !reviewed && (
+                <span className="text-[11px] text-slate-500">確かめていなければ「AI 書きたて（未確認）」として作ります（公開できません）</span>
+              )}
+              {body.trim() && (
+                <button
+                  type="button"
+                  onClick={discard}
+                  disabled={pending}
+                  className="ml-auto inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs text-slate-500 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  <Trash2 size={12} /> 本文を消す
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => refreshSources()}
+                disabled={pending}
+                className="h-8 rounded-md px-2 text-[11px] text-slate-500 hover:bg-slate-50 disabled:opacity-50"
+              >
+                素材を変えたら: 出典を取り直す
+              </button>
+            </div>
+          </>
         )}
       </div>
-      {!saved && (
-        <p className="text-[11px] text-slate-500">
-          「指示なしで AI に書かせる」はテンプレートどおりに下書きを書きます（1 回数十円）。下書きはここで直してから記事にします。「手で書く」は AI を使わず、出典の番号だけ振ります
-        </p>
-      )}
-      {msg && (
-        <p role="status" className="text-xs text-slate-600">
-          {msg}
-        </p>
-      )}
-      {stale && saved && (
-        <button
-          type="button"
-          onClick={refreshSources}
-          disabled={pending}
-          className="h-8 px-3 rounded-md border border-amber-300 bg-amber-50 text-xs text-amber-900 hover:bg-amber-100 disabled:opacity-50"
-        >
-          出典を取り直す（直した本文はそのまま・AI は使いません）
-        </button>
-      )}
-
-      {preview && saved && (
-        <div className="space-y-3">
-          {preview.ai?.status === "generated" && !saved.skeleton && (
-            <p className="text-[11px] rounded-md px-3 py-2 border text-slate-600 bg-slate-50 border-slate-200">
-              AI ({preview.ai.model}) の下書き。素材 {preview.ai.included} 件
-              {preview.ai.costUsd != null ? ` · 約 $${preview.ai.costUsd.toFixed(3)}` : ""}
-              。事実の取り違え・他メンバーの感想・推測が無いか確かめてください
-            </p>
-          )}
-          {preview.droppedByClearance > 0 && (
-            <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
-              機密レベルが {MAX_ARTICLE_CLEARANCE} を超えるアセット {preview.droppedByClearance} 件は出典に入れていません
-            </p>
-          )}
-
-          <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-            <div>
-              <dt className="inline text-slate-500">タイトル </dt>
-              <dd className="inline font-medium text-slate-800">{preview.title}</dd>
-            </div>
-            {draftMeta?.dateDisplay && (
-              <div>
-                <dt className="inline text-slate-500">時期 </dt>
-                <dd className="inline">{draftMeta.dateDisplay}</dd>
-              </div>
-            )}
-            {draftMeta && draftMeta.tags.length > 0 && (
-              <div>
-                <dt className="inline text-slate-500">タグ </dt>
-                <dd className="inline">{draftMeta.tags.join("、")}</dd>
-              </div>
-            )}
-          </dl>
-          <p className="text-[11px] text-slate-400">タイトル・時期・タグは、記事を作ったあとエディタの欄で直せます</p>
-
-          <AiAssistPanel
-            dossierId={dossierId}
-            articleTitle={preview.title}
-            adapter={assistAdapter}
-            disabled={pending}
-            {...(actions.assist ? { action: actions.assist } : {})}
-          />
-
-          <MarkdownEditor
-            ref={editorRef}
-            value={saved.body}
-            onChange={(body) => setSaved((s) => (s ? { ...s, body } : s))}
-            disabled={pending}
-            candidates={[]}
-            knownSourceNos={sources.map((s) => s.sourceNo)}
-            className="min-h-[24rem]"
-          />
-
-          {saved.body.includes("{{場所:") && (
-            <p className="text-[11px] text-slate-500">
-              {"{{場所:K}}"} の行は、作るときに Google マップのカードになります（その場所の章の末尾に置きます）
-            </p>
-          )}
-
-          {sources.length > 0 && (
-            <div>
-              <div className="mb-1 text-[11px] font-medium text-slate-600">出典（押すとカーソルの位置に ^[n] を入れます）</div>
-              <ul className="flex flex-col gap-1">
-                {sources.map((s) => (
-                  <li key={s.sourceNo}>
-                    <button
-                      type="button"
-                      onClick={() => editorRef.current?.insertAtCursor(`^[${s.sourceNo}]`)}
-                      disabled={pending}
-                      className="w-full text-left rounded border border-slate-200 px-2 py-1 text-[11px] text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                    >
-                      <span className="mr-1.5 font-mono text-indigo-700">^[{s.sourceNo}]</span>
-                      {s.label}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          <details className="rounded-md border border-slate-200 p-2">
-            <summary className="cursor-pointer text-[11px] text-slate-600">
-              作るときに機械が足す部分も含めた見本（関連メディア・購入リンク・場所のカードなど）
-            </summary>
-            <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all text-[11px] leading-relaxed text-slate-600">
-              {preview.body}
-            </pre>
-          </details>
-
-          <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3">
-            {!saved.skeleton && (
-              <label className="inline-flex items-center gap-1.5 text-xs text-slate-700">
-                <input type="checkbox" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} disabled={pending} />
-                素材と見比べて確かめた
-              </label>
-            )}
-            <button
-              type="button"
-              onClick={create}
-              disabled={pending || !saved.body.trim()}
-              className="inline-flex items-center gap-1 h-8 px-3 rounded-md bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
-            >
-              <FilePlus2 size={12} /> この本文で記事を作る
-            </button>
-            {!reviewed && !saved.skeleton && <span className="text-[11px] text-slate-500">確かめていなければ「AI 書きたて（未確認）」として作ります</span>}
-          </div>
-        </div>
-      )}
+      {side && <aside className="studio-side min-w-0 space-y-4">{side}</aside>}
     </div>
   );
 }

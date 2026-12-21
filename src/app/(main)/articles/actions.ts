@@ -183,6 +183,7 @@ export async function setSiteVisibilityAction(shortId: string, hidden: boolean):
   try {
     const r = await setArticleSiteVisibility(shortId, hidden, { id: user.id });
     revalidatePath("/articles", "layout");
+    revalidatePath("/studio", "layout");
     if (!r.ok) {
       return {
         ok: false,
