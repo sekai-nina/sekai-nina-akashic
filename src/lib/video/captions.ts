@@ -85,3 +85,18 @@ export function segmentAt(rows: CaptionSegment[], sec: number): number {
   }
   return ans;
 }
+
+/**
+ * その時刻に言っていた行の文 (無ければ空)。時刻が最初の行より前なら最初の行。
+ * メモの時刻は秒の切り捨てなので、その秒の中 (sec〜sec+1) で始まる行もその時刻の行とする
+ */
+export function captionLineAt(rows: CaptionSegment[], sec: number): string {
+  if (!rows.length) return "";
+  const i = segmentAt(rows, sec + 0.999);
+  return rows[Math.max(0, i)]?.t ?? "";
+}
+
+/** その時刻の前後 (既定 ±15 秒) の行。AI に場面を渡すときの文脈 */
+export function captionContext(rows: CaptionSegment[], sec: number, before = 15, after = 15): CaptionSegment[] {
+  return rows.filter((r) => r.e >= sec - before && r.s <= sec + after);
+}

@@ -8,6 +8,7 @@ import {
   type StudioContextValue,
   type StudioEditorApi,
   type StudioEditorState,
+  type StudioAssistNote,
   type StudioPane,
 } from "../studio-context";
 import "../studio.css";
@@ -45,6 +46,13 @@ export function StudioShell({
   const apiRef = useRef<StudioEditorApi | null>(null);
   const [activeNo, setActiveNo] = useState<number | null>(null);
   const [watching, setWatching] = useState(false);
+  const [assistNotes, setAssistNotes] = useState<StudioAssistNote[]>([]);
+  const [toast, setToast] = useState<string | null>(null);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 2500);
+    return () => clearTimeout(t);
+  }, [toast]);
   const value = useMemo<StudioContextValue>(
     () => ({
       editor,
@@ -56,8 +64,13 @@ export function StudioShell({
       activeNo,
       setActiveNo,
       setWatching,
+      notify: (message) => {
+        if (window.matchMedia("(max-width: 767px)").matches) setToast(message);
+      },
+      assistNotes,
+      setAssistNotes,
     }),
-    [editor, activeNo]
+    [editor, activeNo, assistNotes]
   );
   const { dossierId, title, articleId } = studio;
   useEffect(() => {
@@ -91,6 +104,11 @@ export function StudioShell({
           />
           <div className="min-w-0">{children}</div>
         </div>
+        {toast && (
+          <div role="status" className="md:hidden fixed inset-x-4 bottom-16 z-40 rounded-lg bg-slate-900/90 px-3 py-2 text-center text-xs text-white shadow-lg">
+            {toast}
+          </div>
+        )}
         <nav
           aria-label="作業台の表示"
           className="md:hidden fixed bottom-0 inset-x-0 z-30 flex border-t border-slate-200 bg-white/95 backdrop-blur pb-[env(safe-area-inset-bottom)]"

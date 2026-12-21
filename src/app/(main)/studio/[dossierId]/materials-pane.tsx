@@ -16,6 +16,8 @@ import { QuotesTab, type StudioContainer } from "./quotes-tab";
 import { ReportsTab } from "./reports-tab";
 import type { studioClipsAction, studioQuotesAction, studioReportsAction, studioSearchAction, studioWatchAction } from "./actions";
 import { WatchTab, type WatchTarget } from "./watch-tab";
+import { NotesTab } from "./notes-tab";
+import { useWatchNotes, type WatchNoteActions } from "./use-watch-notes";
 
 export interface StudioMaterial {
   id: string;
@@ -39,7 +41,7 @@ export interface StudioMaterial {
   } | null;
 }
 
-type Tab = "watch" | "materials" | "search" | "clips" | "places" | "links" | "excerpt" | "candidates" | "quotes" | "reports" | "sketch" | "setlist";
+type Tab = "watch" | "notes" | "materials" | "search" | "clips" | "places" | "links" | "excerpt" | "candidates" | "quotes" | "reports" | "sketch" | "setlist";
 
 /**
  * 作業台の左の欄。テンプレートでタブが変わる:
@@ -84,7 +86,12 @@ export function MaterialsPane({
   const insert = useStudioInsert(editable ? articleId : null, sources);
   /** 見返している動画 (「▶ 見返す」で開く。閉じるまで「見返す」のタブが出る) */
   const [watching, setWatching] = useState<WatchTarget | null>(null);
-  const watchTab: { key: Tab; label: string }[] = watching ? [{ key: "watch", label: "▶ 見返す" }] : [];
+  /** 見返しメモ (「見返す」と「メモ」が同じ一覧を見る)。最初から読む (タブの件数を出すため) */
+  const notes = useWatchNotes(dossierId, { enabled: true, editable, actions: loaders?.notes });
+  const watchTab: { key: Tab; label: string }[] = [
+    ...(watching ? [{ key: "watch" as const, label: "▶ 見返す" }] : []),
+    ...(watching || notes.count > 0 ? [{ key: "notes" as const, label: `メモ ${notes.count}` }] : []),
+  ];
   const tabs: { key: Tab; label: string }[] = container
     ? [
         ...watchTab,
@@ -147,17 +154,20 @@ export function MaterialsPane({
         <div hidden={tab !== "watch"}>
           <WatchTab
             key={watching.assetId}
-            dossierId={dossierId}
             target={watching}
-            articleId={articleId}
             editable={editable}
-            insert={insert}
+            notes={notes}
             load={loaders?.watch}
             onClose={() => {
               setWatching(null);
               open("materials");
             }}
           />
+        </div>
+      )}
+      {opened.has("notes") && (
+        <div hidden={tab !== "notes"}>
+          <NotesTab notes={notes} articleId={articleId} editable={editable} insert={insert} onWatch={watch} />
         </div>
       )}
       <div hidden={tab !== "materials"}>
@@ -224,6 +234,8 @@ export interface StudioLoaders {
   quotes?: typeof studioQuotesAction;
   reports?: typeof studioReportsAction;
   watch?: typeof studioWatchAction;
+  /** 見返しメモの読み書き */
+  notes?: Partial<WatchNoteActions>;
 }
 
 /** 企画の素材 (アイテム) と、記事の出典との対応 */

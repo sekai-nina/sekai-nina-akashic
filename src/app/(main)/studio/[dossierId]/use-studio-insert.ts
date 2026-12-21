@@ -102,9 +102,9 @@ export function useStudioInsert(articleId: string | null, sources: MaterialSourc
   /**
    * 抜粋まで同じ出典だけを使って、カーソル位置に文を入れる (「見返す」の時刻の印)。
    * 同じアセットでも時刻が違えば別の出典にする (`insert` は同じアセットの番号を使い回す)。
-   * `make` に番号を渡して中身を作る (`^[n]` だけ・引用など)
+   * `make` に番号を渡して中身を作る (`^[n]` だけ・引用など)。入れたら `done` に番号を渡す
    */
-  function insertExact(asset: InsertableAsset, make: (sourceNo: number) => string) {
+  function insertExact(asset: InsertableAsset, make: (sourceNo: number) => string, done?: (sourceNo: number) => void) {
     const api = studio?.apiRef.current;
     if (!api || !articleId) return;
     setError(null);
@@ -113,6 +113,7 @@ export function useStudioInsert(articleId: string | null, sources: MaterialSourc
       studio?.apiRef.current?.insertAtCursor(make(sourceNo));
       studio?.setActiveNo(sourceNo);
       studio?.showPane("body");
+      done?.(sourceNo);
     };
     const same = sources.filter((s) => s.assetId === asset.assetId && s.excerpt.trim() === excerpt);
     const numbered = same.find((s) => s.sourceNo != null);
