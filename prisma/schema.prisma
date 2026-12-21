@@ -324,6 +324,7 @@ model Asset {
   videoSceneTasks   VideoSceneTask[]
   videoCaption      VideoCaption?
   dossierWatchNotes DossierWatchNote[]
+  dictionaryExamples DictionaryExample[]
   tiktokVideo       TiktokVideo?
 
   @@index([sha256])
@@ -2429,5 +2430,125 @@ model DossierWatchNote {
   updatedAt   DateTime @updatedAt
 
   @@index([dossierId, assetId, sec])
+  @@index([assetId])
+}
+
+// ---------------------------------------------------------------------------
+// 坂井新奈辞典 (docs/nina-dictionary-design.md)
+// ---------------------------------------------------------------------------
+
+/// 辞典の項目の種類
+enum DictionaryKind {
+  coinage
+  nickname
+  greeting
+  phrase
+  symbol
+  corner
+  favorite
+}
+
+/// 候補の状態。外した (dismissed)・採った (adopted) 語は、候補出しが作り直しても状態を保つ
+enum WordCandidateStatus {
+  pending
+  later
+  adopted
+  dismissed
+}
+
+/// 辞典の候補。坂井新奈 (ブログ + トーク) が他のメンバーよりよく使う語を `pnpm cli:dictionary-candidates`
+/// (sekai の週 1 回の timer) が出す。保護テーブル (トークの文を持つので internal)
+model WordCandidate {
+  id             String              @id @default(cuid())
+  /// 表層 (例「どめまして」)。候補出しはこれで突き合わせる
+  term           String              @unique
+  /// 数える正規表現 (term を逃がしたもの)
+  pattern        String
+  /// 記号・絵文字だけの語は symbol。それ以外は人が決める
+  kind           DictionaryKind?
+  /// 対数尤度比 (他のメンバーと比べて偶然でない度合い)。並び順に使う
+  score          Float
+  /// 本人の回数・投稿数
+  count          Int
+  docCount       Int
+  /// 他のメンバーの回数・人数
+  otherCount     Int
+  otherMembers   Int
+  firstAssetId   String?
+  firstAt        DateTime?
+  /// 月 (JST) ごとの回数 `{ "2026-07": 3 }`
+  monthly        Json                @default("{}")
+  /// 出どころごとの回数 `{ "blog": 12, "talk": 3, "talk_voice": 1 }`
+  bySource       Json                @default("{}")
+  /// 例文 3 件 (はじめて・中ほど・さいご) `[{ assetId, at, src, title, text }]`
+  examples       Json                @default("[]")
+  status         WordCandidateStatus @default(pending)
+  decidedById    String?
+  decidedAt      DateTime?
+  /// 採ってできた項目
+  entryId        String?             @unique
+  entry          DictionaryEntry?    @relation(fields: [entryId], references: [id], onDelete: SetNull)
+  classification ClearanceLevel      @default(internal)
+  /// 最後に数えた時刻
+  computedAt     DateTime
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@index([status, score])
+}
+
+/// 辞典の 1 項目。意味はオーナーが書き、回数・はじめて・見つかった使用例は毎日の cron
+/// (`/api/cron/dictionary-stats`) と保存のたびに数え直す。保護テーブル
+model DictionaryEntry {
+  id             String         @id @default(cuid())
+  /// サイトの URL (`/dictionary/<shortId>`)
+  shortId        String         @unique
+  headword       String         @unique
+  /// 読み (ひらがな)。五十音の並びに使う。記号は空でよい
+  reading        String         @default("")
+  kind           DictionaryKind
+  /// 意味・由来 (オーナーが書く)。`[[語]]` で他の項目にリンク
+  meaning        String         @default("")
+  /// 数える正規表現 (表記ゆれ)。1 つでも当たればその語として数える
+  patterns       String[]
+  /// はじめて使った投稿と日時。数え直しで埋める。人が直したら firstPinned を立て、数え直しで上書きしない
+  firstAssetId   String?
+  firstAt        DateTime?
+  firstPinned    Boolean        @default(false)
+  /// 数え直しの結果 `{ total, bySource, monthly, lastAt, occurrences: [{ assetId, at, src, title, text }], articles: [{ id, shortId, title }] }`
+  stats          Json           @default("{}")
+  statsAt        DateTime?
+  /// サイトに出す
+  published      Boolean        @default(false)
+  /// 関連する項目 (id)・記事 (Article.id)。消えた id は読むときに落とす
+  relatedIds     String[]       @default([])
+  articleIds     String[]       @default([])
+  classification ClearanceLevel @default(internal)
+  createdById    String?
+  updatedById    String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  examples  DictionaryExample[]
+  candidate WordCandidate?
+}
+
+/// 項目の使用例のうち、人が選んだもの。サイトに出すのはブログのものだけ (トークは回数だけ)。
+/// RLS は親の項目と Asset の classification に従う
+model DictionaryExample {
+  id        String          @id @default(cuid())
+  entryId   String
+  entry     DictionaryEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  assetId   String
+  asset     Asset           @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  /// 抜き出した文 (前後を少し)
+  text      String
+  at        DateTime?
+  /// 動画の時刻 (秒)。字幕から足したときだけ
+  sec       Int?
+  sortOrder Int             @default(0)
+  createdAt DateTime        @default(now())
+
+  @@unique([entryId, assetId, text])
   @@index([assetId])
 }

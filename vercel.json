@@ -9,6 +9,10 @@
       "schedule": "40 16 * * *"
     },
     {
+      "path": "/api/cron/dictionary-stats",
+      "schedule": "45 17 * * *"
+    },
+    {
       "path": "/api/cron/status",
       "schedule": "7,22,37,52 * * * *"
     },

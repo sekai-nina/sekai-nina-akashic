@@ -1,0 +1,19 @@
+[Unit]
+Description=Akashic 坂井新奈辞典の候補を出す (週 1 回)
+# 本人とほかのメンバーのブログ・トークを DB から読み、メモリの中で数えて候補を DB に書く。ファイルは置かない
+# (sekai は空きが少ない。docs/nina-dictionary-design.md)。checkout と env は動画の再生用コピーのものを使い回す
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/akashic-video-playback
+EnvironmentFile=%h/.config/akashic-video-playback/playback.env
+Environment=PATH=%h/.nvm/versions/node/v22.23.0/bin:/usr/local/bin:/usr/bin:/bin
+ExecStartPre=/bin/sh -c 'for i in $(seq 60); do getent hosts aws-1-ap-northeast-1.pooler.supabase.com >/dev/null && exit 0; sleep 5; done; echo "ネットワークにつながらない" >&2; exit 1'
+ExecStart=%h/akashic-video-playback/node_modules/.bin/tsx src/cli/dictionary-candidates.ts --apply --heartbeat
+TimeoutStartSec=30min
+Nice=15
+CPUQuota=100%
+MemoryMax=1200M
+UMask=0077
+PrivateTmp=true
+NoNewPrivileges=true

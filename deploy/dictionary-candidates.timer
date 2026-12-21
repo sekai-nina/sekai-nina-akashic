@@ -1,0 +1,12 @@
+[Unit]
+Description=Akashic 坂井新奈辞典の候補を毎週月曜に出す
+
+[Timer]
+# 動画の再生用コピー (毎日 04:30) と同じ checkout を使うので重ねない
+OnCalendar=Mon *-*-* 03:30:00 Asia/Tokyo
+RandomizedDelaySec=10min
+Persistent=true
+Unit=dictionary-candidates.service
+
+[Install]
+WantedBy=timers.target

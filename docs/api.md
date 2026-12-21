@@ -125,6 +125,7 @@ APIキーは `pnpm cli:keygen <user-email> <key-name> [permissions]` で発行�
 | GET | `/faces/review-feed` | read | 顔認識: Discord で 1 顔ずつ確認してもらう顔（確認待ちと、書き手が本人ではない画像の自動の顔） |
 | POST | `/faces/reviews` | write | 顔認識: 顔の確定・却下（画面の「顔の確認」と同じ規則） |
 | GET | `/discoveries` | read | 今日の発見の全件（通し番号・材料・できあがる味・確信度つき） |
+| GET | `/dictionary` | read | 坂井新奈辞典の「サイトに出す」項目（回数・時期・ブログの使用例。トークの文は返さない） |
 | GET | `/insta/targets` | 有効なキー | insta-watch が見張るハンドルの一覧 |
 | GET / POST | `/insta/account` | 有効なキー / write | story 取得に使うアカウントの状態 |
 | GET | `/insta/jobs` | read | story ジョブ一覧（iPad ワーカー） |
@@ -2765,6 +2766,53 @@ for item in results["items"]:
 | `foods` | 材料・できあがる味の名前 → 分類。`fruit`（果物）/ `vegetable`（野菜）/ `sweet`（甘いもの）/ `dish`（主食・おかず）/ `dairy`（乳製品）/ `seasoning`（調味料）/ `drink`（飲み物）。返した発見に出てくる名前だけ。分類がまだの名前は入らない |
 | `foodIcons` | 名前 → イラストのアイコンの URL（#436。256px 四方の透過 webp）。`foods` に入る名前のうち、アイコンができたものだけ。作り直すと URL が変わる（前の URL もしばらく残す）。15 分 cron（`/api/cron/discovery-icons`）が OpenAI の画像 API で作り、人が確認ページ（`/discoveries` の「材料と分類」）で指示を付けて作り直す。外部 AI に出してよいブログ（internal 以下）に出てくる名前だけを作る |
 
+
+## 坂井新奈辞典 (Dictionary)
+
+本人が使う語の辞典（[nina-dictionary-design.md](./nina-dictionary-design.md)）。サイトの `/dictionary` がビルド時に読む。
+**返すのは `/dictionary` の項目で「サイトに出す」にしたものだけ。** 回数・はじめて・さいごは毎日の cron（`/api/cron/dictionary-stats`）が本人のブログ・トークから数え直す。
+**トークの文は返さない**（トークは有料の内容。回数と時期だけ）。トークの文字起こしもトークに数える。使用例は人が選んだもののうちブログのものだけ。読める範囲はキーの持ち主のクリアランスで決まる（RLS。項目は `internal`）。
+
+### GET /dictionary
+
+```json
+{
+  "items": [
+    {
+      "shortId": "aB3dE5fG",
+      "headword": "どめまして",
+      "reading": "どめまして",
+      "kind": "greeting",
+      "kindLabel": "あいさつ",
+      "meaning": "…",
+      "frequency": 4,
+      "stats": {
+        "total": 42,
+        "bySource": { "blog": 30, "talk": 12 },
+        "monthly": { "2025-03": 2, "2025-04": 5 },
+        "firstAt": "2025-03-14T11:02:00.000Z",
+        "lastAt": "2026-12-20T13:40:00.000Z"
+      },
+      "first": { "at": "2025-03-14T11:02:00.000Z", "source": "blog", "title": "…", "url": "https://www.hinatazaka46.com/s/official/diary/detail/…", "text": "…どめまして…" },
+      "examples": [{ "at": "…", "title": "…", "url": "…", "text": "…" }],
+      "related": ["Xy7…"],
+      "articles": [{ "shortId": "…", "title": "…" }]
+    }
+  ],
+  "total": 1
+}
+```
+
+| フィールド | 説明 |
+|---|---|
+| `reading` | ひらがな。五十音の並びに使う。記号・絵文字の語は空 |
+| `kind` / `kindLabel` | `coinage` 造語 / `nickname` 呼び名 / `greeting` あいさつ / `phrase` 言い回し / `symbol` 記号・絵文字 / `corner` コーナー / `favorite` 好きなもの |
+| `frequency` | よく使う度 1〜5（`total` が 100 以上で 5、30 以上 4、15 以上 3、7 以上 2） |
+| `stats.monthly` | JST の月 → 回数。使っていない月は入らない |
+| `first` | はじめて使ったところ。`source: "talk"` のときは `at` だけで、`title` / `url` / `text` は `null` |
+| `examples` | 人が選んだブログの使用例（前後 30 字ほど） |
+| `related` | 関連する項目の `shortId`（「サイトに出す」の項目だけ） |
+| `articles` | この語が出てくる記事（人が選んだもの。下書きは除く） |
 ## YouTube の字幕 (VideoCaption)
 
 sakura の字幕ワーカー (`scripts/youtube-captions-worker.py`、cron で 1 時間おき) が使う。キーは `caption_worker` だけを持つ internal のユーザーに発行する。読み書きはキーの clearance で絞る (`classificationFilterSql`)。

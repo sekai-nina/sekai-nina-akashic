@@ -1,0 +1,115 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import type { DictionaryKind } from "@prisma/client";
+import { requireRole } from "@/lib/auth/require-role";
+import {
+  DictionaryInputError,
+  adoptCandidate,
+  deleteEntry,
+  saveEntry,
+  setCandidateStatus,
+  toggleExample,
+} from "@/lib/domain/dictionary";
+import { recountEntries } from "@/lib/domain/dictionary-corpus";
+import { formatZodError } from "@/lib/zod-error";
+
+const requireMember = () => requireRole(["admin", "member"]);
+
+const KINDS = ["coinage", "nickname", "greeting", "phrase", "symbol", "corner", "favorite"] as const satisfies readonly DictionaryKind[];
+
+function fail(e: unknown) {
+  if (e instanceof DictionaryInputError) return { ok: false as const, error: e.message };
+  console.error(`[dictionary] ${e instanceof Error ? e.message : String(e)}`);
+  return { ok: false as const, error: "保存できませんでした" };
+}
+
+/** 候補を あとで・外す・戻す (pending) */
+export async function setCandidateStatusAction(id: string, status: "pending" | "later" | "dismissed") {
+  const user = await requireMember();
+  if (!["pending", "later", "dismissed"].includes(status)) return { ok: false as const, error: "状態が正しくありません" };
+  try {
+    await setCandidateStatus(user, id, status);
+    revalidatePath("/dictionary");
+    return { ok: true as const };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** 採る: 項目の下書きを作る。返り値の id で編集画面へ */
+export async function adoptCandidateAction(id: string) {
+  const user = await requireMember();
+  try {
+    const entryId = await adoptCandidate(user, id);
+    revalidatePath("/dictionary");
+    return { ok: true as const, entryId };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+const EntrySchema = z.object({
+  headword: z.string().max(100),
+  reading: z.string().max(200),
+  kind: z.enum(KINDS),
+  meaning: z.string().max(5000),
+  patterns: z.array(z.string().max(500)).max(20),
+  published: z.boolean(),
+  relatedIds: z.array(z.string().max(50)).max(50),
+  articleIds: z.array(z.string().max(50)).max(50),
+});
+
+export async function saveEntryAction(id: string, input: unknown) {
+  const user = await requireMember();
+  const parsed = EntrySchema.safeParse(input);
+  if (!parsed.success) return { ok: false as const, error: formatZodError(parsed.error) };
+  try {
+    await saveEntry(user, id, parsed.data);
+    revalidatePath("/dictionary");
+    revalidatePath(`/dictionary/${id}`);
+    return { ok: true as const };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+const OccSchema = z.object({ assetId: z.string().max(50), text: z.string().max(500), at: z.string().max(40).nullable() });
+
+export async function toggleExampleAction(entryId: string, occ: unknown, on: boolean) {
+  const user = await requireMember();
+  const parsed = OccSchema.safeParse(occ);
+  if (!parsed.success) return { ok: false as const, error: formatZodError(parsed.error) };
+  try {
+    await toggleExample(user, entryId, parsed.data, on);
+    revalidatePath(`/dictionary/${entryId}`);
+    return { ok: true as const };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** 数え直す (本人の文を読み直す。数秒) */
+export async function recountEntryAction(id: string) {
+  await requireMember();
+  try {
+    await recountEntries([id]);
+    revalidatePath(`/dictionary/${id}`);
+    revalidatePath("/dictionary");
+    return { ok: true as const };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function deleteEntryAction(id: string) {
+  const user = await requireMember();
+  try {
+    await deleteEntry(user, id);
+    revalidatePath("/dictionary");
+    return { ok: true as const };
+  } catch (e) {
+    return fail(e);
+  }
+}

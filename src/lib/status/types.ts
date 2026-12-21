@@ -85,6 +85,13 @@ export const ARTICLE_TWEET_JOB_KEY = "cron.article_tweet";
 export const VIDEO_PLAYBACK_JOB_KEY = "worker.video_playback";
 export const VIDEO_PLAYBACK_JOB_NAME = "動画の再生用コピー (毎日)";
 
+/** 辞典の候補出し (sekai の `dictionary-candidates.timer` → `pnpm cli:dictionary-candidates --apply --heartbeat`) */
+export const DICTIONARY_CANDIDATES_JOB_KEY = "worker.dictionary_candidates";
+export const DICTIONARY_CANDIDATES_JOB_NAME = "辞典の候補出し (週 1 回)";
+
+/** 辞典の項目の数え直し (`/api/cron/dictionary-stats`) */
+export const DICTIONARY_STATS_JOB_KEY = "cron.dictionary_stats";
+
 /**
  * ハートビートを期待するジョブ。報告が一度も無ければ「未報告」(unknown) と出す。
  * 報告側の key と一致させる (sekai-nina-discord-bot#30)。
@@ -113,6 +120,8 @@ export const EXPECTED_JOBS: { key: string; name: string; group: CheckGroup }[] =
   { key: "worker.drive_backup", name: "Drive バックアップ", group: "workers" },
   { key: "worker.sync", name: "sekai-nina-sync", group: "workers" },
   { key: VIDEO_PLAYBACK_JOB_KEY, name: VIDEO_PLAYBACK_JOB_NAME, group: "workers" },
+  { key: DICTIONARY_CANDIDATES_JOB_KEY, name: DICTIONARY_CANDIDATES_JOB_NAME, group: "workers" },
+  { key: DICTIONARY_STATS_JOB_KEY, name: "辞典の数え直し (毎日)", group: "process" },
 ];
 
 /** ハートビートが途絶えたと判定するまでの倍率 (intervalSec × 3) と下限 */
