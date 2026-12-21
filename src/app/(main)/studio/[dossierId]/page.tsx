@@ -36,6 +36,7 @@ import { GenerationPanel, StudioHeader } from "./studio-panels";
 import { StudioPendingQueue } from "./pending-queue";
 import { StudioContainerInfo, StudioSetlistPanel, StudioSketchPanel } from "./container-panels";
 import { MaterialsPane, type StudioMaterial } from "./materials-pane";
+import { watchKindOf } from "@/lib/video/watch";
 import "@/app/(main)/articles/article-content.css";
 import "katex/dist/katex.min.css";
 
@@ -129,6 +130,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
           title: i.asset.title,
           date: i.asset.canonicalDate?.toISOString() ?? null,
           thumbnailUrl: i.asset.thumbnailUrl,
+          watchable: watchKindOf({ kind: i.asset.kind, url: i.asset.sourceRecords[0]?.url ?? null }) !== null,
         }
       : null,
   }));

@@ -15,6 +15,8 @@ export interface InsertableAsset {
   excerptType?: string | null;
   excerptStart?: number | null;
   excerptEnd?: number | null;
+  /** 出典の URL (動画の時刻付き)。新しく出典を作るときだけ使う */
+  url?: string;
 }
 
 /**
@@ -97,6 +99,44 @@ export function useStudioInsert(articleId: string | null, sources: MaterialSourc
     });
   }
 
+  /**
+   * 抜粋まで同じ出典だけを使って、カーソル位置に文を入れる (「見返す」の時刻の印)。
+   * 同じアセットでも時刻が違えば別の出典にする (`insert` は同じアセットの番号を使い回す)。
+   * `make` に番号を渡して中身を作る (`^[n]` だけ・引用など)
+   */
+  function insertExact(asset: InsertableAsset, make: (sourceNo: number) => string) {
+    const api = studio?.apiRef.current;
+    if (!api || !articleId) return;
+    setError(null);
+    const excerpt = (asset.excerpt ?? "").trim();
+    const put = (sourceNo: number) => {
+      studio?.apiRef.current?.insertAtCursor(make(sourceNo));
+      studio?.setActiveNo(sourceNo);
+      studio?.showPane("body");
+    };
+    const same = sources.filter((s) => s.assetId === asset.assetId && s.excerpt.trim() === excerpt);
+    const numbered = same.find((s) => s.sourceNo != null);
+    if (numbered?.sourceNo != null) return put(numbered.sourceNo);
+    const pending = same.find((s) => s.status === "pending");
+    if (pending) return put(api.sourceNoFor(pending.id));
+    setPendingKey(asset.key);
+    startTransition(async () => {
+      try {
+        const created = await addAssetToArticleAction(articleId, asset.assetId, {
+          label: asset.label,
+          excerpt,
+          url: asset.url,
+        });
+        const no = studio?.apiRef.current?.sourceNoFor(created.id);
+        if (no != null) put(no);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "出典にできませんでした");
+      } finally {
+        setPendingKey(null);
+      }
+    });
+  }
+
   /** 出典の要らないかたまり (レポの埋め込みなど) を章に入れる */
   function insertPlain(section: SectionSpec, block: string) {
     const api = studio?.apiRef.current;
@@ -105,5 +145,5 @@ export function useStudioInsert(articleId: string | null, sources: MaterialSourc
     studio?.showPane("body");
   }
 
-  return { insert, insertBlock, insertPlain, canInsert, pendingKey, error };
+  return { insert, insertBlock, insertExact, insertPlain, canInsert, pendingKey, error };
 }

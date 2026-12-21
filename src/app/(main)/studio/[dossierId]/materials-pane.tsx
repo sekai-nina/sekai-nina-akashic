@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ExternalLink, FileText, Image as ImageIcon, Link2, Loader2, Plus } from "lucide-react";
+import { ExternalLink, FileText, Image as ImageIcon, Link2, Loader2, Play, Plus, Search } from "lucide-react";
 import { footnoteRefsInBody } from "@/lib/articles/footnotes";
 import { ASSET_KIND_LABELS, cn } from "@/lib/utils";
 import { useStudio } from "../studio-context";
@@ -14,7 +14,8 @@ import { ClipsTab } from "./clips-tab";
 import { CandidatesTab } from "./candidates-tab";
 import { QuotesTab, type StudioContainer } from "./quotes-tab";
 import { ReportsTab } from "./reports-tab";
-import type { studioClipsAction, studioQuotesAction, studioReportsAction, studioSearchAction } from "./actions";
+import type { studioClipsAction, studioQuotesAction, studioReportsAction, studioSearchAction, studioWatchAction } from "./actions";
+import { WatchTab, type WatchTarget } from "./watch-tab";
 
 export interface StudioMaterial {
   id: string;
@@ -33,10 +34,12 @@ export interface StudioMaterial {
     title: string;
     date: string | null;
     thumbnailUrl: string | null;
+    /** 作業台で見返せる動画 (YouTube の URL がある・動画か音声) */
+    watchable?: boolean;
   } | null;
 }
 
-type Tab = "materials" | "search" | "clips" | "places" | "links" | "excerpt" | "candidates" | "quotes" | "reports" | "sketch" | "setlist";
+type Tab = "watch" | "materials" | "search" | "clips" | "places" | "links" | "excerpt" | "candidates" | "quotes" | "reports" | "sketch" | "setlist";
 
 /**
  * 作業台の左の欄。テンプレートでタブが変わる:
@@ -79,8 +82,12 @@ export function MaterialsPane({
   const [tab, setTab] = useState<Tab>(first);
   const [opened, setOpened] = useState<Set<Tab>>(new Set([first]));
   const insert = useStudioInsert(editable ? articleId : null, sources);
+  /** 見返している動画 (「▶ 見返す」で開く。閉じるまで「見返す」のタブが出る) */
+  const [watching, setWatching] = useState<WatchTarget | null>(null);
+  const watchTab: { key: Tab; label: string }[] = watching ? [{ key: "watch", label: "▶ 見返す" }] : [];
   const tabs: { key: Tab; label: string }[] = container
     ? [
+        ...watchTab,
         { key: "materials", label: `素材 ${items.length}` },
         { key: "candidates", label: "候補" },
         { key: "quotes", label: "感想" },
@@ -89,6 +96,7 @@ export function MaterialsPane({
         ...(container.kind === "live" ? [{ key: "setlist" as const, label: "公演" }] : []),
       ]
     : [
+        ...watchTab,
         ...(slots?.excerpt ? [{ key: "excerpt" as const, label: "抜粋" }] : []),
         { key: "materials", label: `素材 ${items.length}` },
         { key: "search", label: "検索" },
@@ -99,6 +107,10 @@ export function MaterialsPane({
   const open = (t: Tab) => {
     setTab(t);
     setOpened((prev) => (prev.has(t) ? prev : new Set([...prev, t])));
+  };
+  const watch = (target: WatchTarget) => {
+    setWatching(target);
+    open("watch");
   };
 
   return (
@@ -123,12 +135,38 @@ export function MaterialsPane({
       {insert.error && (
         <p className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1">{insert.error}</p>
       )}
+      {watching && (
+        <div hidden={tab !== "watch"}>
+          <WatchTab
+            key={watching.assetId}
+            dossierId={dossierId}
+            target={watching}
+            articleId={articleId}
+            editable={editable}
+            insert={insert}
+            load={loaders?.watch}
+            onClose={() => {
+              setWatching(null);
+              open("materials");
+            }}
+          />
+        </div>
+      )}
       <div hidden={tab !== "materials"}>
-        <DossierMaterials dossierId={dossierId} articleId={articleId} items={items} sources={sources} editable={editable} insert={insert} />
+        <DossierMaterials
+          dossierId={dossierId}
+          articleId={articleId}
+          items={items}
+          sources={sources}
+          editable={editable}
+          insert={insert}
+          onWatch={watch}
+          onSearch={container ? null : () => open("search")}
+        />
       </div>
       {opened.has("search") && (
         <div hidden={tab !== "search"}>
-          <SearchTab dossierId={dossierId} articleId={articleId} sources={sources} items={items} editable={editable} insert={insert} load={loaders?.search} defaults={searchDefaults ?? null} />
+          <SearchTab dossierId={dossierId} articleId={articleId} sources={sources} items={items} editable={editable} insert={insert} load={loaders?.search} defaults={searchDefaults ?? null} onWatch={watch} autoFocus={items.length === 0} />
         </div>
       )}
       {opened.has("clips") && (
@@ -177,6 +215,7 @@ export interface StudioLoaders {
   clips?: typeof studioClipsAction;
   quotes?: typeof studioQuotesAction;
   reports?: typeof studioReportsAction;
+  watch?: typeof studioWatchAction;
 }
 
 /** 企画の素材 (アイテム) と、記事の出典との対応 */
@@ -187,6 +226,8 @@ function DossierMaterials({
   sources,
   editable,
   insert,
+  onWatch,
+  onSearch,
 }: {
   dossierId: string;
   articleId: string | null;
@@ -194,6 +235,9 @@ function DossierMaterials({
   sources: MaterialSourceRef[];
   editable: boolean;
   insert: StudioInsert;
+  onWatch: (target: WatchTarget) => void;
+  /** 検索タブへ (器の無い企画だけ。素材が少ないときの入口) */
+  onSearch: (() => void) | null;
 }) {
   const studio = useStudio();
   const editor = studio?.editor ?? null;
@@ -223,9 +267,23 @@ function DossierMaterials({
       {articleId && editor?.merging && (
         <p className="text-[11px] text-indigo-700">AI の差し込み中は挿入できません（保存か取り消しの後で）</p>
       )}
+      {onSearch && items.length <= 2 && (
+        // トップダウン (先に企画を立て、あとで「あの動画で言ってた」を探す) の入口。クリップが無くても始められる
+        <button
+          type="button"
+          onClick={onSearch}
+          className="flex w-full items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50/60 p-3 text-left text-xs text-indigo-900 hover:bg-indigo-50"
+        >
+          <Search size={16} className="shrink-0 text-indigo-600" />
+          <span className="min-w-0">
+            <span className="block font-semibold">覚えている動画や記事を探す</span>
+            <span className="block text-[11px] text-indigo-800/80">題・日付・うろ覚えの言葉で探し、動画は「▶ 見返す」で作業台の中で再生して、場面を時刻つきの出典にできます</span>
+          </span>
+        </button>
+      )}
       {items.length === 0 ? (
         <div className="rounded-lg border border-dashed border-slate-300 bg-white p-4 text-center text-xs text-slate-500">
-          素材はまだありません。「検索」のタブで探して入れられます
+          素材はまだありません。{onSearch ? "上の「探す」から入れられます" : "「検索」のタブで探して入れられます"}
         </div>
       ) : (
         <ul ref={listRef} className="space-y-2">
@@ -284,6 +342,15 @@ function DossierMaterials({
                   <p className="mt-1 border-l-2 border-slate-200 pl-1.5 text-slate-600 line-clamp-4 whitespace-pre-wrap">{item.excerpt}</p>
                 )}
                 {item.note && <p className="mt-1 text-slate-500 line-clamp-3 whitespace-pre-wrap">メモ: {item.note}</p>}
+                {item.asset?.watchable && (
+                  <button
+                    type="button"
+                    onClick={() => onWatch({ assetId: item.asset!.id, title: item.caption || item.asset!.title })}
+                    className="mt-1.5 inline-flex items-center gap-0.5 rounded bg-indigo-600 px-2 py-0.5 text-[11px] text-white hover:bg-indigo-700"
+                  >
+                    <Play size={10} /> 見返す
+                  </button>
+                )}
                 {articleId && item.asset && (
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                     {no != null ? (

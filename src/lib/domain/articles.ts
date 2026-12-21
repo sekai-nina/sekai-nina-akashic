@@ -408,6 +408,11 @@ export interface AddAssetToArticleInput {
   excerptType?: TextType;
   excerptStart?: number;
   excerptEnd?: number;
+  /**
+   * 出典の URL (frontmatter の `url`)。作業台の「見返す」で、動画の時刻付きの URL (`&t=754s`) を載せるときだけ渡す。
+   * http(s) でなければ捨てる
+   */
+  url?: string;
   /** 監査ログ `article.source.add` の主体。渡したときだけ書く */
   actor?: ArticleActor;
   /**
@@ -453,6 +458,13 @@ export async function addAssetToArticle(input: AddAssetToArticleInput, clearance
   return created;
 }
 
+/** 出典の URL として受け取ってよいものだけ (http(s)・2000 字まで) */
+function safeSourceUrl(url: string | undefined): string | null {
+  const u = url?.trim();
+  if (!u || u.length > 2000 || !/^https?:\/\//i.test(u)) return null;
+  return u;
+}
+
 async function createPendingSource(
   tx: Prisma.TransactionClient,
   input: AddAssetToArticleInput,
@@ -478,6 +490,7 @@ async function createPendingSource(
       excerptType: input.excerptType,
       excerptStart: input.excerptStart,
       excerptEnd: input.excerptEnd,
+      url: safeSourceUrl(input.url),
       sortOrder: (last?.sortOrder ?? -1) + 1,
       classification,
     },
