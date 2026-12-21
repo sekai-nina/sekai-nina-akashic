@@ -847,7 +847,9 @@ export async function saveArticle(
     // AI が書いた本文は人が見るまで「AI 書きたて (未確認)」にする (#169 → #327)。公開できない。
     // 機械で完成する型 (テンプレートが draft: false) は確認済みで作る
     // 作業台で人が読んで直してから作るときは確認済みで作る (`options.reviewed`)
-    const needsReview = rendered.draft || (resolved.template.needsAi && !options.reviewed);
+    // 本文を AI が書くテンプレートは組み立てが常に draft: true を返すので、`reviewed` だけで決める
+    // (`rendered.draft ||` にすると、手で書いた本文・確かめた本文まで「AI 書きたて」になり公開できない)
+    const needsReview = resolved.template.needsAi ? !options.reviewed : rendered.draft;
     // **作る記事は非公開。** 公開リポジトリには「公開する」を押すまで送らない (まとめて送る push も非公開を飛ばす)
     const draft = true;
     const created = await createArticle(
