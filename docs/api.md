@@ -1007,7 +1007,7 @@ DataSource は classification ベースの RLS 対象。`public` は「公開サ
 
 | フィールド | 既定 | 理由 |
 |---|---|---|
-| `draft` | `true` | 非公開。**2026-12-22 から push（まとめて・`POST /articles/:shortId/push`）は非公開の記事を送らない**（それ以前に作られた非公開の記事は公開リポジトリに載っている）。公開サイトに出すのは人が記事の詳細ページの「サイトに公開する」（#327。その 1 本をすぐ push する）か PATCH で `draft: false` にしたとき（作成時に `draft: false` を明示することもできる）。あわせて `needsReview: true`（AI 書きたて）で作られ、人が確認済みにするまで push 画面で選べない。PATCH + `POST /articles/:shortId/push` の経路は `needsReview` を見ない |
+| `draft` | `true` | 非公開。**2026-12-22 から push（まとめて・`POST /articles/:shortId/push`）は非公開の記事を送らない**（それ以前に作られた非公開の記事は公開リポジトリに載っている）。公開サイトに出すのは人が記事の詳細ページの「サイトに公開する」（#327。その 1 本をすぐ push する）、push 画面の「非公開」の欄でチェックを入れてまとめて push したとき（公開にしてから一緒に送る）か PATCH で `draft: false` にしたとき（作成時に `draft: false` を明示することもできる）。あわせて `needsReview: true`（AI 書きたて）で作られ、人が確認済みにするまで push 画面で選べない。PATCH + `POST /articles/:shortId/push` の経路は `needsReview` を見ない |
 | `publishedAt` / `articleUpdatedAt` | 今日（JST） | Obsidian のテンプレートと同じ。呼び出し側が UTC で「今日」を計算すると JST 0〜9 時に 1 日ずれるので、省略してサーバに任せるのが安全 |
 | `date` | null | event 以外はほぼ空。出来事の日は明示する |
 | `tags` / `body` | `[]` / `""` | |

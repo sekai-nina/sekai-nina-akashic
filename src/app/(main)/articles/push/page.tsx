@@ -2,7 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { countHeldDrafts, previewArticlePush } from "@/lib/domain/articles";
+import { previewArticlePush } from "@/lib/domain/articles";
 import { defaultCommitSubject, PUSH_CONFLICT_LABELS, type PushPlanItem } from "@/lib/articles/push";
 import { ARTICLE_SOURCE_STATUS_LABELS } from "@/lib/utils";
 import { PushForm } from "./push-form";
@@ -67,15 +67,26 @@ export default async function ArticlePushPage() {
   const session = await auth();
   if (!session?.user || session.user.role !== "admin") redirect("/articles");
 
-  const [preview, unreviewed, heldDrafts] = await Promise.all([
+  const [preview, unreviewed] = await Promise.all([
     previewArticlePush(),
     // 「AI 書きたて (未確認)」は選ばせない (#327)。Article は非保護なので素の prisma
     prisma.article.findMany({ where: { dirty: true, needsReview: true }, select: { shortId: true } }),
-    countHeldDrafts(),
   ]);
   const needsReview = new Set(unreviewed.map((a) => a.shortId));
-  const plan = preview.state === "ready" ? preview.plan : null;
-  const total = plan ? plan.ok.length + plan.unchanged.length + plan.blocked.length + plan.conflicts.length : 0;
+  const ready = preview.state === "ready" ? preview : null;
+  // 非公開の記事の衝突・公開以外の出典は、公開中の記事と同じ欄に並べる (どちらも push できない)
+  const plan = ready
+    ? {
+        ...ready.plan,
+        conflicts: [...ready.plan.conflicts, ...ready.drafts.conflicts],
+        blocked: [...ready.plan.blocked, ...ready.drafts.blocked],
+      }
+    : null;
+  // 公開すれば送れる非公開の記事 (内容が同じでも、公開にすると frontmatter が変わるので送る側)
+  const publishable = ready ? [...ready.drafts.ok, ...ready.drafts.unchanged] : [];
+  const total = plan
+    ? plan.ok.length + plan.unchanged.length + plan.blocked.length + plan.conflicts.length + publishable.length
+    : 0;
 
   return (
     <div className="max-w-5xl mx-auto">
@@ -88,11 +99,6 @@ export default async function ArticlePushPage() {
           未 push の記事を <span className="font-mono">{preview.repo}</span> の main に 1 コミットで書き出します。
           frontmatter は DB から丸ごと生成し直します (公開されるのは「公開」の出典だけです)
         </p>
-        {heldDrafts > 0 && (
-          <p className="text-slate-500 text-xs mt-1">
-            非公開の記事の編集 {heldDrafts} 本はここでは送りません。記事の詳細か作業台で「公開する」を押したときに送ります
-          </p>
-        )}
       </div>
 
       {preview.state === "unconfigured" && (
@@ -109,11 +115,11 @@ export default async function ArticlePushPage() {
         </div>
       )}
 
-      {preview.state === "ready" && plan && total === 0 && (
+      {ready && plan && total === 0 && (
         <p className="text-sm text-slate-400 py-8 text-center">未 push の記事はありません</p>
       )}
 
-      {preview.state === "ready" && plan && total > 0 && (
+      {ready && plan && total > 0 && (
         <>
           <p className="text-sm text-slate-600 mb-4">
             <span className="text-red-700">衝突 {plan.conflicts.length}</span>
@@ -122,9 +128,11 @@ export default async function ArticlePushPage() {
             {" / "}
             <span className="text-emerald-700 font-medium">push 可 {plan.ok.length}</span>
             {" / "}
+            <span className="text-sky-700">非公開 {publishable.length}</span>
+            {" / "}
             <span className="text-slate-500">内容が同じ {plan.unchanged.length}</span>
             <span className="text-xs text-slate-400 ml-3">
-              main の先頭: <span className="font-mono">{preview.head.commitSha.slice(0, 7)}</span>
+              main の先頭: <span className="font-mono">{ready.head.commitSha.slice(0, 7)}</span>
             </span>
           </p>
 
@@ -136,9 +144,16 @@ export default async function ArticlePushPage() {
               isNew: i.kind === "ok" && i.isNew,
               needsReview: needsReview.has(i.article.shortId),
             }))}
+            drafts={publishable.map((i) => ({
+              shortId: i.article.shortId,
+              title: i.article.title,
+              path: i.article.path,
+              isNew: i.kind === "ok" && i.isNew,
+              needsReview: needsReview.has(i.article.shortId),
+            }))}
             unchangedShortIds={plan.unchanged.map((i) => i.article.shortId).filter((id) => !needsReview.has(id))}
             defaultSubjectFor={Object.fromEntries(
-              Array.from({ length: plan.ok.length + 1 }, (_, n) => [n, defaultCommitSubject(n)]),
+              Array.from({ length: plan.ok.length + publishable.length + 1 }, (_, n) => [n, defaultCommitSubject(n)]),
             )}
           />
 

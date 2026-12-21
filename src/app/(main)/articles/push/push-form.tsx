@@ -26,13 +26,19 @@ export interface PushableArticle {
  * Server Action が `revalidatePath` するので、実行後はページが作り直される
  * (push 済みの記事が一覧から消える)。結果は state に残して表示し続ける。
  * 件名と選択は成功したときだけ消す (422 で「もう一度」となったときに選び直させない)。
+ *
+ * 非公開の記事 (`drafts`) は別の欄に並べ、初めはチェックを外しておく。チェックを入れた記事は
+ * 公開にしてから一緒に push する。「すべて選ぶ」は公開中の記事だけを選ぶ (非公開は 1 本ずつ選ばせる)
  */
 export function PushForm({
   pushable,
+  drafts,
   unchangedShortIds,
   defaultSubjectFor,
 }: {
   pushable: PushableArticle[];
+  /** 未 push の非公開の記事。チェックを入れると公開して一緒に送る */
+  drafts: PushableArticle[];
   unchangedShortIds: string[];
   /** 本数 → 既定の件名 */
   defaultSubjectFor: Record<number, string>;
@@ -45,9 +51,11 @@ export function PushForm({
   // ページが作り直されて消えた記事は選択から外す
   const selectable = pushable.filter((a) => !a.needsReview);
   const chosen = selectable.filter((a) => selected.has(a.shortId));
-  const count = chosen.length;
+  const chosenDrafts = drafts.filter((a) => !a.needsReview && selected.has(a.shortId));
+  const publishCount = chosenDrafts.length;
+  const count = chosen.length + publishCount;
   const nothingToDo = count === 0 && unchangedShortIds.length === 0;
-  const allChecked = selectable.length > 0 && count === selectable.length;
+  const allChecked = selectable.length > 0 && chosen.length === selectable.length;
 
   const toggle = (id: string) =>
     setSelected((prev) => {
@@ -61,7 +69,11 @@ export function PushForm({
     e.preventDefault();
     if (nothingToDo || isPending) return;
     startTransition(async () => {
-      const r = await pushArticlesAction(subject, [...chosen.map((a) => a.shortId), ...unchangedShortIds]);
+      const r = await pushArticlesAction(
+        subject,
+        [...chosen.map((a) => a.shortId), ...unchangedShortIds],
+        chosenDrafts.map((a) => a.shortId),
+      );
       setState(r);
       if (r.ok) {
         setSubject("");
@@ -96,7 +108,7 @@ export function PushForm({
             {isPending
               ? "push 中…"
               : count > 0
-                ? `選んだ ${count} 本を 1 コミットで push`
+                ? `選んだ ${count} 本を 1 コミットで push${publishCount > 0 ? `（うち ${publishCount} 本を公開する）` : ""}`
                 : unchangedShortIds.length > 0
                   ? `未 push の印を外す (内容が同じ ${unchangedShortIds.length} 本)`
                   : "下の一覧から push する記事を選んでください"}
@@ -116,7 +128,8 @@ export function PushForm({
               <>
                 {state.result.commit ? (
                   <>
-                    {state.result.pushed} 本を push しました:{" "}
+                    {state.result.pushed} 本を push しました
+                    {state.result.published ? `（うち ${state.result.published} 本を公開しました）` : ""}:{" "}
                     <a
                       href={state.result.commit.url}
                       target="_blank"
@@ -159,7 +172,16 @@ export function PushForm({
                 type="checkbox"
                 checked={allChecked}
                 disabled={isPending}
-                onChange={() => setSelected(allChecked ? new Set() : new Set(selectable.map((a) => a.shortId)))}
+                onChange={() =>
+                  setSelected((prev) => {
+                    const next = new Set(prev);
+                    for (const a of selectable) {
+                      if (allChecked) next.delete(a.shortId);
+                      else next.add(a.shortId);
+                    }
+                    return next;
+                  })
+                }
               />
               すべて選ぶ
             </label>
@@ -197,6 +219,55 @@ export function PushForm({
                 {a.isNew && <span className="text-xs text-slate-600 ml-auto">新規ファイル</span>}
               </label>
             ))}
+          </div>
+        </section>
+      )}
+
+      {drafts.length > 0 && (
+        <section className="mb-6">
+          <h2 className="text-sm font-semibold text-slate-700 mb-1 flex items-center gap-2">
+            非公開（チェックを入れると公開して一緒に push）
+            <span className="text-xs px-1.5 py-0.5 rounded font-normal bg-sky-100 text-sky-700">{drafts.length} 本</span>
+          </h2>
+          <p className="text-xs text-slate-500 mb-2">
+            まだサイトに出していない記事です。チェックを入れた記事は公開になり、上の記事と一緒に push します。入れなければ非公開のまま送りません
+          </p>
+          <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-100">
+            {drafts.map((a) => {
+              const on = !a.needsReview && selected.has(a.shortId);
+              return (
+                <label key={a.shortId} className="px-4 py-2.5 flex items-baseline gap-2 flex-wrap cursor-pointer hover:bg-slate-50">
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    disabled={isPending || a.needsReview}
+                    onChange={() => toggle(a.shortId)}
+                    className="self-center"
+                  />
+                  <Link
+                    href={`/articles/${a.shortId}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="font-medium text-slate-900 hover:underline"
+                  >
+                    {a.title || a.path}
+                  </Link>
+                  <span className="text-xs text-slate-400">{a.path}</span>
+                  {a.needsReview ? (
+                    <span className="text-xs px-1.5 py-0.5 rounded bg-violet-100 text-violet-700">
+                      {ARTICLE_REVIEW_LABELS.needsReview}・
+                      <Link href={`/articles/${a.shortId}/edit`} onClick={(e) => e.stopPropagation()} className="underline">
+                        確認する
+                      </Link>
+                    </span>
+                  ) : on ? (
+                    <span className="text-xs px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 border border-sky-300">公開する</span>
+                  ) : (
+                    <span className="text-xs px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">非公開のまま</span>
+                  )}
+                  {a.isNew && <span className="text-xs text-slate-600 ml-auto">新規ファイル</span>}
+                </label>
+              );
+            })}
           </div>
         </section>
       )}

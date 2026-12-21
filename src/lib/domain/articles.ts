@@ -1883,15 +1883,17 @@ async function readUpstream(): Promise<{ head: BranchHead; tree: Map<string, str
  */
 export const PUSHABLE_WHERE = { dirty: true, draft: false } satisfies Prisma.ArticleWhereInput;
 
-/** 未 push の編集があるが、非公開なので送らない記事の数 (push 画面に出す) */
-export function countHeldDrafts(): Promise<number> {
-  return prisma.article.count({ where: { dirty: true, draft: true } });
-}
-
 export type PushPreview =
   | { state: "unconfigured"; repo: string; dirtyCount: number }
   | { state: "error"; repo: string; dirtyCount: number; message: string }
-  | { state: "ready"; repo: string; head: BranchHead; plan: PushPlan };
+  | {
+      state: "ready";
+      repo: string;
+      head: BranchHead;
+      plan: PushPlan;
+      /** 未 push の非公開の記事。push 画面でチェックを入れると公開して一緒に送る */
+      drafts: PushPlan;
+    };
 
 /**
  * dirty な記事を全件組み立て、GitHub 側の tree と突き合わせて計画を作る (書き込まない)。
@@ -1906,8 +1908,9 @@ export async function previewArticlePush(): Promise<PushPreview> {
   }
   // DB の組み立てと GitHub の読みは独立なので並べる。GitHub 側の失敗 (トークン無効・
   // 接続不可) は画面に出す情報なので値として受け、それ以外はそのまま投げる
-  const [rendered, upstream] = await Promise.all([
+  const [rendered, drafts, upstream] = await Promise.all([
     renderArticlesForPush(PUSHABLE_WHERE),
+    renderArticlesForPush({ dirty: true, draft: true }),
     readUpstream().then(
       (u) => ({ ok: true as const, ...u }),
       (e: unknown) => {
@@ -1917,7 +1920,13 @@ export async function previewArticlePush(): Promise<PushPreview> {
     ),
   ]);
   if (!upstream.ok) return { state: "error", repo, dirtyCount: rendered.length, message: upstream.error.message };
-  return { state: "ready", repo, head: upstream.head, plan: planPush(rendered, upstream.tree) };
+  return {
+    state: "ready",
+    repo,
+    head: upstream.head,
+    plan: planPush(rendered, upstream.tree),
+    drafts: planPush(drafts, upstream.tree),
+  };
 }
 
 export interface PushArticlesResult {
@@ -1929,6 +1938,8 @@ export interface PushArticlesResult {
   blocked: number;
   /** 衝突で除外した記事数 */
   conflicts: number;
+  /** push 画面で非公開から公開にして送った記事数 (`pushArticlesPublishing` だけが数える) */
+  published?: number;
   /** 1 本も push しなかったときは null */
   commit: CommitResult | null;
   /**
@@ -1997,6 +2008,63 @@ async function markPushed(pushed: PushedItem[], unchanged: PushedItem[]): Promis
  * 呼び出し側がコミット URL と一緒に見せる。次回の push は `githubSha` (古い) ≠ tree の SHA
  * (新しい) で衝突扱いになり、再取り込みで解消する (二重に書くことはない)。
  */
+/**
+ * push 画面の「選んだ記事を push」。`publishShortIds` の非公開の記事は**公開にしてから**一緒に 1 コミットで送る。
+ *
+ * - 公開にするのは未 push (dirty) の非公開の記事だけ。「AI 書きたて (未確認)」は公開させない (呼び出し側で弾く)
+ * - push が失敗したとき・その記事が衝突や公開以外の出典で外れたときは非公開に戻す
+ *   (`setArticleSiteVisibility` と同じ。次に誰かが push したときに黙って公開されるのを防ぐ)
+ */
+export async function pushArticlesPublishing(
+  subject: string | null | undefined,
+  shortIds: string[],
+  publishShortIds: string[],
+  actor: ArticleActor,
+): Promise<PushArticlesResult> {
+  const targets = publishShortIds.length
+    ? await prisma.article.findMany({
+        where: { shortId: { in: publishShortIds }, dirty: true, draft: true, needsReview: false },
+        select: { id: true, shortId: true },
+      })
+    : [];
+  const ids = targets.map((t) => t.id);
+  if (ids.length) {
+    await prisma.article.updateMany({ where: { id: { in: ids } }, data: { draft: false, editedAt: new Date() } });
+  }
+  const revert = async (articleIds: string[]) => {
+    if (articleIds.length) await prisma.article.updateMany({ where: { id: { in: articleIds } }, data: { draft: true } });
+  };
+  // 計画で送る側 (push 可 / 内容が同じ) に入った公開予定の記事
+  let publishedIds: string[] = [];
+  let push: PushArticlesResult;
+  try {
+    push = await pushDirtyArticles(subject, { shortIds: [...new Set([...shortIds, ...targets.map((t) => t.shortId)])] }, {
+      onPlan: (plan) => {
+        const sent = new Set([...plan.ok, ...plan.unchanged].map((i) => i.article.id));
+        publishedIds = ids.filter((id) => sent.has(id));
+      },
+    });
+  } catch (e) {
+    await revert(ids);
+    throw e;
+  }
+  // 衝突・公開以外の出典で外れた記事は非公開に戻す
+  await revert(ids.filter((id) => !publishedIds.includes(id)));
+  await Promise.all(
+    targets
+      .filter((t) => publishedIds.includes(t.id))
+      .map((t) =>
+        auditArticle(actor, {
+          action: "article.visibility",
+          targetType: "Article",
+          targetId: t.shortId,
+          metadata: { hidden: false, commit: push.commit?.commitSha ?? null, via: "push" },
+        }),
+      ),
+  );
+  return { ...push, published: publishedIds.length };
+}
+
 export async function pushDirtyArticles(
   subject?: string | null,
   /**
@@ -2005,8 +2073,11 @@ export async function pushDirtyArticles(
    * - `shortIds`: push 画面で選んだ記事だけ (#328)。dirty でないものは混ざっても無視される
    */
   only?: { shortId: string } | { shortIds: string[] },
-  /** `includeDrafts`: 非公開の記事も送る (公開・非公開の切り替えだけが使う) */
-  options: { includeDrafts?: boolean } = {},
+  /**
+   * `includeDrafts`: 非公開の記事も送る (公開・非公開の切り替えだけが使う)。
+   * `onPlan`: commit の前に、作った計画を受け取る (どの記事が送られたかを呼び出し側が知るため)
+   */
+  options: { includeDrafts?: boolean; onPlan?: (plan: PushPlan) => void } = {},
 ): Promise<PushArticlesResult> {
   if (!isGithubConfigured()) throw new Error("ARTICLES_GITHUB_TOKEN が設定されていません");
 
@@ -2021,6 +2092,7 @@ export async function pushDirtyArticles(
       : { ...base, shortId: { in: only.shortIds } };
   const [rendered, { head, tree }] = await Promise.all([renderArticlesForPush(where), readUpstream()]);
   const plan = planPush(rendered, tree);
+  options.onPlan?.(plan);
   const result: PushArticlesResult = {
     pushed: 0,
     unchanged: plan.unchanged.length,
