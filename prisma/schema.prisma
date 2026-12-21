@@ -321,6 +321,7 @@ model Asset {
   discoveries       Discovery[]
   discoveryDraftAttempt DiscoveryDraftAttempt?
   videoSceneTasks   VideoSceneTask[]
+  videoCaption      VideoCaption?
   tiktokVideo       TiktokVideo?
 
   @@index([sha256])
@@ -2375,4 +2376,34 @@ enum FoodCategory {
   seasoning
   /// 飲み物 (コーラ・ミルクティー・コーヒー)
   drink
+}
+
+/// 動画の字幕の出どころ
+enum VideoCaptionSource {
+  /// YouTube の字幕 (投稿者が付けたもの)
+  youtube
+  /// YouTube の自動字幕
+  youtube_auto
+  /// Whisper で起こしたもの (YouTube に字幕が無い動画・Drive の動画)
+  whisper
+}
+
+/// 動画の時刻つきの字幕 (作業台の「見返す」で、言葉から場面の時刻に飛ぶ)。**1 アセットに 1 行。**
+/// 保護テーブル。自前の classification は持たず、親 Asset の classification で RLS を効かせる (Discovery と同じ形)。
+/// 取れなかった動画も行を作る (`segments` は空・`error` に理由)。取り直すときは行を消すか上書きする
+model VideoCaption {
+  id        String             @id @default(cuid())
+  assetId   String             @unique
+  asset     Asset              @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  source    VideoCaptionSource
+  /// 字幕の言語 (BCP 47。既定は日本語)
+  language  String             @default("ja")
+  /// 時刻つきの行。`[{ "s": 開始秒, "e": 終了秒, "t": "文" }]` (開始の順)
+  segments  Json               @default("[]")
+  /// 行をつないだ本文 (検索用)
+  text      String             @default("")
+  /// 取れなかった理由 (YouTube に字幕が無い・動画が消えた など)。取れたら null
+  error     String?
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
 }
