@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import type { DictionaryKind } from "@prisma/client";
 import { DICTIONARY_SOURCE_LABELS, type DictionarySource } from "@/lib/dictionary/text";
-import type { EntryStats } from "@/lib/domain/dictionary";
+import type { ChosenExample, EntryStats } from "@/lib/domain/dictionary";
+import { formatTime } from "@/lib/video/watch";
 import { DICTIONARY_KIND_LABELS, formatDate } from "@/lib/utils";
 import { deleteEntryAction, recountEntryAction, saveEntryAction, toggleExampleAction } from "../actions";
 import { MonthlyBars } from "../monthly-bars";
+import { VideoCaptionSearch } from "./video-caption-search";
 
 interface EntryProps {
   id: string;
@@ -23,7 +25,7 @@ interface EntryProps {
   articleIds: string[];
   firstAt: string | null;
   statsAt: string | null;
-  examples: { assetId: string; text: string; at: string | null }[];
+  examples: ChosenExample[];
 }
 
 const OCC_PAGE = 30;
@@ -60,6 +62,7 @@ export function EntryEditor({
   const [srcFilter, setSrcFilter] = useState<"all" | DictionarySource>("all");
   const [relatedQuery, setRelatedQuery] = useState("");
   const chosen = useMemo(() => new Set(entry.examples.map(keyOf)), [entry.examples]);
+  const [pane, setPane] = useState<"text" | "video">("text");
 
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }));
   const toggleIn = (k: "relatedIds" | "articleIds", id: string) =>
@@ -146,6 +149,33 @@ export function EntryEditor({
             {form.published && !form.meaning.trim() && <span className="text-xs text-amber-700">意味がまだ空です</span>}
           </label>
 
+          <div>
+            <span className="mb-1 block text-xs text-slate-500">選んだ使用例 (サイトに出るのはブログと動画。トークは出ません)</span>
+            {entry.examples.length === 0 ? (
+              <p className="text-xs text-slate-400">まだありません。右の「例に選ぶ」「使用例に足す」で足します</p>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {entry.examples.map((x) => (
+                  <li key={keyOf(x)} className="flex items-start gap-2 py-1.5">
+                    <ExampleBadge x={x} />
+                    <span className="shrink-0 text-xs text-slate-500">{x.at ? formatDate(x.at) : ""}</span>
+                    <span className="min-w-0 flex-1 break-all text-slate-800">{x.text}</span>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => run(() => toggleExampleAction(entry.id, { assetId: x.assetId, text: x.text, at: x.at }, false), "例から外しました")}
+                        className="shrink-0 rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        外す
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
           {canEdit && (
             <div className="flex flex-wrap gap-2 pt-2">
               <button type="button" onClick={save} disabled={pending} className="rounded-lg bg-teal-600 px-4 py-2 font-medium text-white hover:bg-teal-700 disabled:opacity-50">
@@ -191,8 +221,29 @@ export function EntryEditor({
           )}
         </section>
 
-        {/* 右: 数え */}
+        {/* 右: 数え (本人の文) と、動画の字幕から探す */}
         <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 text-sm">
+          <div className="flex gap-1 text-xs">
+            {(
+              [
+                ["text", "本人の文 (ブログ・トーク)"],
+                ["video", "動画の字幕から探す"],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setPane(k)}
+                className={`rounded-md px-2.5 py-1 ${pane === k ? "bg-slate-800 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {pane === "video" ? (
+            <VideoCaptionSearch entryId={entry.id} headword={entry.headword} chosen={chosen} canEdit={canEdit} />
+          ) : (
+          <>
           <dl className="grid grid-cols-3 gap-3">
             <div>
               <dt className="text-xs text-slate-500">回数</dt>
@@ -270,6 +321,8 @@ export function EntryEditor({
               <p className="mt-1 text-xs text-slate-400">多い語なので、はじめての 1 件と新しい {stats.occurrences.length - 1} 件だけ持っています</p>
             )}
           </div>
+          </>
+          )}
         </section>
       </div>
     </div>
@@ -297,4 +350,15 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
       {children}
     </button>
   );
+}
+
+function ExampleBadge({ x }: { x: ChosenExample }) {
+  if (x.kind === "video")
+    return (
+      <a href={x.url ?? undefined} target="_blank" rel="noreferrer" className="shrink-0 rounded bg-rose-50 px-1.5 py-0.5 text-[11px] text-rose-700 hover:underline">
+        動画 ▶ {formatTime(x.sec ?? 0)}
+      </a>
+    );
+  if (x.kind === "blog") return <span className="shrink-0 rounded bg-sky-50 px-1.5 py-0.5 text-[11px] text-sky-700">ブログ</span>;
+  return <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">トーク (出ない)</span>;
 }

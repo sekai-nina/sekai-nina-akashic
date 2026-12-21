@@ -196,14 +196,15 @@ function DecideButton({ children, onClick, disabled, className, hint }: { childr
 }
 
 /** 文の中の語に印を付ける */
-export function Highlight({ text, term }: { text: string; term: string }) {
+export function Highlight({ text, term, inline }: { text: string; term: string; inline?: boolean }) {
+  const Tag = inline ? "span" : "p";
   const i = term ? text.indexOf(term) : -1;
-  if (i < 0) return <p className="text-slate-800 break-all">{text}</p>;
+  if (i < 0) return <Tag className="text-slate-800 break-all">{text}</Tag>;
   return (
-    <p className="text-slate-800 break-all">
+    <Tag className="text-slate-800 break-all">
       {text.slice(0, i)}
       <mark className="rounded bg-amber-100 px-0.5 text-slate-900">{term}</mark>
       {text.slice(i + term.length)}
-    </p>
+    </Tag>
   );
 }

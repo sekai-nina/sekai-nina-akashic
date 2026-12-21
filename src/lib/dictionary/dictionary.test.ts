@@ -96,3 +96,18 @@ describe("サロゲート", () => {
     expect(cleanText("a\uD83Db")).toBe("ab");
   });
 });
+
+describe("字幕の使用例", () => {
+  it("語を含む行と前後の行を秒つきで返す", async () => {
+    const { captionHits, captionExampleText } = await import("./captions");
+    const segs = [
+      { s: 10.4, e: 12, t: "はい では自己紹介を" },
+      { s: 12.2, e: 14, t: "じゃあいきます どめまして〜" },
+      { s: 14.5, e: 16, t: "坂井新奈です" },
+    ];
+    const hits = captionHits(segs, "どめまして");
+    expect(hits).toEqual([{ sec: 12, line: "じゃあいきます どめまして〜", before: "はい では自己紹介を", after: "坂井新奈です" }]);
+    expect(captionExampleText(hits[0])).toBe("はい では自己紹介を じゃあいきます どめまして〜 坂井新奈です");
+    expect(captionHits(segs, " ")).toEqual([]);
+  });
+});

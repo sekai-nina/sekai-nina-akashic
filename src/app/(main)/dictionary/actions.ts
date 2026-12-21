@@ -9,6 +9,7 @@ import {
   adoptCandidate,
   deleteEntry,
   saveEntry,
+  searchVideoCaptions,
   setCandidateStatus,
   toggleExample,
 } from "@/lib/domain/dictionary";
@@ -75,7 +76,25 @@ export async function saveEntryAction(id: string, input: unknown) {
   }
 }
 
-const OccSchema = z.object({ assetId: z.string().max(50), text: z.string().max(500), at: z.string().max(40).nullable() });
+const OccSchema = z.object({
+  assetId: z.string().max(50),
+  text: z.string().max(500),
+  at: z.string().max(40).nullable(),
+  /** 動画の使用例の秒 (字幕から足すとき) */
+  sec: z.number().int().min(0).max(86_400).nullable().optional(),
+});
+
+/** 動画の字幕から語を探す (使用例に足す候補。回数には入れない) */
+export async function searchVideoCaptionsAction(query: string) {
+  const user = await requireMember();
+  const q = z.string().max(100).safeParse(query);
+  if (!q.success) return { ok: false as const, error: "探す語が長すぎます" };
+  try {
+    return { ok: true as const, hits: await searchVideoCaptions(user.clearance, q.data) };
+  } catch (e) {
+    return fail(e);
+  }
+}
 
 export async function toggleExampleAction(entryId: string, occ: unknown, on: boolean) {
   const user = await requireMember();

@@ -17,6 +17,9 @@ import { after } from "next/server";
 import { prisma, withClearance } from "@/lib/db";
 import { generateShortId } from "@/lib/articles/create";
 import { compilePattern, escapeRegExp, kataToHira, type CorpusDoc, type DictionarySource } from "@/lib/dictionary/text";
+import { captionHits, captionExampleText } from "@/lib/dictionary/captions";
+import { readSegments } from "@/lib/video/captions";
+import { youtubeId, youtubeTimeUrl } from "@/lib/video/watch";
 import { logAudit } from "./audit";
 import { loadNinaCorpus, readStats, recountEntries, type EntryStats } from "./dictionary-corpus";
 
@@ -226,9 +229,113 @@ export async function getEntry(clearance: string, id: string) {
       include: { examples: { orderBy: [{ sortOrder: "asc" }, { at: "asc" }] } },
     });
     if (!e) return null;
-    const others = await tx.dictionaryEntry.findMany({ where: { id: { not: id } }, select: { id: true, headword: true }, orderBy: { headword: "asc" } });
-    return { ...e, stats: readStats(e.stats), others };
+    const [others, sources] = await Promise.all([
+      tx.dictionaryEntry.findMany({ where: { id: { not: id } }, select: { id: true, headword: true }, orderBy: { headword: "asc" } }),
+      exampleSources(tx, e.examples.map((x) => x.assetId)),
+    ]);
+    const examples: ChosenExample[] = e.examples.map((x) => {
+      const src = sources.get(x.assetId);
+      const kind = x.sec != null && src?.youtube ? "video" : src?.blog ? "blog" : "talk";
+      return {
+        assetId: x.assetId,
+        text: x.text,
+        at: x.at?.toISOString() ?? null,
+        sec: x.sec,
+        kind,
+        title: src?.title ?? "",
+        url: kind === "video" && src?.youtube ? youtubeTimeUrl(src.youtube, x.sec ?? 0) : kind === "blog" ? (src?.blog ?? null) : null,
+      };
+    });
+    return { ...e, examples, stats: readStats(e.stats), others };
   });
+}
+
+/** 選んだ使用例 (編集画面の「選んだ使用例」)。トークのものはサイトに出ない */
+export interface ChosenExample {
+  assetId: string;
+  text: string;
+  at: string | null;
+  sec: number | null;
+  kind: "blog" | "video" | "talk";
+  title: string;
+  url: string | null;
+}
+
+type Tx = Parameters<Parameters<typeof withClearance>[1]>[0];
+
+/** アセット → タイトル・公式ブログの URL・YouTube の動画 ID (使用例がどこのものか) */
+async function exampleSources(tx: Tx, assetIds: string[]): Promise<Map<string, { title: string; blog: string | null; youtube: string | null }>> {
+  if (assetIds.length === 0) return new Map();
+  const rows = await tx.asset.findMany({
+    where: { id: { in: [...new Set(assetIds)] } },
+    select: {
+      id: true,
+      title: true,
+      sourceRecords: { where: { OR: [{ url: { contains: "/diary/detail/" } }, { url: { contains: "youtu" } }] }, select: { url: true }, take: 10 },
+    },
+  });
+  return new Map(
+    rows.map((a) => {
+      const urls = a.sourceRecords.map((r) => r.url).filter((u): u is string => !!u);
+      return [
+        a.id,
+        {
+          title: a.title,
+          blog: urls.find((u) => u.includes("/diary/detail/")) ?? null,
+          youtube: urls.map((u) => youtubeId(u)).find((v): v is string => !!v) ?? null,
+        },
+      ];
+    }),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// 動画の字幕から使用例を探す
+// ---------------------------------------------------------------------------
+
+export interface VideoCaptionHit {
+  assetId: string;
+  title: string;
+  at: string | null;
+  youtubeId: string;
+  sec: number;
+  line: string;
+  before: string;
+  after: string;
+  /** 使用例に足すときに保存する文 (前後の字幕を少し付けたもの) */
+  text: string;
+}
+
+const MAX_CAPTION_HITS = 100;
+
+/**
+ * YouTube の字幕から語を探す。字幕のある動画は数十本・数十万字なので、全部読んで空白・全角半角を無視して比べる
+ * (字幕は語の途中に空白が入ることがあり、LIKE では取りこぼす)。新しい動画から最大 100 か所
+ */
+export async function searchVideoCaptions(clearance: string, query: string): Promise<VideoCaptionHit[]> {
+  const q = query.trim();
+  if (!q) return [];
+  const rows = await withClearance(clearance, (tx) =>
+    tx.videoCaption.findMany({
+      where: { error: null },
+      select: {
+        assetId: true,
+        segments: true,
+        asset: { select: { title: true, canonicalDate: true, sourceRecords: { where: { url: { contains: "youtu" } }, select: { url: true }, take: 5 } } },
+      },
+    }),
+  );
+  const hits: VideoCaptionHit[] = [];
+  const sorted = rows.sort((a, b) => (b.asset.canonicalDate?.getTime() ?? 0) - (a.asset.canonicalDate?.getTime() ?? 0));
+  for (const r of sorted) {
+    const yt = r.asset.sourceRecords.map((x) => youtubeId(x.url)).find((v): v is string => !!v);
+    if (!yt) continue;
+    for (const h of captionHits(readSegments(r.segments), q)) {
+      hits.push({ assetId: r.assetId, title: r.asset.title, at: r.asset.canonicalDate?.toISOString() ?? null, youtubeId: yt, ...h, text: captionExampleText(h) });
+      if (hits.length >= MAX_CAPTION_HITS) return hits;
+    }
+  }
+  return hits;
 }
 
 export interface EntryInput {
@@ -278,13 +385,25 @@ export async function saveEntry(user: Actor, id: string, input: EntryInput): Pro
 }
 
 /** 見つかった使用例を、選んだ使用例に入れる・外す */
-export async function toggleExample(user: Actor, entryId: string, occ: { assetId: string; text: string; at: string | null }, on: boolean): Promise<void> {
+export async function toggleExample(
+  user: Actor,
+  entryId: string,
+  occ: { assetId: string; text: string; at: string | null; sec?: number | null },
+  on: boolean,
+): Promise<void> {
   await withClearance(user.clearance, async (tx) => {
     if (on) {
       const last = await tx.dictionaryExample.aggregate({ where: { entryId }, _max: { sortOrder: true } });
       await tx.dictionaryExample.upsert({
         where: { entryId_assetId_text: { entryId, assetId: occ.assetId, text: occ.text } },
-        create: { entryId, assetId: occ.assetId, text: occ.text, at: occ.at ? new Date(occ.at) : null, sortOrder: (last._max.sortOrder ?? -1) + 1 },
+        create: {
+          entryId,
+          assetId: occ.assetId,
+          text: occ.text,
+          at: occ.at ? new Date(occ.at) : null,
+          sec: occ.sec ?? null,
+          sortOrder: (last._max.sortOrder ?? -1) + 1,
+        },
         update: {},
       });
     } else {
@@ -322,7 +441,11 @@ export interface PublicEntry {
   /** はじめて。トークならば日付と出どころだけ (文は出さない) */
   first: { at: string | null; source: "blog" | "talk"; title: string | null; url: string | null; text: string | null } | null;
   /** 人が選んだ使用例のうちブログのもの */
-  examples: { at: string | null; title: string; url: string | null; text: string }[];
+  /**
+   * 人が選んだ使用例のうちブログと動画のもの (選んだ順)。トークのものは出さない。
+   * 動画は `url` がその時刻から始まる YouTube の URL (`&t=754s`) で、`sec` が秒。ブログは `sec: null`
+   */
+  examples: { kind: "blog" | "video"; at: string | null; title: string; url: string | null; text: string; sec: number | null }[];
   related: string[];
   articles: { shortId: string; title: string }[];
 }
@@ -346,8 +469,8 @@ export async function listPublicEntries(clearance: string): Promise<PublicEntry[
     for (const x of e.examples) assetIds.add(x.assetId);
   }
   const articleIds = [...new Set(entries.flatMap((e) => e.articleIds))];
-  const [blogUrls, articles] = await Promise.all([
-    blogUrlsOf(clearance, [...assetIds]),
+  const [sources, articles] = await Promise.all([
+    withClearance(clearance, (tx) => exampleSources(tx, [...assetIds])),
     articleIds.length
       ? prisma.article.findMany({ where: { id: { in: articleIds }, draft: false }, select: { id: true, shortId: true, title: true } })
       : Promise.resolve([]),
@@ -356,7 +479,7 @@ export async function listPublicEntries(clearance: string): Promise<PublicEntry[
   return entries.map((e) => {
     const s = readStats(e.stats);
     const first = s.first && (!e.firstPinned || s.first.assetId === e.firstAssetId) ? s.first : null;
-    const firstIsBlog = e.firstAssetId ? blogUrls.has(e.firstAssetId) : first?.src === "blog";
+    const firstIsBlog = e.firstAssetId ? !!sources.get(e.firstAssetId)?.blog : first?.src === "blog";
     return {
       shortId: e.shortId,
       headword: e.headword,
@@ -375,27 +498,20 @@ export async function listPublicEntries(clearance: string): Promise<PublicEntry[
             at: e.firstAt.toISOString(),
             source: firstIsBlog ? "blog" : "talk",
             title: firstIsBlog ? (first?.title ?? null) : null,
-            url: firstIsBlog && e.firstAssetId ? (blogUrls.get(e.firstAssetId)?.url ?? null) : null,
+            url: firstIsBlog && e.firstAssetId ? (sources.get(e.firstAssetId)?.blog ?? null) : null,
             text: firstIsBlog ? (first?.text ?? null) : null,
           }
         : null,
-      examples: e.examples
-        .filter((x) => blogUrls.has(x.assetId))
-        .map((x) => ({ at: x.at?.toISOString() ?? null, title: blogUrls.get(x.assetId)!.title, url: blogUrls.get(x.assetId)!.url, text: x.text })),
+      examples: e.examples.flatMap((x): PublicEntry["examples"] => {
+        const src = sources.get(x.assetId);
+        const at = x.at?.toISOString() ?? null;
+        // 動画: 字幕から足した使用例 (秒がある)。トーク (blog でも YouTube でもない) は出さない
+        if (x.sec != null && src?.youtube) return [{ kind: "video", at, title: src.title, url: youtubeTimeUrl(src.youtube, x.sec), text: x.text, sec: x.sec }];
+        if (src?.blog) return [{ kind: "blog", at, title: src.title, url: src.blog, text: x.text, sec: null }];
+        return [];
+      }),
       related: e.relatedIds.map((id) => shortIdOf.get(id)).filter((x): x is string => !!x),
       articles: e.articleIds.map((id) => articleOf.get(id)).filter((a): a is NonNullable<typeof a> => !!a).map(({ shortId, title }) => ({ shortId, title })),
     };
   });
-}
-
-/** ブログのアセット → 公式ブログの URL とタイトル (ブログでないアセットは入らない) */
-async function blogUrlsOf(clearance: string, assetIds: string[]): Promise<Map<string, { url: string | null; title: string }>> {
-  if (assetIds.length === 0) return new Map();
-  const rows = await withClearance(clearance, (tx) =>
-    tx.sourceRecord.findMany({
-      where: { assetId: { in: assetIds }, url: { contains: "/diary/detail/" } },
-      select: { assetId: true, url: true, asset: { select: { title: true } } },
-    }),
-  );
-  return new Map(rows.map((r) => [r.assetId, { url: r.url, title: r.asset.title }]));
 }
