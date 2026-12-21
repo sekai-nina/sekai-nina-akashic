@@ -67,3 +67,12 @@ describe("buildAssistPrompt", () => {
     expect(buildAssistPrompt({ ...base, templateRules: "x" }).system).toHaveLength(2);
   });
 });
+
+describe("時刻つきの脚注 (^[n@27:39])", () => {
+  it("AI への受け渡しと戻しで時刻を残し、見返しメモの番号は動画の出典の時刻にする", () => {
+    expect(toAssistCitations("a^[3@27:39] b^[9@1:00]", new Map([[3, 1]]))).toBe("a^[1@27:39] b^[E9@1:00]");
+    const done = finishAssistText("x^[1@27:39] y^[E9@1:00] z^[5]", new Set([1, 5]), new Set([9]));
+    expect(done.text).toBe("x^[1@27:39] y^[E9@1:00] z^[5]");
+    expect(applyArticleNumbers(done.text, new Map<number, number | string>([[1, 3], [5, "4@12:34"]]))).toBe("x^[3@27:39] y^[9@1:00] z^[4@12:34]");
+  });
+});

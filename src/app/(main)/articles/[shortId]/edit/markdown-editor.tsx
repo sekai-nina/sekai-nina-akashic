@@ -266,7 +266,7 @@ const refreshMarks = StateEffect.define<null>();
  */
 function articleMarks(knownSourceNos: () => ReadonlySet<number>) {
   const decorator = new MatchDecorator({
-    regexp: /\[\[[^\[\]\n]+\]\]|\^\[(\d+)\]/g,
+    regexp: /\[\[[^\[\]\n]+\]\]|\^\[(\d+)(?:@\d{1,2}(?::\d{2}){1,2})?\]/g,
     decoration: (m) =>
       m[0].startsWith("[[") ? wikiLinkMark : knownSourceNos().has(Number(m[1])) ? footnoteMark : danglingFootnoteMark,
   });

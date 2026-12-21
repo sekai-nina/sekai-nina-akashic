@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatTime, markExcerpt, parseTime, watchKindOf, youtubeId, youtubeTimeUrl } from "./watch";
+import { formatTime, parseTime, watchKindOf, youtubeId, youtubeTimeUrl } from "./watch";
 
 describe("youtubeId", () => {
   it("いろいろな形の URL から ID を取る", () => {
@@ -32,10 +32,6 @@ describe("時刻", () => {
   it("時刻付きの URL は秒で、0 秒なら付けない", () => {
     expect(youtubeTimeUrl("XD0RAZz2BcE", 754.7)).toBe("https://www.youtube.com/watch?v=XD0RAZz2BcE&t=754s");
     expect(youtubeTimeUrl("XD0RAZz2BcE", 0)).toBe("https://www.youtube.com/watch?v=XD0RAZz2BcE");
-  });
-  it("印の抜粋は時刻で始まる", () => {
-    expect(markExcerpt(754, " ちいかわの話 ")).toBe("[12:34] ちいかわの話");
-    expect(markExcerpt(754, "")).toBe("[12:34]");
   });
 });
 

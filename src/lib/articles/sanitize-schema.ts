@@ -105,6 +105,7 @@ export const articleSanitizeSchema: SanitizeSchema = {
       "rel",
       "title",
       "dataSourceNo", // footnote-refs.ts が出典番号を持たせる
+      "dataAt", // footnote-refs.ts: 時刻つきの脚注 (^[n@27:39]) の秒
     ],
     img: [...withoutClassRule(defaultSchema.attributes?.img), CLASS_RULE, "loading", ["style", TILE_POSITION_STYLE]],
     details: [CLASS_RULE, "open"],

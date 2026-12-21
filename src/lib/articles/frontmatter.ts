@@ -1,5 +1,6 @@
 import { ArticleSourceStatus, ArticleType, ClearanceLevel, PlaceCertainty } from "@prisma/client";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { stripFootnoteTimes } from "./footnotes";
 
 /**
  * 記事 Markdown の frontmatter を読み書きする。
@@ -718,8 +719,18 @@ export interface RenderedMarkdown extends Omit<BuiltFrontmatter, "frontmatter"> 
  * `blocked` の扱いは呼び出し側が決める (push は拒否、取り込みは不変条件違反として throw)。
  */
 export function renderArticleMarkdown(
-  input: ArticleFrontmatterInput & { body: string },
+  input: ArticleFrontmatterInput & { body: string; footnoteTimes?: boolean },
 ): RenderedMarkdown {
   const { frontmatter, pending, blocked } = buildFrontmatter(input);
-  return { markdown: serializeArticle(frontmatter, input.body), pending, blocked };
+  const body = (input.footnoteTimes ?? footnoteTimesEnabled()) ? input.body : stripFootnoteTimes(input.body);
+  return { markdown: serializeArticle(frontmatter, body), pending, blocked };
+}
+
+/**
+ * 時刻つきの脚注 (`^[n@27:39]`) をそのまま公開リポジトリに書くか。公開サイトが読めるようになるまでは
+ * `^[n]` に戻して書く (読めないサイトは `^[3@27:39]` を生の文字で出すため)。
+ * サイトが対応したら Vercel の環境変数 `ARTICLE_FOOTNOTE_TIMES=1` で書くようにする (`docs/article-footnote-times.md`)
+ */
+export function footnoteTimesEnabled(): boolean {
+  return process.env.ARTICLE_FOOTNOTE_TIMES === "1";
 }

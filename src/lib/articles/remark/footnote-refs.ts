@@ -1,6 +1,7 @@
 import { visit } from "unist-util-visit";
 import type { Root, Text, Html, Parent, RootContent } from "mdast";
 import { replaceOutsideTags } from "./html-text";
+import { footnoteRe, formatFootnoteTime, parseFootnoteTime } from "../footnotes";
 
 /**
  * 本文中の `^[n]` を出典一覧へのアンカーリンクに変換する。
@@ -12,12 +13,18 @@ import { replaceOutsideTags } from "./html-text";
  *
  * 実データでは 214 記事に 1536 箇所ある。
  */
-const REF = /\^\[(\d+)\]/g;
+const REF = footnoteRe();
 
 // class と `[n]` の表記は公開サイト (記事ページのクライアント JS) に合わせる。
-// 見た目は article-content.site.css の `.footnote-link` が付ける
-const toAnchor = (n: string) =>
-  `<sup class="footnote-ref"><a class="footnote-link" href="#src-${n}" data-source-no="${n}">[${n}]</a></sup>`;
+// 見た目は article-content.site.css の `.footnote-link` が付ける。
+// 時刻つき (`^[n@27:39]`) は `data-at` に秒を持ち、出典の欄のその時刻 (`#src-n-t<秒>`) を指す
+const toAnchor = (n: string, at?: string) => {
+  const sec = parseFootnoteTime(at);
+  if (sec == null) {
+    return `<sup class="footnote-ref"><a class="footnote-link" href="#src-${n}" data-source-no="${n}">[${n}]</a></sup>`;
+  }
+  return `<sup class="footnote-ref"><a class="footnote-link" href="#src-${n}-t${sec}" data-source-no="${n}" data-at="${sec}" title="${formatFootnoteTime(sec)}">[${n}]</a></sup>`;
+};
 
 export function remarkFootnoteRefs() {
   return (tree: Root) => {
@@ -26,7 +33,7 @@ export function remarkFootnoteRefs() {
     visit(tree, "html", (node: Html) => {
       if (!node.value.includes("^[")) return;
       node.value = replaceOutsideTags(node.value, (t) =>
-        t.replace(/\^\[(\d+)\]/g, (_, n) => toAnchor(n)),
+        t.replace(footnoteRe(), (_, n: string, at: string | undefined) => toAnchor(n, at)),
       );
     });
 
@@ -41,8 +48,7 @@ export function remarkFootnoteRefs() {
       let m: RegExpExecArray | null;
       while ((m = REF.exec(value)) !== null) {
         if (m.index > last) out.push({ type: "text", value: value.slice(last, m.index) });
-        const n = m[1];
-        out.push({ type: "html", value: toAnchor(n) });
+        out.push({ type: "html", value: toAnchor(m[1], m[2]) });
         last = m.index + m[0].length;
       }
       if (last < value.length) out.push({ type: "text", value: value.slice(last) });

@@ -35,6 +35,7 @@ export const ASSIST_RULES = `あなたは坂井新奈のアーカイブサイト
 - メモが箇条書きなら箇条書き (\`- \`)、文章なら文章のまま整える。指示があれば指示に従う
 - 記事の文体: 常体 (である調)。坂井新奈は「坂井新奈」と書く。日付・回数・固有名詞は素材のとおり
 - \`^[E数字]\` の形の脚注は、本文に既にある出典。消さず、指している事実の文に付けたまま返す
+- \`^[3@27:39]\` のように \`@\` と時刻が付いた脚注は、動画のその時刻を指す。時刻も含めてそのまま書き写す (時刻を変えたり外したりしない)
 - \`[[…]]\` のリンク・画像・HTML はメモにあるものだけ残す。新しく作らない
 
 ## 本文がまだ空のとき (「書く」)
@@ -131,9 +132,10 @@ export function buildAssistPrompt(input: AssistPromptInput): { system: string[];
  * 無いものは `^[E<k>]` にする
  */
 export function toAssistCitations(text: string, toMaterial: ReadonlyMap<number, number>): string {
-  return text.replace(/\^\[(\d+)\]/g, (_, k) => {
+  // 時刻 (`^[3@27:39]`) は残す (AI が書き直しても同じ場面を指す)
+  return text.replace(/\^\[(\d+)(@[\d:]+)?\]/g, (_, k: string, at: string | undefined) => {
     const m = toMaterial.get(Number(k));
-    return m !== undefined ? `^[${m}]` : `^[E${k}]`;
+    return m !== undefined ? `^[${m}${at ?? ""}]` : `^[E${k}${at ?? ""}]`;
   });
 }
 
@@ -149,12 +151,12 @@ export function finishAssistText(
   const used = new Set<number>();
   const out = text
     .replace(/\r\n?/g, "\n")
-    .replace(/\^\[(E?)(\d+)\]/g, (_, e: string, n: string) => {
+    .replace(/\^\[(E?)(\d+)(@\d{1,2}(?::\d{2}){1,2})?\]/g, (_, e: string, n: string, at: string | undefined) => {
       const no = Number(n);
-      if (e) return keptNos.has(no) ? `^[E${no}]` : "";
+      if (e) return keptNos.has(no) ? `^[E${no}${at ?? ""}]` : "";
       if (!materialNos.has(no)) return "";
       used.add(no);
-      return `^[${no}]`;
+      return `^[${no}${at ?? ""}]`;
     })
     .replace(/[ \t]+$/gm, "")
     .replace(/^\n+|\n+$/g, "");
@@ -163,12 +165,15 @@ export function finishAssistText(
 
 /**
  * 画面側: 素材の番号を記事 (下書き) の番号に、`^[E<k>]` を `^[k]` に直す。
- * `toArticle` に無い素材の番号 (出典にできなかったもの) は落とす
+ * `toArticle` に無い素材の番号 (出典にできなかったもの) は落とす。
+ * 値が文字列 (`"5@27:39"`) なら時刻つきの脚注にする (見返しメモ。動画 1 本の出典の、その時刻)
  */
-export function applyArticleNumbers(text: string, toArticle: ReadonlyMap<number, number>): string {
-  return text.replace(/\^\[(E?)(\d+)\]/g, (_, e: string, n: string) => {
-    if (e) return `^[${n}]`;
+export function applyArticleNumbers(text: string, toArticle: ReadonlyMap<number, number | string>): string {
+  return text.replace(/\^\[(E?)(\d+)(@\d{1,2}(?::\d{2}){1,2})?\]/g, (_, e: string, n: string, at: string | undefined) => {
+    if (e) return `^[${n}${at ?? ""}]`;
     const k = toArticle.get(Number(n));
-    return k !== undefined ? `^[${k}]` : "";
+    if (k === undefined) return "";
+    if (typeof k === "string") return `^[${k}]`;
+    return `^[${k}${at ?? ""}]`;
   });
 }

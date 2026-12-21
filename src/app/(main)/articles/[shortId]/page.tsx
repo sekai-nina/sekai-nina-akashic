@@ -13,7 +13,8 @@ import {
   formatDate,
 } from "@/lib/utils";
 import { frontmatterExtraKeys } from "@/lib/articles/edit";
-import { auditFootnotes, footnoteRefsInBody, unreferencedSourceIds } from "@/lib/articles/footnotes";
+import { auditFootnotes, footnoteRefsInBody, footnoteTimesInBody, unreferencedSourceIds } from "@/lib/articles/footnotes";
+import { FootnotePopover, SourceTimes } from "@/components/footnote-popover";
 import { FootnoteAuditWarnings } from "./footnote-audit-warnings";
 import { ApplySource } from "./apply-source";
 import { RemoveSource } from "./remove-source";
@@ -81,6 +82,11 @@ export default async function ArticleDetailPage({
     locations: toRenderLocations(visits.map((v) => ({ ...v, placeId: v.id }))),
   });
   const hasTweets = bodyHtml.includes('class="twitter-tweet"');
+  // 本文の時刻つきの脚注 (^[n@27:39])。出典の行の下に時刻を並べる
+  const timesByNo = footnoteTimesInBody(article.body);
+  const popoverSources = article.sources.flatMap((s) =>
+    s.sourceNo == null ? [] : [{ no: s.sourceNo, label: s.asset?.title || s.refArticle?.title || s.label, url: s.url }]
+  );
 
   // 本文の ^[n] と出典の対応。描画側でリンクにするのとは別に、対応の壊れを出す
   const sourceNumbers = article.sources.map((s) => s.sourceNo);
@@ -260,6 +266,8 @@ export default async function ArticleDetailPage({
                 </div>
               )}
 
+              {s.sourceNo != null && <SourceTimes no={s.sourceNo} url={s.url} times={timesByNo.get(s.sourceNo) ?? []} />}
+
               {s.excerpt && (
                 <blockquote className="mt-2 pl-3 border-l-2 border-slate-200 text-sm text-slate-600">
                   {s.excerpt}
@@ -295,11 +303,13 @@ export default async function ArticleDetailPage({
         <FootnoteAuditWarnings audit={audit} className="mb-2" />
         {/* 地の色は公開サイトの --color-bg。本文は白いカードではなく地の上に載っている */}
         <div className="bg-[#f8f7f4] border border-slate-200 rounded-lg p-5">
-          <div
-            className="article-content"
-            data-list-article={isListArticle(article.title) ? "" : undefined}
-            dangerouslySetInnerHTML={{ __html: bodyHtml }}
-          />
+          <FootnotePopover sources={popoverSources}>
+            <div
+              className="article-content"
+              data-list-article={isListArticle(article.title) ? "" : undefined}
+              dangerouslySetInnerHTML={{ __html: bodyHtml }}
+            />
+          </FootnotePopover>
         </div>
         {/* X の埋め込みは remarkTweets が blockquote.twitter-tweet を出しておき、
             widgets.js がそれを見つけて描画する。クライアント部品を挟まないのは、

@@ -8,6 +8,12 @@ describe("renderArticleBody: 公開サイトと見た目を揃える変換", () 
     expect(html).toContain('<sup class="footnote-ref"><a class="footnote-link" href="#src-3" data-source-no="3">[3]</a></sup>');
   });
 
+  it("時刻つきの脚注 ^[n@27:39] は同じ [n] で、出典のその時刻を指す", async () => {
+    const html = await renderArticleBody("本文^[3@27:39]。後で^[3@1:02:03]");
+    expect(html).toContain('href="#src-3-t1659" data-source-no="3" data-at="1659" title="27:39">[3]</a>');
+    expect(html).toContain('data-at="3723"');
+  });
+
   it("wikilink は internal-link / broken-link を併せ持つ", async () => {
     const html = await renderArticleBody("[[ある記事]] と [[無い記事]]", { wikilinks: new Map([["ある記事", "abc"]]) });
     expect(html).toContain('<a class="wikilink internal-link" href="/articles/abc">ある記事</a>');

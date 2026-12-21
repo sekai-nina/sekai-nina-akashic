@@ -37,7 +37,7 @@ describe("parseBodySegments (脚注)", () => {
   it("本文を素のテキストと脚注に分ける", () => {
     expect(split("前^[1]後", new Set([1]))).toEqual([
       { kind: "text", text: "前" },
-      { kind: "footnote", num: 1, known: true },
+      { kind: "footnote", num: 1, known: true, at: null },
       { kind: "text", text: "後" },
     ]);
   });
@@ -45,13 +45,13 @@ describe("parseBodySegments (脚注)", () => {
   it("対応する出典が無い脚注に印を付ける", () => {
     expect(split("x^[9]", new Set([1]))).toEqual([
       { kind: "text", text: "x" },
-      { kind: "footnote", num: 9, known: false },
+      { kind: "footnote", num: 9, known: false, at: null },
     ]);
   });
 
   it("脚注が先頭・末尾でも欠けない", () => {
     expect(split("^[1]", new Set([1]))).toEqual([
-      { kind: "footnote", num: 1, known: true },
+      { kind: "footnote", num: 1, known: true, at: null },
     ]);
   });
 
@@ -260,5 +260,41 @@ describe("footnoteSafeInsertPos", () => {
     expect(footnoteSafeInsertPos(line, 1)).toBe(1);
     expect(footnoteSafeInsertPos(line, 5)).toBe(5);
     expect(footnoteSafeInsertPos(line, 6)).toBe(6);
+  });
+});
+
+describe("時刻つきの脚注 ^[n@27:39]", () => {
+  it("番号は同じ出典として数え、時刻を出典ごとに集める", async () => {
+    const { footnoteTimesInBody, stripFootnoteTimes, renumberFootnotes, parseFootnoteTime, footnoteMark } = await import("./footnotes");
+    const body = "a^[3@27:39] b^[3@28:24] c^[3] d^[3@27:39] e^[5@1:02:03]";
+    expect(footnoteRefsInBody(body)).toEqual([3, 5]);
+    expect(Object.fromEntries(footnoteTimesInBody(body))).toEqual({ 3: [1659, 1704], 5: [3723] });
+    expect(stripFootnoteTimes(body)).toBe("a^[3] b^[3] c^[3] d^[3] e^[5]");
+    expect(renumberFootnotes(body, (n) => (n === 3 ? 7 : n === 5 ? null : undefined))).toBe("a^[7@27:39] b^[7@28:24] c^[7] d^[7@27:39] e");
+    expect(parseFootnoteTime("27:61")).toBeNull();
+    expect(footnoteMark(4, 75)).toBe("^[4@1:15]");
+    expect(footnoteMark(4)).toBe("^[4]");
+  });
+  it("段落・カーソル位置・監査も時刻つきを同じ番号として扱う", () => {
+    expect(paragraphsCiting("言った^[2@1:00]\n\n別^[12]", 2)).toEqual(["言った"]);
+    expect(footnoteNoAt("x^[4@12:34]y", 5)).toBe(4);
+    expect(auditFootnotes("x^[4@12:34]", [4]).missingSources).toEqual([]);
+  });
+});
+
+describe("push の時刻つき脚注 (ARTICLE_FOOTNOTE_TIMES)", () => {
+  const raw = "---\ntitle: t\ntype: fact\ndate: 2026-12-22\ntags: []\nsource:\n  - id: 3\n    label: 動画\n    url: https://www.youtube.com/watch?v=XD0RAZz2BcE\n---\n\n言った^[3@27:39]\n";
+  it("既定 (サイトが未対応) は ^[n] に戻して書く。1 なら時刻ごと書く", async () => {
+    const { roundtrip } = await import("./roundtrip");
+    const prev = process.env.ARTICLE_FOOTNOTE_TIMES;
+    try {
+      delete process.env.ARTICLE_FOOTNOTE_TIMES;
+      expect(roundtrip(raw)).toContain("言った^[3]\n");
+      process.env.ARTICLE_FOOTNOTE_TIMES = "1";
+      expect(roundtrip(raw)).toContain("言った^[3@27:39]\n");
+    } finally {
+      if (prev === undefined) delete process.env.ARTICLE_FOOTNOTE_TIMES;
+      else process.env.ARTICLE_FOOTNOTE_TIMES = prev;
+    }
   });
 });

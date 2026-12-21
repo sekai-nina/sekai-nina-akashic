@@ -62,9 +62,3 @@ export function watchKindOf(asset: { kind: string; url?: string | null }): Watch
   if (asset.kind === "video" || asset.kind === "audio") return "file";
   return null;
 }
-
-/** 時刻の印の出典の抜粋 (同じ時刻の印は同じ出典を指す) */
-export function markExcerpt(sec: number, text: string): string {
-  const body = text.trim();
-  return body ? `[${formatTime(sec)}] ${body}` : `[${formatTime(sec)}]`;
-}
