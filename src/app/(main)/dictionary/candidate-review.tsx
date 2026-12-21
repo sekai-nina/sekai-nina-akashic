@@ -26,15 +26,19 @@ export function CandidateReview({ candidates, canEdit, tab }: { candidates: Cand
       if (!cur || !canEdit || pending) return;
       const target = cur;
       startTransition(async () => {
-        const res = d === "adopt" ? await adoptCandidateAction(target.id) : await setCandidateStatusAction(target.id, d);
-        if (!res.ok) {
-          setMsg({ text: `エラー: ${res.error}` });
-          return;
+        let entryId: string | undefined;
+        if (d === "adopt") {
+          const res = await adoptCandidateAction(target.id);
+          if (!res.ok) return setMsg({ text: `エラー: ${res.error}` });
+          entryId = res.entryId;
+        } else {
+          const res = await setCandidateStatusAction(target.id, d);
+          if (!res.ok) return setMsg({ text: `エラー: ${res.error}` });
         }
         setRows((rs) => rs.filter((r) => r.id !== target.id));
         setMsg(
           d === "adopt"
-            ? { text: `「${target.term}」を項目にしました`, entryId: "entryId" in res ? res.entryId : undefined }
+            ? { text: `「${target.term}」を項目にしました`, entryId }
             : { text: `「${target.term}」を${d === "later" ? "あとでにしました" : "外しました"}` },
         );
       });
