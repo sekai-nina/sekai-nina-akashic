@@ -33,7 +33,8 @@ export function NotesTab({
 }) {
   const studio = useStudio();
   const chosen = new Set((studio?.assistNotes ?? []).map((n) => n.id));
-  const canWrite = editable && !!articleId;
+  // 記事がまだ無くても、本文のエディタはある (最初の保存で記事を作る)。脚注・引用・AI はいつでも使える
+  const canWrite = editable && (!!articleId || insert.unsaved);
 
   function toggle(n: WatchNoteView, title: string) {
     if (!studio) return;
@@ -70,7 +71,6 @@ export function NotesTab({
           </button>
         )}
       </div>
-      {editable && !articleId && <p className="text-[11px] text-slate-500">記事を作ると、メモから本文に脚注・引用を入れたり AI に渡したりできます</p>}
       {canWrite && chosen.size > 0 && (
         <p className="text-[11px] text-indigo-700">選んだメモは本文の上の「AI に頼む」に並んでいます。メモの時刻の前後 15 秒の字幕もあわせて渡ります</p>
       )}

@@ -21,6 +21,23 @@ export interface StudioEditorState {
   merging: boolean;
   /** 未反映の出典に付けた番号 (保存前)。sourceId → 番号 */
   numbered: Record<string, number>;
+  /** まだ記事が無い (最初の保存で記事を作る) エディタ。脚注は `draftRef` に頼む */
+  unsaved?: boolean;
+}
+
+/** 脚注を入れる出典 (動画は時刻なしの URL) */
+export interface StudioCiteSource {
+  assetId: string;
+  label: string;
+  url?: string;
+}
+
+/**
+ * まだ記事が無いエディタ (`studio-draft.tsx`) の口。出典の番号はテンプレートの出典 (1..N) と、
+ * 作る前に足した出典 (N+1..) から引く。`make` に番号を渡して中身を作り、カーソル位置に入れて番号を返す
+ */
+export interface StudioUnsavedApi {
+  cite(source: StudioCiteSource, make: (sourceNo: number) => string): number | null;
 }
 
 export interface StudioMergeInput {
@@ -53,6 +70,8 @@ export interface StudioContextValue {
   editor: StudioEditorState | null;
   setEditor(state: StudioEditorState | null): void;
   apiRef: RefObject<StudioEditorApi | null>;
+  /** まだ記事が無いエディタの口 (記事があるときは null) */
+  unsavedRef: RefObject<StudioUnsavedApi | null>;
   /** スマホで表示する 1 枚を切り替える (PC では何もしない) */
   showPane(pane: StudioPane): void;
   /**

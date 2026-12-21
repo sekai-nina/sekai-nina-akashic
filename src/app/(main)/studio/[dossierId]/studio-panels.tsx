@@ -13,7 +13,6 @@ import {
 } from "@/app/(main)/dossiers/[id]/article/actions";
 import { TemplatePicker } from "@/app/(main)/dossiers/[id]/article/template-picker";
 import { StudioAiMerge, StudioUnsavedGuard } from "./studio-ai-merge";
-import { StudioDraft } from "./studio-draft";
 import { ContainerReadiness } from "./container-readiness";
 
 /** 作業台の見出しと「AI・準備」の欄 (サーバー部品) */
@@ -25,6 +24,7 @@ export function StudioHeader({
   preparation,
   article,
   isAdmin,
+  visibility,
 }: {
   dossierId: string;
   dossierTitle: string;
@@ -32,6 +32,8 @@ export function StudioHeader({
   preparation: DossierArticleWorkflow["preparation"];
   article: { shortId: string; title: string; dirty: boolean; editedAt: Date | null; needsReview: boolean } | null;
   isAdmin: boolean;
+  /** 公開・非公開と「公開する」(記事があるとき) */
+  visibility?: ReactNode;
 }) {
   return (
     <header className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -74,6 +76,7 @@ export function StudioHeader({
           </Link>
         )}
       </nav>
+      {visibility && <div className="basis-full">{visibility}</div>}
     </header>
   );
 }
@@ -186,7 +189,9 @@ export function GenerationPanel({
         ) : canAiMerge && articleId ? (
           <StudioAiMerge dossierId={dossierId} articleId={articleId} />
         ) : canDraft && !target && !preparation && supported ? (
-          <StudioDraft dossierId={dossierId} />
+          <p className="text-xs text-slate-500">
+            本文を書いて「保存」すると、記事（非公開）ができます。テンプレートは保存の前なら変えられます
+          </p>
         ) : supported ? (
           <StudioUnsavedGuard>
             <ArticleStep

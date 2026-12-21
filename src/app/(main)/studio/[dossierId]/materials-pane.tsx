@@ -157,6 +157,7 @@ export function MaterialsPane({
             target={watching}
             editable={editable}
             notes={notes}
+            insert={editable ? insert : undefined}
             load={loaders?.watch}
             onClose={() => {
               setWatching(null);
@@ -281,7 +282,7 @@ function DossierMaterials({
           並べ替え・メモは企画で →
         </Link>
       </div>
-      {!articleId && items.length > 0 && (
+      {!articleId && !insert.unsaved && items.length > 0 && (
         <p className="text-[11px] text-slate-500">記事を作ると、ここから本文に ^[n] を入れられます</p>
       )}
       {articleId && editor?.merging && (
@@ -371,9 +372,9 @@ function DossierMaterials({
                     <Play size={10} /> 見返す
                   </button>
                 )}
-                {articleId && item.asset && (
+                {(articleId || insert.unsaved) && item.asset && (
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    {no != null ? (
+                    {!articleId ? null : no != null ? (
                       <button
                         type="button"
                         onClick={() => studio?.setActiveNo(active ? null : no)}

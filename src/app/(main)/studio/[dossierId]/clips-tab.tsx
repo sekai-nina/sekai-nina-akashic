@@ -126,7 +126,7 @@ export function ClipsTab({
                     {moving === c.id ? <Loader2 size={10} className="animate-spin" /> : <FolderInput size={10} />}
                     素材に移す
                   </button>
-                  {articleId && (
+                  {(articleId || insert.unsaved) && (
                     <button
                       type="button"
                       disabled={moving !== null || !insert.canInsert}

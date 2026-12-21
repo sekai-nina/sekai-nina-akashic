@@ -10,6 +10,7 @@ import { previewArticle, proposeMerge, restoreExclusions, saveArticle, saveMerge
 import { getDossierForArticle, setDossierTemplate } from "@/lib/domain/dossier-article";
 import { AiDraftSchema, ExclusionKeysSchema } from "@/lib/meetgreet/api";
 import type { AiDraft } from "@/lib/article-workflow/templates";
+import type { ExtraSourceInput } from "@/lib/article-workflow/extra-sources";
 import { formatZodError } from "@/lib/zod-error";
 
 const requireMember = () => requireRole(["admin", "member"]);
@@ -19,6 +20,18 @@ function errorMessage(e: unknown): string {
 }
 
 const TemplateSchema = z.enum(ArticleTemplate);
+
+/** 作る前の本文で足した出典。アセットが見えるか・公開してよいかは保存で確かめる (`addAssetToArticle` / `applyArticleSource`) */
+const ExtraSourcesSchema = z
+  .array(
+    z.object({
+      no: z.number().int().min(1).max(999),
+      assetId: z.string().regex(/^[a-z0-9]{10,40}$/),
+      label: z.string().trim().min(1).max(300),
+      url: z.string().max(2000).regex(/^https?:\/\//).nullable(),
+    })
+  )
+  .max(50);
 
 function revalidateWorkflow(workflow: DossierArticleWorkflow, shortId?: string) {
   invalidateDossiers();
@@ -113,11 +126,15 @@ export async function saveDossierArticleAction(
   /** プレビューが返した AI の下書き (#171)。null は骨組みだけ */
   aiDraft?: AiDraft | null,
   /** 作業台で人が読んで直した下書き (確認済みで作る) */
-  reviewed = false
+  reviewed = false,
+  /** 作る前の本文で足した出典 (作業台の「メモ」「見返す」の動画など)。本文の ^[no] はこの番号で書かれている */
+  extraSources: ExtraSourceInput[] = []
 ) {
   const user = await requireMember();
   const parsed = ExclusionKeysSchema.safeParse(exclude);
   if (!parsed.success) return { ok: false as const, error: formatZodError(parsed.error) };
+  const extras = ExtraSourcesSchema.safeParse(extraSources);
+  if (!extras.success) return { ok: false as const, error: formatZodError(extras.error) };
   const draft = aiDraft === undefined ? undefined : AiDraftSchema.nullable().safeParse(aiDraft);
   if (draft && !draft.success) return { ok: false as const, error: formatZodError(draft.error) };
   try {
@@ -128,7 +145,7 @@ export async function saveDossierArticleAction(
       expectedDigest,
       parsed.data,
       draft?.data,
-      { reviewed: reviewed === true }
+      { reviewed: reviewed === true, extraSources: extras.data }
     );
     if (!result.ok) return { ok: false as const, error: result.error };
     revalidateWorkflow(workflow, result.shortId);

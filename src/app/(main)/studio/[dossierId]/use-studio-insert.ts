@@ -31,9 +31,28 @@ export function useStudioInsert(articleId: string | null, sources: MaterialSourc
   const [pendingKey, setPendingKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
-  const canInsert = !!articleId && !!editor && !editor.saving && !editor.merging && pendingKey === null;
+  // 記事がまだ無ければ、最初の保存で記事を作るエディタ (`studio-draft.tsx`) に頼む
+  const unsaved = !articleId && !!editor?.unsaved;
+  const canInsert = (!!articleId || unsaved) && !!editor && !editor.saving && !editor.merging && pendingKey === null;
+
+  /** 記事がまだ無いエディタに出典の脚注を入れる。入れたら番号を返す */
+  function citeUnsaved(asset: InsertableAsset, make: (sourceNo: number) => string, stay = false): number | null {
+    const no = studio?.unsavedRef.current?.cite({ assetId: asset.assetId, label: asset.label, url: asset.url }, make) ?? null;
+    if (no == null) {
+      setError("本文に入れられませんでした。本文の欄を開いてからもう一度押してください");
+      return null;
+    }
+    setError(null);
+    studio?.setActiveNo(no);
+    if (!stay) studio?.showPane("body");
+    return no;
+  }
 
   function insert(asset: InsertableAsset) {
+    if (unsaved) {
+      citeUnsaved(asset, (no) => `^[${no}]`);
+      return;
+    }
     const api = studio?.apiRef.current;
     if (!api || !articleId) return;
     setError(null);
@@ -103,14 +122,25 @@ export function useStudioInsert(articleId: string | null, sources: MaterialSourc
    * 動画の場面を本文に入れる (「メモ」タブ)。出典は動画 1 本につき 1 つ (抜粋は問わない) を使い回し、
    * 無ければ時刻なしの URL で作る。`make` に番号を渡して中身 (`^[n@27:39]`・引用など) を作り、入れたら `done` に番号を渡す
    */
-  function insertScene(asset: InsertableAsset, make: (sourceNo: number) => string, done?: (sourceNo: number) => void) {
+  function insertScene(
+    asset: InsertableAsset,
+    make: (sourceNo: number) => string,
+    done?: (sourceNo: number) => void,
+    /** `stay`: スマホで本文の欄へ移らない (見返しながら続けて入れる。知らせだけ出す) */
+    opts: { stay?: boolean } = {}
+  ) {
+    if (unsaved) {
+      const no = citeUnsaved(asset, make, opts.stay);
+      if (no != null) done?.(no);
+      return;
+    }
     const api = studio?.apiRef.current;
     if (!api || !articleId) return;
     setError(null);
     const put = (sourceNo: number) => {
       studio?.apiRef.current?.insertAtCursor(make(sourceNo));
       studio?.setActiveNo(sourceNo);
-      studio?.showPane("body");
+      if (!opts.stay) studio?.showPane("body");
       done?.(sourceNo);
     };
     const source = pickMaterialSource({ asset: { id: asset.assetId }, excerpt: "" }, sources);
@@ -138,5 +168,17 @@ export function useStudioInsert(articleId: string | null, sources: MaterialSourc
     studio?.showPane("body");
   }
 
-  return { insert, insertBlock, insertScene, insertPlain, canInsert, pendingKey, error };
+  return {
+    insert,
+    insertBlock,
+    insertScene,
+    insertPlain,
+    canInsert,
+    /** 章に入れる・出典の要らない差し込み (感想の引用・レポなど) は、記事ができてから */
+    canInsertBlock: canInsert && !!articleId,
+    /** 記事がまだ無い (最初の保存で作る) */
+    unsaved,
+    pendingKey,
+    error,
+  };
 }
