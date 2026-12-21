@@ -1381,7 +1381,7 @@ export async function setArticleSiteVisibility(
   const subject = `${hidden ? "サイトから隠す" : "サイトに公開"}: ${article.title || shortId}`;
   let push: PushArticlesResult;
   try {
-    push = await pushDirtyArticles(subject, { shortId });
+    push = await pushDirtyArticles(subject, { shortId }, { includeDrafts: true });
   } catch (e) {
     await revert();
     throw e;
@@ -1877,6 +1877,17 @@ async function readUpstream(): Promise<{ head: BranchHead; tree: Map<string, str
 }
 
 /** `/articles/push` の表示用。GitHub の状態によって 3 通り */
+/**
+ * まとめて送る (push) 対象。未 push の編集があり、**公開している**記事だけ。
+ * 非公開 (`draft`) の記事は「公開する」(`setArticleSiteVisibility`) を押すまで公開リポジトリに送らない
+ */
+export const PUSHABLE_WHERE = { dirty: true, draft: false } satisfies Prisma.ArticleWhereInput;
+
+/** 未 push の編集があるが、非公開なので送らない記事の数 (push 画面に出す) */
+export function countHeldDrafts(): Promise<number> {
+  return prisma.article.count({ where: { dirty: true, draft: true } });
+}
+
 export type PushPreview =
   | { state: "unconfigured"; repo: string; dirtyCount: number }
   | { state: "error"; repo: string; dirtyCount: number; message: string }
@@ -1891,12 +1902,12 @@ export type PushPreview =
 export async function previewArticlePush(): Promise<PushPreview> {
   const repo = getArticlesRepo();
   if (!isGithubConfigured()) {
-    return { state: "unconfigured", repo, dirtyCount: await prisma.article.count({ where: { dirty: true } }) };
+    return { state: "unconfigured", repo, dirtyCount: await prisma.article.count({ where: PUSHABLE_WHERE }) };
   }
   // DB の組み立てと GitHub の読みは独立なので並べる。GitHub 側の失敗 (トークン無効・
   // 接続不可) は画面に出す情報なので値として受け、それ以外はそのまま投げる
   const [rendered, upstream] = await Promise.all([
-    renderArticlesForPush({ dirty: true }),
+    renderArticlesForPush(PUSHABLE_WHERE),
     readUpstream().then(
       (u) => ({ ok: true as const, ...u }),
       (e: unknown) => {
@@ -1994,14 +2005,20 @@ export async function pushDirtyArticles(
    * - `shortIds`: push 画面で選んだ記事だけ (#328)。dirty でないものは混ざっても無視される
    */
   only?: { shortId: string } | { shortIds: string[] },
+  /** `includeDrafts`: 非公開の記事も送る (公開・非公開の切り替えだけが使う) */
+  options: { includeDrafts?: boolean } = {},
 ): Promise<PushArticlesResult> {
   if (!isGithubConfigured()) throw new Error("ARTICLES_GITHUB_TOKEN が設定されていません");
 
+  // **非公開 (draft) の記事は送らない。** 公開リポジトリに出すのは「公開する」を押したときだけ。
+  // 例外は公開・非公開の切り替えそのもの (`setArticleSiteVisibility`)。隠すときは draft: true を載せないと
+  // サイトに出たままになる
+  const base: Prisma.ArticleWhereInput = options.includeDrafts ? { dirty: true } : PUSHABLE_WHERE;
   const where: Prisma.ArticleWhereInput = !only
-    ? { dirty: true }
+    ? base
     : "shortId" in only
-      ? { dirty: true, shortId: only.shortId }
-      : { dirty: true, shortId: { in: only.shortIds } };
+      ? { ...base, shortId: only.shortId }
+      : { ...base, shortId: { in: only.shortIds } };
   const [rendered, { head, tree }] = await Promise.all([renderArticlesForPush(where), readUpstream()]);
   const plan = planPush(rendered, tree);
   const result: PushArticlesResult = {

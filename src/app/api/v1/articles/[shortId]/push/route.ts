@@ -48,7 +48,7 @@ export async function POST(request: Request, { params }: Params) {
     }
   }
 
-  const article = await prisma.article.findUnique({ where: { shortId }, select: { updatedAt: true } });
+  const article = await prisma.article.findUnique({ where: { shortId }, select: { updatedAt: true, draft: true } });
   if (!article) return NextResponse.json({ error: "Article not found" }, { status: 404 });
   if (expected && article.updatedAt.getTime() !== expected.getTime()) {
     return NextResponse.json(
@@ -85,6 +85,8 @@ export async function POST(request: Request, { params }: Params) {
       conflicts: result.conflicts,
       commitUrl: result.commit?.url ?? null,
       dbError: result.dbError,
+      // 非公開の記事は送らない (「公開する」を押すまで)。pushed: 0 の理由
+      draft: article.draft,
     });
   } catch (e) {
     if (e instanceof GithubApiError) {

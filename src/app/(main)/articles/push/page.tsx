@@ -2,7 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { previewArticlePush } from "@/lib/domain/articles";
+import { countHeldDrafts, previewArticlePush } from "@/lib/domain/articles";
 import { defaultCommitSubject, PUSH_CONFLICT_LABELS, type PushPlanItem } from "@/lib/articles/push";
 import { ARTICLE_SOURCE_STATUS_LABELS } from "@/lib/utils";
 import { PushForm } from "./push-form";
@@ -67,10 +67,11 @@ export default async function ArticlePushPage() {
   const session = await auth();
   if (!session?.user || session.user.role !== "admin") redirect("/articles");
 
-  const [preview, unreviewed] = await Promise.all([
+  const [preview, unreviewed, heldDrafts] = await Promise.all([
     previewArticlePush(),
     // 「AI 書きたて (未確認)」は選ばせない (#327)。Article は非保護なので素の prisma
     prisma.article.findMany({ where: { dirty: true, needsReview: true }, select: { shortId: true } }),
+    countHeldDrafts(),
   ]);
   const needsReview = new Set(unreviewed.map((a) => a.shortId));
   const plan = preview.state === "ready" ? preview.plan : null;
@@ -87,6 +88,11 @@ export default async function ArticlePushPage() {
           未 push の記事を <span className="font-mono">{preview.repo}</span> の main に 1 コミットで書き出します。
           frontmatter は DB から丸ごと生成し直します (公開されるのは「公開」の出典だけです)
         </p>
+        {heldDrafts > 0 && (
+          <p className="text-slate-500 text-xs mt-1">
+            非公開の記事の編集 {heldDrafts} 本はここでは送りません。記事の詳細か作業台で「公開する」を押したときに送ります
+          </p>
+        )}
       </div>
 
       {preview.state === "unconfigured" && (
