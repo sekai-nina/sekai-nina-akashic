@@ -262,4 +262,11 @@ PC (md 以上)                                    スマホ (md 未満)
 - 取り込み: `pnpm cli:youtube-captions` (既定は下見。`--probe N` で N 本の字幕の有無を聞く、`--apply --video <ID>` で 1 本、`--apply --limit N`)。手元の yt-dlp で字幕の JSON (json3) だけを落とす (動画は落とさない)。手動の日本語字幕 → `youtube`、無ければ日本語の自動字幕 (`ja-orig`、または元の言語が日本語の `ja`) → `youtube_auto`。機械翻訳の `ja` は使わない
 - 純粋関数: `src/lib/video/captions.ts` (json3 → 行・検索・時刻の行。テストあり)
 - 2026-12-22 の下見: YouTube の URL を持つアセット 361 件 = 動画 224 本。字幕あり 71 本 (手動 8・自動 63、計 27 時間)、日本語の字幕なし 113 本 (短いものが多く計 3.6 時間)、見られない (非公開・削除) 40 本
-- 次: YouTube の字幕が取れない動画と Drive の動画を Whisper で (`whisper` を足す)。大量に入れる前にオーナーに諮る
+- **自動の取り込み (2026-12-22)**: sakura の cron (1 時間おき、`scripts/youtube-captions-worker.py`) が `GET /api/v1/captions/youtube` で字幕がまだの YouTube 動画を聞き、yt-dlp で字幕の JSON だけを取って `POST` する。YouTube の動画が Akashic に入れば、次の回 (1 時間以内) に字幕が付く。sakura の素の IP は YouTube に bot 扱いされるので Mullvad の netns の SOCKS を通す。字幕は数百 KB で終わったら消すので、空きの少ない sakura でも重くない。取れなかったものは 14 日のあいだ 1 日おきに試し直す (上げたばかりの動画は自動字幕が遅れて付く)。/status に `youtube-captions.worker` (全部が一時的な失敗なら error)
+- Whisper (YouTube の字幕が無い動画・Drive の動画) は今は回さない (2026-12-22 オーナー)
+
+### 領域の幅 (2026-12-22 オーナー:「各領域のサイズ、こっちが調整できるようにしてほしい」)
+
+- PC は 素材 | 本文 | 右の欄 の境目をドラッグで動かせる。幅はこの端末 (localStorage `studio-layout:left` / `left-watch` / `side`) に覚え、ダブルクリックで既定に戻す (`resize-handle.tsx`。CSS 変数 `--studio-left` などを `.studio` に載せ、グリッドの列が読む)
+- 見返している間 (見返すタブを開いている間) は素材の欄を広げる (既定は幅の 60%、見返す用の幅を別に覚える)。素材の欄が 640px 以上あれば 動画 | 字幕・印 を横に並べ、動画を上に留める
+- スマホは見返すの動画を上に留め、字幕・印をその下でスクロールする

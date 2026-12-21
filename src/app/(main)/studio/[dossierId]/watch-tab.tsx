@@ -148,7 +148,7 @@ export function WatchTab({
   const readsTime = !!info && (!!info.youtubeId || !!info.playbackUrl);
 
   return (
-    <div className="space-y-2">
+    <div className="@container space-y-2">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <div className="text-[10px] text-slate-400">見返す{info?.date ? ` · ${info.date.slice(0, 10)}` : ""}</div>
@@ -159,6 +159,10 @@ export function WatchTab({
         </button>
       </div>
 
+      {/* 広いとき (素材の欄を広げたとき) は 動画 | 字幕・印 を横に並べ、動画を上に留める。狭いときは動画だけを上に留める */}
+      <div className="grid grid-cols-1 items-start gap-2 @[40rem]:grid-cols-[minmax(0,1fr)_minmax(260px,38%)] @[40rem]:gap-3">
+      <div className="contents @[40rem]:sticky @[40rem]:top-0 @[40rem]:flex @[40rem]:max-h-[calc(100dvh-4rem)] @[40rem]:flex-col @[40rem]:gap-2">
+      <div className="sticky top-0 z-10 bg-slate-50 pb-1 @[40rem]:static @[40rem]:pb-0">
       {!info && !error && (
         <div className="flex aspect-video items-center justify-center rounded-lg bg-slate-900 text-xs text-slate-300">
           <Loader2 size={16} className="animate-spin" />
@@ -176,6 +180,7 @@ export function WatchTab({
           className="aspect-video w-full rounded-lg bg-slate-900"
         />
       ) : null}
+      </div>
 
       {info && (
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -221,26 +226,7 @@ export function WatchTab({
       {error && <p className="text-[11px] text-red-700">{error}</p>}
 
       {info && (
-        <Captions
-          captions={info.captions}
-          now={readsTime ? now : null}
-          onSeek={(sec) => player.current?.seek(sec)}
-          canSeek={readsTime}
-          onMark={(row) => addMark(row.s, row.t)}
-          marked={(row) => marks.some((m) => m.sec === Math.floor(row.s))}
-        />
-      )}
-      {info && !info.youtubeId && !info.playbackUrl && info.driveFileId && (
-        <p className="text-[11px] text-slate-500">
-          作業台で再生できるコピーが無いので Drive で再生しています（Drive の権限が要ります）。
-          <Link href={`/assets/${info.assetId}`} target="_blank" className="ml-1 inline-flex items-center gap-0.5 hover:underline">
-            素材を開く <ExternalLink size={10} />
-          </Link>
-        </p>
-      )}
-
-      {info && (
-        <div className="space-y-1.5">
+        <div className="order-2 space-y-1.5 @[40rem]:order-none @[40rem]:min-h-0 @[40rem]:flex-1 @[40rem]:overflow-y-auto">
           <div className="text-[11px] font-medium text-slate-600">印 {marks.length}</div>
           {marks.length === 0 ? (
             <p className="rounded border border-dashed border-slate-300 bg-white px-2 py-3 text-center text-[11px] text-slate-500">
@@ -305,6 +291,30 @@ export function WatchTab({
           {info.youtubeId && <p className="text-[11px] text-slate-400">出典は時刻ごとに分かれ、YouTube の時刻つきの URL が付きます</p>}
         </div>
       )}
+      </div>
+
+      <div className="order-1 min-w-0 space-y-2 @[40rem]:order-none">
+      {info && (
+        <Captions
+          captions={info.captions}
+          now={readsTime ? now : null}
+          onSeek={(sec) => player.current?.seek(sec)}
+          canSeek={readsTime}
+          onMark={(row) => addMark(row.s, row.t)}
+          marked={(row) => marks.some((m) => m.sec === Math.floor(row.s))}
+        />
+      )}
+      {info && !info.youtubeId && !info.playbackUrl && info.driveFileId && (
+        <p className="text-[11px] text-slate-500">
+          作業台で再生できるコピーが無いので Drive で再生しています（Drive の権限が要ります）。
+          <Link href={`/assets/${info.assetId}`} target="_blank" className="ml-1 inline-flex items-center gap-0.5 hover:underline">
+            素材を開く <ExternalLink size={10} />
+          </Link>
+        </p>
+      )}
+
+      </div>
+      </div>
     </div>
   );
 }
@@ -375,7 +385,7 @@ function Captions({
           </button>
         )}
       </div>
-      <ul ref={list} className="relative max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white text-xs">
+      <ul ref={list} className="relative max-h-[40vh] overflow-y-auto @[40rem]:max-h-[calc(100dvh-16rem)] rounded-lg border border-slate-200 bg-white text-xs">
         {shown.map((i) => {
           const row = rows[i];
           const on = i === current;
