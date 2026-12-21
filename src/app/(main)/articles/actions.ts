@@ -34,6 +34,8 @@ export async function addAssetToArticleAction(
     excerptType?: string;
     excerptStart?: number;
     excerptEnd?: number;
+    /** 出典の URL (動画の時刻付き)。サーバーで http(s) か確かめる */
+    url?: string;
   },
 ) {
   const user = await requireRole(["admin", "member"]);
@@ -46,6 +48,7 @@ export async function addAssetToArticleAction(
       excerptType: toTextType(options?.excerptType),
       excerptStart: options?.excerptStart,
       excerptEnd: options?.excerptEnd,
+      url: typeof options?.url === "string" ? options.url : undefined,
       actor: { id: user.id },
     },
     user.clearance,

@@ -13,7 +13,9 @@ import { addAssetItem } from "@/lib/domain/dossiers";
 import { NINA_ENTITY_ID } from "@/lib/nina";
 import { assistArticleText, type AssistRequest, type AssistResult } from "@/lib/domain/article-assist";
 import { WorkflowInputError } from "@/lib/domain/article-workflow";
-import { withSession } from "@/lib/db";
+import { withClearance, withSession } from "@/lib/db";
+import { signPlaybackUrl } from "@/lib/r2/videos";
+import { youtubeId } from "@/lib/video/watch";
 import { loadDossierForArticle, shapeDossierMaterials } from "@/lib/domain/dossier-materials";
 import { blogLabel, classifyMaterials, normalizeTweetUrl, quotedBlogs } from "@/lib/article-workflow/render";
 import { listTweets } from "@/lib/domain/repo";
@@ -27,7 +29,8 @@ import { listBlogQuoteProgress, QuoteInputError, startBlogQuoteDossier } from "@
  * (企画に入れる `addAssetToDossierAction`・出典にする `addAssetToArticleAction`・クリップを移す `moveClipsAction`・
  * 候補を反映する ミーグリ / ライブの `applyMaterialsAction`)。
  * 例外は言葉記事の「抜粋」タブの `studioAddExcerptAction` と「次のブログへ」の `studioNextBlogAction`、
- * 「AI に頼む」の `studioAssistAction` (記事には書かないが、AI の費用がかかる)
+ * 「AI に頼む」の `studioAssistAction` (記事には書かないが、AI の費用がかかる)。
+ * 「見返す」の `studioWatchAction` は読むだけ (再生の出どころを返す)
  */
 
 export interface StudioSearchItem {
@@ -37,6 +40,8 @@ export interface StudioSearchItem {
   date: string | null;
   thumbnailUrl: string | null;
   snippet: string | null;
+  /** 作業台で見返せる動画 (YouTube の URL がある・動画か音声) */
+  watchable: boolean;
 }
 
 const SEARCH_PER_PAGE = 20;
@@ -96,7 +101,20 @@ export async function studioSearchAction(
       date: (r.canonicalDate ?? r.createdAt)?.toISOString() ?? null,
       thumbnailUrl: r.thumbnailUrl,
       snippet: snippet || null,
+      watchable: r.assetKind === "video" || r.assetKind === "audio",
     });
+  }
+  // YouTube の URL だけの記録 (本文も本体も無い) も見返せる。出典の URL を 1 回で引く
+  const rest = items.filter((i) => !i.watchable).map((i) => i.assetId);
+  if (rest.length) {
+    const yt = await withClearance(user.clearance, (tx) =>
+      tx.sourceRecord.findMany({
+        where: { assetId: { in: rest }, url: { contains: "youtu" } },
+        select: { assetId: true, url: true },
+      })
+    );
+    const ids = new Set(yt.filter((x) => youtubeId(x.url)).map((x) => x.assetId));
+    for (const i of items) if (ids.has(i.assetId)) i.watchable = true;
   }
   return { items, total: result.total, hasMore: p * SEARCH_PER_PAGE < result.total };
 }
@@ -290,4 +308,58 @@ export async function studioAssistAction(dossierId: string, req: AssistRequest):
     console.error(e);
     return { ok: false, error: "AI に頼めませんでした" };
   }
+}
+
+export type StudioWatch =
+  | {
+      ok: true;
+      assetId: string;
+      title: string;
+      date: string | null;
+      /** YouTube の動画 ID (あれば YouTube の埋め込みで再生する) */
+      youtubeId: string | null;
+      /** 再生用コピーの署名付き URL (非公開の R2。ブラウザが直接読む) */
+      playbackUrl: string | null;
+      /** Google Drive のファイル ID (コピーが無いときの埋め込み。時刻は手で入れる) */
+      driveFileId: string | null;
+    }
+  | { ok: false; error: string };
+
+/**
+ * 「見返す」: アセットを作業台の中で再生する出どころ。YouTube → 再生用コピー → Drive の順に選ぶ。
+ * **動画を Vercel の関数で中継しない** (`docs/performance.md`)。どれもブラウザが直接読む
+ */
+export async function studioWatchAction(assetId: string): Promise<StudioWatch> {
+  const user = await requireRole(["admin", "member"]);
+  if (typeof assetId !== "string" || !/^[a-z0-9]{10,40}$/.test(assetId)) return { ok: false, error: "動画が見つかりません" };
+  const asset = await withClearance(user.clearance, (tx) =>
+    tx.asset.findUnique({
+      where: { id: assetId },
+      select: {
+        id: true,
+        title: true,
+        kind: true,
+        canonicalDate: true,
+        playbackKey: true,
+        storageProvider: true,
+        storageKey: true,
+        sourceRecords: { where: { url: { contains: "youtu" } }, select: { url: true }, take: 5 },
+      },
+    })
+  );
+  if (!asset) return { ok: false, error: "動画が見つかりません" };
+  const yt = asset.sourceRecords.map((s) => youtubeId(s.url)).find((x) => x) ?? null;
+  const isMedia = asset.kind === "video" || asset.kind === "audio";
+  const playbackUrl = isMedia ? await signPlaybackUrl(asset.playbackKey) : null;
+  const driveFileId = isMedia && asset.storageProvider === "gdrive" && asset.storageKey ? asset.storageKey : null;
+  if (!yt && !playbackUrl && !driveFileId) return { ok: false, error: "この素材は作業台で再生できません" };
+  return {
+    ok: true,
+    assetId: asset.id,
+    title: asset.title || "(無題)",
+    date: asset.canonicalDate?.toISOString() ?? null,
+    youtubeId: yt,
+    playbackUrl,
+    driveFileId,
+  };
 }

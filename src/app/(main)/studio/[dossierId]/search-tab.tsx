@@ -2,13 +2,14 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { Check, FolderPlus, Loader2, Plus, Search, X } from "lucide-react";
+import { Check, FolderPlus, Loader2, Play, Plus, Search, X } from "lucide-react";
 import { addAssetToDossierAction } from "@/app/(main)/dossiers/actions";
 import { ASSET_KIND_LABELS } from "@/lib/utils";
 import { pickMaterialSource, type MaterialSourceRef } from "./material-source";
 import { studioSearchAction, type StudioSearchFilters, type StudioSearchItem } from "./actions";
 import type { StudioSearchDefaults } from "./search-defaults";
 import type { StudioInsert, StudioMaterial } from "./materials-pane";
+import type { WatchTarget } from "./watch-tab";
 
 /**
  * 作業台の検索タブ。検索ページと同じ検索で探し、「＋素材に」で企画へ、「＋本文に」で本文のカーソル位置に ^[n] を入れる
@@ -24,6 +25,8 @@ export function SearchTab({
   insert,
   load = studioSearchAction,
   defaults = null,
+  onWatch,
+  autoFocus = false,
 }: {
   dossierId: string;
   articleId: string | null;
@@ -34,6 +37,10 @@ export function SearchTab({
   load?: typeof studioSearchAction;
   /** 既定の絞り込み (おでかけ: 同じ時期・同行者) */
   defaults?: StudioSearchDefaults | null;
+  /** 動画の結果の「▶ 見返す」 */
+  onWatch?: (target: WatchTarget) => void;
+  /** 素材が無い企画で開いたら、すぐ打てるように */
+  autoFocus?: boolean;
 }) {
   const [q, setQ] = useState("");
   const hasPeriod = !!(defaults?.dateFrom && defaults?.dateTo);
@@ -113,7 +120,8 @@ export function SearchTab({
           type="search"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="素材を検索 (本文・題)"
+          placeholder="題・うろ覚えの言葉で検索 (本文・題)"
+          autoFocus={autoFocus}
           aria-label="素材を検索"
           className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-400"
         />
@@ -183,6 +191,15 @@ export function SearchTab({
                 </div>
               </div>
               {item.snippet && <p className="mt-1 text-slate-500 line-clamp-3 whitespace-pre-wrap">{item.snippet}</p>}
+              {item.watchable && onWatch && (
+                <button
+                  type="button"
+                  onClick={() => onWatch({ assetId: item.assetId, title: item.title })}
+                  className="mt-1.5 inline-flex items-center gap-0.5 rounded bg-indigo-600 px-2 py-0.5 text-[11px] text-white hover:bg-indigo-700"
+                >
+                  <Play size={10} /> 見返す
+                </button>
+              )}
               {editable && (
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   {isIn ? (

@@ -1,0 +1,388 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { ExternalLink, Loader2, Plus, Quote, RotateCcw, Timer, Trash2, X } from "lucide-react";
+import { formatTime, markExcerpt, parseTime, youtubeTimeUrl } from "@/lib/video/watch";
+import { studioWatchAction, type StudioWatch } from "./actions";
+import type { StudioInsert } from "./materials-pane";
+
+/** 見返す動画 (素材・検索の「▶ 見返す」から渡る) */
+export interface WatchTarget {
+  assetId: string;
+  title: string;
+}
+
+interface Mark {
+  id: string;
+  sec: number;
+  /** 何と言っていたか (引用にするなら書く) */
+  text: string;
+}
+
+type Ok = Extract<StudioWatch, { ok: true }>;
+
+/** 再生の操作口 (YouTube の埋め込みと <video> を同じ形で扱う) */
+interface PlayerHandle {
+  current(): number | null;
+  seek(sec: number): void;
+}
+
+/**
+ * 作業台の「見返す」タブ (トップダウンの記事作り: 覚えている動画を探して見返し、その場面を出典にする)。
+ * 1. 素材・検索の「▶ 見返す」でここに来る。YouTube は埋め込み、Drive の動画は再生用コピーで、作業台を出ずに再生する
+ * 2. 言っていた場面で「今の時刻に印」。何と言っていたかを書いておける (印はこの端末に残る)
+ * 3. 印から「^[n] を入れる」「引用で入れる」。出典は時刻ごとに分かれ、YouTube なら `&t=754s` の URL が付く
+ *
+ * コピーが無く Drive の埋め込みで再生するときは、再生位置を読めないので時刻を手で入れる
+ */
+export function WatchTab({
+  dossierId,
+  target,
+  articleId,
+  editable,
+  insert,
+  onClose,
+  load = studioWatchAction,
+}: {
+  dossierId: string;
+  target: WatchTarget;
+  articleId: string | null;
+  editable: boolean;
+  insert: StudioInsert;
+  onClose: () => void;
+  /** 差し替え口 (画面の確認用) */
+  load?: typeof studioWatchAction;
+}) {
+  const [info, setInfo] = useState<Ok | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [now, setNow] = useState<number | null>(null);
+  const [manual, setManual] = useState("");
+  const player = useRef<PlayerHandle | null>(null);
+  const storageKey = `studio-watch:${dossierId}:${target.assetId}`;
+  const [marks, setMarks] = useState<Mark[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    setInfo(null);
+    setError(null);
+    load(target.assetId)
+      .then((res) => {
+        if (!alive) return;
+        if (res.ok) setInfo(res);
+        else setError(res.error);
+      })
+      .catch(() => alive && setError("読み込めませんでした"));
+    try {
+      const raw = localStorage.getItem(storageKey);
+      setMarks(raw ? (JSON.parse(raw) as Mark[]) : []);
+    } catch {
+      setMarks([]);
+    }
+    return () => {
+      alive = false;
+    };
+  }, [target.assetId, storageKey, load]);
+
+  const saveMarks = (next: Mark[]) => {
+    setMarks(next);
+    try {
+      if (next.length) localStorage.setItem(storageKey, JSON.stringify(next));
+      else localStorage.removeItem(storageKey);
+    } catch {
+      // 控えられないだけ
+    }
+  };
+
+  // 再生位置を表示する (0.5 秒おき)
+  useEffect(() => {
+    const t = setInterval(() => setNow(player.current?.current() ?? null), 500);
+    return () => clearInterval(t);
+  }, []);
+
+  function addMark(sec: number) {
+    const s = Math.max(0, Math.floor(sec));
+    if (marks.some((m) => m.sec === s)) return;
+    saveMarks([...marks, { id: `${s}-${Date.now()}`, sec: s, text: "" }].sort((a, b) => a.sec - b.sec));
+  }
+
+  function markNow() {
+    const t = player.current?.current();
+    if (t != null) addMark(t);
+  }
+
+  function markManual() {
+    const t = parseTime(manual.normalize("NFKC"));
+    if (t == null) {
+      setError("時刻は 12:34 や 1:02:03 の形で入れてください");
+      return;
+    }
+    setError(null);
+    setManual("");
+    addMark(t);
+  }
+
+  function put(mark: Mark, asQuote: boolean) {
+    if (!info) return;
+    const time = formatTime(mark.sec);
+    const text = mark.text.trim();
+    insert.insertExact(
+      {
+        key: `w:${mark.id}`,
+        assetId: info.assetId,
+        label: `${info.title}（${time}）`,
+        excerpt: markExcerpt(mark.sec, text),
+        url: info.youtubeId ? youtubeTimeUrl(info.youtubeId, mark.sec) : undefined,
+      },
+      (no) => (asQuote && text ? `\n> ${text}^[${no}]\n` : `^[${no}]`)
+    );
+  }
+
+  const canPut = editable && !!articleId && insert.canInsert;
+  const readsTime = !!info && (!!info.youtubeId || !!info.playbackUrl);
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="text-[10px] text-slate-400">見返す{info?.date ? ` · ${info.date.slice(0, 10)}` : ""}</div>
+          <h2 className="text-xs font-semibold text-slate-800 line-clamp-2 break-all">{info?.title ?? target.title}</h2>
+        </div>
+        <button type="button" onClick={onClose} aria-label="見返すを閉じる" className="shrink-0 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+          <X size={14} />
+        </button>
+      </div>
+
+      {!info && !error && (
+        <div className="flex aspect-video items-center justify-center rounded-lg bg-slate-900 text-xs text-slate-300">
+          <Loader2 size={16} className="animate-spin" />
+        </div>
+      )}
+      {info?.youtubeId ? (
+        <YouTubePlayer videoId={info.youtubeId} handleRef={player} />
+      ) : info?.playbackUrl ? (
+        <FilePlayer src={info.playbackUrl} handleRef={player} />
+      ) : info?.driveFileId ? (
+        <iframe
+          src={`https://drive.google.com/file/d/${encodeURIComponent(info.driveFileId)}/preview`}
+          title={info.title}
+          allow="autoplay; fullscreen"
+          className="aspect-video w-full rounded-lg bg-slate-900"
+        />
+      ) : null}
+
+      {info && (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          {readsTime ? (
+            <>
+              <span className="tabular-nums text-slate-600">{now != null ? formatTime(now) : "--:--"}</span>
+              <button type="button" onClick={() => player.current?.seek(Math.max(0, (now ?? 0) - 5))} className="h-7 rounded border border-slate-300 px-1.5 text-[11px] text-slate-600 hover:bg-slate-50">
+                -5 秒
+              </button>
+              <button
+                type="button"
+                onClick={markNow}
+                className="inline-flex h-7 items-center gap-1 rounded bg-indigo-600 px-2 text-[11px] text-white hover:bg-indigo-700"
+              >
+                <Timer size={12} /> 今の時刻に印
+              </button>
+            </>
+          ) : (
+            <span className="text-[11px] text-slate-500">この再生では位置を読めないので、時刻を入れて印を付けます</span>
+          )}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              markManual();
+            }}
+            className="ml-auto flex items-center gap-1"
+          >
+            <input
+              value={manual}
+              onChange={(e) => setManual(e.target.value)}
+              placeholder="12:34"
+              aria-label="時刻を入れて印"
+              inputMode="numeric"
+              className="h-7 w-16 rounded border border-slate-300 px-1.5 text-[11px]"
+            />
+            <button type="submit" disabled={!manual.trim()} className="h-7 rounded border border-slate-300 px-1.5 text-[11px] text-slate-600 hover:bg-slate-50 disabled:opacity-50">
+              印
+            </button>
+          </form>
+        </div>
+      )}
+
+      {error && <p className="text-[11px] text-red-700">{error}</p>}
+      {info && !info.youtubeId && !info.playbackUrl && info.driveFileId && (
+        <p className="text-[11px] text-slate-500">
+          作業台で再生できるコピーが無いので Drive で再生しています（Drive の権限が要ります）。
+          <Link href={`/assets/${info.assetId}`} target="_blank" className="ml-1 inline-flex items-center gap-0.5 hover:underline">
+            素材を開く <ExternalLink size={10} />
+          </Link>
+        </p>
+      )}
+
+      {info && (
+        <div className="space-y-1.5">
+          <div className="text-[11px] font-medium text-slate-600">印 {marks.length}</div>
+          {marks.length === 0 ? (
+            <p className="rounded border border-dashed border-slate-300 bg-white px-2 py-3 text-center text-[11px] text-slate-500">
+              言っていた場面で「今の時刻に印」。印から本文に出典（時刻つき）や引用を入れられます
+            </p>
+          ) : (
+            <ul className="space-y-1.5">
+              {marks.map((m) => (
+                <li key={m.id} className="rounded-lg border border-slate-200 bg-white p-2 text-xs">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => player.current?.seek(m.sec)}
+                      disabled={!readsTime}
+                      title="ここから再生"
+                      className="inline-flex items-center gap-0.5 rounded bg-indigo-50 px-1.5 py-0.5 font-semibold tabular-nums text-indigo-700 hover:bg-indigo-100 disabled:opacity-60"
+                    >
+                      <RotateCcw size={10} /> {formatTime(m.sec)}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => saveMarks(marks.filter((x) => x.id !== m.id))}
+                      aria-label={`${formatTime(m.sec)} の印を消す`}
+                      className="ml-auto rounded p-1 text-slate-400 hover:text-rose-600"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                  <textarea
+                    value={m.text}
+                    onChange={(e) => saveMarks(marks.map((x) => (x.id === m.id ? { ...x, text: e.target.value } : x)))}
+                    rows={2}
+                    placeholder="何と言っていたか（引用にするなら書く）"
+                    className="mt-1 w-full rounded border border-slate-200 px-1.5 py-1 text-xs"
+                  />
+                  {editable && (
+                    <div className="mt-1 flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        disabled={!canPut}
+                        onClick={() => put(m, false)}
+                        className="inline-flex items-center gap-0.5 rounded border border-slate-300 px-1.5 py-0.5 text-[11px] text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        {insert.pendingKey === `w:${m.id}` ? <Loader2 size={10} className="animate-spin" /> : <Plus size={10} />}
+                        ^[n] を入れる
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!canPut || !m.text.trim()}
+                        onClick={() => put(m, true)}
+                        className="inline-flex items-center gap-0.5 rounded bg-slate-900 px-1.5 py-0.5 text-[11px] text-white hover:bg-slate-800 disabled:opacity-50"
+                      >
+                        <Quote size={10} /> 引用で入れる
+                      </button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {editable && !articleId && <p className="text-[11px] text-slate-500">記事を作ると、印から本文に入れられます（印はこの端末に残ります）</p>}
+          {info.youtubeId && <p className="text-[11px] text-slate-400">出典は時刻ごとに分かれ、YouTube の時刻つきの URL が付きます</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** <video> (再生用コピー。非公開 R2 の署名付き URL をブラウザが直接読む) */
+function FilePlayer({ src, handleRef }: { src: string; handleRef: React.MutableRefObject<PlayerHandle | null> }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    handleRef.current = {
+      current: () => ref.current?.currentTime ?? null,
+      seek: (sec) => {
+        if (!ref.current) return;
+        ref.current.currentTime = sec;
+        void ref.current.play().catch(() => {});
+      },
+    };
+    return () => {
+      handleRef.current = null;
+    };
+  }, [handleRef]);
+  return <video ref={ref} src={src} controls playsInline preload="metadata" className="aspect-video w-full rounded-lg bg-black" />;
+}
+
+interface YTPlayer {
+  getCurrentTime(): number;
+  seekTo(sec: number, allowSeekAhead: boolean): void;
+  playVideo(): void;
+  destroy(): void;
+}
+interface YTNamespace {
+  Player: new (el: HTMLElement, opts: Record<string, unknown>) => YTPlayer;
+}
+
+let ytReady: Promise<YTNamespace> | null = null;
+/** YouTube の IFrame API を 1 回だけ読む */
+function loadYouTube(): Promise<YTNamespace> {
+  const w = window as unknown as { YT?: YTNamespace & { Player?: unknown }; onYouTubeIframeAPIReady?: () => void };
+  if (w.YT?.Player) return Promise.resolve(w.YT);
+  if (ytReady) return ytReady;
+  ytReady = new Promise((resolve) => {
+    const prev = w.onYouTubeIframeAPIReady;
+    w.onYouTubeIframeAPIReady = () => {
+      prev?.();
+      resolve(w.YT!);
+    };
+    const s = document.createElement("script");
+    s.src = "https://www.youtube.com/iframe_api";
+    s.async = true;
+    document.head.appendChild(s);
+  });
+  return ytReady;
+}
+
+/** YouTube の埋め込み (IFrame API で再生位置を読む・飛ぶ) */
+function YouTubePlayer({ videoId, handleRef }: { videoId: string; handleRef: React.MutableRefObject<PlayerHandle | null> }) {
+  const box = useRef<HTMLDivElement>(null);
+  const yt = useRef<YTPlayer | null>(null);
+  const ready = useRef(false);
+
+  const attach = useCallback(() => {
+    handleRef.current = {
+      current: () => (ready.current && yt.current ? yt.current.getCurrentTime() : null),
+      seek: (sec) => {
+        if (!ready.current || !yt.current) return;
+        yt.current.seekTo(sec, true);
+        yt.current.playVideo();
+      },
+    };
+  }, [handleRef]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const mount = document.createElement("div");
+    box.current?.appendChild(mount);
+    loadYouTube().then((YT) => {
+      if (cancelled) return;
+      yt.current = new YT.Player(mount, {
+        videoId,
+        host: "https://www.youtube-nocookie.com",
+        width: "100%",
+        height: "100%",
+        playerVars: { playsinline: 1, rel: 0, modestbranding: 1 },
+        events: { onReady: () => (ready.current = true) },
+      });
+      attach();
+    });
+    return () => {
+      cancelled = true;
+      ready.current = false;
+      yt.current?.destroy();
+      yt.current = null;
+      handleRef.current = null;
+      mount.remove();
+    };
+  }, [videoId, attach, handleRef]);
+
+  return <div ref={box} className="relative aspect-video w-full overflow-hidden rounded-lg bg-black [&_iframe]:absolute [&_iframe]:inset-0 [&_iframe]:!h-full [&_iframe]:!w-full" />;
+}
