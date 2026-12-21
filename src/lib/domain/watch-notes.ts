@@ -9,7 +9,7 @@
 import { withSession } from "@/lib/db";
 import { requireEditAccess } from "./dossiers";
 import { captionContext, captionLineAt, readSegments, type CaptionSegment } from "@/lib/video/captions";
-import { formatTime, markExcerpt, youtubeId, youtubeTimeUrl } from "@/lib/video/watch";
+import { formatTime, youtubeId, youtubeTimeUrl } from "@/lib/video/watch";
 
 interface ActingUser {
   id: string;
@@ -33,11 +33,13 @@ export interface WatchNoteView {
   note: string;
   /** その時刻の字幕の行 (無ければ空) */
   line: string;
-  /** 出典の抜粋 (`[12:34] 字幕の文`)。同じ時刻なら同じ出典 */
-  excerpt: string;
-  /** 出典の題 (`動画名（12:34）`) */
+  /** 表示の題 (`動画名（12:34）`) */
   label: string;
-  /** YouTube なら時刻つきの URL */
+  /** 出典の題 (動画名)。出典は動画 1 本につき 1 つで、時刻は本文の脚注 `^[n@12:34]` が持つ */
+  sourceLabel: string;
+  /** 出典の URL (YouTube なら時刻なしの動画の URL) */
+  sourceUrl: string | null;
+  /** YouTube なら時刻つきの URL (AI に渡す・画面で開く) */
   url: string | null;
   createdBy: string | null;
   updatedAt: string;
@@ -95,8 +97,9 @@ function view(row: NoteRow, cache: Map<string, CaptionSegment[]>): WatchNoteView
     sec: row.sec,
     note: row.note,
     line,
-    excerpt: markExcerpt(row.sec, line),
     label: `${title}（${formatTime(row.sec)}）`,
+    sourceLabel: title,
+    sourceUrl: yt ? `https://www.youtube.com/watch?v=${yt}` : null,
     url: yt ? youtubeTimeUrl(yt, row.sec) : null,
     createdBy: row.createdBy?.name ?? null,
     updatedAt: row.updatedAt.toISOString(),
@@ -203,6 +206,19 @@ export async function importWatchNotes(
 }
 
 /**
+ * AI に渡したメモの番号 → 記事の出典。出典は動画 1 本 (`label` = 動画名・`url` = 時刻なし) で、
+ * 画面が本文の `^[n]` を `^[記事の番号@時刻]` に直す
+ */
+export interface WatchAssistSource {
+  no: number;
+  assetId: string;
+  label: string;
+  /** メモの時刻 (秒) */
+  at: number;
+  url: string | null;
+}
+
+/**
  * 「AI に頼む」に渡すメモ。素材の続きの番号 (`firstNo` から) を出典として振り、メモと前後の字幕を素材の文にする。
  * 企画のメモだけを使う (他の企画の ID を混ぜても拾わない)
  */
@@ -211,7 +227,7 @@ export async function watchNotesForAssist(
   dossierId: string,
   ids: string[],
   firstNo: number
-): Promise<{ text: string; sources: { no: number; assetId: string; label: string; excerpt: string; url: string | null }[] }> {
+): Promise<{ text: string; sources: WatchAssistSource[] }> {
   const want = [...new Set(ids.filter((x) => typeof x === "string"))].slice(0, 30);
   if (!want.length) return { text: "", sources: [] };
   const rows = (await withSession(user, (tx) =>
@@ -227,11 +243,11 @@ export async function watchNotesForAssist(
     "## 見返しメモ (動画の場面。人が見返して書いたメモと、その時刻の前後の字幕。字幕は自動のものがあり聞き違いがある。メモの事実はこの見出しの番号で ^[n] を付ける)",
     "",
   ];
-  const sources: { no: number; assetId: string; label: string; excerpt: string; url: string | null }[] = [];
+  const sources: WatchAssistSource[] = [];
   rows.forEach((r, i) => {
     const v = view(r, cache);
     const no = firstNo + i;
-    sources.push({ no, assetId: r.assetId, label: v.label, excerpt: v.excerpt, url: v.url });
+    sources.push({ no, assetId: r.assetId, label: v.sourceLabel, at: r.sec, url: v.sourceUrl });
     parts.push(`### ^[${no}] ${v.label}`);
     if (v.url) parts.push(`URL: ${v.url}`);
     parts.push(`メモ: ${r.note.trim() || "(メモなし。この時刻の場面)"}`);

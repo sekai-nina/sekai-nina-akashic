@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { Check, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
 import { addAssetToArticleAction } from "@/app/(main)/articles/actions";
 import { applyArticleNumbers } from "@/lib/article-workflow/assist";
+import { formatFootnoteTime } from "@/lib/articles/footnotes";
 import type { AssistResult } from "@/lib/domain/article-assist";
 import { useStudio } from "../studio-context";
 import { studioAssistAction } from "./actions";
@@ -21,7 +22,8 @@ export interface AssistAdapter {
   /** 本文の番号が指すアセット (AI に渡すと、同じ素材の番号に直して読ませる) */
   citations(): { no: number; assetId: string | null }[];
   /** 案で使った素材 → 本文の番号 (出典が無ければ作る)。できなかったものは入れない */
-  resolve(sources: AssistSourceUse[]): Promise<Map<number, number>>;
+  /** 値が文字列 (`"5@27:39"`) なら時刻つきの脚注にする (見返しメモ) */
+  resolve(sources: AssistSourceUse[]): Promise<Map<number, number | string>>;
 }
 
 type Ok = Extract<AssistResult, { ok: true }>;
@@ -148,7 +150,7 @@ export function AiAssistPanel({
         from = at;
         to = at + s.original.length;
       }
-      let map: Map<number, number>;
+      let map: Map<number, number | string>;
       try {
         map = await adapter.resolve(proposal.sources);
       } catch (e) {
@@ -363,28 +365,24 @@ export function StudioAiAssist({
     },
     citations: () => sources.flatMap((s) => (s.sourceNo != null ? [{ no: s.sourceNo, assetId: s.assetId }] : [])),
     async resolve(used) {
-      const map = new Map<number, number>();
-      /** この回で作った出典 (同じ時刻のメモが 2 つあっても出典は 1 つ) */
+      const map = new Map<number, number | string>();
+      /** この回で作った出典 (同じ動画のメモが 2 つあっても出典は 1 つ) */
       const made = new Map<string, string>();
       for (const u of used) {
         if (!u.assetId) continue;
-        if (u.excerpt) {
-          // 見返しメモ: 同じ時刻の抜粋の出典を使う (無ければ時刻つきで作る)
-          const excerpt = u.excerpt.trim();
-          const same = sources.filter((s) => s.assetId === u.assetId && s.excerpt.trim() === excerpt);
-          const numbered = same.find((s) => s.sourceNo != null);
-          if (numbered?.sourceNo != null) {
-            map.set(u.no, numbered.sourceNo);
-            continue;
+        if (u.at != null) {
+          // 見返しメモ: 動画の出典 (1 本につき 1 つ) の番号に、メモの時刻を付ける (`^[5@27:39]`)
+          const source = pickMaterialSource({ asset: { id: u.assetId }, excerpt: "" }, sources);
+          let no = source?.sourceNo ?? null;
+          if (no == null) {
+            const id =
+              source?.id ??
+              made.get(u.assetId) ??
+              (await addAssetToArticleAction(articleId, u.assetId, { label: u.label, url: u.url ?? undefined })).id;
+            made.set(u.assetId, id);
+            no = api()?.sourceNoFor(id) ?? null;
           }
-          const key = `${u.assetId}\n${excerpt}`;
-          const id =
-            same.find((s) => s.status === "pending")?.id ??
-            made.get(key) ??
-            (await addAssetToArticleAction(articleId, u.assetId, { label: u.label, excerpt, url: u.url ?? undefined })).id;
-          made.set(key, id);
-          const no = api()?.sourceNoFor(id);
-          if (no != null) map.set(u.no, no);
+          if (no != null) map.set(u.no, `${no}@${formatFootnoteTime(u.at)}`);
           continue;
         }
         const source = pickMaterialSource({ asset: { id: u.assetId }, excerpt: "" }, sources);

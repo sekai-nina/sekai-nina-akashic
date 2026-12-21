@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { Loader2, Save } from "lucide-react";
 import type { ArticleSourceStatus } from "@prisma/client";
@@ -24,7 +24,8 @@ import { NumberControl } from "./number-control";
 import { MarkdownEditor, type MarkdownEditorHandle } from "./markdown-editor";
 import { ArticlePanel } from "./article-panel";
 import type { ArticleBacklink } from "@/lib/articles/related";
-import { footnoteRefsInBody, nextSourceNo, unreferencedSourceIds } from "@/lib/articles/footnotes";
+import { footnoteRefsInBody, footnoteTimesInBody, nextSourceNo, unreferencedSourceIds } from "@/lib/articles/footnotes";
+import { FootnotePopover, SourceTimes } from "@/components/footnote-popover";
 import { nextFreeSourceNo, type NumberedSource } from "@/lib/articles/source-numbering";
 import type { WikiLinkCandidate } from "@/lib/articles/wiki-link-complete";
 import { isListArticle } from "@/lib/articles/list-article";
@@ -154,6 +155,8 @@ export function ArticleEditor({
     setNumberedSourcesState(next);
   };
   const numberOf = (id: string) => numberedSources.find((n) => n.id === id)?.sourceNo ?? null;
+  /** 本文の時刻つきの脚注 (^[n@27:39])。出典の行の下に並べる */
+  const bodyTimes = useMemo(() => footnoteTimesInBody(values.body), [values.body]);
   /**
    * 未反映の出典に次の空き番号を付ける。既存の番号は変えない。本文にまだ ^[n] が無ければカーソル位置に入れる
    * (先に ^[n] を書いてから押したときは入れない)。続けて押されても重ならないよう ref の最新で数える
@@ -539,20 +542,17 @@ export function ArticleEditor({
               // 作業台: 押した [n] を光らせる (本文の HTML は描画済みなので CSS で当てる)
               <style>{`.studio-preview a.footnote-link[data-source-no="${activeNo}"]{background:#c7d2fe;border-radius:3px;outline:2px solid #818cf8}`}</style>
             )}
-            <div
-              className={cn("bg-[#f8f7f4] border border-slate-200 rounded-lg p-5 min-h-[60vh]", studio && "studio-preview")}
-              onClick={
-                studio
-                  ? (e) => {
-                      // 作業台: [n] を押すと素材と出典を光らせる (出典の欄へ飛ばない)
-                      const link = (e.target as HTMLElement).closest<HTMLElement>("a.footnote-link[data-source-no]");
-                      if (!link) return;
-                      e.preventDefault();
-                      studioCtx?.setActiveNo(Number(link.dataset.sourceNo));
-                    }
-                  : undefined
-              }
-            >
+            <div className={cn("bg-[#f8f7f4] border border-slate-200 rounded-lg p-5 min-h-[60vh]", studio && "studio-preview")}>
+              {/* [n] を押すと公開サイトと同じ吹き出し (時刻つきなら「▶ 27:39 から見る」)。
+                  作業台では素材と出典も光らせる。編集画面に記事の下の出典は無いので「出典へ」は出さない */}
+              <FootnotePopover
+                sources={sources.flatMap((x) => {
+                  const no = x.sourceNo ?? numberOf(x.id);
+                  return no == null ? [] : [{ no, label: x.label, url: x.url }];
+                })}
+                onPick={studio ? (no) => studioCtx?.setActiveNo(no) : undefined}
+                sourceAnchor={false}
+              >
               {preview && !isPreviewing ? (
                 <div
                   ref={previewRef}
@@ -564,6 +564,7 @@ export function ArticleEditor({
               ) : (
                 <p className="text-sm text-slate-400">描画中…</p>
               )}
+              </FootnotePopover>
             </div>
           </div>
         )}
@@ -911,6 +912,11 @@ export function ArticleEditor({
                       <span className="shrink-0 ml-auto px-1 rounded bg-orange-100 text-orange-800">本文で使われていません</span>
                     )}
                   </button>
+                  {(s.sourceNo ?? numberOf(s.id)) != null && (
+                    <div className="pl-7">
+                      <SourceTimes no={(s.sourceNo ?? numberOf(s.id))!} url={s.url} times={bodyTimes.get((s.sourceNo ?? numberOf(s.id))!) ?? []} />
+                    </div>
+                  )}
                   {s.status === "pending" && s.sourceNo == null && (
                     <NumberControl
                       sourceNo={numberOf(s.id)}

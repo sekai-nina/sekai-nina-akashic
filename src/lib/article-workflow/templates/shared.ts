@@ -8,6 +8,7 @@
 
 import type { AppendLayout } from "@/lib/meetgreet/append";
 import type { AiContext } from "./types";
+import { footnoteRe } from "@/lib/articles/footnotes";
 
 /** 編集の鉄則。すべての AI テンプレートのシステムプロンプトに入る */
 export const EDITORIAL_RULES = `## 編集の鉄則 (最重要)
@@ -38,7 +39,7 @@ export function normalizeAiBody(body: string, sourceCount: number): string {
   return (
     body
       .replace(/\r\n?/g, "\n")
-      .replace(/\^\[(\d+)\]/g, (whole, n) => (Number(n) >= 1 && Number(n) <= sourceCount ? whole : ""))
+      .replace(footnoteRe(), (whole, n: string) => (Number(n) >= 1 && Number(n) <= sourceCount ? whole : ""))
       .replace(/[ \t]+$/gm, "")
       .trim() + "\n"
   );

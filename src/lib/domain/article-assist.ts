@@ -36,6 +36,7 @@ import type { ActingUser } from "./article-workflow";
 import { logAudit } from "./audit";
 import { getArticlePromptRules } from "./article-prompt-setting";
 import { watchNotesForAssist } from "./watch-notes";
+import { footnoteRe } from "@/lib/articles/footnotes";
 
 export interface AssistRequest {
   /** 整える部分 (本文の番号のまま) */
@@ -60,8 +61,11 @@ export type AssistResult =
       /** 案 (素材の番号 `^[n]` と、本文に元からあった番号 `^[E<k>]`) */
       text: string;
       /** 案で使った素材の番号と、そのアセット (画面が記事の番号に直す) */
-      /** 見返しメモの出典は時刻ごとに分ける (`excerpt` が同じ出典を使う・`url` は時刻つき) */
-      sources: { no: number; assetId: string | null; label: string; excerpt?: string; url?: string | null }[];
+      /**
+       * 見返しメモは `at` (秒) を持つ。出典は動画 1 本につき 1 つ (`url` は時刻なし) で、
+       * 画面が本文の `^[n]` を `^[記事の番号@時刻]` にする
+       */
+      sources: { no: number; assetId: string | null; label: string; at?: number; url?: string | null }[];
       model: string;
       costUsd: number | null;
     }
@@ -119,7 +123,7 @@ export async function assistArticleText(user: ActingUser, dossierId: string, req
     else kept.add(no);
   }
   // 本文にあるのに対応の来なかった番号も残させる
-  for (const [, n] of `${target}\n${req.body ?? ""}`.matchAll(/\^\[(\d+)\]/g)) {
+  for (const [, n] of `${target}\n${req.body ?? ""}`.matchAll(footnoteRe())) {
     if (!toMaterial.has(Number(n))) kept.add(Number(n));
   }
 
@@ -197,7 +201,7 @@ export async function assistArticleText(user: ActingUser, dossierId: string, req
     text: done.text,
     sources: done.used.map((no) => {
       const w = watched.sources.find((x) => x.no === no);
-      if (w) return { no, assetId: w.assetId, label: w.label, excerpt: w.excerpt, url: w.url };
+      if (w) return { no, assetId: w.assetId, label: w.label, at: w.at, url: w.url };
       const s = sources.find((x) => x.sourceNo === no)!;
       return { no, assetId: s.assetId, label: s.label };
     }),

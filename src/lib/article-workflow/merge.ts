@@ -13,6 +13,7 @@
 
 import { classifyMaterials, isTalk, LINKS_HEADING, numberSources, type ArticleAssetInput, type RenderedSource } from "./render";
 import type { AiPrompt } from "./templates/types";
+import { FOOTNOTE_SOURCE, footnoteRe } from "@/lib/articles/footnotes";
 
 /**
  * 記事に素材を取り込んだ (`Article.materialsSyncedAt`) あとで入れた、メモ・抜粋つきのクリップか。
@@ -166,7 +167,7 @@ export function mergePrompt(input: {
 }
 
 /** 先頭の `^[n]` 1 つ */
-const LEADING_FOOTNOTE = /^\^\[\d+\]/;
+const LEADING_FOOTNOTE = new RegExp(`^${FOOTNOTE_SOURCE}`);
 
 /**
  * `line` が `want` に `^[n]` を足しただけか (足した位置は問わない)。
@@ -290,7 +291,7 @@ export function finalizeMerge(
   newSources: RenderedSource[],
   keepNos: ReadonlySet<number>
 ): { body: string; sources: RenderedSource[]; unused: RenderedSource[] } {
-  const referenced = new Set([...body.matchAll(/\^\[(\d+)\]/g)].map((m) => Number(m[1])));
+  const referenced = new Set([...body.matchAll(footnoteRe())].map((m) => Number(m[1])));
   const ordered = [...newSources].sort((a, b) => a.sourceNo - b.sourceNo);
   const used = ordered.filter((s) => referenced.has(s.sourceNo));
   const unused = ordered.filter((s) => !referenced.has(s.sourceNo));
@@ -299,9 +300,9 @@ export function finalizeMerge(
   const map = new Map(used.map((s, idx) => [s.sourceNo, base + idx + 1]));
   const rewritten = body
     .replace(/\r\n?/g, "\n")
-    .replace(/\^\[(\d+)\]/g, (whole, n) => {
+    .replace(footnoteRe(), (whole, n: string, at: string | undefined) => {
       const no = Number(n);
-      if (map.has(no)) return `^[${map.get(no)}]`;
+      if (map.has(no)) return at ? `^[${map.get(no)}@${at}]` : `^[${map.get(no)}]`;
       return keepNos.has(no) ? whole : "";
     })
     .replace(/[ \t]+$/gm, "")

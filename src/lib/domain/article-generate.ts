@@ -80,6 +80,7 @@ import {
 } from "./dossier-article";
 import { MeetGreetInputError } from "./meetgreets";
 import { logAudit } from "./audit";
+import { footnoteRe, TRAILING_FOOTNOTE } from "@/lib/articles/footnotes";
 
 /**
  * 書く直前にカードの画像を足す: 聖地の写真と住所 (Google マップ)・Amazon の商品画像。
@@ -1269,7 +1270,7 @@ export async function proposeMerge(
   // 出典だけ、AI に本文へ組み込ませる (画像に合わせて補ったブログ本文 `supplement` は数えない)
   const planLines = plan.body.split("\n");
   const mechanicalNos = new Set(
-    plan.changedLines.flatMap((i) => [...(planLines[i] ?? "").matchAll(/\^\[(\d+)\]/g)].map((m) => Number(m[1])))
+    plan.changedLines.flatMap((i) => [...(planLines[i] ?? "").matchAll(footnoteRe())].map((m) => Number(m[1])))
   );
   const textAssets = new Set(input.assets.filter(hasWritableContent).map((a) => a.id));
   // 番号無しで記事に載っている出典 (`existingId`) は、行が参照するから番号を振るだけで本文には書かせない
@@ -1362,7 +1363,7 @@ export async function saveMerge(
   if (!body.trim()) return { ok: false, error: "本文が空です" };
 
   const sourceNos = new Set(existingSources.flatMap((s) => (s.sourceNo == null ? [] : [s.sourceNo])));
-  const bodyNos = new Set([...article.body.matchAll(/\^\[(\d+)\]/g)].map((m) => Number(m[1])));
+  const bodyNos = new Set([...article.body.matchAll(footnoteRe())].map((m) => Number(m[1])));
   // 本文に、見えない出典 (上位機密で RLS が読ませない) の番号がある。新しい出典の番号とぶつかると
   // 既存の脚注を新しい出典に付け替えてしまうので止める
   if (plan.newSources.some((s) => bodyNos.has(s.sourceNo) && !sourceNos.has(s.sourceNo))) {
@@ -1374,7 +1375,7 @@ export async function saveMerge(
   // 使わなかった出典のうち、差分で「足すもの」に出ていたもの (出典だけの提示) を除外にする
   const offered = new Set(plan.additions.map((a) => a.key));
   // 機械で足した行 (画像・トーク・購入リンク) を人が消したものも除外にする (消しても反映待ちに残り続けないように)
-  const finalLines = new Set(final.body.split("\n").map((l) => l.replace(/\^\[\d+\]\s*$/, "").trim()));
+  const finalLines = new Set(final.body.split("\n").map((l) => l.replace(TRAILING_FOOTNOTE, "").trim()));
   const finalUrls = bodyUrls(final.body);
   const removedLines = plan.additions
     .filter((a) =>

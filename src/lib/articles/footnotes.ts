@@ -2,6 +2,8 @@
  * 記事本文の記法を読み解く。
  *
  * - `^[n]` — 脚注。frontmatter の `source[].id` に対応する
+ * - `^[n@27:39]` / `^[n@1:02:03]` — 動画の時刻つきの脚注。出典は動画 1 本につき 1 行 (`source[].id` = n) のまま、
+ *   本文の脚注がどの時刻を指すかを持つ。記事の下の出典には、本文で使った時刻を並べる
  * - `[[記事タイトル]]` — Obsidian 由来の記事間リンク (実データで 79 記事・142 箇所)
  *
  * 記事を読むときの中心的な作業が「この記述の出典はどれか」「この語は
@@ -9,7 +11,72 @@
  * 壊れている箇所を出す。
  */
 
-const FOOTNOTE_RE = /\^\[(\d+)\]/g;
+/** 脚注の正規表現の元。1 = 番号、2 = 時刻 (`27:39` / `1:02:03`。無ければ undefined) */
+export const FOOTNOTE_SOURCE = String.raw`\^\[(\d+)(?:@(\d{1,2}(?::\d{2}){1,2}))?\]`;
+/** 本文の `^[n]` / `^[n@27:39]` を拾う (g 付き。呼ぶたびに新しく作る) */
+export const footnoteRe = () => new RegExp(FOOTNOTE_SOURCE, "g");
+const FOOTNOTE_RE = footnoteRe();
+/** 行末の脚注 1 つ (1 = 番号)。行の中身を突き合わせるときに外す */
+export const TRAILING_FOOTNOTE = new RegExp(`${FOOTNOTE_SOURCE}\\s*$`);
+
+/** 脚注の時刻 `27:39` / `1:02:03` → 秒。読めなければ null */
+export function parseFootnoteTime(text: string | undefined | null): number | null {
+  if (!text) return null;
+  const parts = text.split(":").map(Number);
+  if (parts.length < 2 || parts.length > 3 || parts.some((n) => !Number.isFinite(n))) return null;
+  if (parts.slice(1).some((n) => n >= 60)) return null;
+  return parts.reduce((acc, n) => acc * 60 + n, 0);
+}
+
+/** 秒 → 脚注の時刻 (`27:39` / `1:02:03`) */
+export function formatFootnoteTime(sec: number): string {
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
+
+/** 脚注の記法 (`^[3]` / `^[3@27:39]`) */
+export function footnoteMark(no: number, sec?: number | null): string {
+  return sec == null ? `^[${no}]` : `^[${no}@${formatFootnoteTime(sec)}]`;
+}
+
+/**
+ * 本文で出典ごとに使った時刻 (秒・昇順・重複なし)。記事の下の出典に「▶ 27:39 ▶ 28:24」と並べる。
+ * 時刻の無い `^[n]` は数えない
+ */
+export function footnoteTimesInBody(body: string): Map<number, number[]> {
+  const out = new Map<number, Set<number>>();
+  for (const m of body.matchAll(footnoteRe())) {
+    const sec = parseFootnoteTime(m[2]);
+    if (sec == null) continue;
+    const no = Number(m[1]);
+    if (!out.has(no)) out.set(no, new Set());
+    out.get(no)!.add(sec);
+  }
+  return new Map([...out].map(([no, set]) => [no, [...set].sort((a, b) => a - b)]));
+}
+
+/** 時刻を外して `^[n]` に戻す (時刻を読めない出し先へ出すとき) */
+export function stripFootnoteTimes(body: string): string {
+  return body.replace(footnoteRe(), (_m, n: string) => `^[${n}]`);
+}
+
+/**
+ * 脚注の番号を付け替える (時刻は残す)。`map` が undefined を返した脚注はそのまま、null なら消す
+ */
+export function renumberFootnotes(
+  text: string,
+  map: (no: number) => number | null | undefined,
+): string {
+  return text.replace(footnoteRe(), (whole, n: string, at: string | undefined) => {
+    const to = map(Number(n));
+    if (to === undefined) return whole;
+    if (to === null) return "";
+    return at ? `^[${to}@${at}]` : `^[${to}]`;
+  });
+}
 /** `[[タイトル]]` / `[[タイトル|表示名]]` */
 const WIKILINK_RE = /\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g;
 
@@ -52,7 +119,8 @@ export function wikiLinkTargetsInBody(body: string): string[] {
 
 export type BodySegment =
   | { kind: "text"; text: string }
-  | { kind: "footnote"; num: number; known: boolean }
+  /** `at` は時刻つきの脚注の秒 (無ければ null) */
+  | { kind: "footnote"; num: number; known: boolean; at: number | null }
   /** 解決できた記事間リンク */
   | { kind: "link"; label: string; shortId: string }
   /** 解決できなかった `[[...]]`。そのまま出す */
@@ -76,10 +144,10 @@ export function parseBodySegments(
     if (start > last) out.push({ kind: "text", text: body.slice(last, start) });
     last = start + m[0].length;
 
-    const [, footnoteNum, wikiTarget, wikiLabel] = m;
+    const [, footnoteNum, footnoteAt, wikiTarget, wikiLabel] = m;
     if (footnoteNum != null) {
       const num = Number(footnoteNum);
-      out.push({ kind: "footnote", num, known: knownFootnotes.has(num) });
+      out.push({ kind: "footnote", num, known: knownFootnotes.has(num), at: parseFootnoteTime(footnoteAt) });
       continue;
     }
     const target = normalizeTarget(wikiTarget ?? "");
@@ -166,8 +234,8 @@ export function auditFootnotes(
  * 強調、見出しの `#`、画像、リンクの URL 部分。完全な変換は `render.ts` の仕事
  */
 export function paragraphsCiting(body: string, num: number): string[] {
-  // `]` が続くので `^[1]` が `^[12]` に当たることはない (先読みは不要。付けると `^[1]12月` を落とす)
-  const marker = new RegExp(`\\^\\[${num}\\]`);
+  // `]` か `@` が続くので `^[1]` が `^[12]` に当たることはない (先読みは不要。付けると `^[1]12月` を落とす)
+  const marker = new RegExp(`\\^\\[${num}(?:@[\\d:]+)?\\]`);
   const out: string[] = [];
   // 取り込み直後の CRLF 本文も 1 段落に潰さない
   for (const block of body.split(/\r?\n[ \t]*\r?\n/)) {
@@ -253,7 +321,7 @@ export function unreferencedSourceIds(
  * カーソルが ^[2] の中にあるときに差し込むと ^[2^[3]] と割ってしまうので、差し込む前に外へ出す
  */
 export function footnoteSafeInsertPos(line: string, pos: number): number {
-  for (const m of line.matchAll(/\^\[(\d+)\]/g)) {
+  for (const m of line.matchAll(footnoteRe())) {
     const start = m.index ?? 0;
     const end = start + m[0].length;
     if (pos > start && pos < end) return end;
@@ -262,7 +330,7 @@ export function footnoteSafeInsertPos(line: string, pos: number): number {
 }
 
 export function footnoteNoAt(line: string, pos: number): number | null {
-  for (const m of line.matchAll(/\^\[(\d+)\]/g)) {
+  for (const m of line.matchAll(footnoteRe())) {
     const start = m.index ?? 0;
     const end = start + m[0].length;
     if (pos >= start && pos <= end) return Number(m[1]);

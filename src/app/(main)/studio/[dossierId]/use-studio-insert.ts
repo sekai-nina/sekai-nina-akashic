@@ -15,7 +15,7 @@ export interface InsertableAsset {
   excerptType?: string | null;
   excerptStart?: number | null;
   excerptEnd?: number | null;
-  /** 出典の URL (動画の時刻付き)。新しく出典を作るときだけ使う */
+  /** 出典の URL (動画は時刻なし。時刻は本文の `^[n@27:39]` が持つ)。新しく出典を作るときだけ使う */
   url?: string;
 }
 
@@ -100,34 +100,26 @@ export function useStudioInsert(articleId: string | null, sources: MaterialSourc
   }
 
   /**
-   * 抜粋まで同じ出典だけを使って、カーソル位置に文を入れる (「見返す」の時刻の印)。
-   * 同じアセットでも時刻が違えば別の出典にする (`insert` は同じアセットの番号を使い回す)。
-   * `make` に番号を渡して中身を作る (`^[n]` だけ・引用など)。入れたら `done` に番号を渡す
+   * 動画の場面を本文に入れる (「メモ」タブ)。出典は動画 1 本につき 1 つ (抜粋は問わない) を使い回し、
+   * 無ければ時刻なしの URL で作る。`make` に番号を渡して中身 (`^[n@27:39]`・引用など) を作り、入れたら `done` に番号を渡す
    */
-  function insertExact(asset: InsertableAsset, make: (sourceNo: number) => string, done?: (sourceNo: number) => void) {
+  function insertScene(asset: InsertableAsset, make: (sourceNo: number) => string, done?: (sourceNo: number) => void) {
     const api = studio?.apiRef.current;
     if (!api || !articleId) return;
     setError(null);
-    const excerpt = (asset.excerpt ?? "").trim();
     const put = (sourceNo: number) => {
       studio?.apiRef.current?.insertAtCursor(make(sourceNo));
       studio?.setActiveNo(sourceNo);
       studio?.showPane("body");
       done?.(sourceNo);
     };
-    const same = sources.filter((s) => s.assetId === asset.assetId && s.excerpt.trim() === excerpt);
-    const numbered = same.find((s) => s.sourceNo != null);
-    if (numbered?.sourceNo != null) return put(numbered.sourceNo);
-    const pending = same.find((s) => s.status === "pending");
-    if (pending) return put(api.sourceNoFor(pending.id));
+    const source = pickMaterialSource({ asset: { id: asset.assetId }, excerpt: "" }, sources);
+    if (source?.sourceNo != null) return put(source.sourceNo);
+    if (source) return put(api.sourceNoFor(source.id));
     setPendingKey(asset.key);
     startTransition(async () => {
       try {
-        const created = await addAssetToArticleAction(articleId, asset.assetId, {
-          label: asset.label,
-          excerpt,
-          url: asset.url,
-        });
+        const created = await addAssetToArticleAction(articleId, asset.assetId, { label: asset.label, url: asset.url });
         const no = studio?.apiRef.current?.sourceNoFor(created.id);
         if (no != null) put(no);
       } catch (e) {
@@ -146,5 +138,5 @@ export function useStudioInsert(articleId: string | null, sources: MaterialSourc
     studio?.showPane("body");
   }
 
-  return { insert, insertBlock, insertExact, insertPlain, canInsert, pendingKey, error };
+  return { insert, insertBlock, insertScene, insertPlain, canInsert, pendingKey, error };
 }

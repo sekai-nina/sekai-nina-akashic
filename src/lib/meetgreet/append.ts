@@ -25,6 +25,7 @@ import {
 } from "@/lib/article-workflow/render";
 import { TemplateInputError } from "@/lib/article-workflow/errors";
 import type { ExclusionKind } from "./types";
+import { renumberFootnotes, TRAILING_FOOTNOTE } from "@/lib/articles/footnotes";
 
 /**
  * 章の置き方 (#170)。テンプレートごとに違うのはここだけで、「まだ無いものだけ足す」規則は同じ。
@@ -130,15 +131,12 @@ export function talkSortKeyFromLine(line: string): string {
 
 /** `^[12]` などの脚注番号を差し替える */
 function renumber(line: string, map: Map<number, number>): string {
-  return line.replace(/\^\[(\d+)\]/g, (whole, n) => {
-    const to = map.get(Number(n));
-    return to === undefined ? whole : `^[${to}]`;
-  });
+  return renumberFootnotes(line, (n) => map.get(n));
 }
 
 /** 行の末尾の `^[n]` から番号を取り出す */
 function footnoteOf(line: string): number | null {
-  const m = line.match(/\^\[(\d+)\]\s*$/);
+  const m = line.match(TRAILING_FOOTNOTE);
   return m ? Number(m[1]) : null;
 }
 
@@ -149,7 +147,7 @@ export function quoteHead(excerpt: string): string {
 
 /** 脚注番号を外した行の中身 */
 function lineCore(line: string): string {
-  return line.replace(/\^\[\d+\]\s*$/, "").trim();
+  return line.replace(TRAILING_FOOTNOTE, "").trim();
 }
 
 /**

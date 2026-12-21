@@ -3,6 +3,7 @@
 import { Loader2, Quote, Sparkles } from "lucide-react";
 import type { WatchNoteView } from "@/lib/domain/watch-notes";
 import { formatTime } from "@/lib/video/watch";
+import { footnoteMark } from "@/lib/articles/footnotes";
 import { useStudio } from "../studio-context";
 import type { StudioInsert } from "./materials-pane";
 import type { WatchNotesStore } from "./use-watch-notes";
@@ -13,7 +14,8 @@ import { WatchNoteCard } from "./watch-tab";
  * 作業台の「メモ」タブ (`docs/article-studio-design.md` の「見返しメモ」)。
  * 見返しながら残したメモを動画ごと・時刻順に並べ、書くときに使う:
  * - 「▶ 12:34 から見る」: 見返すタブでその時刻から再生する
- * - 「本文に脚注 [n] だけ入れる」/「字幕の文を引用で入れる」: その時刻の出典 (`[12:34] 字幕の文`) を作って本文に入れる
+ * - 「本文に脚注 [n] だけ入れる」/「字幕の文を引用で入れる」: 動画の出典 (1 本につき 1 つ) の番号に時刻を付けて
+ *   `^[n@12:34]` を入れる。記事の下の出典は 1 行で、本文で使った時刻がその下に並ぶ
  * - 「AI に渡す」で選び、「AI に頼む」に渡す (前後 15 秒の字幕もあわせて渡る)
  */
 export function NotesTab({
@@ -40,10 +42,10 @@ export function NotesTab({
   }
 
   function put(n: WatchNoteView, quote: boolean) {
-    insert.insertExact(
-      { key: `n:${n.id}:${quote ? "q" : "f"}`, assetId: n.assetId, label: n.label, excerpt: n.excerpt, url: n.url ?? undefined },
-      (no) => (quote ? `\n> ${n.line}^[${no}]\n` : `^[${no}]`),
-      (no) => studio?.notify(`本文に${quote ? "引用と" : ""} [${no}] を入れました`)
+    insert.insertScene(
+      { key: `n:${n.id}:${quote ? "q" : "f"}`, assetId: n.assetId, label: n.sourceLabel, url: n.sourceUrl ?? undefined },
+      (no) => (quote ? `\n> ${n.line}${footnoteMark(no, n.sec)}\n` : footnoteMark(no, n.sec)),
+      (no) => studio?.notify(`本文に${quote ? "引用と" : ""} [${no}]（${formatTime(n.sec)}）を入れました`)
     );
   }
 

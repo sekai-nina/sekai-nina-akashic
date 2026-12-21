@@ -44,6 +44,7 @@ import { getTemplate } from "@/lib/article-workflow/templates";
 import type { ActingUser } from "./article-workflow";
 import { NOT_CLIP_POOL } from "./dossiers";
 import { PUBLISHABLE } from "./dossier-materials";
+import { TRAILING_FOOTNOTE } from "@/lib/articles/footnotes";
 
 export interface PendingClip {
   itemId: string;
@@ -117,7 +118,7 @@ function storedExclusions(row: Pick<DossierRow, "articleExclusions" | "meetGreet
 
 /** 本文の行の中身 (脚注番号を外したもの)。`planAppend` の `lineCore` と同じ */
 function lineCores(bodies: string[]): string[] {
-  return bodies.flatMap((b) => b.split("\n").map((l) => l.replace(/\^\[\d+\]\s*$/, "").trim()));
+  return bodies.flatMap((b) => b.split("\n").map((l) => l.replace(TRAILING_FOOTNOTE, "").trim()));
 }
 
 type Verdict = "pending" | "done" | "ignored";
