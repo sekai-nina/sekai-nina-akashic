@@ -35,6 +35,7 @@ import { getDossierArticleWorkflow } from "./dossier-article-workflow";
 import type { ActingUser } from "./article-workflow";
 import { logAudit } from "./audit";
 import { getArticlePromptRules } from "./article-prompt-setting";
+import { watchNotesForAssist } from "./watch-notes";
 
 export interface AssistRequest {
   /** 整える部分 (本文の番号のまま) */
@@ -49,6 +50,8 @@ export interface AssistRequest {
   rounds: AssistRound[];
   /** 本文 (target・body) にある番号と、それが指すアセット (記事の出典 / 下書きの出典) */
   citations: { no: number; assetId: string | null }[];
+  /** 一緒に渡す見返しメモ (企画の DossierWatchNote の ID。メモと前後の字幕を素材に足す) */
+  watchNoteIds?: string[];
 }
 
 export type AssistResult =
@@ -57,7 +60,8 @@ export type AssistResult =
       /** 案 (素材の番号 `^[n]` と、本文に元からあった番号 `^[E<k>]`) */
       text: string;
       /** 案で使った素材の番号と、そのアセット (画面が記事の番号に直す) */
-      sources: { no: number; assetId: string | null; label: string }[];
+      /** 見返しメモの出典は時刻ごとに分ける (`excerpt` が同じ出典を使う・`url` は時刻つき) */
+      sources: { no: number; assetId: string | null; label: string; excerpt?: string; url?: string | null }[];
       model: string;
       costUsd: number | null;
     }
@@ -69,7 +73,8 @@ export async function assistArticleText(user: ActingUser, dossierId: string, req
   const target = String(req.target ?? "");
   const instructionText = String(req.instruction ?? "").trim();
   // 本文が空なら指示から書く (指示が無いと何を書くか決まらない)
-  if (!target.trim() && !instructionText) return fail("どんな記事にしたいか (何を中心に書くか) を指示に書いてください");
+  const watchNoteIds = Array.isArray(req.watchNoteIds) ? req.watchNoteIds.filter((x): x is string => typeof x === "string") : [];
+  if (!target.trim() && !instructionText && !watchNoteIds.length) return fail("どんな記事にしたいか (何を中心に書くか) を指示に書いてください");
   if (target.length > MAX_TARGET_CHARS) return fail(`一度に頼めるのは ${MAX_TARGET_CHARS} 字までです。部分を選んで頼んでください`);
   if (!isArticleAiConfigured()) return fail("AI が使えません (ANTHROPIC_API_KEY が未設定です)");
 
@@ -93,6 +98,14 @@ export async function assistArticleText(user: ActingUser, dossierId: string, req
   const { blogs, talks } = classifyMaterials(input.assets);
   const { sources } = numberSources(blogs, talks);
   const materials = buildMaterialsText(input);
+  // 見返しメモは素材の続きの番号で渡す (時刻ごとに別の出典)
+  const watched = await watchNotesForAssist(
+    user,
+    dossierId,
+    watchNoteIds,
+    sources.reduce((m, s) => Math.max(m, s.sourceNo), 0) + 1
+  );
+  const materialsText = watched.text ? `${materials.text.trimEnd()}\n\n${watched.text}` : materials.text;
   const byAsset = new Map<string, number>();
   for (const s of sources) if (s.assetId && !byAsset.has(s.assetId)) byAsset.set(s.assetId, s.sourceNo);
   // 本文の番号 → 素材の番号 (同じアセットの素材があるもの)。無いものは E を付けて残させる
@@ -116,11 +129,13 @@ export async function assistArticleText(user: ActingUser, dossierId: string, req
   const prompt = buildAssistPrompt({
     templateLabel: workflow.template ? ARTICLE_TEMPLATE_LABELS[workflow.template] : null,
     articleTitle: String(req.articleTitle ?? "").slice(0, 200) || dossier.title,
-    materialsText: materials.text,
+    materialsText,
     body: toAssistCitations(String(req.body ?? ""), toMaterial),
     target: toAssistCitations(target, toMaterial),
     whole: req.whole === true,
-    instruction: String(req.instruction ?? "").slice(0, 1000),
+    instruction:
+      String(req.instruction ?? "").slice(0, 1000) ||
+      (watchNoteIds.length ? "見返しメモの場面を、メモの順に記事の文にする" : ""),
     rounds,
     // 本文が空で書くときだけ、記事の形の参考にテンプレートのルール文を渡す (画面で直したものがあればそれ)
     templateRules:
@@ -171,12 +186,18 @@ export async function assistArticleText(user: ActingUser, dossierId: string, req
     },
   }).catch((e: unknown) => console.error("[article-assist] logAudit failed", e));
 
-  const done = finishAssistText(generated.draft.body, new Set(sources.map((s) => s.sourceNo)), kept);
+  const done = finishAssistText(
+    generated.draft.body,
+    new Set([...sources.map((s) => s.sourceNo), ...watched.sources.map((s) => s.no)]),
+    kept
+  );
   if (!done.text.trim()) return fail("AI が何も返しませんでした。指示を変えてやり直してください");
   return {
     ok: true,
     text: done.text,
     sources: done.used.map((no) => {
+      const w = watched.sources.find((x) => x.no === no);
+      if (w) return { no, assetId: w.assetId, label: w.label, excerpt: w.excerpt, url: w.url };
       const s = sources.find((x) => x.sourceNo === no)!;
       return { no, assetId: s.assetId, label: s.label };
     }),

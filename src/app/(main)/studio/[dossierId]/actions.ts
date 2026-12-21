@@ -17,6 +17,16 @@ import { withClearance, withSession } from "@/lib/db";
 import { signPlaybackUrl } from "@/lib/r2/videos";
 import { youtubeId } from "@/lib/video/watch";
 import { readSegments, type CaptionSegment } from "@/lib/video/captions";
+import {
+  addWatchNote,
+  importWatchNotes,
+  listWatchNotes,
+  removeWatchNote,
+  updateWatchNote,
+  WatchNoteInputError,
+  type WatchNoteGroup,
+  type WatchNoteView,
+} from "@/lib/domain/watch-notes";
 import { loadDossierForArticle, shapeDossierMaterials } from "@/lib/domain/dossier-materials";
 import { blogLabel, classifyMaterials, normalizeTweetUrl, quotedBlogs } from "@/lib/article-workflow/render";
 import { listTweets } from "@/lib/domain/repo";
@@ -370,4 +380,53 @@ export async function studioWatchAction(assetId: string): Promise<StudioWatch> {
         ? { source: asset.videoCaption.source, segments: readSegments(asset.videoCaption.segments) }
         : null,
   };
+}
+
+// ---- 見返しメモ (企画に残る、時刻つきのメモ。`src/lib/domain/watch-notes.ts`) ----
+// 画面が手元の一覧を直すので、作業台は描き直さない (revalidatePath しない)
+
+type NoteResult<T> = { ok: true; value: T } | { ok: false; error: string };
+
+async function noteCall<T>(fn: (user: Awaited<ReturnType<typeof requireRole>>) => Promise<T>, failed: string): Promise<NoteResult<T>> {
+  const user = await requireRole(["admin", "member"]);
+  try {
+    return { ok: true, value: await fn(user) };
+  } catch (e) {
+    if (e instanceof WatchNoteInputError) return { ok: false, error: e.message };
+    if (e instanceof Error && /permission|not found/i.test(e.message)) return { ok: false, error: "この企画を編集する権限がありません" };
+    console.error(e);
+    return { ok: false, error: failed };
+  }
+}
+
+/** 企画の見返しメモ (動画ごと・時刻の順) */
+export async function studioWatchNotesAction(dossierId: string): Promise<NoteResult<WatchNoteGroup[]>> {
+  return noteCall((user) => listWatchNotes(user, dossierId), "メモを読めませんでした");
+}
+
+export async function studioAddWatchNoteAction(
+  dossierId: string,
+  input: { assetId: string; sec: number; note: string }
+): Promise<NoteResult<WatchNoteView>> {
+  return noteCall((user) => addWatchNote(user, dossierId, input), "メモを残せませんでした");
+}
+
+export async function studioUpdateWatchNoteAction(id: string, input: { sec?: number; note?: string }): Promise<NoteResult<WatchNoteView>> {
+  return noteCall((user) => updateWatchNote(user, id, input), "メモを直せませんでした");
+}
+
+export async function studioRemoveWatchNoteAction(id: string): Promise<NoteResult<null>> {
+  return noteCall(async (user) => {
+    await removeWatchNote(user, id);
+    return null;
+  }, "メモを消せませんでした");
+}
+
+/** この端末に残っていた以前の「印」を企画のメモに移す (本人の端末で見返すを開いたとき) */
+export async function studioImportWatchNotesAction(
+  dossierId: string,
+  assetId: string,
+  marks: { sec: number; text: string }[]
+): Promise<NoteResult<number>> {
+  return noteCall((user) => importWatchNotes(user, dossierId, assetId, Array.isArray(marks) ? marks : []), "端末のメモを移せませんでした");
 }

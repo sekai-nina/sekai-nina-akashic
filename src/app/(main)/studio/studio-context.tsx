@@ -63,6 +63,18 @@ export interface StudioContextValue {
   setActiveNo(no: number | null): void;
   /** 素材の欄で動画を見返している (PC では素材の欄を広げる。幅は見返す用に別に覚える) */
   setWatching(watching: boolean): void;
+  /** スマホで、欄を切り替えたことを短く知らせる (PC では出さない) */
+  notify(message: string): void;
+  /** 「メモ」タブで選び、「AI に頼む」に渡す見返しメモ */
+  assistNotes: StudioAssistNote[];
+  setAssistNotes(notes: StudioAssistNote[]): void;
+}
+
+/** 「AI に頼む」に渡す見返しメモ (中身はサーバーが前後の字幕とあわせて組む) */
+export interface StudioAssistNote {
+  id: string;
+  /** チップの表示 (動画の題（12:34）) */
+  label: string;
 }
 
 export const StudioContext = createContext<StudioContextValue | null>(null);

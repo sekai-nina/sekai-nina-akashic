@@ -1,0 +1,133 @@
+"use client";
+
+import { Loader2, Quote, Sparkles } from "lucide-react";
+import type { WatchNoteView } from "@/lib/domain/watch-notes";
+import { formatTime } from "@/lib/video/watch";
+import { useStudio } from "../studio-context";
+import type { StudioInsert } from "./materials-pane";
+import type { WatchNotesStore } from "./use-watch-notes";
+import type { WatchTarget } from "./watch-tab";
+import { WatchNoteCard } from "./watch-tab";
+
+/**
+ * 作業台の「メモ」タブ (`docs/article-studio-design.md` の「見返しメモ」)。
+ * 見返しながら残したメモを動画ごと・時刻順に並べ、書くときに使う:
+ * - 「▶ 12:34 から見る」: 見返すタブでその時刻から再生する
+ * - 「本文に脚注 [n] だけ入れる」/「字幕の文を引用で入れる」: その時刻の出典 (`[12:34] 字幕の文`) を作って本文に入れる
+ * - 「AI に渡す」で選び、「AI に頼む」に渡す (前後 15 秒の字幕もあわせて渡る)
+ */
+export function NotesTab({
+  notes,
+  articleId,
+  editable,
+  insert,
+  onWatch,
+}: {
+  notes: WatchNotesStore;
+  articleId: string | null;
+  editable: boolean;
+  insert: StudioInsert;
+  onWatch: (target: WatchTarget) => void;
+}) {
+  const studio = useStudio();
+  const chosen = new Set((studio?.assistNotes ?? []).map((n) => n.id));
+  const canWrite = editable && !!articleId;
+
+  function toggle(n: WatchNoteView, title: string) {
+    if (!studio) return;
+    const list = studio.assistNotes;
+    studio.setAssistNotes(chosen.has(n.id) ? list.filter((x) => x.id !== n.id) : [...list, { id: n.id, label: `${formatTime(n.sec)} ${title}` }]);
+  }
+
+  function put(n: WatchNoteView, quote: boolean) {
+    insert.insertExact(
+      { key: `n:${n.id}:${quote ? "q" : "f"}`, assetId: n.assetId, label: n.label, excerpt: n.excerpt, url: n.url ?? undefined },
+      (no) => (quote ? `\n> ${n.line}^[${no}]\n` : `^[${no}]`),
+      (no) => studio?.notify(`本文に${quote ? "引用と" : ""} [${no}] を入れました`)
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-xs font-semibold text-slate-500">見返しメモ {notes.count}</h2>
+        {canWrite && (
+          <button
+            type="button"
+            disabled={chosen.size === 0}
+            onClick={() => {
+              studio?.showPane("body");
+              studio?.notify("「AI に頼む」にメモを渡しました");
+              requestAnimationFrame(() =>
+                document.querySelector('[aria-label="AI に頼む"]')?.scrollIntoView({ block: "start", behavior: "smooth" })
+              );
+            }}
+            className="ml-auto inline-flex h-8 items-center gap-1 rounded bg-indigo-600 px-2.5 text-[12px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+          >
+            <Sparkles size={12} /> 選んだメモを「AI に頼む」に渡す{chosen.size ? `（${chosen.size}）` : ""}
+          </button>
+        )}
+      </div>
+      {editable && !articleId && <p className="text-[11px] text-slate-500">記事を作ると、メモから本文に脚注・引用を入れたり AI に渡したりできます</p>}
+      {canWrite && chosen.size > 0 && (
+        <p className="text-[11px] text-indigo-700">選んだメモは本文の上の「AI に頼む」に並んでいます。メモの時刻の前後 15 秒の字幕もあわせて渡ります</p>
+      )}
+      {insert.error && <p className="text-[11px] text-red-700">{insert.error}</p>}
+      {notes.error && <p className="text-[11px] text-red-700">{notes.error}</p>}
+      {notes.groups === null ? (
+        <p className="flex items-center gap-1 text-[11px] text-slate-400">
+          <Loader2 size={12} className="animate-spin" /> 読み込み中…
+        </p>
+      ) : notes.groups.length === 0 ? (
+        <div className="rounded-lg border border-dashed border-slate-300 bg-white p-4 text-center text-xs text-slate-500">
+          まだメモはありません。素材・検索の「▶ 見返す」で動画を開き、気になった所で「ここでメモ（止めて書く）」
+        </div>
+      ) : (
+        notes.groups.map((g) => (
+          <section key={g.assetId} className="space-y-1.5">
+            <h3 className="text-[11px] font-medium text-slate-700 line-clamp-2 break-all">
+              {g.title} <span className="font-normal text-slate-400">{g.notes.length} 件</span>
+            </h3>
+            <ul className="space-y-1.5">
+              {g.notes.map((n) => (
+                <WatchNoteCard
+                  key={n.id}
+                  note={n}
+                  onSeek={() => onWatch({ assetId: g.assetId, title: g.title, startAt: n.sec, nonce: Date.now() })}
+                >
+                  {canWrite && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={!insert.canInsert}
+                        onClick={() => put(n, false)}
+                        className="inline-flex h-7 items-center gap-0.5 rounded border border-slate-300 px-1.5 text-[11px] text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        {insert.pendingKey === `n:${n.id}:f` && <Loader2 size={10} className="animate-spin" />}
+                        本文に脚注 [n] だけ入れる
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!insert.canInsert || !n.line}
+                        title={n.line ? undefined : "この時刻の字幕がありません"}
+                        onClick={() => put(n, true)}
+                        className="inline-flex h-7 items-center gap-0.5 rounded border border-slate-300 px-1.5 text-[11px] text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        {insert.pendingKey === `n:${n.id}:q` ? <Loader2 size={10} className="animate-spin" /> : <Quote size={10} />}
+                        字幕の文を引用で入れる
+                      </button>
+                      <label className="ml-auto inline-flex h-7 cursor-pointer items-center gap-1 rounded px-1 text-[11px] text-indigo-700 hover:bg-indigo-50">
+                        <input type="checkbox" checked={chosen.has(n.id)} onChange={() => toggle(n, g.title)} className="accent-indigo-600" />
+                        AI に渡す
+                      </label>
+                    </div>
+                  )}
+                </WatchNoteCard>
+              ))}
+            </ul>
+          </section>
+        ))
+      )}
+    </div>
+  );
+}

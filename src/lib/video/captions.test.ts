@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { captionText, parseJson3, readSegments, searchSegments, segmentAt } from "./captions";
+import { captionContext, captionLineAt, captionText, parseJson3, readSegments, searchSegments, segmentAt } from "./captions";
 
 describe("parseJson3", () => {
   it("自動字幕の改行イベントを捨て、重なる終わりを次の行で切る", () => {
@@ -38,5 +38,25 @@ describe("readSegments / searchSegments / segmentAt", () => {
     expect(segmentAt(rows, 0.5)).toBe(-1);
     expect(segmentAt(rows, 3)).toBe(0);
     expect(segmentAt(rows, 5)).toBe(1);
+  });
+});
+
+describe("captionLineAt / captionContext", () => {
+  const rows = [
+    { s: 10, e: 12, t: "a" },
+    { s: 20, e: 22, t: "b" },
+    { s: 40, e: 41, t: "c" },
+  ];
+  it("時刻の行", () => {
+    expect(captionLineAt(rows, 5)).toBe("a");
+    expect(captionLineAt(rows, 21)).toBe("b");
+    expect(captionLineAt(rows, 19.6)).toBe("b");
+    // 行の始まりが 20.8 秒でも、切り捨てた 20 秒のメモはその行
+    expect(captionLineAt([{ s: 10, e: 20.8, t: "a" }, { s: 20.8, e: 23, t: "b" }], 20)).toBe("b");
+    expect(captionLineAt([], 1)).toBe("");
+  });
+  it("前後 15 秒", () => {
+    expect(captionContext(rows, 25).map((r) => r.t)).toEqual(["a", "b", "c"]);
+    expect(captionContext(rows, 25, 5, 5).map((r) => r.t)).toEqual(["b"]);
   });
 });

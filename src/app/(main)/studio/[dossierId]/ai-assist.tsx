@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Check, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
 import { addAssetToArticleAction } from "@/app/(main)/articles/actions";
 import { applyArticleNumbers } from "@/lib/article-workflow/assist";
@@ -21,10 +21,12 @@ export interface AssistAdapter {
   /** 本文の番号が指すアセット (AI に渡すと、同じ素材の番号に直して読ませる) */
   citations(): { no: number; assetId: string | null }[];
   /** 案で使った素材 → 本文の番号 (出典が無ければ作る)。できなかったものは入れない */
-  resolve(sources: { no: number; assetId: string | null; label: string }[]): Promise<Map<number, number>>;
+  resolve(sources: AssistSourceUse[]): Promise<Map<number, number>>;
 }
 
 type Ok = Extract<AssistResult, { ok: true }>;
+/** 案で使った素材。見返しメモなら時刻の抜粋 (`[12:34] 字幕の文`) と時刻つきの URL が付く */
+type AssistSourceUse = Ok["sources"][number];
 
 interface Session {
   /** 頼んだときの範囲と中身 (入れるときに本文が変わっていないかを見る) */
@@ -33,6 +35,8 @@ interface Session {
   original: string;
   whole: boolean;
   rounds: { instruction: string; result: string }[];
+  /** 「メモ」タブから渡された見返しメモ (直させるときも同じものを渡す) */
+  watchNoteIds: string[];
   proposal: Ok | null;
   lastInstruction: string;
 }
@@ -66,6 +70,13 @@ export function AiAssistPanel({
   const [note, setNote] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [openState, setOpen] = useState<boolean | null>(null);
+  const studio = useStudio();
+  const picked = studio?.assistNotes ?? [];
+  // 「メモ」タブでメモを選んだら開く (閉じていても)
+  const pickedCount = picked.length;
+  useEffect(() => {
+    if (pickedCount > 0) setOpen(true);
+  }, [pickedCount]);
 
   function ask(next: Session) {
     setError(null);
@@ -80,6 +91,7 @@ export function AiAssistPanel({
         instruction: instr,
         rounds: next.rounds,
         citations: adapter.citations(),
+        watchNoteIds: next.watchNoteIds,
       }).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : "通信に失敗しました" }));
       if (!res.ok) {
         setError(res.error);
@@ -96,11 +108,20 @@ export function AiAssistPanel({
     const body = adapter.getBody();
     const whole = sel.from === sel.to || !sel.text.trim();
     const original = whole ? (body.trim() ? body : "") : sel.text;
-    if (!original.trim() && !instruction.trim()) {
+    if (!original.trim() && !instruction.trim() && !picked.length) {
       setError("どんな記事にしたいか (何を中心に書くか) を下の欄に書いてから押してください");
       return;
     }
-    ask({ from: whole ? 0 : sel.from, to: whole ? body.length : sel.to, original, whole, rounds: [], proposal: null, lastInstruction: "" });
+    ask({
+      from: whole ? 0 : sel.from,
+      to: whole ? body.length : sel.to,
+      original,
+      whole,
+      rounds: [],
+      watchNoteIds: picked.map((n) => n.id),
+      proposal: null,
+      lastInstruction: "",
+    });
   }
 
   /** 前の案に指示を足して直させる */
@@ -141,6 +162,7 @@ export function AiAssistPanel({
         return;
       }
       setSession(null);
+      if (s.watchNoteIds.length) studio?.setAssistNotes([]);
       setNote(
         `本文に入れました。素材と見比べて確かめてから保存してください${dropped ? `（出典にできなかった素材 ${dropped} 件の ^[n] は外しました）` : ""}`
       );
@@ -152,7 +174,7 @@ export function AiAssistPanel({
   const empty = !adapter.getBody().trim();
   const writing = session ? !session.original.trim() : empty;
   // 開き閉じ: 触るまでは、本文が空なら開いておく (エディタを開いてすぐ指示を書ける)
-  const open = openState ?? (empty || !!session);
+  const open = openState ?? (empty || !!session || picked.length > 0);
 
   if (!open) {
     return (
@@ -227,6 +249,26 @@ export function AiAssistPanel({
         </div>
       )}
 
+      {picked.length > 0 && !proposal && (
+        <div className="mt-2 rounded-md border border-indigo-200 bg-white p-2">
+          <div className="text-[11px] font-medium text-slate-600">渡す見返しメモ {picked.length}（前後 15 秒の字幕もあわせて渡します）</div>
+          <ul className="mt-1 flex flex-wrap gap-1">
+            {picked.map((n) => (
+              <li key={n.id} className="inline-flex max-w-[18rem] items-center gap-0.5 rounded-full bg-indigo-50 py-0.5 pl-2 pr-0.5 text-[10px] text-indigo-800">
+                <span className="truncate">{n.label}</span>
+                <button
+                  type="button"
+                  aria-label={`${n.label} を外す`}
+                  onClick={() => studio?.setAssistNotes(picked.filter((x) => x.id !== n.id))}
+                  className="rounded-full p-0.5 text-indigo-400 hover:bg-indigo-100 hover:text-indigo-700"
+                >
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <textarea
         value={instruction}
         onChange={(e) => setInstruction(e.target.value)}
@@ -235,7 +277,9 @@ export function AiAssistPanel({
         placeholder={
           proposal
             ? "直してほしいこと（例: 2 文目を削って / もっと短く）"
-            : empty
+            : picked.length
+              ? "指示（任意）空なら「メモの場面を、メモの順に記事の文にする」"
+              : empty
               ? "どんな記事にしたいか（例: 焼肉屋での会話を中心に、時系列で）"
               : "指示（任意）例: 時系列に並べて"
         }
@@ -272,7 +316,7 @@ export function AiAssistPanel({
             className="inline-flex items-center gap-1 h-8 px-3 rounded-md bg-indigo-600 text-xs text-white hover:bg-indigo-700 disabled:opacity-50"
           >
             {pending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
-            {empty ? "指示で書く" : "整える"}
+            {picked.length ? (empty ? "メモから書く" : "メモを使って整える") : empty ? "指示で書く" : "整える"}
           </button>
         )}
         {pending && <span className="text-[11px] text-slate-500">AI が書いています…（数十秒）</span>}
@@ -320,8 +364,29 @@ export function StudioAiAssist({
     citations: () => sources.flatMap((s) => (s.sourceNo != null ? [{ no: s.sourceNo, assetId: s.assetId }] : [])),
     async resolve(used) {
       const map = new Map<number, number>();
+      /** この回で作った出典 (同じ時刻のメモが 2 つあっても出典は 1 つ) */
+      const made = new Map<string, string>();
       for (const u of used) {
         if (!u.assetId) continue;
+        if (u.excerpt) {
+          // 見返しメモ: 同じ時刻の抜粋の出典を使う (無ければ時刻つきで作る)
+          const excerpt = u.excerpt.trim();
+          const same = sources.filter((s) => s.assetId === u.assetId && s.excerpt.trim() === excerpt);
+          const numbered = same.find((s) => s.sourceNo != null);
+          if (numbered?.sourceNo != null) {
+            map.set(u.no, numbered.sourceNo);
+            continue;
+          }
+          const key = `${u.assetId}\n${excerpt}`;
+          const id =
+            same.find((s) => s.status === "pending")?.id ??
+            made.get(key) ??
+            (await addAssetToArticleAction(articleId, u.assetId, { label: u.label, excerpt, url: u.url ?? undefined })).id;
+          made.set(key, id);
+          const no = api()?.sourceNoFor(id);
+          if (no != null) map.set(u.no, no);
+          continue;
+        }
         const source = pickMaterialSource({ asset: { id: u.assetId }, excerpt: "" }, sources);
         if (source?.sourceNo != null) {
           map.set(u.no, source.sourceNo);

@@ -2,23 +2,21 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ExternalLink, Loader2, Plus, Quote, RotateCcw, Search, Timer, Trash2, X } from "lucide-react";
-import { searchSegments, segmentAt, type CaptionSegment } from "@/lib/video/captions";
-import { formatTime, markExcerpt, parseTime, youtubeTimeUrl } from "@/lib/video/watch";
+import { ExternalLink, Loader2, Pencil, Play, Search, SquarePen, Trash2, X } from "lucide-react";
+import { captionLineAt, searchSegments, segmentAt, type CaptionSegment } from "@/lib/video/captions";
+import { formatTime, parseTime } from "@/lib/video/watch";
+import type { WatchNoteView } from "@/lib/domain/watch-notes";
 import { studioWatchAction, type StudioWatch } from "./actions";
-import type { StudioInsert } from "./materials-pane";
+import type { WatchNotesStore } from "./use-watch-notes";
 
-/** 見返す動画 (素材・検索の「▶ 見返す」から渡る) */
+/** 見返す動画 (素材・検索の「▶ 見返す」、メモの「▶ 12:34 から見る」から渡る) */
 export interface WatchTarget {
   assetId: string;
   title: string;
-}
-
-interface Mark {
-  id: string;
-  sec: number;
-  /** 何と言っていたか (引用にするなら書く) */
-  text: string;
+  /** この時刻から再生する (メモの「▶ から見る」) */
+  startAt?: number;
+  /** 同じ動画で別の時刻へ飛ぶたびに変える */
+  nonce?: number;
 }
 
 type Ok = Extract<StudioWatch, { ok: true }>;
@@ -27,31 +25,38 @@ type Ok = Extract<StudioWatch, { ok: true }>;
 interface PlayerHandle {
   current(): number | null;
   seek(sec: number): void;
+  pause(): void;
+  play(): void;
+  ready(): boolean;
+}
+
+/** 書いているメモ (新しく・直す) */
+interface Draft {
+  id: string | null;
+  sec: number;
+  text: string;
 }
 
 /**
- * 作業台の「見返す」タブ (トップダウンの記事作り: 覚えている動画を探して見返し、その場面を出典にする)。
+ * 作業台の「見返す」タブ (`docs/article-studio-design.md` の「見返しメモ」)。
  * 1. 素材・検索の「▶ 見返す」でここに来る。YouTube は埋め込み、Drive の動画は再生用コピーで、作業台を出ずに再生する
- * 2. 言っていた場面で「今の時刻に印」。何と言っていたかを書いておける (印はこの端末に残る)
- * 3. 印から「^[n] を入れる」「引用で入れる」。出典は時刻ごとに分かれ、YouTube なら `&t=754s` の URL が付く
- * 4. 字幕 (YouTube の字幕・文字起こし) があれば、言葉で場面を探して飛べる。行の「印」で、その時刻と文が印になる
+ * 2. 気になった所で「✎ ここでメモ（止めて書く）」→ 動画が止まり、その時刻でメモの欄が開く。
+ *    字幕の文は参考に添えるだけで、メモは自分の言葉で書く →「メモを残して再生に戻る」
+ * 3. メモは企画に残る (DB)。企画の「メモ」タブに並び、そこから本文に脚注・引用で入れる・「AI に頼む」に渡す
+ * 4. 字幕を言葉で探して、行の「ここでメモ」でもその時刻で書ける
  *
- * コピーが無く Drive の埋め込みで再生するときは、再生位置を読めないので時刻を手で入れる
+ * コピーが無く Drive の埋め込みで再生するときは、再生位置を読めないので、メモの欄で時刻を入れる
  */
 export function WatchTab({
-  dossierId,
   target,
-  articleId,
   editable,
-  insert,
+  notes,
   onClose,
   load = studioWatchAction,
 }: {
-  dossierId: string;
   target: WatchTarget;
-  articleId: string | null;
   editable: boolean;
-  insert: StudioInsert;
+  notes: WatchNotesStore;
   onClose: () => void;
   /** 差し替え口 (画面の確認用) */
   load?: typeof studioWatchAction;
@@ -59,15 +64,17 @@ export function WatchTab({
   const [info, setInfo] = useState<Ok | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState<number | null>(null);
-  const [manual, setManual] = useState("");
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [timeText, setTimeText] = useState("");
   const player = useRef<PlayerHandle | null>(null);
-  const storageKey = `studio-watch:${dossierId}:${target.assetId}`;
-  const [marks, setMarks] = useState<Mark[]>([]);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const { importLegacy } = notes;
 
   useEffect(() => {
     let alive = true;
     setInfo(null);
     setError(null);
+    setDraft(null);
     load(target.assetId)
       .then((res) => {
         if (!alive) return;
@@ -75,26 +82,26 @@ export function WatchTab({
         else setError(res.error);
       })
       .catch(() => alive && setError("読み込めませんでした"));
-    try {
-      const raw = localStorage.getItem(storageKey);
-      setMarks(raw ? (JSON.parse(raw) as Mark[]) : []);
-    } catch {
-      setMarks([]);
-    }
+    // 以前この端末に残した印があれば、企画のメモに移す
+    void importLegacy(target.assetId);
     return () => {
       alive = false;
     };
-  }, [target.assetId, storageKey, load]);
+  }, [target.assetId, load, importLegacy]);
 
-  const saveMarks = (next: Mark[]) => {
-    setMarks(next);
-    try {
-      if (next.length) localStorage.setItem(storageKey, JSON.stringify(next));
-      else localStorage.removeItem(storageKey);
-    } catch {
-      // 控えられないだけ
-    }
-  };
+  // 「▶ 12:34 から見る」: 再生の準備ができたらその時刻へ
+  useEffect(() => {
+    if (target.startAt == null) return;
+    let tries = 0;
+    const t = setInterval(() => {
+      tries++;
+      if (player.current?.ready()) {
+        player.current.seek(target.startAt!);
+        clearInterval(t);
+      } else if (tries > 40) clearInterval(t);
+    }, 250);
+    return () => clearInterval(t);
+  }, [target.startAt, target.nonce, info]);
 
   // 再生位置を表示する (0.5 秒おき)
   useEffect(() => {
@@ -102,220 +109,266 @@ export function WatchTab({
     return () => clearInterval(t);
   }, []);
 
-  function addMark(sec: number, text = "") {
-    const s = Math.max(0, Math.floor(sec));
-    const same = marks.find((m) => m.sec === s);
-    if (same) {
-      if (text && !same.text.trim()) saveMarks(marks.map((m) => (m.id === same.id ? { ...m, text } : m)));
-      return;
-    }
-    saveMarks([...marks, { id: `${s}-${Date.now()}`, sec: s, text }].sort((a, b) => a.sec - b.sec));
-  }
-
-  function markNow() {
-    const t = player.current?.current();
-    if (t != null) addMark(t);
-  }
-
-  function markManual() {
-    const t = parseTime(manual.normalize("NFKC"));
-    if (t == null) {
-      setError("時刻は 12:34 や 1:02:03 の形で入れてください");
-      return;
-    }
-    setError(null);
-    setManual("");
-    addMark(t);
-  }
-
-  function put(mark: Mark, asQuote: boolean) {
-    if (!info) return;
-    const time = formatTime(mark.sec);
-    const text = mark.text.trim();
-    insert.insertExact(
-      {
-        key: `w:${mark.id}`,
-        assetId: info.assetId,
-        label: `${info.title}（${time}）`,
-        excerpt: markExcerpt(mark.sec, text),
-        url: info.youtubeId ? youtubeTimeUrl(info.youtubeId, mark.sec) : undefined,
-      },
-      (no) => (asQuote && text ? `\n> ${text}^[${no}]\n` : `^[${no}]`)
-    );
-  }
-
-  const canPut = editable && !!articleId && insert.canInsert;
+  const rows = useMemo(() => info?.captions?.segments ?? [], [info]);
+  const mine = useMemo(() => notes.groups?.find((g) => g.assetId === target.assetId)?.notes ?? [], [notes.groups, target.assetId]);
   const readsTime = !!info && (!!info.youtubeId || !!info.playbackUrl);
+  const title = info?.title ?? target.title;
+
+  const open = useCallback((d: Draft) => {
+    player.current?.pause();
+    setDraft(d);
+    setTimeText(formatTime(d.sec));
+    requestAnimationFrame(() => textRef.current?.focus());
+  }, []);
+
+  function memoHere() {
+    const t = player.current?.current();
+    open({ id: null, sec: Math.max(0, Math.floor(t ?? 0)), text: "" });
+  }
+
+  function shift(d: number) {
+    if (!draft) return;
+    const sec = Math.max(0, draft.sec + d);
+    setDraft({ ...draft, sec });
+    setTimeText(formatTime(sec));
+  }
+
+  async function save() {
+    if (!draft || !info) return;
+    const sec = parseTime(timeText.normalize("NFKC"));
+    if (sec == null) {
+      notes.setError("時刻は 12:34 や 1:02:03 の形で入れてください");
+      return;
+    }
+    const old = draft.id ? mine.find((n) => n.id === draft.id) : null;
+    const ok = old
+      ? await notes.update(old, title, { sec, note: draft.text })
+      : await notes.add({ assetId: info.assetId, title }, sec, draft.text);
+    if (!ok) return;
+    setDraft(null);
+    if (!old) player.current?.play();
+  }
+
+  const draftLine = draft ? captionLineAt(rows, parseTime(timeText.normalize("NFKC")) ?? draft.sec) : "";
 
   return (
     <div className="@container space-y-2">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <div className="text-[10px] text-slate-400">見返す{info?.date ? ` · ${info.date.slice(0, 10)}` : ""}</div>
-          <h2 className="text-xs font-semibold text-slate-800 line-clamp-2 break-all">{info?.title ?? target.title}</h2>
+          <h2 className="text-xs font-semibold text-slate-800 line-clamp-2 break-all">{title}</h2>
         </div>
         <button type="button" onClick={onClose} aria-label="見返すを閉じる" className="shrink-0 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
           <X size={14} />
         </button>
       </div>
 
-      {/* 広いとき (素材の欄を広げたとき) は 動画 | 字幕・印 を横に並べ、動画を上に留める。狭いときは動画だけを上に留める */}
+      {/* 広いとき (素材の欄を広げたとき) は 動画・メモ | 字幕 を横に並べ、左を上に留める。狭いときは動画だけを上に留める */}
       <div className="grid grid-cols-1 items-start gap-2 @[40rem]:grid-cols-[minmax(0,1fr)_minmax(260px,38%)] @[40rem]:gap-3">
-      <div className="contents @[40rem]:sticky @[40rem]:top-0 @[40rem]:flex @[40rem]:max-h-[calc(100dvh-4rem)] @[40rem]:flex-col @[40rem]:gap-2">
-      <div className="sticky top-0 z-10 bg-slate-50 pb-1 @[40rem]:static @[40rem]:pb-0">
-      {!info && !error && (
-        <div className="flex aspect-video items-center justify-center rounded-lg bg-slate-900 text-xs text-slate-300">
-          <Loader2 size={16} className="animate-spin" />
-        </div>
-      )}
-      {info?.youtubeId ? (
-        <YouTubePlayer videoId={info.youtubeId} handleRef={player} />
-      ) : info?.playbackUrl ? (
-        <FilePlayer src={info.playbackUrl} handleRef={player} />
-      ) : info?.driveFileId ? (
-        <iframe
-          src={`https://drive.google.com/file/d/${encodeURIComponent(info.driveFileId)}/preview`}
-          title={info.title}
-          allow="autoplay; fullscreen"
-          className="aspect-video w-full rounded-lg bg-slate-900"
-        />
-      ) : null}
-      </div>
+        <div className="contents @[40rem]:sticky @[40rem]:top-0 @[40rem]:flex @[40rem]:max-h-[calc(100dvh-4rem)] @[40rem]:flex-col @[40rem]:gap-2">
+          <div className="sticky top-0 z-10 space-y-1.5 bg-slate-50 pb-1 @[40rem]:static @[40rem]:pb-0">
+            {!info && !error && (
+              <div className="flex aspect-video items-center justify-center rounded-lg bg-slate-900 text-xs text-slate-300">
+                <Loader2 size={16} className="animate-spin" />
+              </div>
+            )}
+            {info?.youtubeId ? (
+              <YouTubePlayer videoId={info.youtubeId} handleRef={player} />
+            ) : info?.playbackUrl ? (
+              <FilePlayer src={info.playbackUrl} handleRef={player} />
+            ) : info?.driveFileId ? (
+              <iframe
+                src={`https://drive.google.com/file/d/${encodeURIComponent(info.driveFileId)}/preview`}
+                title={info.title}
+                allow="autoplay; fullscreen"
+                className="aspect-video w-full rounded-lg bg-slate-900"
+              />
+            ) : null}
+            {info && (
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                {readsTime && (
+                  <>
+                    <span className="tabular-nums text-slate-600">{now != null ? formatTime(now) : "--:--"}</span>
+                    <button
+                      type="button"
+                      onClick={() => player.current?.seek(Math.max(0, (now ?? 0) - 5))}
+                      className="h-8 rounded border border-slate-300 bg-white px-2 text-[11px] text-slate-600 hover:bg-slate-50"
+                    >
+                      5 秒戻す
+                    </button>
+                  </>
+                )}
+                {editable && (
+                  <button
+                    type="button"
+                    onClick={memoHere}
+                    disabled={!!draft}
+                    className="inline-flex h-8 items-center gap-1 rounded bg-indigo-600 px-2.5 text-[12px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                  >
+                    <SquarePen size={13} /> ここでメモ（止めて書く）
+                  </button>
+                )}
+                {!readsTime && <span className="text-[11px] text-slate-500">この再生では位置を読めないので、メモの欄で時刻を入れます</span>}
+              </div>
+            )}
+          </div>
 
-      {info && (
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          {readsTime ? (
-            <>
-              <span className="tabular-nums text-slate-600">{now != null ? formatTime(now) : "--:--"}</span>
-              <button type="button" onClick={() => player.current?.seek(Math.max(0, (now ?? 0) - 5))} className="h-7 rounded border border-slate-300 px-1.5 text-[11px] text-slate-600 hover:bg-slate-50">
-                -5 秒
-              </button>
-              <button
-                type="button"
-                onClick={markNow}
-                className="inline-flex h-7 items-center gap-1 rounded bg-indigo-600 px-2 text-[11px] text-white hover:bg-indigo-700"
-              >
-                <Timer size={12} /> 今の時刻に印
-              </button>
-            </>
-          ) : (
-            <span className="text-[11px] text-slate-500">この再生では位置を読めないので、時刻を入れて印を付けます</span>
+          {draft && (
+            <div className="rounded-lg border-2 border-indigo-400 bg-white p-2 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <input
+                  value={timeText}
+                  onChange={(e) => setTimeText(e.target.value)}
+                  aria-label="メモの時刻"
+                  inputMode="numeric"
+                  className="h-7 w-20 rounded border border-indigo-200 bg-indigo-50 px-1.5 text-center font-semibold tabular-nums text-indigo-700"
+                />
+                <button type="button" onClick={() => shift(-5)} className="h-7 rounded border border-slate-300 px-1.5 text-[11px] text-slate-600 hover:bg-slate-50">
+                  −5 秒
+                </button>
+                <button type="button" onClick={() => shift(5)} className="h-7 rounded border border-slate-300 px-1.5 text-[11px] text-slate-600 hover:bg-slate-50">
+                  +5 秒
+                </button>
+                <span className="text-[10px] text-slate-400">この時刻で残す</span>
+              </div>
+              {draftLine && <div className="mt-1.5 rounded bg-slate-100 px-1.5 py-1 text-[11px] text-slate-600">字幕（参考）: {draftLine}</div>}
+              <textarea
+                ref={textRef}
+                value={draft.text}
+                onChange={(e) => setDraft({ ...draft, text: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void save();
+                }}
+                rows={3}
+                placeholder="自分の言葉でメモ（例: ぬいぐるみを持ってきた理由をここで話す）"
+                className="mt-1.5 w-full rounded border border-slate-300 px-1.5 py-1 text-xs"
+              />
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => void save()}
+                  disabled={notes.busy}
+                  className="inline-flex h-8 items-center gap-1 rounded bg-slate-900 px-2.5 text-[12px] font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                >
+                  {notes.busy && <Loader2 size={12} className="animate-spin" />}
+                  {draft.id ? "メモを直す" : "メモを残して再生に戻る"}
+                </button>
+                {draftLine && (
+                  <button
+                    type="button"
+                    onClick={() => setDraft({ ...draft, text: `${draft.text}${draft.text ? " " : ""}「${draftLine}」` })}
+                    className="h-8 rounded border border-slate-300 px-2 text-[11px] text-slate-600 hover:bg-slate-50"
+                  >
+                    字幕の文をメモに写す
+                  </button>
+                )}
+                <button type="button" onClick={() => setDraft(null)} className="h-8 rounded border border-slate-300 px-2 text-[11px] text-slate-600 hover:bg-slate-50">
+                  やめる
+                </button>
+              </div>
+              <p className="mt-1 text-[10px] text-slate-400">メモは企画に残ります（別の端末・後日でも、企画を見られる人に見えます）</p>
+            </div>
           )}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              markManual();
-            }}
-            className="ml-auto flex items-center gap-1"
-          >
-            <input
-              value={manual}
-              onChange={(e) => setManual(e.target.value)}
-              placeholder="12:34"
-              aria-label="時刻を入れて印"
-              inputMode="numeric"
-              className="h-7 w-16 rounded border border-slate-300 px-1.5 text-[11px]"
+
+          {(error || notes.error) && <p className="text-[11px] text-red-700">{error ?? notes.error}</p>}
+
+          {info && (
+            <div className="order-2 space-y-1.5 @[40rem]:order-none @[40rem]:min-h-0 @[40rem]:flex-1 @[40rem]:overflow-y-auto">
+              <div className="text-[11px] font-medium text-slate-600">
+                この動画のメモ {mine.length}
+                {mine.length > 0 && <span className="ml-1 font-normal text-slate-400">（企画の「メモ」タブから本文に入れられます）</span>}
+              </div>
+              {notes.groups === null ? (
+                <p className="text-[11px] text-slate-400">メモを読み込み中…</p>
+              ) : mine.length === 0 ? (
+                <p className="rounded border border-dashed border-slate-300 bg-white px-2 py-3 text-center text-[11px] text-slate-500">
+                  まだメモはありません。気になった所で「ここでメモ（止めて書く）」
+                </p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {mine.map((n) => (
+                    <WatchNoteCard
+                      key={n.id}
+                      note={n}
+                      onSeek={readsTime ? () => player.current?.seek(n.sec) : undefined}
+                      onEdit={editable ? () => open({ id: n.id, sec: n.sec, text: n.note }) : undefined}
+                      onRemove={editable ? () => void notes.remove(n) : undefined}
+                    />
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="order-1 min-w-0 space-y-2 @[40rem]:order-none">
+          {info && (
+            <Captions
+              captions={info.captions}
+              now={readsTime ? now : null}
+              onSeek={(sec) => player.current?.seek(sec)}
+              canSeek={readsTime}
+              onMark={editable ? (row) => open({ id: null, sec: Math.floor(row.s), text: "" }) : undefined}
+              marked={(row) => mine.some((m) => m.sec === Math.floor(row.s))}
             />
-            <button type="submit" disabled={!manual.trim()} className="h-7 rounded border border-slate-300 px-1.5 text-[11px] text-slate-600 hover:bg-slate-50 disabled:opacity-50">
-              印
-            </button>
-          </form>
-        </div>
-      )}
-
-      {error && <p className="text-[11px] text-red-700">{error}</p>}
-
-      {info && (
-        <div className="order-2 space-y-1.5 @[40rem]:order-none @[40rem]:min-h-0 @[40rem]:flex-1 @[40rem]:overflow-y-auto">
-          <div className="text-[11px] font-medium text-slate-600">印 {marks.length}</div>
-          {marks.length === 0 ? (
-            <p className="rounded border border-dashed border-slate-300 bg-white px-2 py-3 text-center text-[11px] text-slate-500">
-              言っていた場面で「今の時刻に印」。印から本文に出典（時刻つき）や引用を入れられます
-            </p>
-          ) : (
-            <ul className="space-y-1.5">
-              {marks.map((m) => (
-                <li key={m.id} className="rounded-lg border border-slate-200 bg-white p-2 text-xs">
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => player.current?.seek(m.sec)}
-                      disabled={!readsTime}
-                      title="ここから再生"
-                      className="inline-flex items-center gap-0.5 rounded bg-indigo-50 px-1.5 py-0.5 font-semibold tabular-nums text-indigo-700 hover:bg-indigo-100 disabled:opacity-60"
-                    >
-                      <RotateCcw size={10} /> {formatTime(m.sec)}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => saveMarks(marks.filter((x) => x.id !== m.id))}
-                      aria-label={`${formatTime(m.sec)} の印を消す`}
-                      className="ml-auto rounded p-1 text-slate-400 hover:text-rose-600"
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  </div>
-                  <textarea
-                    value={m.text}
-                    onChange={(e) => saveMarks(marks.map((x) => (x.id === m.id ? { ...x, text: e.target.value } : x)))}
-                    rows={2}
-                    placeholder="何と言っていたか（引用にするなら書く）"
-                    className="mt-1 w-full rounded border border-slate-200 px-1.5 py-1 text-xs"
-                  />
-                  {editable && (
-                    <div className="mt-1 flex flex-wrap gap-1.5">
-                      <button
-                        type="button"
-                        disabled={!canPut}
-                        onClick={() => put(m, false)}
-                        className="inline-flex items-center gap-0.5 rounded border border-slate-300 px-1.5 py-0.5 text-[11px] text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                      >
-                        {insert.pendingKey === `w:${m.id}` ? <Loader2 size={10} className="animate-spin" /> : <Plus size={10} />}
-                        ^[n] を入れる
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!canPut || !m.text.trim()}
-                        onClick={() => put(m, true)}
-                        className="inline-flex items-center gap-0.5 rounded bg-slate-900 px-1.5 py-0.5 text-[11px] text-white hover:bg-slate-800 disabled:opacity-50"
-                      >
-                        <Quote size={10} /> 引用で入れる
-                      </button>
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
           )}
-          {editable && !articleId && <p className="text-[11px] text-slate-500">記事を作ると、印から本文に入れられます（印はこの端末に残ります）</p>}
-          {info.youtubeId && <p className="text-[11px] text-slate-400">出典は時刻ごとに分かれ、YouTube の時刻つきの URL が付きます</p>}
+          {info && !info.youtubeId && !info.playbackUrl && info.driveFileId && (
+            <p className="text-[11px] text-slate-500">
+              作業台で再生できるコピーが無いので Drive で再生しています（Drive の権限が要ります）。
+              <Link href={`/assets/${info.assetId}`} target="_blank" className="ml-1 inline-flex items-center gap-0.5 hover:underline">
+                素材を開く <ExternalLink size={10} />
+              </Link>
+            </p>
+          )}
         </div>
-      )}
-      </div>
-
-      <div className="order-1 min-w-0 space-y-2 @[40rem]:order-none">
-      {info && (
-        <Captions
-          captions={info.captions}
-          now={readsTime ? now : null}
-          onSeek={(sec) => player.current?.seek(sec)}
-          canSeek={readsTime}
-          onMark={(row) => addMark(row.s, row.t)}
-          marked={(row) => marks.some((m) => m.sec === Math.floor(row.s))}
-        />
-      )}
-      {info && !info.youtubeId && !info.playbackUrl && info.driveFileId && (
-        <p className="text-[11px] text-slate-500">
-          作業台で再生できるコピーが無いので Drive で再生しています（Drive の権限が要ります）。
-          <Link href={`/assets/${info.assetId}`} target="_blank" className="ml-1 inline-flex items-center gap-0.5 hover:underline">
-            素材を開く <ExternalLink size={10} />
-          </Link>
-        </p>
-      )}
-
-      </div>
       </div>
     </div>
+  );
+}
+
+/** メモ 1 件 (時刻から見る・メモ・その時刻の字幕)。`children` に本文へ入れるボタンなどを足す */
+export function WatchNoteCard({
+  note,
+  onSeek,
+  onEdit,
+  onRemove,
+  children,
+}: {
+  note: WatchNoteView;
+  onSeek?: () => void;
+  onEdit?: () => void;
+  onRemove?: () => void;
+  children?: React.ReactNode;
+}) {
+  return (
+    <li className="rounded-lg border border-slate-200 bg-white p-2 text-xs">
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={onSeek}
+          disabled={!onSeek}
+          className="inline-flex items-center gap-0.5 rounded bg-indigo-50 px-1.5 py-0.5 font-semibold tabular-nums text-indigo-700 hover:bg-indigo-100 disabled:opacity-60"
+        >
+          <Play size={10} fill="currentColor" /> {formatTime(note.sec)} から見る
+        </button>
+        {note.createdBy && <span className="truncate text-[10px] text-slate-400">{note.createdBy}</span>}
+        <span className="ml-auto flex items-center gap-0.5">
+          {onEdit && (
+            <button type="button" onClick={onEdit} aria-label={`${formatTime(note.sec)} のメモを直す`} className="rounded p-1 text-slate-400 hover:text-slate-700">
+              <Pencil size={12} />
+            </button>
+          )}
+          {onRemove && (
+            <button type="button" onClick={onRemove} aria-label={`${formatTime(note.sec)} のメモを消す`} className="rounded p-1 text-slate-400 hover:text-rose-600">
+              <Trash2 size={12} />
+            </button>
+          )}
+        </span>
+      </div>
+      <p className="mt-1 whitespace-pre-wrap text-slate-800">{note.note.trim() || <span className="text-slate-400">（メモなし）</span>}</p>
+      {note.line && <p className="mt-1 rounded bg-slate-100 px-1.5 py-1 text-[11px] text-slate-600">字幕: {note.line}</p>}
+      {children}
+    </li>
   );
 }
 
@@ -323,7 +376,7 @@ const CAPTION_SOURCE_LABEL = { youtube: "YouTube の字幕", youtube_auto: "YouT
 /** 一度に並べる行の上限 (長い配信で数千行になる) */
 const CAPTION_ROWS = 3000;
 
-/** 字幕の行。言葉で探して、行の時刻へ飛ぶ・行を印にする */
+/** 字幕の行。言葉で探して、行の時刻へ飛ぶ・その行の時刻でメモを書く */
 function Captions({
   captions,
   now,
@@ -336,7 +389,9 @@ function Captions({
   now: number | null;
   canSeek: boolean;
   onSeek: (sec: number) => void;
-  onMark: (row: CaptionSegment) => void;
+  /** その行の時刻でメモを書く (書けないときは無し) */
+  onMark?: (row: CaptionSegment) => void;
+  /** その時刻のメモがある */
   marked: (row: CaptionSegment) => boolean;
 }) {
   const [query, setQuery] = useState("");
@@ -401,15 +456,17 @@ function Captions({
                 {formatTime(row.s)}
               </button>
               <span className="min-w-0 flex-1 py-0.5 leading-snug text-slate-700">{row.t}</span>
-              <button
-                type="button"
-                onClick={() => onMark(row)}
-                disabled={marked(row)}
-                aria-label={`${formatTime(row.s)} の行を印にする`}
-                className="shrink-0 rounded border border-slate-300 px-1.5 py-0.5 text-[10px] text-slate-600 hover:bg-slate-50 disabled:border-transparent disabled:text-emerald-600"
-              >
-                {marked(row) ? "印済" : "印"}
-              </button>
+              {marked(row) && <span className="shrink-0 py-0.5 text-[10px] text-emerald-600">メモあり</span>}
+              {onMark && (
+                <button
+                  type="button"
+                  onClick={() => onMark(row)}
+                  aria-label={`${formatTime(row.s)} の行でメモを書く`}
+                  className="shrink-0 rounded border border-slate-300 px-1.5 py-0.5 text-[10px] text-slate-600 hover:bg-slate-50"
+                >
+                  ここでメモ
+                </button>
+              )}
             </li>
           );
         })}
@@ -431,6 +488,9 @@ function FilePlayer({ src, handleRef }: { src: string; handleRef: React.MutableR
         ref.current.currentTime = sec;
         void ref.current.play().catch(() => {});
       },
+      pause: () => ref.current?.pause(),
+      play: () => void ref.current?.play().catch(() => {}),
+      ready: () => (ref.current?.readyState ?? 0) >= 1,
     };
     return () => {
       handleRef.current = null;
@@ -443,6 +503,7 @@ interface YTPlayer {
   getCurrentTime(): number;
   seekTo(sec: number, allowSeekAhead: boolean): void;
   playVideo(): void;
+  pauseVideo(): void;
   destroy(): void;
 }
 interface YTNamespace {
@@ -483,6 +544,13 @@ function YouTubePlayer({ videoId, handleRef }: { videoId: string; handleRef: Rea
         yt.current.seekTo(sec, true);
         yt.current.playVideo();
       },
+      pause: () => {
+        if (ready.current) yt.current?.pauseVideo();
+      },
+      play: () => {
+        if (ready.current) yt.current?.playVideo();
+      },
+      ready: () => ready.current,
     };
   }, [handleRef]);
 
