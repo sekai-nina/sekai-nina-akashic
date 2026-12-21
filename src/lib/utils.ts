@@ -130,6 +130,17 @@ export const DISCOVERY_CONFIDENCE_LABELS: Record<string, string> = {
   hearsay: "らしい",
 };
 
+/** 坂井新奈辞典の項目の種類 (docs/nina-dictionary-design.md) */
+export const DICTIONARY_KIND_LABELS: Record<string, string> = {
+  coinage: "造語",
+  nickname: "呼び名",
+  greeting: "あいさつ",
+  phrase: "言い回し",
+  symbol: "記号・絵文字",
+  corner: "コーナー",
+  favorite: "好きなもの",
+};
+
 export const ASSET_KIND_LABELS: Record<string, string> = {
   image: "画像",
   video: "動画",

@@ -9,6 +9,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   Activity,
   Archive,
+  BookOpen,
   BarChart3,
   CalendarHeart,
   Clapperboard,
@@ -82,6 +83,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "サイトに出す",
     items: [
       { href: "/discoveries", label: "今日の発見", icon: Lightbulb },
+      { href: "/dictionary", label: "辞典", icon: BookOpen },
       { href: "/announcements", label: "お知らせ", icon: Megaphone },
       { href: "/anniversaries", label: "記念日", icon: CalendarHeart },
       { href: "/places", label: "聖地マップ", icon: MapPin },
