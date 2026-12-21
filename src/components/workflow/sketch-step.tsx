@@ -2,11 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { Check, Crop, Sparkles, X } from "lucide-react";
+import { Check, Crop, Maximize2, Sparkles, X } from "lucide-react";
 import type { SketchCandidate, SketchSourceAsset } from "@/lib/meetgreet/types";
 import type { CropMap, CropRect } from "@/lib/meetgreet/crop";
 import { maxReferencePhotos } from "@/lib/meetgreet/config";
 import { CropEditor } from "./crop-editor";
+import { ImageViewer } from "./image-viewer";
 import { RefUpload } from "./ref-upload";
 import { ownerApiPath, WORKFLOW_OWNER_THIS, type WorkflowOwner } from "./owner";
 
@@ -78,6 +79,8 @@ export function SketchStep({
   const [pending, startTransition] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
   const [cropping, setCropping] = useState<PickItem | null>(null);
+  /** 拡大表示している写真 (viewable の何番目か) */
+  const [viewing, setViewing] = useState<number | null>(null);
 
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [extra, setExtra] = useState(extraPrompt);
@@ -104,6 +107,11 @@ export function SketchStep({
     });
   }, [sourceIds]);
   const overLimit = picked.size > limit;
+  /** 拡大して見られる写真 (画像のあるものだけ) */
+  const viewable = useMemo(
+    () => items.flatMap((a) => (a.url ? [{ id: a.id, url: a.url, title: a.title }] : [])),
+    [items]
+  );
 
   function togglePhoto(id: string) {
     setPicked((s) => {
@@ -263,18 +271,29 @@ export function SketchStep({
                 {a.url && (
                   <button
                     type="button"
+                    onClick={() => setViewing(viewable.findIndex((v) => v.id === a.id))}
+                    aria-label={`${a.title} を拡大`}
+                    title="拡大して見る"
+                    className="absolute bottom-1 left-1 inline-flex h-6 w-6 items-center justify-center rounded bg-white/90 text-slate-600 shadow-sm hover:bg-white"
+                  >
+                    <Maximize2 size={12} aria-hidden />
+                  </button>
+                )}
+                {a.url && (
+                  <button
+                    type="button"
                     onClick={() => setCropping(a)}
                     disabled={pending}
                     aria-label={`${a.title} を切り抜く`}
                     title={crop ? "切り抜き済み（押すと直せます）" : "切り抜く"}
                     className={
-                      "absolute bottom-1 right-1 inline-flex items-center gap-0.5 rounded px-1 py-0.5 text-[10px] shadow-sm disabled:opacity-50 " +
+                      "absolute bottom-1 right-1 inline-flex h-6 min-w-6 items-center justify-center gap-0.5 rounded px-1 text-[10px] shadow-sm disabled:opacity-50 " +
                       (crop
                         ? "bg-emerald-600 text-white hover:bg-emerald-700"
                         : "bg-white/90 text-slate-600 hover:bg-white")
                     }
                   >
-                    <Crop size={10} aria-hidden />
+                    <Crop size={12} aria-hidden />
                     {crop ? "済" : ""}
                   </button>
                 )}
@@ -294,6 +313,9 @@ export function SketchStep({
             );
           })}
         </ul>
+        <p className="mt-1.5 text-[11px] text-slate-500">
+          写真の左下で拡大して見られます。ツーショットは右下の切り抜きで本人だけにしてください（隣の人の髪型や服がスケッチに混ざります）
+        </p>
       </div>
 
       <div className="flex items-start gap-3 rounded-md border border-slate-200 bg-slate-50 p-3">
@@ -336,7 +358,7 @@ export function SketchStep({
           rows={2}
           value={extra}
           onChange={(e) => setExtra(e.target.value)}
-          placeholder="例: 中央はハーフアップ、左右に低めツインテールと帽子ありを置いてほしい"
+          placeholder="例: 中央はハーフアップ、左右に帽子ありと後ろ姿を置いてほしい"
         />
       </div>
 
@@ -411,6 +433,17 @@ export function SketchStep({
           onSave={(rect) => saveCrop(cropping.id, rect)}
           onClear={() => saveCrop(cropping.id, null)}
           onClose={() => setCropping(null)}
+        />
+      )}
+
+      {viewing !== null && viewing >= 0 && (
+        <ImageViewer
+          images={viewable}
+          index={viewing}
+          onIndex={setViewing}
+          onClose={() => setViewing(null)}
+          picked={(id) => picked.has(id)}
+          onToggle={togglePhoto}
         />
       )}
 

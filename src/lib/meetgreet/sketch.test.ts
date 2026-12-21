@@ -67,6 +67,12 @@ describe("buildSketchPrompt", () => {
     expect(out).toContain("中央はツインテールで");
   });
 
+  it("写真に無い髪型を足させない (例にツインテールを挙げない・基準スケッチの髪型を持ち込まない)", () => {
+    expect(SKETCH_PROMPT).not.toContain("ツインテール版");
+    expect(SKETCH_PROMPT).toContain("今回の写真で確認できない髪型を、基準スケッチから持ち込まないでください");
+    expect(SKETCH_PROMPT).toContain("髪型を変えた補助スケッチは作らず");
+  });
+
   it("プロンプトの要となる指示が消えていない", () => {
     // 画像の並び順 (最後が基準スケッチ) と 1.91:1 は実装側が前提にしている。
     // 編集時にうっかり落ちると、生成物が静かに別物になる
