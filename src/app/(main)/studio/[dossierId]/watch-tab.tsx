@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ExternalLink, Loader2, Plus, Quote, RotateCcw, Timer, Trash2, X } from "lucide-react";
+import { ExternalLink, Loader2, Plus, Quote, RotateCcw, Search, Timer, Trash2, X } from "lucide-react";
+import { searchSegments, segmentAt, type CaptionSegment } from "@/lib/video/captions";
 import { formatTime, markExcerpt, parseTime, youtubeTimeUrl } from "@/lib/video/watch";
 import { studioWatchAction, type StudioWatch } from "./actions";
 import type { StudioInsert } from "./materials-pane";
@@ -33,6 +34,7 @@ interface PlayerHandle {
  * 1. 素材・検索の「▶ 見返す」でここに来る。YouTube は埋め込み、Drive の動画は再生用コピーで、作業台を出ずに再生する
  * 2. 言っていた場面で「今の時刻に印」。何と言っていたかを書いておける (印はこの端末に残る)
  * 3. 印から「^[n] を入れる」「引用で入れる」。出典は時刻ごとに分かれ、YouTube なら `&t=754s` の URL が付く
+ * 4. 字幕 (YouTube の字幕・文字起こし) があれば、言葉で場面を探して飛べる。行の「印」で、その時刻と文が印になる
  *
  * コピーが無く Drive の埋め込みで再生するときは、再生位置を読めないので時刻を手で入れる
  */
@@ -100,10 +102,14 @@ export function WatchTab({
     return () => clearInterval(t);
   }, []);
 
-  function addMark(sec: number) {
+  function addMark(sec: number, text = "") {
     const s = Math.max(0, Math.floor(sec));
-    if (marks.some((m) => m.sec === s)) return;
-    saveMarks([...marks, { id: `${s}-${Date.now()}`, sec: s, text: "" }].sort((a, b) => a.sec - b.sec));
+    const same = marks.find((m) => m.sec === s);
+    if (same) {
+      if (text && !same.text.trim()) saveMarks(marks.map((m) => (m.id === same.id ? { ...m, text } : m)));
+      return;
+    }
+    saveMarks([...marks, { id: `${s}-${Date.now()}`, sec: s, text }].sort((a, b) => a.sec - b.sec));
   }
 
   function markNow() {
@@ -213,6 +219,17 @@ export function WatchTab({
       )}
 
       {error && <p className="text-[11px] text-red-700">{error}</p>}
+
+      {info && (
+        <Captions
+          captions={info.captions}
+          now={readsTime ? now : null}
+          onSeek={(sec) => player.current?.seek(sec)}
+          canSeek={readsTime}
+          onMark={(row) => addMark(row.s, row.t)}
+          marked={(row) => marks.some((m) => m.sec === Math.floor(row.s))}
+        />
+      )}
       {info && !info.youtubeId && !info.playbackUrl && info.driveFileId && (
         <p className="text-[11px] text-slate-500">
           作業台で再生できるコピーが無いので Drive で再生しています（Drive の権限が要ります）。
@@ -288,6 +305,107 @@ export function WatchTab({
           {info.youtubeId && <p className="text-[11px] text-slate-400">出典は時刻ごとに分かれ、YouTube の時刻つきの URL が付きます</p>}
         </div>
       )}
+    </div>
+  );
+}
+
+const CAPTION_SOURCE_LABEL = { youtube: "YouTube の字幕", youtube_auto: "YouTube の自動字幕", whisper: "文字起こし" } as const;
+/** 一度に並べる行の上限 (長い配信で数千行になる) */
+const CAPTION_ROWS = 3000;
+
+/** 字幕の行。言葉で探して、行の時刻へ飛ぶ・行を印にする */
+function Captions({
+  captions,
+  now,
+  canSeek,
+  onSeek,
+  onMark,
+  marked,
+}: {
+  captions: Ok["captions"];
+  now: number | null;
+  canSeek: boolean;
+  onSeek: (sec: number) => void;
+  onMark: (row: CaptionSegment) => void;
+  marked: (row: CaptionSegment) => boolean;
+}) {
+  const [query, setQuery] = useState("");
+  const list = useRef<HTMLUListElement>(null);
+  const rows = useMemo(() => captions?.segments ?? [], [captions]);
+  const hits = useMemo(() => searchSegments(rows, query), [rows, query]);
+  const current = now != null ? segmentAt(rows, now) : -1;
+  const shown = hits.slice(0, CAPTION_ROWS);
+
+  // 流れている行を見えるところへ (行を勝手に動かさず、押したときだけ)
+  function toCurrent() {
+    setQuery("");
+    requestAnimationFrame(() => {
+      const el = list.current?.querySelector<HTMLElement>(`[data-row="${current}"]`);
+      if (el && list.current) list.current.scrollTop = el.offsetTop - 40;
+    });
+  }
+
+  if (!captions || rows.length === 0) {
+    return <p className="text-[11px] text-slate-400">字幕はまだありません（言葉で場面を探すには字幕が要ります）</p>;
+  }
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center gap-1.5">
+        <span className="shrink-0 text-[11px] font-medium text-slate-600">字幕</span>
+        <span className="shrink-0 text-[10px] text-slate-400">{CAPTION_SOURCE_LABEL[captions.source]}</span>
+        <label className="ml-auto flex min-w-0 flex-1 items-center gap-1 rounded border border-slate-300 bg-white px-1.5">
+          <Search size={11} className="shrink-0 text-slate-400" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="言っていた言葉で探す"
+            aria-label="字幕を探す"
+            className="h-7 min-w-0 flex-1 bg-transparent text-[11px] outline-none"
+          />
+        </label>
+      </div>
+      <div className="flex items-center gap-2 text-[10px] text-slate-400">
+        <span>
+          {query.trim() ? `${hits.length} 行` : `${rows.length} 行`}
+          {hits.length > CAPTION_ROWS ? `（先頭の ${CAPTION_ROWS} 行）` : ""}
+        </span>
+        {current >= 0 && (
+          <button type="button" onClick={toCurrent} className="ml-auto rounded px-1 text-indigo-600 hover:bg-indigo-50">
+            今の行へ（{formatTime(rows[current].s)}）
+          </button>
+        )}
+      </div>
+      <ul ref={list} className="relative max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white text-xs">
+        {shown.map((i) => {
+          const row = rows[i];
+          const on = i === current;
+          return (
+            <li key={i} data-row={i} className={`flex items-start gap-1.5 border-b border-slate-100 px-1.5 py-1 last:border-0 ${on ? "bg-amber-50" : ""}`}>
+              <button
+                type="button"
+                onClick={() => onSeek(row.s)}
+                disabled={!canSeek}
+                title="ここから再生"
+                className="shrink-0 rounded px-1 py-0.5 font-semibold tabular-nums text-indigo-700 hover:bg-indigo-50 disabled:text-slate-500"
+              >
+                {formatTime(row.s)}
+              </button>
+              <span className="min-w-0 flex-1 py-0.5 leading-snug text-slate-700">{row.t}</span>
+              <button
+                type="button"
+                onClick={() => onMark(row)}
+                disabled={marked(row)}
+                aria-label={`${formatTime(row.s)} の行を印にする`}
+                className="shrink-0 rounded border border-slate-300 px-1.5 py-0.5 text-[10px] text-slate-600 hover:bg-slate-50 disabled:border-transparent disabled:text-emerald-600"
+              >
+                {marked(row) ? "印済" : "印"}
+              </button>
+            </li>
+          );
+        })}
+        {shown.length === 0 && <li className="px-2 py-3 text-center text-[11px] text-slate-400">見つかりません</li>}
+      </ul>
+      {captions.source !== "youtube" && <p className="text-[10px] text-slate-400">自動の字幕は聞き違いがあります。引用にするときは再生して確かめてください</p>}
     </div>
   );
 }

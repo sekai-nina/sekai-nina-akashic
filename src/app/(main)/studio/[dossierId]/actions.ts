@@ -16,6 +16,7 @@ import { WorkflowInputError } from "@/lib/domain/article-workflow";
 import { withClearance, withSession } from "@/lib/db";
 import { signPlaybackUrl } from "@/lib/r2/videos";
 import { youtubeId } from "@/lib/video/watch";
+import { readSegments, type CaptionSegment } from "@/lib/video/captions";
 import { loadDossierForArticle, shapeDossierMaterials } from "@/lib/domain/dossier-materials";
 import { blogLabel, classifyMaterials, normalizeTweetUrl, quotedBlogs } from "@/lib/article-workflow/render";
 import { listTweets } from "@/lib/domain/repo";
@@ -322,6 +323,8 @@ export type StudioWatch =
       playbackUrl: string | null;
       /** Google Drive のファイル ID (コピーが無いときの埋め込み。時刻は手で入れる) */
       driveFileId: string | null;
+      /** 時刻つきの字幕 (YouTube の字幕・文字起こし)。まだ無ければ null */
+      captions: { source: "youtube" | "youtube_auto" | "whisper"; segments: CaptionSegment[] } | null;
     }
   | { ok: false; error: string };
 
@@ -344,6 +347,7 @@ export async function studioWatchAction(assetId: string): Promise<StudioWatch> {
         storageProvider: true,
         storageKey: true,
         sourceRecords: { where: { url: { contains: "youtu" } }, select: { url: true }, take: 5 },
+        videoCaption: { select: { source: true, segments: true, error: true } },
       },
     })
   );
@@ -361,5 +365,9 @@ export async function studioWatchAction(assetId: string): Promise<StudioWatch> {
     youtubeId: yt,
     playbackUrl,
     driveFileId,
+    captions:
+      asset.videoCaption && !asset.videoCaption.error
+        ? { source: asset.videoCaption.source, segments: readSegments(asset.videoCaption.segments) }
+        : null,
   };
 }
