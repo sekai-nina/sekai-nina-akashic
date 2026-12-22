@@ -1,26 +1,24 @@
 name: PR を Discord に流す
 
-# PR を作った・下書きを外したとき (2 行) とマージしたとき (1 行) に #akashic へ投稿する。
+# PR を作った・下書きを外したとき (2 行) に #akashic へ投稿する。マージは流さない (2026-12-22 オーナー確定)。
 # 開発の流れをそのまま見えるようにするためのもので、CI の結果は載せない。
 # 本文はリンク先で読めるので載せない (Discord には折りたたみが無く、載せると流れが追えなくなる)
 on:
   pull_request:
-    types: [opened, ready_for_review, closed]
+    types: [opened, ready_for_review]
 
 jobs:
   notify:
-    # 下書きの作成は流さない (下書きを外したときに流す)。閉じたのはマージだけ流す
+    # 下書きの作成は流さない (下書きを外したときに流す)
     if: >-
       (github.event.action == 'opened' && !github.event.pull_request.draft) ||
-      github.event.action == 'ready_for_review' ||
-      (github.event.action == 'closed' && github.event.pull_request.merged)
+      github.event.action == 'ready_for_review'
     runs-on: ubuntu-latest
     steps:
       - name: Discord 通知
         env:
           # fork からの PR には secrets が渡らないので空になる (= 何もしない)
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          ACTION: ${{ github.event.action }}
           TITLE: ${{ github.event.pull_request.title }}
           NUMBER: ${{ github.event.pull_request.number }}
           URL: ${{ github.event.pull_request.html_url }}
@@ -35,15 +33,11 @@ jobs:
           fi
           # URL を <> で包むとリンクのプレビュー (= 埋め込み) が付かない
           jq -n \
-            --arg action "$ACTION" --arg title "$TITLE" --arg number "$NUMBER" --arg url "$URL" \
+            --arg title "$TITLE" --arg number "$NUMBER" --arg url "$URL" \
             --arg author "$AUTHOR" --arg head "$HEAD" \
             --arg diff "+${ADDITIONS} / -${DELETIONS}" \
             '("[#" + $number + " " + ($title | gsub("\\]"; "\\]")) + "](<" + $url + ">)") as $link
             | {
                 username: "akashic PR",
-                content: (
-                  if $action == "closed" then "🟣 マージ: " + $link
-                  else "🟢 " + $link + "\n" + $author + " · `" + $head + "` · " + $diff
-                  end
-                )
+                content: ("🟢 " + $link + "\n" + $author + " · `" + $head + "` · " + $diff)
               }' | curl -sf -H "Content-Type: application/json" -d @- "$DISCORD_WEBHOOK_URL"
