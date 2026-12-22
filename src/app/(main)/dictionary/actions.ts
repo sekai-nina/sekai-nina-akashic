@@ -6,8 +6,10 @@ import type { DictionaryKind } from "@prisma/client";
 import { requireRole } from "@/lib/auth/require-role";
 import {
   DictionaryInputError,
+  addTerm,
   adoptCandidate,
   deleteEntry,
+  previewTerm,
   saveEntry,
   searchVideoCaptions,
   setCandidateStatus,
@@ -128,6 +130,30 @@ export async function deleteEntryAction(id: string) {
     await deleteEntry(user, id);
     revalidatePath("/dictionary");
     return { ok: true as const };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** 語を本人のブログ・トークで数える (一覧の「語を足す」。字幕は数えない) */
+export async function previewTermAction(term: string) {
+  const user = await requireMember();
+  if (typeof term !== "string") return { ok: false as const, error: "語が正しくありません" };
+  try {
+    return { ok: true as const, preview: await previewTerm(user.clearance, term) };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** 候補に無い語を項目にする。返り値の id で編集画面へ */
+export async function addTermAction(term: string) {
+  const user = await requireMember();
+  if (typeof term !== "string") return { ok: false as const, error: "語が正しくありません" };
+  try {
+    const entryId = await addTerm(user, term);
+    revalidatePath("/dictionary");
+    return { ok: true as const, entryId };
   } catch (e) {
     return fail(e);
   }
