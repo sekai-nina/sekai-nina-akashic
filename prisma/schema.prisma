@@ -2539,13 +2539,20 @@ model DictionaryExample {
   id        String          @id @default(cuid())
   entryId   String
   entry     DictionaryEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
-  assetId   String
-  asset     Asset           @relation(fields: [assetId], references: [id], onDelete: Cascade)
-  /// 抜き出した文 (前後を少し)
+  /// 本人の文・字幕から選んだ使用例のアセット。手で足した使用例 (manual) は空のことがある
+  assetId   String?
+  asset     Asset?          @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  /// 抜き出した文 (前後を少し)。手で足した使用例は「そこで言ったこと」・ひとこと
   text      String
   at        DateTime?
   /// 動画の時刻 (秒)。字幕から足したときだけ
   sec       Int?
+  /// 手で足した使用例 (動画の URL と時刻・その他の出典)。回数には入れない
+  manual    Boolean         @default(false)
+  /// 手で足した使用例の出典の名前 (動画の題・ラジオの番組名など)
+  source    String?
+  /// 手で足した使用例の URL (動画は時刻なしの URL。時刻は sec)
+  url       String?
   sortOrder Int             @default(0)
   createdAt DateTime        @default(now())
 
