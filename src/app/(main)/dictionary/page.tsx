@@ -55,7 +55,7 @@ export default async function DictionaryPage({ searchParams }: { searchParams: P
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-sm">
           {TABS.map(([t, label]) => {
-            const n = t === "entries" ? counts.adopted : counts[t];
+            const n = counts[t];
             return (
               <Link
                 key={t}
