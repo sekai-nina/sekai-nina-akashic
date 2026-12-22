@@ -88,9 +88,12 @@ export async function listCandidates(clearance: string, status: WordCandidateSta
   }));
 }
 
-export async function countCandidates(clearance: string): Promise<Record<WordCandidateStatus, number>> {
-  const rows = await withClearance(clearance, (tx) => tx.wordCandidate.groupBy({ by: ["status"], _count: { _all: true } }));
-  const out: Record<WordCandidateStatus, number> = { pending: 0, later: 0, adopted: 0, dismissed: 0 };
+/** 候補の状態ごとの数と、項目の数 (候補を通さず「語を足す」で作った項目も入る)。どちらも数百行の小さな表 */
+export async function countCandidates(clearance: string): Promise<Record<WordCandidateStatus, number> & { entries: number }> {
+  const [rows, entries] = await withClearance(clearance, (tx) =>
+    Promise.all([tx.wordCandidate.groupBy({ by: ["status"], _count: { _all: true } }), tx.dictionaryEntry.count()]),
+  );
+  const out = { pending: 0, later: 0, adopted: 0, dismissed: 0, entries };
   for (const r of rows) out[r.status] = r._count._all;
   return out;
 }
