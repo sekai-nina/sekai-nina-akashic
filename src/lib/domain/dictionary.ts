@@ -20,6 +20,7 @@ import { compilePattern, escapeRegExp, kataToHira, type CorpusDoc, type Dictiona
 import { captionHits, captionExampleText } from "@/lib/dictionary/captions";
 import { readSegments } from "@/lib/video/captions";
 import { youtubeId, youtubeTimeUrl } from "@/lib/video/watch";
+import { countEntry, type Occurrence } from "@/lib/dictionary/count";
 import { logAudit } from "./audit";
 import { loadNinaCorpus, readStats, recountEntries, type EntryStats } from "./dictionary-corpus";
 
@@ -109,6 +110,107 @@ export async function setCandidateStatus(user: Actor, id: string, status: Exclud
       data: { status, decidedById: status === "pending" ? null : user.id, decidedAt: status === "pending" ? null : new Date() },
     }),
   );
+}
+
+// ---------------------------------------------------------------------------
+// 候補に無い語を足す (一覧の「語を足す」)
+// ---------------------------------------------------------------------------
+
+export const MAX_TERM_LENGTH = 40;
+
+export interface TermPreview {
+  term: string;
+  total: number;
+  docCount: number;
+  bySource: Partial<Record<DictionarySource, number>>;
+  monthly: Record<string, number>;
+  first: Occurrence | null;
+  lastAt: string | null;
+  /** はじめて・まんなか・さいご */
+  examples: Occurrence[];
+  /** もう項目にある (見出し語が同じ) */
+  entryId: string | null;
+  /** もう候補にある (状態を問わず。採った候補は entryId の方で案内する) */
+  candidate: { id: string; status: WordCandidateStatus } | null;
+}
+
+function normalizeTerm(term: string): string {
+  const t = term.normalize("NFC").trim();
+  if (!t) throw new DictionaryInputError("語を入れてください");
+  if (t.length > MAX_TERM_LENGTH) throw new DictionaryInputError(`語は ${MAX_TERM_LENGTH} 字までです`);
+  return t;
+}
+
+/** 語を本人のブログ・トークで数える (動画の字幕は数えない)。もう項目・候補にあれば、それも返す */
+export async function previewTerm(clearance: string, term: string): Promise<TermPreview> {
+  const t = normalizeTerm(term);
+  const [corpus, found] = await Promise.all([
+    getCorpusCached(),
+    withClearance(clearance, async (tx) => {
+      const [entry, cand] = await Promise.all([
+        tx.dictionaryEntry.findUnique({ where: { headword: t }, select: { id: true } }),
+        tx.wordCandidate.findUnique({ where: { term: t }, select: { id: true, status: true, entryId: true } }),
+      ]);
+      return { entryId: entry?.id ?? cand?.entryId ?? null, candidate: cand ? { id: cand.id, status: cand.status } : null };
+    }),
+  ]);
+  const c = countEntry([escapeRegExp(t)], corpus);
+  const occ = c.occurrences;
+  const picks = occ.length ? [...new Set([0, Math.floor(occ.length / 2), occ.length - 1])].map((i) => occ[i]) : [];
+  return {
+    term: t,
+    total: c.total,
+    docCount: c.docCount,
+    bySource: c.bySource,
+    monthly: c.monthly,
+    first: c.first,
+    lastAt: c.lastAt,
+    examples: picks,
+    ...found,
+  };
+}
+
+/**
+ * 候補に無い語を項目にする。本人が 1 回も使っていなければ足さない (辞典は本人が使った語だけ)。
+ * もう項目にあればその id、候補にあれば候補を採る。返り値は項目の id
+ */
+export async function addTerm(user: Actor, term: string): Promise<string> {
+  const p = await previewTerm(user.clearance, term);
+  if (p.entryId) return p.entryId;
+  if (p.candidate) return adoptCandidate(user, p.candidate.id);
+  if (p.total === 0) throw new DictionaryInputError(`「${p.term}」は本人が使った記録がありません (ブログ・トーク 0 回)。辞典は本人が使った語だけです`);
+  const stats: EntryStats = {
+    total: p.total,
+    docCount: p.docCount,
+    bySource: p.bySource,
+    monthly: p.monthly,
+    lastAt: p.lastAt,
+    first: p.first,
+    occurrences: p.examples,
+    articles: [],
+  };
+  const entry = await withClearance(user.clearance, (tx) =>
+    tx.dictionaryEntry.create({
+      data: {
+        shortId: generateShortId(),
+        headword: p.term,
+        reading: /^[\p{sc=Hiragana}\p{sc=Katakana}ー]+$/u.test(p.term) ? kataToHira(p.term) : "",
+        kind: /[\p{L}\p{N}]/u.test(p.term) ? "phrase" : "symbol",
+        patterns: [escapeRegExp(p.term)],
+        stats: stats as unknown as Prisma.InputJsonValue,
+        statsAt: new Date(),
+        firstAssetId: p.first?.assetId ?? null,
+        firstAt: p.first?.at ? new Date(p.first.at) : null,
+        createdById: user.id,
+        updatedById: user.id,
+      },
+      select: { id: true },
+    }),
+  );
+  await logAudit({ actorId: user.id, action: "dictionary.add", targetType: "DictionaryEntry", targetId: entry.id });
+  // 見つかった使用例 (最大 300) と記事は、応答のあとで数え直して入れる
+  recountLater(entry.id);
+  return entry.id;
 }
 
 /** 採る: 候補から項目の下書きを作り、すぐ数える。返り値は項目の id */

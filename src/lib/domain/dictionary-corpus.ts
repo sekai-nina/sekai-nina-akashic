@@ -79,11 +79,17 @@ export async function loadOtherCorpus(): Promise<OtherDoc[]> {
  * - 前の回の pending で今回出なかった語は消す (あとで・外した・採ったものは残す)
  */
 export async function saveCandidates(cands: Candidate[], now = new Date()): Promise<{ created: number; updated: number; removed: number }> {
-  const existing = await prismaInternal.wordCandidate.findMany({ select: { term: true, status: true } });
+  const [existing, entries] = await Promise.all([
+    prismaInternal.wordCandidate.findMany({ select: { term: true, status: true } }),
+    prismaInternal.dictionaryEntry.findMany({ select: { headword: true } }),
+  ]);
   const known = new Map(existing.map((e) => [e.term, e.status]));
+  // 一覧の「語を足す」で候補を通さずに項目にした語は、候補に出し直さない
+  const headwords = new Set(entries.map((e) => e.headword));
   let created = 0;
   let updated = 0;
   for (const c of cands) {
+    if (headwords.has(c.term) && !known.has(c.term)) continue;
     const data = {
       pattern: c.pattern,
       score: c.score,

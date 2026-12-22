@@ -5,6 +5,7 @@ import type { WordCandidateStatus } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { countCandidates, listCandidates, listEntries } from "@/lib/domain/dictionary";
 import { DICTIONARY_KIND_LABELS, formatDate } from "@/lib/utils";
+import { AddTerm } from "./add-term";
 import { CandidateReview } from "./candidate-review";
 import { RestoreButton } from "./restore-button";
 
@@ -68,6 +69,8 @@ export default async function DictionaryPage({ searchParams }: { searchParams: P
           })}
         </div>
         {computedAt && tab !== "entries" && <span className="text-xs text-slate-500">候補を出した日 {formatDate(computedAt)}</span>}
+        {/* 語を足す: 欄はこの行の右端、調べた結果は行の下いっぱいに出る */}
+        {canEdit && <AddTerm canEdit={canEdit} />}
       </div>
 
       {(tab === "pending" || tab === "later") &&
