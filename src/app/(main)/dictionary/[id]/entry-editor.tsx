@@ -8,7 +8,8 @@ import { DICTIONARY_SOURCE_LABELS, type DictionarySource } from "@/lib/dictionar
 import type { ChosenExample, EntryStats } from "@/lib/domain/dictionary";
 import { formatTime } from "@/lib/video/watch";
 import { DICTIONARY_KIND_LABELS, formatDate } from "@/lib/utils";
-import { deleteEntryAction, recountEntryAction, saveEntryAction, toggleExampleAction } from "../actions";
+import { deleteEntryAction, recountEntryAction, removeExampleAction, saveEntryAction, toggleExampleAction } from "../actions";
+import { ManualExampleForm } from "./manual-example-form";
 import { MonthlyBars } from "../monthly-bars";
 import { VideoCaptionSearch } from "./video-caption-search";
 
@@ -26,10 +27,12 @@ interface EntryProps {
   firstAt: string | null;
   statsAt: string | null;
   examples: ChosenExample[];
+  /** はじめて (手で足した使用例の日付が数えた最初より前ならそちら) */
+  first: { at: string; manual: boolean; title: string } | null;
 }
 
 const OCC_PAGE = 30;
-const keyOf = (o: { assetId: string; text: string }) => `${o.assetId}\n${o.text}`;
+const keyOf = (o: { assetId: string | null; text: string }) => `${o.assetId ?? ""}\n${o.text}`;
 
 export function EntryEditor({
   entry,
@@ -150,21 +153,24 @@ export function EntryEditor({
           </label>
 
           <div>
-            <span className="mb-1 block text-xs text-slate-500">選んだ使用例 (サイトに出るのはブログと動画。トークは出ません)</span>
+            <span className="mb-1 block text-xs text-slate-500">選んだ使用例 (サイトに出るのはブログ・動画・その他。トークは出ません。「手で」は回数に入りません)</span>
             {entry.examples.length === 0 ? (
-              <p className="text-xs text-slate-400">まだありません。右の「例に選ぶ」「使用例に足す」で足します</p>
+              <p className="text-xs text-slate-400">まだありません。右の「例に選ぶ」「使用例に足す」か、下の「使用例を手で足す」で足します</p>
             ) : (
               <ul className="divide-y divide-slate-100">
                 {entry.examples.map((x) => (
-                  <li key={keyOf(x)} className="flex items-start gap-2 py-1.5">
+                  <li key={x.id} className="flex items-start gap-2 py-1.5">
                     <ExampleBadge x={x} />
                     <span className="shrink-0 text-xs text-slate-500">{x.at ? formatDate(x.at) : ""}</span>
-                    <span className="min-w-0 flex-1 break-all text-slate-800">{x.text}</span>
+                    <span className="min-w-0 flex-1 break-all text-slate-800">
+                      {x.manual && x.title && <span className="mr-1 text-xs text-slate-500">{x.title}:</span>}
+                      {x.text}
+                    </span>
                     {canEdit && (
                       <button
                         type="button"
                         disabled={pending}
-                        onClick={() => run(() => toggleExampleAction(entry.id, { assetId: x.assetId, text: x.text, at: x.at }, false), "例から外しました")}
+                        onClick={() => run(() => removeExampleAction(entry.id, x.id), "例から外しました")}
                         className="shrink-0 rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50"
                       >
                         外す
@@ -175,6 +181,8 @@ export function EntryEditor({
               </ul>
             )}
           </div>
+
+          {canEdit && <ManualExampleForm entryId={entry.id} />}
 
           {canEdit && (
             <div className="flex flex-wrap gap-2 pt-2">
@@ -254,8 +262,12 @@ export function EntryEditor({
             </div>
             <div>
               <dt className="text-xs text-slate-500">はじめて</dt>
-              <dd className="font-medium">{entry.firstAt ? formatDate(entry.firstAt) : "—"}</dd>
-              {stats.first && <dd className="text-xs text-slate-500">{DICTIONARY_SOURCE_LABELS[stats.first.src]}</dd>}
+              <dd className="font-medium">{entry.first ? formatDate(entry.first.at) : "—"}</dd>
+              {entry.first?.manual ? (
+                <dd className="text-xs text-amber-700">手で足した使用例{entry.first.title ? ` (${entry.first.title})` : ""}</dd>
+              ) : (
+                stats.first && <dd className="text-xs text-slate-500">{DICTIONARY_SOURCE_LABELS[stats.first.src]}</dd>
+              )}
             </div>
             <div>
               <dt className="text-xs text-slate-500">さいご</dt>
@@ -353,11 +365,28 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 }
 
 function ExampleBadge({ x }: { x: ChosenExample }) {
+  const hand = x.manual ? <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-700">手で</span> : null;
   if (x.kind === "video")
     return (
-      <a href={x.url ?? undefined} target="_blank" rel="noreferrer" className="shrink-0 rounded bg-rose-50 px-1.5 py-0.5 text-[11px] text-rose-700 hover:underline">
-        動画 ▶ {formatTime(x.sec ?? 0)}
-      </a>
+      <>
+        {hand}
+        <a href={x.url ?? undefined} target="_blank" rel="noreferrer" className="shrink-0 rounded bg-rose-50 px-1.5 py-0.5 text-[11px] text-rose-700 hover:underline">
+          動画 ▶ {formatTime(x.sec ?? 0)}
+        </a>
+      </>
+    );
+  if (x.kind === "other")
+    return (
+      <>
+        {hand}
+        {x.url ? (
+          <a href={x.url} target="_blank" rel="noreferrer" className="shrink-0 rounded bg-violet-50 px-1.5 py-0.5 text-[11px] text-violet-700 hover:underline">
+            その他 ↗
+          </a>
+        ) : (
+          <span className="shrink-0 rounded bg-violet-50 px-1.5 py-0.5 text-[11px] text-violet-700">その他</span>
+        )}
+      </>
     );
   if (x.kind === "blog") return <span className="shrink-0 rounded bg-sky-50 px-1.5 py-0.5 text-[11px] text-sky-700">ブログ</span>;
   return <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">トーク (出ない)</span>;

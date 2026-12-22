@@ -44,6 +44,7 @@ export default async function DictionaryEntryPage({ params }: { params: Promise<
           firstAt: entry.firstAt?.toISOString() ?? null,
           statsAt: entry.statsAt?.toISOString() ?? null,
           examples: entry.examples,
+          first: entry.first,
         }}
         stats={entry.stats}
         others={entry.others}

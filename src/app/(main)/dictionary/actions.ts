@@ -6,10 +6,12 @@ import type { DictionaryKind } from "@prisma/client";
 import { requireRole } from "@/lib/auth/require-role";
 import {
   DictionaryInputError,
+  addManualExample,
   addTerm,
   adoptCandidate,
   deleteEntry,
   previewTerm,
+  removeExample,
   saveEntry,
   searchVideoCaptions,
   setCandidateStatus,
@@ -17,6 +19,7 @@ import {
 } from "@/lib/domain/dictionary";
 import { recountEntries } from "@/lib/domain/dictionary-corpus";
 import { formatZodError } from "@/lib/zod-error";
+import { parseTime } from "@/lib/video/watch";
 
 const requireMember = () => requireRole(["admin", "member"]);
 
@@ -104,6 +107,50 @@ export async function toggleExampleAction(entryId: string, occ: unknown, on: boo
   if (!parsed.success) return { ok: false as const, error: formatZodError(parsed.error) };
   try {
     await toggleExample(user, entryId, parsed.data, on);
+    revalidatePath(`/dictionary/${entryId}`);
+    return { ok: true as const };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+const ManualSchema = z.object({
+  type: z.enum(["video", "other"]),
+  url: z.string().max(2000).nullable(),
+  time: z.string().max(20).nullable(),
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "日付は YYYY-MM-DD で入れてください")
+    .nullable(),
+  source: z.string().max(200),
+  text: z.string().max(1000),
+});
+
+/** 使用例を手で足す (動画の URL と時刻・その他の出典)。回数には入らない */
+export async function addManualExampleAction(entryId: string, input: unknown) {
+  const user = await requireMember();
+  const parsed = ManualSchema.safeParse(input);
+  if (!parsed.success) return { ok: false as const, error: formatZodError(parsed.error) };
+  const { time, ...rest } = parsed.data;
+  let sec: number | null = null;
+  if (rest.type === "video") {
+    sec = time?.trim() ? parseTime(time.trim()) : null;
+    if (sec == null) return { ok: false as const, error: "時刻は m:ss (または h:mm:ss) で入れてください" };
+  }
+  try {
+    await addManualExample(user, entryId, { ...rest, sec });
+    revalidatePath(`/dictionary/${entryId}`);
+    return { ok: true as const };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** 選んだ使用例を 1 つ外す */
+export async function removeExampleAction(entryId: string, exampleId: string) {
+  const user = await requireMember();
+  try {
+    await removeExample(user, entryId, exampleId);
     revalidatePath(`/dictionary/${entryId}`);
     return { ok: true as const };
   } catch (e) {

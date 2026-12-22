@@ -100,9 +100,14 @@ function Preview({ p, canEdit, pending, onAdd, onClose }: { p: TermPreview; canE
     return (
       <div className="space-y-2">
         {head}
-        <p className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-rose-800">
-          <b>「{p.term}」は本人が使った記録がありません</b> (ブログ・トーク 0 回)。辞典は本人が使った語だけなので足せません。表記を変えて調べ直してください。
+        <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">
+          <b>「{p.term}」は Akashic の文 (ブログ・トーク) には見つかりませんでした</b> (0 回)。動画など文字になっていないところで使っていれば、項目にしてから使用例を手で足せます。表記ゆれなら、表記を変えて調べ直してください。
         </p>
+        {canEdit && (
+          <button type="button" onClick={onAdd} disabled={pending} className="rounded-lg bg-teal-600 px-4 py-2 font-medium text-white hover:bg-teal-700 disabled:opacity-50">
+            {pending ? "作っています…" : p.candidate ? "この候補を採る" : "項目にする"}
+          </button>
+        )}
       </div>
     );
 
