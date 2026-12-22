@@ -13,6 +13,6 @@ export async function GET(request: Request) {
   const auth = await requireApiAuth(request, "read");
   if (auth instanceof NextResponse) return auth;
   const entries = await listPublicEntries(auth.clearance);
-  const items = entries.map((e) => ({ ...e, kindLabel: DICTIONARY_KIND_LABELS[e.kind], frequency: frequencyLevel(e.stats.total) }));
+  const items = entries.map((e) => ({ ...e, kindLabel: DICTIONARY_KIND_LABELS[e.kind], frequency: e.stats.total > 0 ? frequencyLevel(e.stats.total) : 0 }));
   return NextResponse.json({ items, total: items.length });
 }

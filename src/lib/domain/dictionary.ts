@@ -21,6 +21,7 @@ import { captionHits, captionExampleText } from "@/lib/dictionary/captions";
 import { readSegments } from "@/lib/video/captions";
 import { youtubeId, youtubeTimeUrl } from "@/lib/video/watch";
 import { countEntry, type Occurrence } from "@/lib/dictionary/count";
+import { earliestManual, normalizeManualUrl } from "@/lib/dictionary/manual";
 import { logAudit } from "./audit";
 import { loadNinaCorpus, readStats, recountEntries, type EntryStats } from "./dictionary-corpus";
 
@@ -174,14 +175,14 @@ export async function previewTerm(clearance: string, term: string): Promise<Term
 }
 
 /**
- * 候補に無い語を項目にする。本人が 1 回も使っていなければ足さない (辞典は本人が使った語だけ)。
- * もう項目にあればその id、候補にあれば候補を採る。返り値は項目の id
+ * 候補に無い語を項目にする。もう項目にあればその id、候補にあれば候補を採る。返り値は項目の id。
+ * 本人の文 (ブログ・トーク) に 0 回でも足せる: 動画など文字になっていないところで使っていれば、
+ * 使用例を手で足す (オーナー 2026-12-23)。回数は 0 のまま
  */
 export async function addTerm(user: Actor, term: string): Promise<string> {
   const p = await previewTerm(user.clearance, term);
   if (p.entryId) return p.entryId;
   if (p.candidate) return adoptCandidate(user, p.candidate.id);
-  if (p.total === 0) throw new DictionaryInputError(`「${p.term}」は本人が使った記録がありません (ブログ・トーク 0 回)。辞典は本人が使った語だけです`);
   const stats: EntryStats = {
     total: p.total,
     docCount: p.docCount,
@@ -338,41 +339,64 @@ export async function getEntry(clearance: string, id: string) {
       tx.dictionaryEntry.findMany({ where: { id: { not: id } }, select: { id: true, headword: true }, orderBy: { headword: "asc" } }),
       exampleSources(tx, e.examples.map((x) => x.assetId)),
     ]);
-    const examples: ChosenExample[] = e.examples.map((x) => {
-      const src = sources.get(x.assetId);
-      const kind = x.sec != null && src?.youtube ? "video" : src?.blog ? "blog" : "talk";
-      return {
-        assetId: x.assetId,
-        text: x.text,
-        at: x.at?.toISOString() ?? null,
-        sec: x.sec,
-        kind,
-        title: src?.title ?? "",
-        url: kind === "video" && src?.youtube ? youtubeTimeUrl(src.youtube, x.sec ?? 0) : kind === "blog" ? (src?.blog ?? null) : null,
-      };
-    });
-    return { ...e, examples, stats: readStats(e.stats), others };
+    const examples: ChosenExample[] = e.examples.map((x) => ({
+      id: x.id,
+      assetId: x.assetId,
+      text: x.text,
+      at: x.at?.toISOString() ?? null,
+      ...describeExample(x, sources),
+    }));
+    const manualFirst = earliestManual(e.firstAt, e.examples);
+    const first = manualFirst
+      ? { at: manualFirst.at!.toISOString(), manual: true, title: manualFirst.source ?? "" }
+      : e.firstAt
+        ? { at: e.firstAt.toISOString(), manual: false, title: "" }
+        : null;
+    return { ...e, examples, first, stats: readStats(e.stats), others };
   });
 }
 
 /** 選んだ使用例 (編集画面の「選んだ使用例」)。トークのものはサイトに出ない */
 export interface ChosenExample {
-  assetId: string;
+  id: string;
+  assetId: string | null;
   text: string;
   at: string | null;
   sec: number | null;
-  kind: "blog" | "video" | "talk";
+  /** blog / video / other はサイトに出る (other は手で足したその他の出典)。talk は出ない */
+  kind: "blog" | "video" | "talk" | "other";
+  /** 手で足した使用例 (回数には入らない) */
+  manual: boolean;
   title: string;
   url: string | null;
+}
+
+type ExampleRow = { assetId: string | null; sec: number | null; manual: boolean; source: string | null; url: string | null };
+type ExampleSources = Map<string, { title: string; blog: string | null; youtube: string | null }>;
+
+/** 使用例の種類・題・URL。動画の URL はその時刻から始まるもの (YouTube なら &t=) */
+function describeExample(x: ExampleRow, sources: ExampleSources): Pick<ChosenExample, "kind" | "manual" | "title" | "url" | "sec"> {
+  if (x.manual) {
+    if (x.url && x.sec != null) {
+      const yt = youtubeId(x.url);
+      return { kind: "video", manual: true, title: x.source ?? "", url: yt ? youtubeTimeUrl(yt, x.sec) : x.url, sec: x.sec };
+    }
+    return { kind: "other", manual: true, title: x.source ?? "", url: x.url, sec: null };
+  }
+  const src = x.assetId ? sources.get(x.assetId) : undefined;
+  if (x.sec != null && src?.youtube) return { kind: "video", manual: false, title: src.title, url: youtubeTimeUrl(src.youtube, x.sec), sec: x.sec };
+  if (src?.blog) return { kind: "blog", manual: false, title: src.title, url: src.blog, sec: null };
+  return { kind: "talk", manual: false, title: src?.title ?? "", url: null, sec: x.sec };
 }
 
 type Tx = Parameters<Parameters<typeof withClearance>[1]>[0];
 
 /** アセット → タイトル・公式ブログの URL・YouTube の動画 ID (使用例がどこのものか) */
-async function exampleSources(tx: Tx, assetIds: string[]): Promise<Map<string, { title: string; blog: string | null; youtube: string | null }>> {
-  if (assetIds.length === 0) return new Map();
+async function exampleSources(tx: Tx, assetIds: (string | null)[]): Promise<ExampleSources> {
+  const ids = [...new Set(assetIds.filter((a): a is string => !!a))];
+  if (ids.length === 0) return new Map();
   const rows = await tx.asset.findMany({
-    where: { id: { in: [...new Set(assetIds)] } },
+    where: { id: { in: ids } },
     select: {
       id: true,
       title: true,
@@ -517,6 +541,59 @@ export async function toggleExample(
   });
 }
 
+export interface ManualExampleInput {
+  /** video: 動画の URL と時刻 / other: 出典の名前・日付・URL (任意)・ひとこと */
+  type: "video" | "other";
+  url: string | null;
+  sec: number | null;
+  /** YYYY-MM-DD (JST)。任意 */
+  date: string | null;
+  source: string;
+  text: string;
+}
+
+/** 使用例を手で足す (Akashic の文に無いもの)。回数には入れない */
+export async function addManualExample(user: Actor, entryId: string, input: ManualExampleInput): Promise<void> {
+  let url: string | null;
+  try {
+    url = normalizeManualUrl(input.url, input.type);
+  } catch (e) {
+    throw new DictionaryInputError(e instanceof Error ? e.message : String(e));
+  }
+  if (input.type === "video") {
+    if (!url) throw new DictionaryInputError("動画の URL を入れてください");
+    if (input.sec == null || input.sec < 0) throw new DictionaryInputError("時刻 (m:ss) を入れてください");
+  }
+  const source = input.source.trim();
+  if (input.type === "other" && !source) throw new DictionaryInputError("出典の名前を入れてください");
+  const text = input.text.trim();
+  if (!text) throw new DictionaryInputError(input.type === "video" ? "そこで言ったことを入れてください" : "ひとことを入れてください");
+  const at = input.date ? new Date(`${input.date}T00:00:00+09:00`) : null;
+  if (at && Number.isNaN(at.getTime())) throw new DictionaryInputError("日付が読めません");
+  await withClearance(user.clearance, async (tx) => {
+    const last = await tx.dictionaryExample.aggregate({ where: { entryId }, _max: { sortOrder: true } });
+    await tx.dictionaryExample.create({
+      data: {
+        entryId,
+        assetId: null,
+        manual: true,
+        text,
+        source: source || null,
+        url,
+        sec: input.type === "video" ? input.sec : null,
+        at,
+        sortOrder: (last._max.sortOrder ?? -1) + 1,
+      },
+    });
+  });
+  await logAudit({ actorId: user.id, action: "dictionary.example.add", targetType: "DictionaryEntry", targetId: entryId });
+}
+
+/** 選んだ使用例を 1 つ外す (手で足したものも、見つかった文から選んだものも) */
+export async function removeExample(user: Actor, entryId: string, exampleId: string): Promise<void> {
+  await withClearance(user.clearance, (tx) => tx.dictionaryExample.deleteMany({ where: { id: exampleId, entryId } }));
+}
+
 /** 項目を消す。候補は「外した」に戻す (次の候補出しで出さない) */
 export async function deleteEntry(user: Actor, id: string): Promise<void> {
   await withClearance(user.clearance, async (tx) => {
@@ -543,14 +620,25 @@ export interface PublicEntry {
     firstAt: string | null;
     lastAt: string | null;
   };
-  /** はじめて。トークならば日付と出どころだけ (文は出さない) */
-  first: { at: string | null; source: "blog" | "talk"; title: string | null; url: string | null; text: string | null } | null;
-  /** 人が選んだ使用例のうちブログのもの */
   /**
-   * 人が選んだ使用例のうちブログと動画のもの (選んだ順)。トークのものは出さない。
-   * 動画は `url` がその時刻から始まる YouTube の URL (`&t=754s`) で、`sec` が秒。ブログは `sec: null`
+   * はじめて。トークならば日付と出どころだけ (文は出さない)。
+   * 手で足した使用例 (video / other) の日付が数えた最初より前なら、そちらを返す
    */
-  examples: { kind: "blog" | "video"; at: string | null; title: string; url: string | null; text: string; sec: number | null }[];
+  first: {
+    at: string | null;
+    source: "blog" | "talk" | "video" | "other";
+    title: string | null;
+    url: string | null;
+    text: string | null;
+    sec: number | null;
+  } | null;
+  /**
+   * 人が選んだ使用例のうちブログ・動画・その他のもの (選んだ順)。トークのものは出さない。
+   * 動画は `url` がその時刻から始まる URL (YouTube なら `&t=754s`) で、`sec` が秒。ブログ・その他は `sec: null`。
+   * その他 (`other`) は手で足した出典 (ラジオ・雑誌など)。`title` が出典の名前、`url` は無いことがある。
+   * `manual` は手で足した使用例 (回数には入っていない)
+   */
+  examples: { kind: "blog" | "video" | "other"; at: string | null; title: string; url: string | null; text: string; sec: number | null; manual: boolean }[];
   related: string[];
   articles: { shortId: string; title: string }[];
 }
@@ -571,7 +659,7 @@ export async function listPublicEntries(clearance: string): Promise<PublicEntry[
   const assetIds = new Set<string>();
   for (const e of entries) {
     if (e.firstAssetId) assetIds.add(e.firstAssetId);
-    for (const x of e.examples) assetIds.add(x.assetId);
+    for (const x of e.examples) if (x.assetId) assetIds.add(x.assetId);
   }
   const articleIds = [...new Set(entries.flatMap((e) => e.articleIds))];
   const [sources, articles] = await Promise.all([
@@ -585,6 +673,9 @@ export async function listPublicEntries(clearance: string): Promise<PublicEntry[
     const s = readStats(e.stats);
     const first = s.first && (!e.firstPinned || s.first.assetId === e.firstAssetId) ? s.first : null;
     const firstIsBlog = e.firstAssetId ? !!sources.get(e.firstAssetId)?.blog : first?.src === "blog";
+    const manualFirst = earliestManual(e.firstAt, e.examples);
+    const manualFirstDesc = manualFirst ? describeExample(manualFirst, sources) : null;
+    const firstAt = manualFirst?.at ?? e.firstAt;
     return {
       shortId: e.shortId,
       headword: e.headword,
@@ -595,25 +686,34 @@ export async function listPublicEntries(clearance: string): Promise<PublicEntry[
         total: s.total,
         bySource: { blog: s.bySource.blog ?? 0, talk: (s.bySource.talk ?? 0) + (s.bySource.talk_voice ?? 0) },
         monthly: s.monthly,
-        firstAt: e.firstAt?.toISOString() ?? null,
+        firstAt: firstAt?.toISOString() ?? null,
         lastAt: s.lastAt,
       },
-      first: e.firstAt
-        ? {
-            at: e.firstAt.toISOString(),
-            source: firstIsBlog ? "blog" : "talk",
-            title: firstIsBlog ? (first?.title ?? null) : null,
-            url: firstIsBlog && e.firstAssetId ? (sources.get(e.firstAssetId)?.blog ?? null) : null,
-            text: firstIsBlog ? (first?.text ?? null) : null,
-          }
-        : null,
+      first:
+        manualFirst && manualFirstDesc && manualFirstDesc.kind !== "talk" && manualFirstDesc.kind !== "blog"
+          ? {
+              at: manualFirst.at!.toISOString(),
+              source: manualFirstDesc.kind,
+              title: manualFirstDesc.title || null,
+              url: manualFirstDesc.url,
+              text: manualFirst.text,
+              sec: manualFirstDesc.sec,
+            }
+          : e.firstAt
+            ? {
+                at: e.firstAt.toISOString(),
+                source: firstIsBlog ? "blog" : "talk",
+                title: firstIsBlog ? (first?.title ?? null) : null,
+                url: firstIsBlog && e.firstAssetId ? (sources.get(e.firstAssetId)?.blog ?? null) : null,
+                text: firstIsBlog ? (first?.text ?? null) : null,
+                sec: null,
+              }
+            : null,
+      // トーク (blog でも動画でもない、本人の文から選んだもの) は出さない
       examples: e.examples.flatMap((x): PublicEntry["examples"] => {
-        const src = sources.get(x.assetId);
-        const at = x.at?.toISOString() ?? null;
-        // 動画: 字幕から足した使用例 (秒がある)。トーク (blog でも YouTube でもない) は出さない
-        if (x.sec != null && src?.youtube) return [{ kind: "video", at, title: src.title, url: youtubeTimeUrl(src.youtube, x.sec), text: x.text, sec: x.sec }];
-        if (src?.blog) return [{ kind: "blog", at, title: src.title, url: src.blog, text: x.text, sec: null }];
-        return [];
+        const d = describeExample(x, sources);
+        if (d.kind === "talk") return [];
+        return [{ kind: d.kind, at: x.at?.toISOString() ?? null, title: d.title, url: d.url, text: x.text, sec: d.sec, manual: d.manual }];
       }),
       related: e.relatedIds.map((id) => shortIdOf.get(id)).filter((x): x is string => !!x),
       articles: e.articleIds.map((id) => articleOf.get(id)).filter((a): a is NonNullable<typeof a> => !!a).map(({ shortId, title }) => ({ shortId, title })),
