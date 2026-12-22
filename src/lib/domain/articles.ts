@@ -1929,6 +1929,12 @@ export async function previewArticlePush(): Promise<PushPreview> {
   };
 }
 
+export interface PushedArticleItem {
+  shortId: string;
+  title: string;
+  outcome: "published" | "new" | "updated" | "unchanged";
+}
+
 export interface PushArticlesResult {
   /** コミットに載せた記事数 */
   pushed: number;
@@ -1940,6 +1946,12 @@ export interface PushArticlesResult {
   conflicts: number;
   /** push 画面で非公開から公開にして送った記事数 (`pushArticlesPublishing` だけが数える) */
   published?: number;
+  /**
+   * 送った記事 1 本ずつ (画面がタイトルで「何が起きたか」を出す)。
+   * `published` = 非公開から公開にした / `new` = GitHub に初めて載せた (サイトに初めて出る) /
+   * `updated` = 載っている記事の更新 / `unchanged` = 内容が同じで未 push の印だけ外した
+   */
+  items: PushedArticleItem[];
   /** 1 本も push しなかったときは null */
   commit: CommitResult | null;
   /**
@@ -2062,7 +2074,13 @@ export async function pushArticlesPublishing(
         }),
       ),
   );
-  return { ...push, published: publishedIds.length };
+  return {
+    ...push,
+    published: publishedIds.length,
+    items: push.items.map((i) =>
+      targets.some((t) => t.shortId === i.shortId && publishedIds.includes(t.id)) ? { ...i, outcome: "published" } : i,
+    ),
+  };
 }
 
 export async function pushDirtyArticles(
@@ -2096,6 +2114,18 @@ export async function pushDirtyArticles(
   const result: PushArticlesResult = {
     pushed: 0,
     unchanged: plan.unchanged.length,
+    items: [
+      ...plan.ok.map((i) => ({
+        shortId: i.article.shortId,
+        title: i.article.title || i.article.path,
+        outcome: i.isNew ? ("new" as const) : ("updated" as const),
+      })),
+      ...plan.unchanged.map((i) => ({
+        shortId: i.article.shortId,
+        title: i.article.title || i.article.path,
+        outcome: "unchanged" as const,
+      })),
+    ],
     blocked: plan.blocked.length,
     conflicts: plan.conflicts.length,
     commit: null,

@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { Loader2, UploadCloud } from "lucide-react";
 import { pushArticlesAction, type PushActionState } from "./actions";
+import type { PushedArticleItem } from "@/lib/domain/articles";
 import { ARTICLE_REVIEW_LABELS } from "@/lib/utils";
 
 export interface PushableArticle {
@@ -16,12 +17,44 @@ export interface PushableArticle {
   needsReview: boolean;
 }
 
+/** 選んだ記事に起きること (押す前の印と一覧に出す) */
+type PlannedEffect = "publish" | "first" | "update";
+
+const EFFECT_LABELS: Record<PlannedEffect, string> = {
+  publish: "公開する（サイトに初めて出る）",
+  first: "サイトに初めて出る",
+  update: "更新を送る",
+};
+
+const EFFECT_BADGE: Record<PlannedEffect, string> = {
+  publish: "bg-sky-100 text-sky-700 border border-sky-300",
+  first: "bg-emerald-100 text-emerald-700 border border-emerald-300",
+  update: "bg-slate-100 text-slate-700 border border-slate-300",
+};
+
+/** 押した後に 1 本ずつ出す「何が起きたか」 */
+const OUTCOME_LABELS: Record<PushedArticleItem["outcome"], string> = {
+  published: "公開した",
+  new: "サイトに初めて出した",
+  updated: "更新した",
+  unchanged: "内容が同じだったので、未 push の印だけ外した",
+};
+
+const titleOf = (a: PushableArticle) => a.title || a.path;
+
 /**
- * push の実行フォームと「push 可」の一覧 (#328)。
+ * push の実行フォームと、選ぶ一覧 (#328)。
  *
  * 一覧の各行にチェックがあり、初めはすべて外れている。選んだ記事だけを 1 コミットで push する。
  * 「内容が同じ」記事はコミットに載らず未 push の印だけ外すものなので、選ばなくても毎回一緒に送る。
  * 件名は任意 (空なら既定の `:dog2: akashic から記事を更新 (N 本)`)。
+ *
+ * **何が起きるかを本数ではなくタイトルで見せる。** 押す前はボタンの上に「push する / サイトに初めて出る /
+ * 更新を送る」を、押した後は 1 本ずつ「公開した / サイトに初めて出した / 更新した」を出す。
+ * 公開中でも一度も送っていない記事 (GitHub にファイルが無い) は、送るとサイトに初めて出るので
+ * 非公開から公開にする記事と同じく「サイトに初めて出る」に数える (「公開した」が 1 本なのに 2 本出た、を防ぐ)。
+ *
+ * チェックは**箱を押したときだけ**入る (行のどこを押しても入る作りは押し間違えやすかった)。
  *
  * Server Action が `revalidatePath` するので、実行後はページが作り直される
  * (push 済みの記事が一覧から消える)。結果は state に残して表示し続ける。
@@ -52,10 +85,17 @@ export function PushForm({
   const selectable = pushable.filter((a) => !a.needsReview);
   const chosen = selectable.filter((a) => selected.has(a.shortId));
   const chosenDrafts = drafts.filter((a) => !a.needsReview && selected.has(a.shortId));
-  const publishCount = chosenDrafts.length;
-  const count = chosen.length + publishCount;
+  const count = chosen.length + chosenDrafts.length;
   const nothingToDo = count === 0 && unchangedShortIds.length === 0;
   const allChecked = selectable.length > 0 && chosen.length === selectable.length;
+
+  const effectOf = (a: PushableArticle, draft: boolean): PlannedEffect => (draft ? "publish" : a.isNew ? "first" : "update");
+  const planned = [
+    ...chosenDrafts.map((a) => ({ a, effect: effectOf(a, true) })),
+    ...chosen.map((a) => ({ a, effect: effectOf(a, false) })),
+  ];
+  const firstTime = planned.filter((p) => p.effect !== "update");
+  const updates = planned.filter((p) => p.effect === "update");
 
   const toggle = (id: string) =>
     setSelected((prev) => {
@@ -82,6 +122,50 @@ export function PushForm({
     });
   }
 
+  const row = (a: PushableArticle, draft: boolean) => {
+    const on = !a.needsReview && selected.has(a.shortId);
+    const effect = effectOf(a, draft);
+    return (
+      <div key={a.shortId} className="px-4 py-2.5 flex items-center gap-2 flex-wrap">
+        <input
+          type="checkbox"
+          checked={on}
+          disabled={isPending || a.needsReview}
+          onChange={() => toggle(a.shortId)}
+          aria-label={`${titleOf(a)} を push する`}
+          className="h-4 w-4 cursor-pointer"
+        />
+        <Link href={`/articles/${a.shortId}`} className="font-medium text-slate-900 hover:underline">
+          {titleOf(a)}
+        </Link>
+        <span className="text-xs text-slate-400">{a.path}</span>
+        {a.needsReview ? (
+          <span className="text-xs px-1.5 py-0.5 rounded bg-violet-100 text-violet-700">
+            {ARTICLE_REVIEW_LABELS.needsReview}・
+            <Link href={`/articles/${a.shortId}/edit`} className="underline">
+              確認する
+            </Link>
+          </span>
+        ) : on ? (
+          <span className={`text-xs px-1.5 py-0.5 rounded ${EFFECT_BADGE[effect]}`}>{EFFECT_LABELS[effect]}</span>
+        ) : (
+          <span className="text-xs px-1.5 py-0.5 rounded bg-slate-50 text-slate-500">
+            {draft ? "非公開のまま送らない" : "送らない"}
+          </span>
+        )}
+      </div>
+    );
+  };
+
+  const titles = (list: { a: PushableArticle; effect: PlannedEffect }[], withReason: boolean) =>
+    list
+      .map(({ a, effect }) =>
+        withReason
+          ? `${titleOf(a)}（${effect === "publish" ? "非公開から公開にする" : "まだ一度も送っていない記事"}）`
+          : titleOf(a),
+      )
+      .join("、");
+
   return (
     <>
       <form onSubmit={submit} className="bg-white border border-slate-200 rounded-lg p-4 mb-6">
@@ -98,6 +182,25 @@ export function PushForm({
           maxLength={100}
           className="w-full border border-slate-300 rounded px-3 py-1.5 text-sm mb-3 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-50"
         />
+
+        {count > 0 && (
+          <div className="mb-3 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm leading-relaxed text-slate-700">
+            <p>
+              <span className="font-semibold">push する（{count} 本）:</span> {titles(planned, false)}
+            </p>
+            {firstTime.length > 0 && (
+              <p>
+                <span className="font-semibold">サイトに初めて出る:</span> {titles(firstTime, true)}
+              </p>
+            )}
+            {updates.length > 0 && (
+              <p>
+                <span className="font-semibold">更新を送る:</span> {titles(updates, false)}
+              </p>
+            )}
+          </div>
+        )}
+
         <div className="flex items-center gap-3 flex-wrap">
           <button
             type="submit"
@@ -108,7 +211,7 @@ export function PushForm({
             {isPending
               ? "push 中…"
               : count > 0
-                ? `選んだ ${count} 本を 1 コミットで push${publishCount > 0 ? `（うち ${publishCount} 本を公開する）` : ""}`
+                ? `この ${count} 本を 1 コミットで push`
                 : unchangedShortIds.length > 0
                   ? `未 push の印を外す (内容が同じ ${unchangedShortIds.length} 本)`
                   : "下の一覧から push する記事を選んでください"}
@@ -127,9 +230,8 @@ export function PushForm({
             {state.ok ? (
               <>
                 {state.result.commit ? (
-                  <>
-                    {state.result.pushed} 本を push しました
-                    {state.result.published ? `（うち ${state.result.published} 本を公開しました）` : ""}:{" "}
+                  <p>
+                    <span className="font-semibold">push しました</span>（コミット{" "}
                     <a
                       href={state.result.commit.url}
                       target="_blank"
@@ -138,13 +240,22 @@ export function PushForm({
                     >
                       {state.result.commit.commitSha.slice(0, 7)}
                     </a>
-                  </>
+                    ）
+                  </p>
                 ) : (
-                  <>push する記事はありませんでした</>
+                  <p>push する記事はありませんでした</p>
                 )}
-                {state.result.unchanged > 0 && <> ・ 内容が同じだった {state.result.unchanged} 本は未 push を解除しました</>}
-                {state.result.blocked > 0 && <> ・ 公開以外の出典があり除外 {state.result.blocked} 本</>}
-                {state.result.conflicts > 0 && <> ・ 衝突で除外 {state.result.conflicts} 本</>}
+                {state.result.items.length > 0 && (
+                  <ul className="mt-1 space-y-0.5">
+                    {state.result.items.map((i) => (
+                      <li key={i.shortId}>
+                        ・{i.title}（{OUTCOME_LABELS[i.outcome]}）
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {state.result.blocked > 0 && <p className="mt-1">公開以外の出典があり除外 {state.result.blocked} 本</p>}
+                {state.result.conflicts > 0 && <p className="mt-1">衝突で除外 {state.result.conflicts} 本</p>}
                 {state.result.dbError && (
                   <p className="mt-1">
                     <strong>コミットは GitHub に載りましたが、DB の更新に失敗しました:</strong> {state.result.dbError}
@@ -163,11 +274,11 @@ export function PushForm({
       {pushable.length > 0 && (
         <section className="mb-6">
           <h2 className="text-sm font-semibold text-slate-700 mb-1 flex items-center gap-2">
-            push 可
+            公開中の記事の未 push の編集（チェックしたものだけ送る）
             <span className="text-xs px-1.5 py-0.5 rounded font-normal bg-emerald-100 text-emerald-700">
               {pushable.length} 本
             </span>
-            <label className="ml-auto inline-flex items-center gap-1.5 text-xs font-normal text-slate-600">
+            <label className="ml-auto inline-flex items-center gap-1.5 text-xs font-normal text-slate-600 cursor-pointer">
               <input
                 type="checkbox"
                 checked={allChecked}
@@ -187,38 +298,11 @@ export function PushForm({
             </label>
           </h2>
           <p className="text-xs text-slate-500 mb-2">
-            push する記事にチェックを入れてください。選ばなかった記事は未 push のまま残ります。
+            初めはどれも選ばれていません。チェックの箱を押した記事だけ送ります。選ばなかった記事は未 push のまま残ります。
             {ARTICLE_REVIEW_LABELS.needsReview}の記事は、編集画面で確認済みにするまで選べません
           </p>
           <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-100">
-            {pushable.map((a) => (
-              <label key={a.shortId} className="px-4 py-2.5 flex items-baseline gap-2 flex-wrap cursor-pointer hover:bg-slate-50">
-                <input
-                  type="checkbox"
-                  checked={!a.needsReview && selected.has(a.shortId)}
-                  disabled={isPending || a.needsReview}
-                  onChange={() => toggle(a.shortId)}
-                  className="self-center"
-                />
-                <Link
-                  href={`/articles/${a.shortId}`}
-                  onClick={(e) => e.stopPropagation()}
-                  className="font-medium text-slate-900 hover:underline"
-                >
-                  {a.title || a.path}
-                </Link>
-                <span className="text-xs text-slate-400">{a.path}</span>
-                {a.needsReview && (
-                  <span className="text-xs px-1.5 py-0.5 rounded bg-violet-100 text-violet-700">
-                    {ARTICLE_REVIEW_LABELS.needsReview}・
-                    <Link href={`/articles/${a.shortId}/edit`} onClick={(e) => e.stopPropagation()} className="underline">
-                      確認する
-                    </Link>
-                  </span>
-                )}
-                {a.isNew && <span className="text-xs text-slate-600 ml-auto">新規ファイル</span>}
-              </label>
-            ))}
+            {pushable.map((a) => row(a, false))}
           </div>
         </section>
       )}
@@ -233,41 +317,7 @@ export function PushForm({
             まだサイトに出していない記事です。チェックを入れた記事は公開になり、上の記事と一緒に push します。入れなければ非公開のまま送りません
           </p>
           <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-100">
-            {drafts.map((a) => {
-              const on = !a.needsReview && selected.has(a.shortId);
-              return (
-                <label key={a.shortId} className="px-4 py-2.5 flex items-baseline gap-2 flex-wrap cursor-pointer hover:bg-slate-50">
-                  <input
-                    type="checkbox"
-                    checked={on}
-                    disabled={isPending || a.needsReview}
-                    onChange={() => toggle(a.shortId)}
-                    className="self-center"
-                  />
-                  <Link
-                    href={`/articles/${a.shortId}`}
-                    onClick={(e) => e.stopPropagation()}
-                    className="font-medium text-slate-900 hover:underline"
-                  >
-                    {a.title || a.path}
-                  </Link>
-                  <span className="text-xs text-slate-400">{a.path}</span>
-                  {a.needsReview ? (
-                    <span className="text-xs px-1.5 py-0.5 rounded bg-violet-100 text-violet-700">
-                      {ARTICLE_REVIEW_LABELS.needsReview}・
-                      <Link href={`/articles/${a.shortId}/edit`} onClick={(e) => e.stopPropagation()} className="underline">
-                        確認する
-                      </Link>
-                    </span>
-                  ) : on ? (
-                    <span className="text-xs px-1.5 py-0.5 rounded bg-sky-100 text-sky-700 border border-sky-300">公開する</span>
-                  ) : (
-                    <span className="text-xs px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">非公開のまま</span>
-                  )}
-                  {a.isNew && <span className="text-xs text-slate-600 ml-auto">新規ファイル</span>}
-                </label>
-              );
-            })}
+            {drafts.map((a) => row(a, true))}
           </div>
         </section>
       )}
