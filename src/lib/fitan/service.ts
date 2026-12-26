@@ -14,6 +14,8 @@ import { isForEditor, latestProposals } from "./proposal";
 import { buildResumeNote, buildTools, buildUserTurn, STUDIO_PROMPT, SYSTEM_PROMPT } from "./prompt";
 import { parseReply, type Ref } from "./refs";
 import { readScreen } from "./screen";
+import { needsShape } from "./shape";
+import { loadShape } from "./studio";
 import { finishRun, isStopRequested, saveSteps, startRun, type StartedRun } from "./store";
 import type { FoundCard, OperationStatus, StreamEvent, Viewing } from "./types";
 import { formatTime } from "@/lib/video/watch";
@@ -50,6 +52,7 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
   const writing = tier !== "light";
   const studio = writing ? screen.studio! : null;
   if (studio) {
+    if (!resume && (!studio.lines.length || needsShape(input.text))) studio.rules = await loadShape(studio.template);
     studio.nextNo = Math.max(0, ...started.proposals.flatMap((s) => s.items.map((p) => p.n))) + 1;
     studio.previous = latestProposals(started.proposals.filter((s) => isForEditor(s, studio)));
   }
