@@ -4,7 +4,7 @@ import { prisma, withClearance } from "@/lib/db";
 import { normalizeText } from "@/lib/utils";
 import { logAudit } from "@/lib/domain/audit";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { expireEntities, invalidateAssets, invalidateEntities, invalidatePlaces } from "@/lib/cache";
 import { redirect, RedirectType } from "next/navigation";
 import { TagGroup } from "@prisma/client";
@@ -13,6 +13,7 @@ import { createInvitation, deleteInvitation as deleteInvitationDomain } from "@/
 import { backupAssetToDrive } from "@/lib/drive";
 import { createAssetRelation, deleteAssetRelation } from "@/lib/domain/relations";
 import { assertClearance } from "@/lib/classification";
+import { AUTH_USER_TAG } from "@/lib/auth";
 import { requireRole } from "@/lib/auth/require-role";
 import { normalizeTrait } from "@/lib/domain/testimonial-traits";
 import { clearNinaAbsentIfLinking } from "@/lib/domain/nina-appearance";
@@ -462,6 +463,7 @@ export async function updateUser(id: string, formData: FormData) {
       ...(clearance ? { clearance } : {}),
     },
   });
+  updateTag(AUTH_USER_TAG);
   revalidatePath("/admin/users");
 }
 
@@ -479,6 +481,7 @@ export async function deleteUser(id: string) {
   }
 
   await prisma.user.delete({ where: { id } });
+  updateTag(AUTH_USER_TAG);
   revalidatePath("/admin/users");
 }
 

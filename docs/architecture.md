@@ -126,7 +126,7 @@ PGroonga の `&@`（`pgroonga_match_text`）は leakproof なので、RLS を保
 
 ## 認証・権限
 
-- Supabase Auth。招待制で、**MFA が全ユーザー必須**（`src/middleware.ts` が未登録・未検証をリダイレクト）
+- Supabase Auth。招待制で、**MFA が全ユーザー必須**（`auth()` が JWT の署名と `aal2` を毎回確かめ、`src/middleware.ts` は未登録・未検証の人をその画面へ送る）
 - 3 ロール: `admin` / `member` / `viewer`
   - admin: ユーザー管理可
   - member: 登録・編集・ドシエ作成可
