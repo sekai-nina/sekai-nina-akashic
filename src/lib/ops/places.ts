@@ -177,6 +177,7 @@ async function searchMap(ctx: Pick<OpContext, "maps">, q: string, options: Param
     return (await searchGooglePlaces(q, options)).filter((h) => h.name.trim());
   } catch (e) {
     console.error("[fitan] 地図を検索できませんでした", e instanceof PlacesSearchError ? `${e.status}` : e instanceof Error ? e.message : e);
+    if (e instanceof PlacesSearchError && e.status === 400) throw new OpError("その言葉では地図を検索できませんでした。店や施設の名前で探してください");
     throw new OpError(e instanceof PlacesSearchError && e.status === null ? `地図の検索が使えない設定です。${ON_SCREEN}` : "いま地図を検索できません。少し待って、もう一度頼んでもらってください");
   }
 }
