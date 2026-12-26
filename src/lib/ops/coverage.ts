@@ -1,0 +1,236 @@
+/**
+ * 画面から呼ぶ操作 (Server Action) と書き込む API の全部を、ふぃたんにどう扱わせるかの表。
+ *
+ * **新しい操作を足したら、ここに 1 行足さないとテストが落ちる** (`coverage.test.ts`)。渡し忘れと、
+ * 危ない操作が勝手に渡ることの両方を防ぐ。分け方は docs/fitan-pane-design.md の 3:
+ *
+ * - `op`      … 渡している。値は `OPS` の操作の名前
+ * - `read`    … 変えない操作 (読む・見積もる)。渡すなら読む道具として足す
+ * - `undo`    … すぐ戻せる変更。まだ渡していない
+ * - `confirm` … 戻しにくい・外に出る・お金がかかる。人が押す確認カード (段階 3) ができるまで渡さない
+ * - `never`   … 渡さない。画面で人がする (権限・機密・「確認済み」・目で見て決める作業)
+ * - `machine` … bot・cron・外部のしくみのための API。人の操作ではないので渡さない
+ *
+ * 迷ったら `confirm` か `never`。キーは `src/` からのパスで、名前は空白で区切る。
+ */
+export type Treatment = "read" | "undo" | "confirm" | "never" | "machine";
+
+export interface FileCoverage extends Partial<Record<Treatment, string>> {
+  op?: Record<string, string>;
+}
+
+const MACHINE_POST: FileCoverage = { machine: "POST" };
+
+export const COVERAGE: Record<string, FileCoverage> = {
+  // --- 素材 ---
+  "lib/actions.ts": {
+    undo:
+      "createAsset quickCreateAsset updateAssetStatus addAssetRelation removeAssetRelation addEntityToAsset removeEntityFromAsset " +
+      "addAssetText updateAssetText addSourceRecord addAnnotation updateEntityAliases addEntityAlias removeEntityAlias updateEntityTagGroup " +
+      "updateTestimonialCategory updateTestimonialTrait createPlaceAction",
+    // updateAsset は機密レベルも変えられる。渡すときは題名・説明・日付だけの操作に分ける
+    confirm: "updateAsset deleteAsset deleteAssetText deleteSourceRecord deleteAnnotation reviewTestimonial updatePlaceAction deletePlaceAction",
+    never: "createUser updateUser deleteUser createInvitationAction deleteInvitationAction",
+  },
+  "app/(main)/assets/[id]/nina-appearance-actions.ts": { undo: "setAssetNinaAppearance markUncheckedChildrenAbsent" },
+  "app/(main)/assets/[id]/ocr-actions.ts": { confirm: "ocrAsset requestChildrenOcrAction" },
+  "app/(main)/assets/[id]/transcribe-actions.ts": { confirm: "transcribeAsset" },
+  "app/(main)/gallery/actions.ts": { undo: "markGalleryNinaAbsent undoGalleryNinaAbsent setGalleryClipNinaAbsent" },
+  "app/(main)/video-scenes/actions.ts": { confirm: "generateVideoScenes exportVideoScene" },
+  "app/(main)/faces/actions.ts": { never: "submitFaceReview submitFaceReviewAndNext" },
+  "app/api/quick-create/route.ts": { undo: "POST" },
+  "app/api/upload/route.ts": { never: "POST" },
+
+  // --- クリップ・企画 ---
+  "app/(main)/clips/actions.ts": {
+    op: { createClipAction: "clip.create", createMessageClipAction: "clip.create" },
+    undo: "moveClipsAction updateClipNoteAction",
+    confirm: "deleteClipsAction",
+  },
+  "app/(main)/dossiers/actions.ts": {
+    op: {
+      createDossierAction: "dossier.create",
+      createDossierWithAssetAction: "dossier.create",
+      addAssetToDossierAction: "dossier.addAssets",
+      removeAssetFromDossierAction: "dossier.removeAssets",
+    },
+    read: "listAssetDossiersAction",
+    undo:
+      "addExternalLinkAction updateItemAction removeItemAction reorderItemsAction addPlaceCandidateAction adoptAssetPlaceAction " +
+      "updatePlaceCandidateAction removePlaceCandidateAction",
+    // updateDossierMetaAction は共有設定・機密も変えられる
+    confirm: "updateDossierMetaAction deleteDossierAction promotePlaceCandidateAction",
+    never: "updateCandidatePlaceClassificationAction",
+  },
+  "app/(main)/dossiers/[id]/article/actions.ts": {
+    read: "previewDossierArticleAction previewDossierDraftAction",
+    undo: "setTemplateAction restoreDossierExclusionsAction",
+    confirm: "saveDossierArticleAction proposeMergeAction saveMergeAction",
+  },
+  "app/(main)/studio/[dossierId]/actions.ts": {
+    read:
+      "studioSearchAction studioClipsAction studioCandidatesAction studioQuotesAction studioReportsAction studioNextBlogAction " +
+      "studioWatchAction studioWatchNotesAction",
+    undo: "studioAddExcerptAction studioAddWatchNoteAction studioUpdateWatchNoteAction studioRemoveWatchNoteAction studioImportWatchNotesAction",
+    confirm: "studioAssistAction",
+  },
+  "app/(main)/quotes/actions.ts": { undo: "setQuotePassageAction" },
+  "app/(main)/progress/material-actions.ts": { undo: "setMaterialClipProgressAction" },
+  "app/(main)/progress/show-actions.ts": { undo: "setShowProgressAction addShowListRowAction" },
+  "app/(main)/progress/blog/actions.ts": { undo: "startBlogQuoteAction setBlogQuoteExcludedAction" },
+
+  // --- 記事 ---
+  "app/(main)/articles/actions.ts": {
+    undo: "addAssetToArticleAction removeArticleSourceAction ensureArticleDossierAction",
+    confirm: "removeUnreferencedSourcesAction applyArticleSourceAction setSiteVisibilityAction",
+  },
+  // updateArticleAction は「確認済み」の印と公開の設定も変えられる
+  "app/(main)/articles/[shortId]/edit/actions.ts": { read: "previewArticleAction getSourceContentAction getArticlePeekAction", never: "updateArticleAction" },
+  "app/(main)/articles/push/actions.ts": { confirm: "pushArticlesAction" },
+  "app/(main)/articles/tweets/actions.ts": { confirm: "updateTweetTextAction cancelTweetAction requeueTweetAction" },
+
+  // --- サイトに出るもの ---
+  "app/(main)/dictionary/actions.ts": {
+    read: "searchVideoCaptionsAction previewTermAction",
+    undo: "setCandidateStatusAction adoptCandidateAction toggleExampleAction addManualExampleAction removeExampleAction recountEntryAction addTermAction",
+    // saveEntryAction はサイトに出す・下げるも兼ねる
+    confirm: "saveEntryAction deleteEntryAction",
+  },
+  "app/(main)/discoveries/actions.ts": {
+    undo: "setFoodCategoryAction renameFoodAction",
+    confirm: "saveBlogAction regenerateFoodIconAction retryGivenUpAction rejectBlogAction restoreRejectedBlogAction rebuildSiteAction",
+  },
+  "app/(main)/announcements/actions.ts": { confirm: "createAnnouncementAction updateAnnouncementAction deleteAnnouncementAction" },
+  "app/(main)/anniversaries/actions.ts": { confirm: "createAnniversaryAction updateAnniversaryAction deleteAnniversaryAction" },
+  "app/(main)/songs/actions.ts": { undo: "updateSongAction", confirm: "mergeSongsAction" },
+
+  // --- ライブ・ミーグリ ---
+  "app/(main)/lives/actions.ts": {
+    read: "loadSuSetlistAction previewArticleAction",
+    undo:
+      "createLiveAction updateLiveAction replaceSetlistAction replacePerformanceSetlistAction applyMaterialsAction applyExcerptsAction " +
+      "saveSketchCropsAction saveExtraSketchPromptAction selectSketchAction restoreExclusionsAction",
+    confirm: "deleteLiveAction refetchReportsAction proposeExcerptsAction generateSketchAction saveArticleAction",
+  },
+  "app/(main)/meetgreets/actions.ts": {
+    read: "previewArticleAction",
+    undo:
+      "createMeetGreetAction updateMeetGreetAction applyMaterialsAction updateReportSearchAction linkReportCollectionAction saveReportPresetAction " +
+      "applyExcerptsAction saveSketchCropsAction saveExtraSketchPromptAction selectSketchAction restoreExclusionsAction linkArticlesAction " +
+      "setMeetGreetPreviewAction setPreviewsFromAssetAction setReportFeaturedAction",
+    confirm:
+      "refetchReportsAction deleteReportPresetAction deleteMeetGreetAction proposeExcerptsAction generateSketchAction importMeetGreetsAction saveArticleAction",
+  },
+  "app/api/lives/[id]/sketch-refs/route.ts": { never: "POST DELETE" },
+  "app/api/meetgreets/[id]/sketch-refs/route.ts": { never: "POST DELETE" },
+
+  // --- 集める ---
+  "app/(main)/repo/actions.ts": {
+    read: "exportCollectionAction",
+    undo: "setTweetStatusAction bulkSetStatusAction renameCollectionAction",
+    confirm: "createCollectionAction fetchCollectionAction deleteCollectionAction",
+  },
+  "app/(main)/mentions/actions.ts": { confirm: "createWatchAction updateWatchAction deleteWatchAction setExcludedUsernamesAction runNowAction backfillAction" },
+  "app/(main)/coverage/actions.ts": { undo: "setCollectedUntilAction", confirm: "createDataSourceAction updateDataSourceAction" },
+
+  // --- 分析・運用・管理 ---
+  "app/(main)/analysis/actions.ts": { read: "analyzeWords analyzeVolume" },
+  "app/(main)/status/actions.ts": { confirm: "evaluateNowAction testNotificationAction" },
+  "app/(main)/costs/actions.ts": { never: "addCreditSnapshotAction ingestCostsNowAction" },
+  "app/(main)/admin/ai/actions.ts": { never: "toggleAi" },
+  "app/(main)/admin/article-prompts/actions.ts": { never: "saveArticlePrompt resetArticlePrompt" },
+  "app/(main)/admin/sketch/actions.ts": { never: "saveSketchPrompt resetSketchPrompt pickStyleReference resetStyleReference" },
+  "app/(main)/admin/tiktok/actions.ts": {
+    never: "addTiktokTargetAction toggleTiktokTargetAction deleteTiktokTargetAction requeueTiktokVideoAction requeueFailedTiktokVideosAction",
+  },
+  "app/(main)/admin/insta/actions.ts": {
+    never: "addInstaTargetAction toggleInstaTargetAction deleteInstaTargetAction setInstaAccountAction createInstaJobAction tickInstaJobsAction",
+  },
+  "app/api/admin/sketch-style-reference/route.ts": { never: "POST" },
+  "app/api/auth/register/route.ts": { never: "POST" },
+
+  // --- ふぃたんのペーン自身。「元に戻す」は人だけが押す ---
+  "app/api/fitan/chat/route.ts": { never: "POST" },
+  "app/api/fitan/stop/route.ts": { never: "POST" },
+  "app/api/fitan/undo/route.ts": { never: "POST" },
+
+  // --- API キーで呼ぶもの (bot・ワーカー・Discord のふぃたん)。ペーンは同じ中身を操作の一覧から呼ぶ ---
+  "app/api/mcp/route.ts": MACHINE_POST,
+  "app/api/v1/ai-questions/route.ts": MACHINE_POST,
+  "app/api/v1/anniversaries/[id]/route.ts": { machine: "PATCH DELETE" },
+  "app/api/v1/anniversaries/route.ts": MACHINE_POST,
+  "app/api/v1/announcements/[id]/route.ts": { machine: "PATCH DELETE" },
+  "app/api/v1/announcements/route.ts": MACHINE_POST,
+  "app/api/v1/articles/[shortId]/append/route.ts": MACHINE_POST,
+  "app/api/v1/articles/[shortId]/push/route.ts": MACHINE_POST,
+  "app/api/v1/articles/[shortId]/route.ts": { machine: "PATCH" },
+  "app/api/v1/articles/[shortId]/sources/[sourceId]/apply/route.ts": MACHINE_POST,
+  "app/api/v1/articles/[shortId]/sources/route.ts": MACHINE_POST,
+  "app/api/v1/articles/route.ts": MACHINE_POST,
+  "app/api/v1/assets/[id]/nina-appearance/route.ts": { machine: "PUT" },
+  "app/api/v1/assets/[id]/relations/[relationId]/route.ts": { machine: "DELETE" },
+  "app/api/v1/assets/[id]/relations/route.ts": MACHINE_POST,
+  "app/api/v1/assets/[id]/revisions/route.ts": MACHINE_POST,
+  "app/api/v1/assets/[id]/route.ts": { machine: "PATCH DELETE" },
+  "app/api/v1/assets/[id]/thumbnail/route.ts": MACHINE_POST,
+  "app/api/v1/assets/batch/route.ts": MACHINE_POST,
+  "app/api/v1/assets/lookup/route.ts": MACHINE_POST,
+  "app/api/v1/assets/route.ts": MACHINE_POST,
+  "app/api/v1/captions/youtube/route.ts": MACHINE_POST,
+  "app/api/v1/clips/route.ts": MACHINE_POST,
+  "app/api/v1/coverage/checks/bulk/route.ts": MACHINE_POST,
+  "app/api/v1/coverage/checks/route.ts": { machine: "PUT" },
+  "app/api/v1/coverage/route.ts": { machine: "PUT" },
+  "app/api/v1/datasources/[id]/route.ts": { machine: "PATCH" },
+  "app/api/v1/datasources/route.ts": MACHINE_POST,
+  "app/api/v1/dossiers/[id]/article/route.ts": MACHINE_POST,
+  "app/api/v1/dossiers/[id]/external-image/route.ts": MACHINE_POST,
+  "app/api/v1/entities/route.ts": MACHINE_POST,
+  "app/api/v1/faces/assets/[id]/route.ts": { machine: "PUT" },
+  "app/api/v1/faces/reviews/route.ts": MACHINE_POST,
+  "app/api/v1/insta/account/route.ts": MACHINE_POST,
+  "app/api/v1/insta/jobs/[id]/complete/route.ts": MACHINE_POST,
+  "app/api/v1/insta/jobs/[id]/error/route.ts": MACHINE_POST,
+  "app/api/v1/insta/jobs/[id]/media-urls/route.ts": MACHINE_POST,
+  "app/api/v1/insta/jobs/[id]/result/route.ts": MACHINE_POST,
+  "app/api/v1/insta/jobs/[id]/start/route.ts": MACHINE_POST,
+  "app/api/v1/insta/jobs/[id]/upload-url/route.ts": MACHINE_POST,
+  "app/api/v1/insta/jobs/route.ts": MACHINE_POST,
+  "app/api/v1/insta/media-urls/route.ts": MACHINE_POST,
+  "app/api/v1/jobs/[key]/runs/route.ts": MACHINE_POST,
+  "app/api/v1/lenses/[id]/route.ts": { machine: "PATCH" },
+  "app/api/v1/lenses/route.ts": MACHINE_POST,
+  "app/api/v1/lives/[id]/article/route.ts": MACHINE_POST,
+  "app/api/v1/lives/[id]/materials/route.ts": MACHINE_POST,
+  "app/api/v1/lives/[id]/performances/[performanceId]/setlist/route.ts": { machine: "PUT" },
+  "app/api/v1/lives/[id]/reports/route.ts": MACHINE_POST,
+  "app/api/v1/lives/[id]/route.ts": { machine: "PATCH DELETE" },
+  "app/api/v1/lives/[id]/setlist/route.ts": { machine: "PUT" },
+  "app/api/v1/lives/[id]/sketch/crops/route.ts": MACHINE_POST,
+  "app/api/v1/lives/[id]/sketch/route.ts": MACHINE_POST,
+  "app/api/v1/lives/[id]/sketch/select/route.ts": MACHINE_POST,
+  "app/api/v1/lives/route.ts": MACHINE_POST,
+  "app/api/v1/meetgreets/[id]/article/route.ts": MACHINE_POST,
+  "app/api/v1/meetgreets/[id]/materials/route.ts": MACHINE_POST,
+  "app/api/v1/meetgreets/[id]/reports/route.ts": MACHINE_POST,
+  "app/api/v1/meetgreets/[id]/route.ts": { machine: "PATCH" },
+  "app/api/v1/meetgreets/[id]/sketch/crops/route.ts": MACHINE_POST,
+  "app/api/v1/meetgreets/[id]/sketch/route.ts": MACHINE_POST,
+  "app/api/v1/meetgreets/[id]/sketch/select/route.ts": MACHINE_POST,
+  "app/api/v1/meetgreets/route.ts": MACHINE_POST,
+  "app/api/v1/places/[id]/route.ts": { machine: "PATCH DELETE" },
+  "app/api/v1/places/route.ts": MACHINE_POST,
+  "app/api/v1/testimonials/extract/route.ts": MACHINE_POST,
+  "app/api/v1/testimonials/route.ts": { machine: "PATCH" },
+  "app/api/v1/texts/[id]/route.ts": { machine: "PATCH" },
+  "app/api/v1/tiktok/targets/[handle]/report/route.ts": MACHINE_POST,
+  "app/api/v1/tiktok/targets/[handle]/sightings/route.ts": MACHINE_POST,
+  "app/api/v1/tiktok/videos/[videoId]/failed/route.ts": MACHINE_POST,
+  "app/api/v1/tiktok/videos/[videoId]/notified/route.ts": MACHINE_POST,
+  "app/api/v1/tiktok/videos/[videoId]/register/route.ts": MACHINE_POST,
+  "app/api/v1/upload/complete/route.ts": MACHINE_POST,
+  "app/api/v1/upload/initiate/route.ts": MACHINE_POST,
+  "app/api/v1/upload/route.ts": MACHINE_POST,
+  "app/api/v1/usage/route.ts": MACHINE_POST,
+  "app/api/v1/video-scenes/tasks/route.ts": MACHINE_POST,
+};

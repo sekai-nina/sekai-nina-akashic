@@ -1,0 +1,135 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+import { COVERAGE, type FileCoverage } from "./coverage";
+import { OPS } from ".";
+
+/**
+ * 書き込む画面の操作 (Server Action) と API が、全部 `coverage.ts` で分けてあることを確かめる。
+ * ここで落ちたら、新しい操作をふぃたんにどう扱わせるかを `coverage.ts` に 1 行足す。
+ */
+const SRC = join(__dirname, "../..");
+const WRITE_METHODS = ["POST", "PUT", "PATCH", "DELETE"];
+
+function walk(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return walk(path);
+    return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [path] : [];
+  });
+}
+
+const hasUseServer = (statements: readonly ts.Statement[]) => {
+  for (const s of statements) {
+    if (!ts.isExpressionStatement(s) || !ts.isStringLiteral(s.expression)) return false;
+    if (s.expression.text === "use server") return true;
+  }
+  return false;
+};
+
+/** ファイルから外に出る名前。`export *` は中身が分からないので `*` で返し、表に書けずに落ちるようにする */
+function exportedNames(file: ts.SourceFile): string[] {
+  const names: string[] = [];
+  for (const s of file.statements) {
+    if (ts.isExportDeclaration(s)) {
+      if (s.isTypeOnly) continue;
+      if (!s.exportClause || !ts.isNamedExports(s.exportClause)) names.push("*");
+      else names.push(...s.exportClause.elements.filter((e) => !e.isTypeOnly).map((e) => e.name.text));
+      continue;
+    }
+    if (ts.isExportAssignment(s)) names.push("default");
+    if (!ts.canHaveModifiers(s) || !ts.getModifiers(s)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) continue;
+    if (ts.isFunctionDeclaration(s)) names.push(s.name?.text ?? "default");
+    if (ts.isVariableStatement(s)) names.push(...s.declarationList.declarations.map((d) => d.name.getText(file)));
+  }
+  return names;
+}
+
+/** 関数の中に書いた "use server" (インラインの Server Action) */
+function inlineActions(file: ts.SourceFile): string[] {
+  const names: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isFunctionLike(node) && "body" in node && node.body && ts.isBlock(node.body as ts.Node) && hasUseServer((node.body as ts.Block).statements)) {
+      const name = "name" in node && node.name ? (node.name as ts.Node).getText(file) : ts.isVariableDeclaration(node.parent) ? node.parent.name.getText(file) : "anonymous";
+      names.push(`inline:${name}`);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return names;
+}
+
+export function writeEntrances(path: string, source: string): string[] {
+  if (!source.includes("use server") && !/(^|\/)route\.tsx?$/.test(path)) return [];
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, path.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  if (hasUseServer(file.statements)) return exportedNames(file);
+  const route = /(^|\/)route\.tsx?$/.test(path) ? exportedNames(file).filter((n) => WRITE_METHODS.includes(n) || n === "*") : [];
+  return [...route, ...inlineActions(file)];
+}
+
+const listed = (c: FileCoverage): string[] => [
+  ...Object.keys(c.op ?? {}),
+  ...(["read", "undo", "confirm", "never", "machine"] as const).flatMap((k) => c[k]?.split(" ").filter(Boolean) ?? []),
+];
+
+describe("画面の操作と API が、ふぃたんにどう扱わせるか決まっている", () => {
+  const actual = new Map(
+    walk(SRC)
+      .map((path) => [relative(SRC, path), writeEntrances(path, readFileSync(path, "utf8"))] as const)
+      .filter(([, names]) => names.length > 0),
+  );
+
+  it("分けていない操作が無い", () => {
+    const missing = [...actual].flatMap(([path, names]) => {
+      const known = new Set(listed(COVERAGE[path] ?? {}));
+      return names.filter((n) => !known.has(n)).map((n) => `${path} : ${n}`);
+    });
+    expect(missing, "src/lib/ops/coverage.ts に、ふぃたんに渡す (op)・まだ (undo / confirm)・渡さない (never) のどれかを書く").toEqual([]);
+  });
+
+  it("もう無い操作・二重に書いた操作が表に残っていない", () => {
+    const stale = Object.entries(COVERAGE).flatMap(([path, c]) => {
+      const names = listed(c);
+      const now = new Set(actual.get(path) ?? []);
+      return names.filter((n, i) => !now.has(n) || names.indexOf(n) !== i).map((n) => `${path} : ${n}`);
+    });
+    expect(stale).toEqual([]);
+  });
+
+  it("表の op は、本当に渡している操作を指している", () => {
+    const names = new Set(OPS.map((o) => o.name));
+    const wrong = Object.values(COVERAGE).flatMap((c) => Object.values(c.op ?? {}).filter((n) => !names.has(n)));
+    expect(wrong).toEqual([]);
+  });
+
+  it("新しい操作を見つけられる (書き方が違っても)", () => {
+    const f = "app/x/actions.ts";
+    expect(writeEntrances(f, `"use server";\nexport async function a() {}\nexport const b = async () => {};\nfunction c() {}\nexport { c as d };`)).toEqual(["a", "b", "d"]);
+    expect(writeEntrances(f, `"use server";\nexport * from "./other";`)).toEqual(["*"]);
+    expect(writeEntrances("app/x/page.tsx", `export default function P() { async function save() { "use server"; } return null; }`)).toEqual(["inline:save"]);
+    expect(writeEntrances("app/api/x/route.ts", `export async function GET() {}\nconst h = async () => {};\nexport { h as POST };`)).toEqual(["POST"]);
+    expect(writeEntrances("lib/x.ts", `export async function a() {}`)).toEqual([]);
+  });
+});
+
+describe("段階 1 で渡している操作", () => {
+  it("戻しにくい操作 (公開・push・削除など) が 1 つも無い", () => {
+    expect(OPS.filter((o) => o.risk === "confirm").map((o) => o.name)).toEqual([]);
+    expect(OPS.map((o) => o.name).filter((n) => /delete|publish|push|visibility/i.test(n))).toEqual([]);
+  });
+
+  it("変更には必ず戻し方と、頼みの言葉の条件がある", () => {
+    for (const o of OPS) {
+      if (o.risk !== "undoable") continue;
+      expect(typeof o.undo, o.name).toBe("function");
+      expect(o.intents.length, o.name).toBeGreaterThan(0);
+      expect(o.roles, o.name).not.toContain("viewer");
+    }
+  });
+
+  it("名前が重ならない", () => {
+    expect(new Set(OPS.map((o) => o.name)).size).toBe(OPS.length);
+    expect(new Set(OPS.map((o) => o.tool)).size).toBe(OPS.length);
+  });
+});

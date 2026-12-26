@@ -194,7 +194,10 @@ const MAX_MESSAGES_PER_CLIP = 50;
  *
  * 渡された順に並べる。プールより上の機密が 1 件でもあれば、全体を作らない。
  */
-export async function createMessageClip(user: ActingUser, input: { assetIds: string[]; note?: string }) {
+export async function createMessageClip(
+  user: ActingUser,
+  input: { assetIds: string[]; note?: string; auditMetadata?: Record<string, string> },
+) {
   const assetIds = [...new Set(input.assetIds)];
   if (assetIds.length === 0) throw new ClipInputError("メッセージが選ばれていません");
   if (assetIds.length > MAX_MESSAGES_PER_CLIP) {
@@ -249,7 +252,7 @@ export async function createMessageClip(user: ActingUser, input: { assetIds: str
     action: "clip.create",
     targetType: "DossierItem",
     targetId: items[0].id,
-    metadata: { assetIds, itemIds: items.map((i) => i.id), clipGroupId },
+    metadata: { ...input.auditMetadata, assetIds, itemIds: items.map((i) => i.id), clipGroupId },
   });
   return { ids: items.map((i) => i.id), clipGroupId };
 }

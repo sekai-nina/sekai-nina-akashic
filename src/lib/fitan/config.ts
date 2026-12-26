@@ -1,0 +1,61 @@
+import type { ClearanceLevel } from "@prisma/client";
+import { isAboveClearance } from "@/lib/classification";
+import { MAX_EXTERNAL_AI_CLEARANCE } from "@/lib/meetgreet/config";
+
+/** 短い操作と調べもの用の軽いモデル (段階 1 はこれだけ)。単価は cost.ts と一緒に直す */
+export const FITAN_MODEL = "claude-haiku-5-5";
+
+/** `/costs` の内訳に出る機能名 */
+export const FITAN_FEATURE = "akashic.fitan_pane";
+
+/** 1 回の頼みで AI を呼ぶ回数の上限 */
+export const MAX_MODEL_CALLS = 8;
+/** 1 回の返事の上限 (考える分を含む) */
+export const MAX_OUTPUT_TOKENS = 3_000;
+/**
+ * AI に送る 1 回分の上限 (トークン)。10 万を超えると単価が 5 倍になるので、必ずその手前で止める。
+ * 数え方は「前の回の実際の数 + 前の返事 + 新しく足す文のバイト数」。1 トークンは 1 バイト以上なので、少なく数えることは無い
+ */
+export const MAX_INPUT_BOUND = 98_000;
+/** 道具の結果 1 つを AI に渡すときの上限 (文字) */
+export const MAX_TOOL_RESULT_CHARS = 7_000;
+
+/** 全体の時間の上限。関数の `maxDuration` (300 秒) の内側で必ず後片付けする */
+export const RUN_DEADLINE_MS = 240_000;
+/** AI の返事 1 回の上限 */
+export const MODEL_TIMEOUT_MS = 90_000;
+/** これを過ぎても終わっていない回は、途中で落ちたとみなす */
+export const RUN_LEASE_MS = 330_000;
+
+export const MAX_ACTIVE_PER_USER = 1;
+export const MAX_ACTIVE_TOTAL = 3;
+
+/** 1 回の頼みで変えてよい件数。超える変更は確認カード (段階 3) ができるまで断る */
+export const MAX_CHANGES_PER_RUN = 20;
+export const UNDO_DAYS = 7;
+export const THREAD_KEEP_DAYS = 90;
+
+export interface FitanUser {
+  id: string;
+  role: string;
+  clearance: string;
+}
+
+/** 使える人。段階 1 は admin (オーナー) だけ */
+export function canUseFitan(user: { role: string }): boolean {
+  return user.role === "admin";
+}
+
+/** 旗とキーがそろっているか。旗を外して再デプロイすれば、入口ごと消える */
+export function isFitanEnabled(): boolean {
+  return process.env.FITAN_PANE_ENABLED === "1" && !!process.env.ANTHROPIC_API_KEY;
+}
+
+/**
+ * 道具を動かすときの人。**頼んだ人の権限と、外部の AI に渡してよい上限 (internal) の低いほう**にする。
+ * オーナーが頼んでも confidential 以上は読めず、変えられない
+ */
+export function toAiUser(user: FitanUser): FitanUser & { clearance: ClearanceLevel } {
+  const clearance = isAboveClearance(user.clearance, MAX_EXTERNAL_AI_CLEARANCE) ? MAX_EXTERNAL_AI_CLEARANCE : user.clearance;
+  return { id: user.id, role: user.role, clearance: clearance as ClearanceLevel };
+}

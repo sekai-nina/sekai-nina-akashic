@@ -6,10 +6,12 @@ import { sourcePatternConds } from "@/lib/domain/coverage";
 import { listFailedArticleTweets } from "@/lib/domain/article-tweets";
 import { getBranchHead, getTreeBlobs, isGithubConfigured } from "@/lib/github/client";
 import { ALL_PROVIDERS, getProviderSummaries } from "@/lib/costs/report";
+import { isFitanEnabled } from "@/lib/fitan/config";
+import { readBudgetInternal } from "@/lib/fitan/ledger";
 import { isR2Configured } from "@/lib/r2";
 import { thumbnailPendingWhere } from "@/lib/thumbnails";
 import { CHECK_GROUPS, LLM_POSTPAID_PROVIDERS, LLM_PROVIDER_LABELS } from "@/lib/utils";
-import { judgeFreshness, judgeHeartbeat } from "./judge";
+import { judgeFitanBudget, judgeFreshness, judgeHeartbeat } from "./judge";
 import {
   ARTICLE_DIRTY_MAX_AGE_DAYS,
   CHECK_TIMEOUT_MS,
@@ -337,6 +339,20 @@ function creditChecks(): CheckDefinition[] {
   }));
 }
 
+/** ふぃたんのペーンの月の上限 (docs/fitan-pane-design.md の 7)。上限で止めるのは台帳のほうで、ここは知らせるだけ */
+const fitanBudget: CheckDefinition = {
+  key: "costs.fitan_pane",
+  group: "costs",
+  name: "ふぃたんのペーンの今月の分",
+  description: "月の上限の 80% を超えたら知らせる。使い切ると翌月 1 日まで頼めない (画面のほかの操作は使える)",
+  notify: true,
+  async run() {
+    if (!isFitanEnabled()) return { status: "ok", summary: "止めています", detail: {} };
+    const b = await readBudgetInternal();
+    return { ...judgeFitanBudget(b), detail: { percent: b.percent, resetsOn: b.resetsOn } };
+  },
+};
+
 // ---------------------------------------------------------------------------
 // akashic 自身
 // ---------------------------------------------------------------------------
@@ -371,6 +387,7 @@ export async function getCheckDefinitions(): Promise<CheckDefinition[]> {
   const [freshness, heartbeats] = await Promise.all([sourceFreshnessChecks(), heartbeatChecks()]);
   const all = [
     ...creditChecks(),
+    fitanBudget,
     ...freshness,
     ...heartbeats,
     discoveryUnextracted,
