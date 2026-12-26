@@ -8,13 +8,15 @@ import { searchVideoCaptions } from "@/lib/domain/dictionary";
 import { NOT_CLIP_POOL } from "@/lib/domain/dossiers";
 import { getFaceSummary } from "@/lib/domain/faces";
 import { resolveEntityNames } from "@/lib/mcp/entity-resolution";
-import { search } from "@/lib/search";
+import { search, SearchTooBroadError } from "@/lib/search";
 import { ASSET_KIND_LABELS, normalizeText, stripImagePlaceholders } from "@/lib/utils";
 import { formatTime, youtubeTimeUrl } from "@/lib/video/watch";
 import { defineOp, ID, OpError, type OpUser, type Seen } from "./define";
 
 const ALL_ROLES = ["admin", "member", "viewer"] as const;
 const SEARCH_LIMIT = 12;
+/** 画面の検索より短く切る。1 回の頼みで何度も探すので、広い語で DB を長く占めない */
+const SEARCH_TIMEOUT_MS = 5_000;
 const CAPTION_LIMIT = 15;
 const DOSSIER_LIMIT = 20;
 const DOSSIER_ITEM_LIMIT = 40;
@@ -50,7 +52,8 @@ export const searchAssets = defineOp({
   step: "素材を探しています",
   description:
     "Akashic の素材 (写真・動画・ブログ・トークなど) を全文検索する。題名・本文・OCR・文字起こしが対象。" +
-    "q は空白で分割されない 1 つの語。似た言い方をまとめて探すときは「猫/ネコ/ねこ」のように / でつなぐ。文ではなく短い語で探す。",
+    "q は空白で分割されない 1 つの語。似た言い方をまとめて探すときは「猫/ネコ/ねこ」のように / でつなぐ。文ではなく短い語で探す。" +
+    "数万件あるので、「ブログ」「写真」のような広い語や絞り込みだけで探すときは、dateFrom で最近の 1 か月などに必ず絞る。結果は、題名に一致したものが先、その中で新しい順。",
   input: z.object({
     q: z.string().max(200).default("").describe("探す語。絞り込みだけなら空でよい"),
     kinds: z.array(z.enum(["image", "video", "audio", "text", "document", "other"])).max(6).optional(),
@@ -78,7 +81,11 @@ export const searchAssets = defineOp({
         perPage: SEARCH_LIMIT,
       },
       user.clearance,
-    );
+      { statementTimeoutMs: SEARCH_TIMEOUT_MS },
+    ).catch((e: unknown) => {
+      if (e instanceof SearchTooBroadError) throw new OpError("広すぎて探しきれません。dateFrom・dateTo で期間を絞るか、もっと具体的な語で探し直してください");
+      throw e;
+    });
     for (const a of result.items) noteAsset(seen, { id: a.assetId, title: a.assetTitle, kind: a.assetKind, canonicalDate: a.canonicalDate });
     return {
       total: result.total,

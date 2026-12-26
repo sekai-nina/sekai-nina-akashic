@@ -430,4 +430,13 @@ describe.skipIf(!ADMIN_URL)("ふぃたんのペーン (ローカル DB)", () => 
       expect(await db.fitanRun.findUniqueOrThrow({ where: { id: r.runId } })).toMatchObject({ threadId: null, seen: {} });
     });
   });
+
+  it("広すぎる検索は途中で打ち切り、絞るよう AI に返す", async () => {
+    // PGroonga の代わりに、1 行ごとに待つ一致判定を置く
+    await db.$executeRaw`CREATE FUNCTION slow_match(text, text) RETURNS boolean LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(0.02); RETURN true; END $$`;
+    await db.$executeRaw`CREATE OPERATOR &@ (LEFTARG = text, RIGHTARG = text, FUNCTION = slow_match)`;
+    const { search, SearchTooBroadError } = await import("@/lib/search");
+    await expect(search({ q: "写真" }, "internal", { statementTimeoutMs: 100 })).rejects.toBeInstanceOf(SearchTooBroadError);
+    expect((await search({ q: "写真" }, "internal")).total).toBeGreaterThan(0);
+  });
 });
