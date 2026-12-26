@@ -132,10 +132,22 @@ export function renderQuoteBlogArticle(input: DossierRenderInput): RenderedArtic
   };
 }
 
+const SHAPE = `## 言葉（ブログ・記事の名言）の記事の形
+
+1. 冒頭の 1 文: 「${QUOTE_BLOG_LEAD}」。ブログ以外なら「${quoteArticleLead("B.L.T. SUMMER CANDY 2026")}」
+2. 引用ブロック (\`> \`)。抜粋 1 つにつき 1 つ
+
+これだけの記事。見出し・箇条書き・背景の説明・感想・関連メディアは無い。
+
+- 冒頭の文と引用は、機械が抜粋から作る。頼まれないのに書き直さない
+- 引用を足すときは、中身を開いたブログ・記事の文を、改行・絵文字も含めて 1 字も変えずに引用ブロックに入れ、引用の終わりに出典を付ける
+- \`{q}\` \`{/q}\` は人が選んだ一節の印。消さない・付けない`;
+
 export const QUOTE_BLOG_TEMPLATE: ArticleTemplateDef = {
   key: "quote_blog",
   articleType: "quote",
   needsAi: false,
+  shape: SHAPE,
   // 引用そのものが本文。見出しも出典行も付けず、地の文の末尾に足す
   appendLayout: NO_QUOTES_APPEND_LAYOUT,
   render: renderQuoteBlogArticle,

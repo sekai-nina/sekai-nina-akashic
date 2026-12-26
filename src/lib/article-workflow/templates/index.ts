@@ -13,6 +13,7 @@ import { LIVE_TEMPLATE } from "./live";
 import { OUTING_TEMPLATE } from "./outing";
 import { QUOTE_BLOG_TEMPLATE } from "./quote-blog";
 import { QUOTE_SITUATIONAL_TEMPLATE } from "./quote-situational";
+import { MACHINE_SHAPE_RULES } from "./shared";
 import type { ArticleTemplateDef } from "./types";
 
 export type {
@@ -28,11 +29,23 @@ export type {
 export { AiDraftSchema, clampAiDraft } from "./types";
 export { LIVE_TEMPLATE } from "./live";
 
+const MEETGREET_SHAPE = `## ミーグリの記事の形 (上から順)
+
+1. サムネイル (機械)
+2. 冒頭の文: 「2026年11月8日、オンラインミート＆グリートが開催された。坂井新奈が参加し、後日のブログやTalkでその様子を振り返っている。」の 2 文
+3. \`## 本人の感想（ブログより）\`: 本人のブログの引用ブロックと、その下の \`*引用: …*\` の行 (機械)
+4. \`## ファンによるミーグリレポ\`: X の投稿の埋め込み (機械)
+5. \`## 関連メディア\` (機械)
+
+${MACHINE_SHAPE_RULES}
+- その日のことを書き足すなら、冒頭の段落の後、\`## 本人の感想（ブログより）\` の前に短い地の文で置く。新しい \`##\` は、頼まれたときだけ立てる`;
+
 /** ミーグリ。組み立ては器側 (`buildMeetGreetArticle`) が開催日などと合わせて行う */
 export const MEETGREET_TEMPLATE: ArticleTemplateDef = {
   key: "meetgreet",
   articleType: "event",
   needsAi: false,
+  shape: MEETGREET_SHAPE,
   appendLayout: MEETGREET_APPEND_LAYOUT,
   render: null,
 };

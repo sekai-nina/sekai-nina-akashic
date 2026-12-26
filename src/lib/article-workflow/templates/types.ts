@@ -201,5 +201,11 @@ export type ArticleTemplateDef = ArticleTemplateBase &
         /** 組み込みのルール文 (システムプロンプトの前半)。画面で直していなければこれを使う */
         defaultRules: string;
       }
-    | { needsAi: false; prompt?: undefined; defaultRules?: undefined }
+    | {
+        needsAi: false;
+        prompt?: undefined;
+        defaultRules?: undefined;
+        /** 記事の形と、人が書く所・機械が作る所 (ふぃたんが本文を直すときに渡す。`lib/fitan/shape.ts`) */
+        shape: string;
+      }
   );

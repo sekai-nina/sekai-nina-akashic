@@ -15,6 +15,7 @@ import {
   bodyLines, checkEdit, MAX_PROPOSALS, selectedLines, toAiText, wikiTitles,
   type EditContext, type Proposal, type ProposalSet,
 } from "./proposal";
+import { shapeText } from "./shape";
 import type { StudioViewing } from "./types";
 
 /**
@@ -27,7 +28,7 @@ export interface StudioSession {
   body: string;
   lines: string[];
   citations: Map<number, string | null>;
-  /** 本文を書くときの形の参考 (本文が空のときだけ) */
+  /** テンプレートの形。言葉だけの直しでは渡さない (service.ts が外す) */
   rules: string | null;
   /** この会話で、この本文にこれまでに出した案 */
   previous: Proposal[];
@@ -98,7 +99,7 @@ export async function readStudio(user: OpUser, v: StudioViewing, seen: Seen): Pr
           tx.asset.findMany({ where: { id: { in: wanted }, classification: { in: accessibleClassifications(user.clearance) } }, select: { id: true, title: true, kind: true, canonicalDate: true } }),
         )
       : [],
-    lines.length === 0 && def?.needsAi ? getArticlePromptRules(def.key).then((r) => r ?? def.defaultRules) : null,
+    def ? (def.needsAi ? getArticlePromptRules(def.key) : Promise.resolve(null)).then((custom) => shapeText(def, custom)) : null,
   ]);
   for (const a of assets) noteAsset(seen, a);
   const visible = new Set(assets.map((a) => a.id));

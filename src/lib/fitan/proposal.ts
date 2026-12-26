@@ -198,6 +198,8 @@ function nearestMoment(moments: ReadonlyMap<number, string> | undefined, want: n
 
 const ANY_MARK = /\^\[E?\d+(?:@[\d:]+)?\]/g;
 const NEEDS_CHECK = "（要確認）";
+/** テンプレートの決まり文句 (「本記事では坂井新奈のブログでの言及をもとにまとめる。」)。事実ではないので出典は要らない */
+const ABOUT_ARTICLE = /[^。！？\n]*(?:をもとにまとめる|についてまとめる|での(?:坂井新奈の)?名言を紹介する)(?:。|$)/g;
 
 /**
  * 出典の付いていない文に「（要確認）」を付ける。AI が付け忘れても、出典の無い事実がそのまま本文に入らないように。
@@ -209,7 +211,7 @@ export function markUnsourced(text: string, original: string): { text: string; a
   const lines = text.split("\n");
   let added = false;
   const out = lines.map((l, i) => {
-    const t = l.trim();
+    const t = l.replace(ABOUT_ARTICLE, "").trim();
     if (!t || /^#{1,6}\s/.test(t) || /^[-*_]{3,}$/.test(t) || before.has(t) || t.includes("要確認")) return l;
     const next = lines[i + 1] ?? "";
     if (BULLET.test(l) && indent(next) > indent(l) && BULLET.test(next) && !/[。！？]/.test(t)) return l;
@@ -222,7 +224,7 @@ export function markUnsourced(text: string, original: string): { text: string; a
       if (block.match(ANY_MARK) || i !== b) return l;
     } else {
       const marks = [...l.matchAll(ANY_MARK)];
-      const tail = marks.length ? l.slice(marks.at(-1)!.index + marks.at(-1)![0].length) : l;
+      const tail = (marks.length ? l.slice(marks.at(-1)!.index + marks.at(-1)![0].length) : l).replace(ABOUT_ARTICLE, "");
       if (marks.length && tail.replace(/[\s。、．，.!！?？)）」』*]/g, "").length < 6) return l;
     }
     added = true;
@@ -279,6 +281,14 @@ function findBlock(b: Lines, block: string, hint: number): number {
   return found.length === 1 ? found[0] : -1;
 }
 
+const blockKind = (l: string) => (BULLET.test(l) ? "bullet" : /^\s*#{1,6}\s/.test(l) ? "heading" : /^\s*>/.test(l) ? "quote" : "text");
+/** 書き直しで行の種類が変わるか (出典の無いメモが、出典つきの段落になるときも) */
+function changesBlock(original: string, applied: string): boolean {
+  const ends = (s: string) => [s.split("\n")[0], s.split("\n").at(-1)!].map(blockKind).join();
+  return ends(original) !== ends(applied) || (blockKind(applied) === "text" && !footnoteRe().test(original) && footnoteRe().test(applied));
+}
+const hasText = (l: string | undefined) => l !== undefined && !isBlank(l);
+
 /**
  * 案を入れる場所。頼んだあとでその行が変わっていたら null (勝手に入れない)。
  * `applied` は番号を直した後の文、`siblings` は同じ会話のほかの案
@@ -288,7 +298,13 @@ export function placeProposal(body: string, p: Proposal, applied: string, siblin
   if (p.kind === "replace") {
     const i = findBlock(b, p.original, p.line - 1);
     if (i < 0) return null;
-    return { from: b.start[i], to: endOf(b, i + p.original.split("\n").length - 1), text: applied };
+    const j = i + p.original.split("\n").length - 1;
+    // メモの行が段落・見出し・引用に変わるときは、隣の行と空行で分ける (引用のすぐ下の文は、引用の続きとして表示される)。
+    // 箇条書きの側では足さない (続けて箇条書きになるメモの間が空いてしまう)
+    const split = changesBlock(p.original, applied);
+    const pre = split && !BULLET.test(applied.split("\n")[0]) && hasText(b.lines[i - 1]) ? "\n" : "";
+    const post = split && !BULLET.test(applied.split("\n").at(-1)!) && hasText(b.lines[j + 1]) ? "\n" : "";
+    return { from: b.start[i], to: endOf(b, j), text: `${pre}${applied}${post}` };
   }
 
   const inserted = siblings.filter((s) => s !== p && s.state === "inserted" && s.applied);

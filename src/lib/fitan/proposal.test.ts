@@ -65,6 +65,12 @@ describe("AI の案の検査", () => {
   });
 });
 
+it("テンプレートの決まり文句には「要確認」を付けない。事実の文には付ける", () => {
+  const text = (t: string) => ok({ after: 1, text: t }).text;
+  for (const t of ["坂井新奈は餃子を食べた^[asset:blog]。本記事では坂井新奈のブログでの言及をもとにまとめる。", "坂井新奈が好きなお寿司のネタについてまとめる。", "坂井新奈ブログでの名言を紹介する。"]) expect(text(t), t).not.toContain("要確認");
+  for (const t of ["坂井新奈は餃子が好き。ブログでの言及をもとにまとめる。", "坂井新奈は毎年、母に花を紹介する。"]) expect(text(t), t).toContain("要確認");
+});
+
 describe("本文に入れる場所", () => {
   const apply = (body: string, p: Proposal, all: Proposal[] = [p]) => {
     const s = placeProposal(body, p, p.text, all)!;
@@ -121,6 +127,20 @@ describe("本文に入れる場所", () => {
     const p = proposal(1, ok({ from: 4, text: "- 大きさは M^[asset:blog]" }));
     const body = apply(BODY, p).replace("大きさ", "おおきさ");
     expect(unplaceProposal(body, p)).toBeNull();
+  });
+  it("メモの行が見出し・段落・引用に変わるときは、隣の行と空行で分ける", () => {
+    const memo = ctx({ lines: ["帽子をもらった", "赤い", "大事にするって"] });
+    const ps = [
+      proposal(1, ok({ from: 1, text: "坂井新奈は帽子をもらった^[asset:blog]。" }, memo)),
+      proposal(2, ok({ from: 2, text: "## 色\n\n- 赤い帽子^[asset:blog]" }, memo)),
+      proposal(3, ok({ from: 3, text: "- 大事にすると述べた^[asset:blog]" }, memo)),
+    ];
+    let body = "帽子をもらった\n赤い\n大事にするって";
+    for (const p of ps) body = apply(body, p, ps);
+    expect(body).toBe("坂井新奈は帽子をもらった^[1]。\n\n## 色\n\n- 赤い帽子^[1]\n- 大事にすると述べた^[1]");
+    const said = ctx({ lines: ["え？", "笑った"] });
+    const q = [proposal(1, ok({ from: 1, text: "> え？^[asset:blog]" }, said)), proposal(2, ok({ from: 2, text: "友達は笑った^[asset:blog]。" }, said))];
+    expect(q.reduce((b, p) => apply(b, p, q), "え？\n笑った")).toBe("> え？^[1]\n\n友達は笑った^[1]。");
   });
   it("カーソルの行の後に入れる", () => {
     const at = (body: string, pos: number) => {
