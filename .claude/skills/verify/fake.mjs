@@ -1,8 +1,9 @@
 // 手元の確認用の偽の外部サービス (127.0.0.1 だけで待つ)。Supabase Auth・Claude・GitHub・見本の画像
-// - 認証: admin@ / member@ / viewer@example.com なら、どんなパスワードでも通る (MFA 済みの扱い)
+// - 認証: admin@ / member@ / viewer@example.com なら、どんなパスワードでも通る (MFA 済みの扱い)。
+//   JWT は本番と同じく公開鍵で確かめられる。鍵は起動のたびに作り、このプロセスの中だけに置く
 // - Claude: ふぃたんのペーンにだけ、台本どおりに返す。ほかの AI の機能には 400 を返す
 // - GitHub: 読むだけ。書き込みは 403
-import { createHash, createHmac, randomUUID } from "node:crypto";
+import { createHash, generateKeyPairSync, randomUUID, sign, verify } from "node:crypto";
 import http from "node:http";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -15,10 +16,25 @@ const userOf = (email) => ({
   factors: [{ id: "mihon", factor_type: "totp", status: "verified", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" }],
 });
 
+const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+const JWK = { ...publicKey.export({ format: "jwk" }), kid: randomUUID(), alg: "ES256", use: "sig", key_ops: ["verify"] };
+const signJwt = (claims) => {
+  const body = `${b64({ alg: "ES256", typ: "JWT", kid: JWK.kid })}.${b64(claims)}`;
+  return `${body}.${sign("sha256", Buffer.from(body), { key: privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url")}`;
+};
+/** 自分が署名した、期限内の JWT のメールアドレス。違えば投げる */
+function emailOf(authorization) {
+  const [head, claims, sig] = authorization.replace(/^Bearer /i, "").split(".");
+  if (!verify("sha256", Buffer.from(`${head}.${claims}`), { key: publicKey, dsaEncoding: "ieee-p1363" }, Buffer.from(sig, "base64url"))) throw new Error("署名が違う");
+  const { email, exp } = JSON.parse(Buffer.from(claims, "base64url"));
+  if (exp * 1000 < Date.now()) throw new Error("期限切れ");
+  return email;
+}
+
 function session(email) {
   const user = userOf(email), now = Math.floor(Date.now() / 1000), exp = now + 86_400;
-  const body = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: user.id, email, aud: "authenticated", role: "authenticated", aal: "aal2", amr: [{ method: "totp", timestamp: now }], session_id: randomUUID(), iat: now, exp })}`;
-  return { access_token: `${body}.${createHmac("sha256", "mihon").update(body).digest("base64url")}`, token_type: "bearer", expires_in: 86_400, expires_at: exp, refresh_token: b64(email), user };
+  const access_token = signJwt({ iss: "mihon", sub: user.id, email, aud: "authenticated", role: "authenticated", aal: "aal2", amr: [{ method: "totp", timestamp: now }], session_id: randomUUID(), iat: now, exp });
+  return { access_token, token_type: "bearer", expires_in: 86_400, expires_at: exp, refresh_token: b64(email), user };
 }
 
 function auth(path, q, body, json) {
@@ -28,8 +44,9 @@ function auth(path, q, body, json) {
     return json(200, session(email));
   }
   if (path === "/auth/v1/user") {
-    try { return json(200, userOf(JSON.parse(Buffer.from(q.headers.authorization.split(".")[1], "base64url")).email)); } catch { return json(401, { msg: "invalid" }); }
+    try { return json(200, userOf(emailOf(q.headers.authorization))); } catch { return json(401, { msg: "invalid" }); }
   }
+  if (path === "/auth/v1/.well-known/jwks.json") return json(200, { keys: [JWK] });
   if (path === "/auth/v1/logout") return json(204);
   json(404, { msg: "見本の認証には無い" });
 }

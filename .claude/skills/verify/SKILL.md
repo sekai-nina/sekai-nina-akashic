@@ -24,7 +24,7 @@ node .claude/skills/verify/verify.mjs up
 
 - `postgres:17-alpine` を 1 つ立て、本番と同じ表と RLS (`src/test/rls-db.ts`) と見本データを入れる
 - `.env` の仲間と `.env.example` に名前のある変数を全部空にして、ローカルの値だけで `next dev` を動かす
-- ログイン・Claude・GitHub は偽物が答える (`fake.mjs`)。外への通信は止め、`next.log` に「外への通信を止めた」と出す (`registry.npmjs.org` は Next 自身の通信なので無視)
+- ログイン・Claude・GitHub は偽物が答える (`fake.mjs`)。ログインの確認は本番と同じコードが動く (偽物が、起動のたびに作る鍵で JWT に署名し、公開鍵を返す)。外への通信は止め、`next.log` に「外への通信を止めた」と出す (`registry.npmjs.org` は Next 自身の通信なので無視)
 
 つながっている先は `status` の「DB 127.0.0.1」と「ユーザー: 見本 …」で分かる。画面では、左下の名前が「見本 admin」。
 
