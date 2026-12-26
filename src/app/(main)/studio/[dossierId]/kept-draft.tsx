@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { applyArticleNumbers } from "@/lib/article-workflow/assist";
 import { footnoteRe } from "@/lib/articles/footnotes";
 import type { AssistAdapter } from "./ai-assist";
-import { creatingArticles, readDraft, removeDraft, templateSources, type SavedDraft } from "./draft-storage";
+import { creatingArticles, isInserted, markInserted, readDraft, removeDraft, templateSources, type SavedDraft } from "./draft-storage";
 
 const BUTTON = "min-h-9 rounded-md border border-amber-300 bg-white px-3 font-semibold hover:bg-amber-100 disabled:opacity-50";
 
@@ -13,15 +13,19 @@ const BUTTON = "min-h-9 rounded-md border border-amber-300 bg-white px-3 font-se
  * (種類をミーグリ・言葉（ブログ）などに変えた・記事を別のところで作った)
  * 記事ができていれば (`adapter`)、出典の番号を直して本文の最後に入れられる
  */
-export function KeptDraft({ dossierId, adapter, disabled }: { dossierId: string; adapter?: () => AssistAdapter; disabled?: boolean }) {
+export function KeptDraft({ dossierId, savedBody, adapter, disabled }: { dossierId: string; /** 保存済みの記事の本文 */ savedBody?: string; adapter?: () => AssistAdapter; disabled?: boolean }) {
   const [draft, setDraft] = useState<SavedDraft | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
+  const latest = useRef({ adapter, disabled });
+  latest.current = { adapter, disabled };
   useEffect(() => {
     const d = creatingArticles.has(dossierId) ? null : readDraft(dossierId);
-    setDraft(d?.body.trim() ? d : null);
-  }, [dossierId]);
+    // 前に入れた文が保存できていたら、控えはもう要らない
+    if (d && savedBody !== undefined && isInserted(d, savedBody)) removeDraft(dossierId);
+    else setDraft(d?.body.trim() ? d : null);
+  }, [dossierId, savedBody]);
   if (!draft) return note ? <p role="status" className="mb-2 text-xs text-emerald-700">{note}</p> : null;
 
   async function insert(d: SavedDraft) {
@@ -31,14 +35,18 @@ export function KeptDraft({ dossierId, adapter, disabled }: { dossierId: string;
     try {
       const nos = new Set([...d.body.matchAll(footnoteRe())].map((m) => Number(m[1])));
       const known = [...templateSources(d.preview).map((s) => ({ no: s.sourceNo, assetId: s.assetId, label: s.label, url: s.url })), ...d.extras];
-      const used = known.filter((s) => nos.has(s.no));
+      const used = known.filter((s) => nos.has(s.no) && (s.assetId || s.url));
       const map = await adapter().resolve(used.map((s) => ({ no: s.no, assetId: s.assetId, label: s.label, url: s.url })));
       if (used.some((s) => !map.has(s.no))) throw new Error("出典を記事に足せませんでした");
-      const text = applyArticleNumbers(d.body.trim(), map);
+      // 保存・差し込みが始まっていたら入れない (入れても、保存した本文で描き直されて消える)
+      if (latest.current.disabled) throw new Error("いまは入れられません");
+      // 出典の分からない番号は、別の出典を指さないよう文字にして残す
+      const readable = d.body.trim().replace(footnoteRe(), (ref, no: string) => (map.has(Number(no)) ? ref : `（出典 ${no} 不明）`));
+      const text = applyArticleNumbers(readable, map);
       const body = adapter().getBody();
       const end = body.trimEnd().length;
       if (!adapter().replace(end, end, `${end ? "\n\n" : ""}${text}`)) throw new Error("いまは入れられません");
-      removeDraft(dossierId);
+      markInserted(dossierId, d, text);
       setDraft(null);
       setNote("前に書いていた本文を、最後に入れました。場所を直してから保存してください");
     } catch {

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode
 import { FilePlus2, Loader2, RotateCw, Sparkles, Trash2 } from "lucide-react";
 import type { ArticleTemplate } from "@prisma/client";
 import type { ArticlePreview } from "@/lib/meetgreet/types";
-import { dropEmptyParts, emptyParts, type EmptyPart, type GuideFacts } from "@/lib/article-workflow/shape-guide";
+import { dropEmptyParts, emptyParts, type GuideFacts } from "@/lib/article-workflow/shape-guide";
 import type { AiDraft } from "@/lib/article-workflow/templates/types";
 import { MAX_ARTICLE_CLEARANCE } from "@/lib/meetgreet/config";
 import { MarkdownEditor, type MarkdownEditorHandle } from "@/app/(main)/articles/[shortId]/edit/markdown-editor";
@@ -105,8 +105,8 @@ export function StudioDraft({
   const [sideTab, setSideTab] = useState(false);
   /** トークの文の写しが残って使わなかった AI の下書き (端末には控えない) */
   const [blocked, setBlocked] = useState<{ body: string; copies: TalkCopy[] } | null>(null);
-  /** 保存の前に見つかった、中身の無い見出し・記号 */
-  const [empties, setEmpties] = useState<EmptyPart[]>([]);
+  /** 保存の前に、中身の無い見出し・記号をどうするか聞いている */
+  const [asking, setAsking] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const editorRef = useRef<MarkdownEditorHandle>(null);
   /** 端末の本文を戻した / 出典を読んだ (控えるのはこの後だけ) */
@@ -292,9 +292,9 @@ export function StudioDraft({
       setMsg("本文が空です");
       return;
     }
-    const empty = checkEmpty ? emptyParts(s.body) : [];
-    setEmpties(empty);
-    if (empty.length) return;
+    const ask = checkEmpty && emptyParts(s.body).length > 0;
+    setAsking(ask);
+    if (ask) return;
     const base = s.preview.aiDraft;
     const aiDraft: AiDraft = {
       body: text,
@@ -322,11 +322,13 @@ export function StudioDraft({
       }
       removeDraft(dossierId);
       creatingArticles.delete(dossierId);
+      studio?.setTypeChanged(false);
       // 作業台はサーバー側で描き直され、記事のエディタに切り替わる
       setMsg(`記事（非公開）を作りました（出典 ${res.sources} 件）`);
     });
   }
 
+  const empties = asking ? emptyParts(body) : [];
   const preview = saved?.preview ?? null;
   const sources = preview ? templateSources(preview) : [];
   const extras = saved?.extras ?? [];
@@ -339,6 +341,7 @@ export function StudioDraft({
     replace: (from, to, text, opts) => {
       if (!editorRef.current) return false;
       setSideTab(false);
+      studio?.setTypeChanged(false);
       editorRef.current.replaceRange(from, to, text, opts);
       if (opts?.quiet) studio?.showPane("body");
       return true;
@@ -402,7 +405,7 @@ export function StudioDraft({
               create(false);
             }}
             onKeep={() => create(false)}
-            onCancel={() => setEmpties([])}
+            onCancel={() => setAsking(false)}
           />
         )}
         {side && (

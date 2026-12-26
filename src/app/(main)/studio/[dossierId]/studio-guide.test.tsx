@@ -134,7 +134,7 @@ describe("案内は本文に入らない", () => {
       <StudioShell studio={{ dossierId: "d1", title: "題", articleId: "x" }} header={null} materials={null} hasSide fitan={BUDGET}>
         <ArticleEditor
           shortId="s" updatedAt="2026-12-27T00:00:00Z" initial={values} tagOptions={[]} extraKeys={[]} sources={[]} initialPlaces={[]} placeOptions={[]} linkCandidates={[]} initialRelated={[]} backlinks={[]} needsReview={false}
-          studio={{ dossierId: "d1", articleId: "x", side: null, shape: "outing", aboveBody: <StudioAiAssist dossierId="d1" articleId="x" articleTitle="題" sources={[]} template="outing" materials={1} /> }}
+          studio={{ dossierId: "d1", articleId: "x", side: null, shape: "outing", aboveBody: <StudioAiAssist dossierId="d1" articleId="x" articleTitle="題" sources={[]} savedBody="元の本文^[1]" template="outing" materials={1} /> }}
         />
         <PaneProbe />
       </StudioShell>,
@@ -194,6 +194,31 @@ describe("書いた文を失わない", () => {
     expect(guide()!.textContent).toContain("抜粋 0 件");
     await render(draft("outing"));
     expect(text()).toBe("消えては困るメモ");
+  });
+
+  it("記事に入れた書きかけは、保存できるまで控えを消さない。分からない番号は文字で残す", async () => {
+    const body = "作る前に書いたメモ^[9]";
+    localStorage.setItem(draftKey("d1"), JSON.stringify({ v: 2, preview: previewOf([]), body, fromAi: false, extras: [] }));
+    const article = (saved: string, key: string) => (
+      <StudioShell studio={{ dossierId: "d1", title: "題", articleId: "x" }} header={null} materials={null} hasSide fitan={BUDGET}>
+        <ArticleEditor
+          key={key} shortId="s" updatedAt={key} initial={{ title: "題", type: "", tags: [], date: "", dateMode: "", dateDisplay: "", body: saved } as never} tagOptions={[]} extraKeys={[]} sources={[]} initialPlaces={[]} placeOptions={[]} linkCandidates={[]} initialRelated={[]} backlinks={[]} needsReview={false}
+          studio={{ dossierId: "d1", articleId: "x", side: null, shape: "meetgreet", aboveBody: <StudioAiAssist dossierId="d1" articleId="x" articleTitle="題" sources={[]} savedBody={saved} template="meetgreet" materials={1} /> }}
+        />
+      </StudioShell>
+    );
+    await render(article("機械の文", "1"));
+    await click(buttons("本文の最後に入れる")[0]);
+    expect(text()).toBe("機械の文\n\n作る前に書いたメモ（出典 9 不明）");
+    expect(readDraft("d1")?.body).toBe(body);
+    // 保存せずに開き直した: また出る
+    await render(article("機械の文", "2"));
+    expect(buttons("本文の最後に入れる")).toHaveLength(1);
+    await click(buttons("本文の最後に入れる")[0]);
+    // 保存できた: 控えを消す
+    await render(article(text(), "3"));
+    expect(buttons("本文の最後に入れる")).toHaveLength(0);
+    expect(readDraft("d1")).toBeNull();
   });
 
   it("「使わない」は行を隠すだけ。戻せる", async () => {

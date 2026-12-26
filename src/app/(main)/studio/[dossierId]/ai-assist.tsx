@@ -363,6 +363,7 @@ export function StudioAiAssist({
   articleId,
   articleTitle,
   sources,
+  savedBody,
   template,
   materials,
   action,
@@ -371,6 +372,8 @@ export function StudioAiAssist({
   articleId: string;
   articleTitle: string;
   sources: MaterialSourceRef[];
+  /** 保存済みの本文 */
+  savedBody: string;
   template: ArticleTemplate | null;
   /** 企画の素材の数 */
   materials: number;
@@ -441,7 +444,7 @@ export function StudioAiAssist({
   useFitanStudio({ dossierId, articleId, adapter, body: editor?.body ?? "", busy });
   return (
     <>
-      <KeptDraft dossierId={dossierId} adapter={() => latest.current} disabled={busy} />
+      <KeptDraft dossierId={dossierId} savedBody={savedBody} adapter={() => latest.current} disabled={busy} />
       <AskEntry template={template} materials={materials} panel={{ dossierId, articleTitle, adapter, disabled: busy, ...(action ? { action } : {}) }} />
     </>
   );

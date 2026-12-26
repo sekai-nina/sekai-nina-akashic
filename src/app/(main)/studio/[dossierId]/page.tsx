@@ -348,7 +348,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
             side: generation,
             shape: article.draft && workflow.editable ? current : null,
             aboveBody: workflow.editable ? (
-              <StudioAiAssist dossierId={dossierId} articleId={article.id} articleTitle={article.title} sources={materialSources} template={current} materials={materials.length} />
+              <StudioAiAssist dossierId={dossierId} articleId={article.id} articleTitle={article.title} sources={materialSources} savedBody={article.body} template={current} materials={materials.length} />
             ) : undefined,
           }}
         />

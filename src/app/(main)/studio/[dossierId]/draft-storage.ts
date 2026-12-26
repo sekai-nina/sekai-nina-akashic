@@ -13,6 +13,8 @@ export type SavedDraft = {
   extras: ExtraSourceInput[];
   /** 出典を読んだときの種類。いまの種類と違えば読み直す (前の控えには無い) */
   template?: ArticleTemplate;
+  /** 記事のエディタに入れた文 (`KeptDraft`)。記事の保存が済むまで控えは消さない */
+  inserted?: string;
   /** false = 出典をまだ読み込めていない (種類を選ぶ前・読み込みの失敗)。保存は読み込んでから */
   sourcesLoaded?: false;
 };
@@ -42,6 +44,19 @@ export function readDraft(dossierId: string): SavedDraft | null {
  * 消す前の控えを「前に書いていた本文」と出さないために見る
  */
 export const creatingArticles = new Set<string>();
+
+/** 記事のエディタに入れたことを覚える。本文の保存はまだなので、控えは残す */
+export function markInserted(dossierId: string, draft: SavedDraft, text: string) {
+  try {
+    localStorage.setItem(draftKey(dossierId), JSON.stringify({ ...draft, inserted: text }));
+  } catch {
+    // 印を付けられなければ、次に開いたときにもう一度出る
+  }
+}
+
+/** 前に入れた文が、本文に入っているか (直していても、どれかの行が残っていればよい) */
+export const isInserted = (draft: SavedDraft, body: string) =>
+  !!draft.inserted?.split("\n").some((l) => l.trim().length > 3 && body.includes(l.trim()));
 
 export function removeDraft(dossierId: string) {
   try {

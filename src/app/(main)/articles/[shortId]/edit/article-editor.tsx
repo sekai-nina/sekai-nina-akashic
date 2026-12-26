@@ -321,13 +321,14 @@ export function ArticleEditor({
 
   // --- 作業台: 保存の前に、中身の無い見出し・記号を知らせる (前からあるものは言わない) ---
   const formRef = useRef<HTMLFormElement>(null);
-  const [empties, setEmpties] = useState<EmptyPart[]>([]);
+  const [askingEmpty, setAskingEmpty] = useState(false);
   const emptyChecked = useRef(false);
   const isNewEmpty = (p: EmptyPart) => !emptyParts(initial.body).some((o) => o.label === p.label && o.heading === p.heading);
+  const empties = askingEmpty ? emptyParts(values.body).filter(isNewEmpty) : [];
   function submitChecked(drop: boolean) {
     flushSync(() => {
       if (drop) set("body", dropEmptyParts(values.body, isNewEmpty));
-      setEmpties([]);
+      setAskingEmpty(false);
     });
     emptyChecked.current = true;
     formRef.current?.requestSubmit();
@@ -338,9 +339,9 @@ export function ArticleEditor({
   /** 差し込み中の保存は saveMergeAction (本文と出典だけを書く)。成功すると作業台が描き直される */
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     if (!studio) return;
-    const found = emptyChecked.current ? [] : emptyParts(values.body).filter(isNewEmpty);
-    setEmpties(found);
-    if (found.length) {
+    const ask = !emptyChecked.current && emptyParts(values.body).some(isNewEmpty);
+    setAskingEmpty(ask);
+    if (ask) {
       e.preventDefault();
       return;
     }
@@ -493,7 +494,7 @@ export function ArticleEditor({
         )}
         {empties.length > 0 && (
           <div className="mb-2">
-            <EmptyPartsBar parts={empties} onDrop={() => submitChecked(true)} onKeep={() => submitChecked(false)} onCancel={() => setEmpties([])} />
+            <EmptyPartsBar parts={empties} onDrop={() => submitChecked(true)} onKeep={() => submitChecked(false)} onCancel={() => setAskingEmpty(false)} />
           </div>
         )}
         {studio && activeNo != null && (

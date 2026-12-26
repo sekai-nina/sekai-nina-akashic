@@ -247,9 +247,13 @@ export function emptyParts(body: string): EmptyPart[] {
     const h = l.match(HEADING);
     if (!h || MACHINE_SECTION.test(l.trim())) return [];
     if (!h[2]?.trim()) return [{ line: i, label: h[1], heading: true }];
-    const next = lines.slice(i + 1).find((x) => x.trim());
-    const deeper = next?.match(HEADING);
-    return next && (!deeper || deeper[1].length > h[1].length) ? [] : [{ line: i, label: h[2].trim(), heading: true }];
+    // 次の同じ深さの見出しまでに、文が 1 行も無い (下の小見出しも空なら、この見出しも空)
+    for (const x of lines.slice(i + 1)) {
+      const next = x.match(HEADING);
+      if (next && next[1].length <= h[1].length) break;
+      if (!next && x.trim() && !/^\s*(?:[-*+]|>)\s*$/.test(x)) return [];
+    }
+    return [{ line: i, label: h[2].trim(), heading: true }];
   });
 }
 
