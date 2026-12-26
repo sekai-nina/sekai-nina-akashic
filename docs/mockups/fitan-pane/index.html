@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ふぃたんのペーン 画面案</title>
+<style>
+:root{--ink:#0f172a;--sub:#475569;--mute:#64748b;--line:#e2e8f0;--soft:#f8fafc;--ind:#4f46e5;--ind-d:#3730a3;--ind-bg:#eef2ff;--ind-l:#c7d2fe;--ok:#047857;--ok-bg:#ecfdf5;--warn:#92400e;--warn-bg:#fffbeb;--warn-l:#fde68a;--red:#b91c1c}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:14px/1.6 system-ui,-apple-system,"Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif;color:var(--ink);background:#e9edf2}
+button,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0;touch-action:manipulation}
+button:disabled{cursor:not-allowed}
+button:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--ind);outline-offset:1px}
+p,ul,ol,h1,h2,h3{margin:0;padding:0}ul,ol{list-style:none}
+/* 見本の操作帯 */
+#demo{background:#1e293b;color:#e2e8f0;padding:8px 14px;font-size:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#demo button{border:1px solid #475569;border-radius:6px;padding:3px 9px;color:#e2e8f0;white-space:nowrap}
+#demo button.on{background:#fff;color:#0f172a;border-color:#fff}
+#demo .gap{width:10px}
+.shot #demo{display:none}
+#stage{display:flex;justify-content:center}
+.frame-sp{width:390px;height:844px;margin:20px auto;border-radius:36px;border:10px solid #0f172a;overflow:hidden}
+.shot .frame-sp,.real .frame-sp{margin:0;border:0;border-radius:0;width:100%;height:100vh;height:100dvh}
+.real .frame-sp{height:calc(100dvh - var(--demo-h,0px))}
+/* 枠 */
+.app{background:#fff;position:relative}
+.head{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin-bottom:12px}
+.head h1{font-size:16px}
+.head p{font-size:12px;color:var(--mute)}
+.tag{background:#f1f5f9;border-radius:4px;padding:1px 6px;font-size:11px;color:var(--sub);white-space:nowrap}
+/* 素材 */
+.tabs{display:flex;gap:14px;border-bottom:1px solid var(--line);margin-bottom:10px;font-size:12px;color:var(--mute)}
+.tabs>*{padding:4px 0 7px;font-size:12px;white-space:nowrap}
+.tabs .on{color:var(--ind-d);font-weight:600;border-bottom:2px solid var(--ind);margin-bottom:-1px}
+.mat{display:flex;gap:8px;padding:8px 0;border-bottom:1px solid #f1f5f9;font-size:12px;line-height:1.45}
+.th{flex:none;width:40px;height:40px;border-radius:6px;background:#e2e8f0;display:grid;place-items:center;color:#64748b;font-size:15px}
+.no{font-family:ui-monospace,Menlo,monospace;color:var(--ind-d);font-size:11px;white-space:nowrap}
+.new{background:var(--ok-bg);color:var(--ok);border-radius:4px;padding:0 5px;font-size:11px;font-weight:600;white-space:nowrap}
+.mute{color:var(--mute)}.small{font-size:12px}
+/* 本文 */
+.unsaved{display:flex;gap:10px;align-items:center;border:1px solid var(--warn-l);background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:8px 12px;font-size:12px;margin-bottom:10px}
+.unsaved span{flex:1}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:34px;padding:0 13px;border-radius:7px;font-size:13px;font-weight:600;white-space:nowrap}
+.btn.dark{background:var(--ink);color:#fff}.btn.ind{background:var(--ind);color:#fff}
+.btn.line{border:1px solid #cbd5e1;background:#fff;color:#334155}
+.btn.ghost{color:var(--mute);font-weight:500;padding:0 8px}
+.btn:disabled{background:#e2e8f0;color:#64748b;border-color:#e2e8f0}
+.box{border-radius:8px;padding:9px 11px;font-size:12.5px;line-height:1.55;margin:8px 0}
+.box.warn{background:var(--warn-bg);border:1px solid var(--warn-l);color:var(--warn)}
+.box.gray{background:#f1f5f9;border:1px solid var(--line);color:#334155}
+.ed{border:1px solid #cbd5e1;border-radius:8px;overflow:hidden}
+.ed .tool{display:flex;gap:14px;border-bottom:1px solid var(--line);background:var(--soft);padding:6px 12px;font-size:12px;color:var(--mute)}
+.ed .tool b{color:var(--ind-d)}
+.ed .txt{padding:10px 0;min-height:250px;font-size:14px;line-height:1.8}
+.ln{padding:1px 14px;border-left:3px solid transparent;overflow-wrap:anywhere}
+.ln.in{background:var(--ok-bg);border-left-color:#10b981}
+.ln sup{font-family:ui-monospace,Menlo,monospace;color:var(--ind);font-size:11px;line-height:1}
+.slot{display:flex;align-items:center;gap:6px;margin:3px 14px;border-top:1px dashed #a5b4fc;color:var(--ind);font-size:11px}
+.mark{display:inline-block;background:var(--ind-bg);color:var(--ind-d);border-radius:4px;padding:0 5px;font-size:11px;margin-left:6px;white-space:nowrap;line-height:1.6}
+.srcs{margin-top:12px;font-size:12px}
+.srcs li{border:1px solid var(--line);border-radius:6px;padding:4px 8px;margin-top:4px}
+/* ふぃたん */
+.av{flex:none;width:26px;height:26px;border-radius:50%;background:#fbcfe8;color:#831843;display:grid;place-items:center;font-size:13px;font-weight:700}
+.log{padding:12px;display:grid;gap:12px;align-content:start;min-width:0}
+.me{justify-self:end;max-width:88%;background:var(--ind-bg);border-radius:12px 12px 3px 12px;padding:8px 11px;font-size:13px}
+.say{font-size:13px}
+.steps li{display:flex;gap:8px;font-size:12.5px;padding:3px 0;color:var(--sub)}
+.steps .ic{flex:none;width:16px;text-align:center;color:var(--ok)}
+.steps .now{color:var(--ink);font-weight:600}
+.spin{display:inline-block;width:11px;height:11px;border:2px solid var(--ind-l);border-top-color:var(--ind);border-radius:50%;animation:r 1s linear infinite}
+@keyframes r{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+.shot .spin{animation:none}
+.sec{font-size:12px;font-weight:600;color:var(--sub);display:flex;justify-content:space-between;gap:8px}
+.found{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12.5px;margin-top:6px}
+.found .act{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px}
+.lk{color:var(--ind);font-weight:600;font-size:12.5px;min-height:24px}
+.lk.q{color:var(--mute);font-weight:500}
+.pr{border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;margin-top:8px}
+.pr.done{border-color:#a7f3d0;background:#f6fefb}
+.pr.no-use{background:var(--soft);border-color:var(--line)}
+.pr .h{display:flex;gap:7px;align-items:center;font-size:12px;color:var(--mute)}
+.pr .n{background:var(--ink);color:#fff;border-radius:50%;width:19px;height:19px;display:grid;place-items:center;font-size:11px;font-weight:700;flex:none}
+.pr .t{font-size:13.5px;line-height:1.7;margin:6px 0;overflow-wrap:anywhere}
+.pr.no-use .t{color:var(--mute)}
+.pr .t sup{font-family:ui-monospace,Menlo,monospace;color:var(--ind);font-size:11px;line-height:1}
+.pr .act{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.why{font-size:12px;color:var(--mute);line-height:1.5}
+.why button{color:var(--ind);text-align:left}
+.flag{font-size:12px;color:var(--warn);background:var(--warn-bg);border-radius:6px;padding:5px 8px;margin-top:6px}
+details{font-size:12px;color:var(--mute)}summary{cursor:pointer}
+.empty{padding:26px 18px;text-align:center;color:var(--mute);font-size:12.5px}
+/* スマホ */
+.app.sp{height:100%;display:flex;flex-direction:column;overflow:hidden}
+.sp .btn{min-height:44px}
+.sp textarea,.sp select{font-size:16px!important}
+.sp .lk{min-height:40px}
+/* 枠: サイドバー | 画面 | ペーン */
+.app.pc{width:100%;min-width:1100px;height:calc(100vh - 44px);display:grid;grid-template-columns:168px minmax(0,1fr) auto;overflow:hidden}
+.shot .app.pc{height:100vh}
+.nav{background:var(--soft);border-right:1px solid var(--line);padding:16px 10px;font-size:13px;color:var(--sub)}
+.nav b{display:block;padding:0 8px 12px;color:var(--ink)}
+.nav button{display:block;width:100%;text-align:left;padding:7px 8px;border-radius:6px}
+.nav .on{background:var(--ind-bg);color:var(--ind-d);font-weight:600}
+.main{padding:18px 22px 40px;min-width:0;overflow:auto}
+.pane{position:relative;display:flex;flex-direction:column;border-left:1px solid var(--line);background:#fff;min-width:0;min-height:0}
+.grip{position:absolute;left:-5px;top:0;bottom:0;width:10px;cursor:col-resize;z-index:3;touch-action:none}
+.grip::after{content:"";position:absolute;left:3px;top:50%;width:4px;height:44px;margin-top:-22px;border-radius:3px;background:#cbd5e1}
+.grip:hover::after,.grip:focus-visible::after{background:var(--ind)}
+.strip{width:48px;border-left:1px solid var(--line);background:var(--soft);display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 0;font-size:12px;font-weight:600;color:var(--sub)}
+.strip .v{writing-mode:vertical-rl;letter-spacing:.08em}
+.strip:hover{background:var(--ind-bg)}
+.ptop{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);font-size:13px;flex:none}
+.ptop .r{margin-left:auto;display:flex;gap:2px}
+.ptop .r button{padding:6px 8px;font-size:12px;color:var(--sub);border-radius:6px;white-space:nowrap}
+.ptop .r button:hover{background:#f1f5f9}
+.pane .log{flex:1;overflow:auto;min-height:0}
+.foot{flex:none;border-top:1px solid var(--line);padding:9px 12px 11px;background:#fff}
+.see{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);margin-bottom:7px;min-width:0}
+.chip{display:inline-flex;align-items:center;gap:5px;min-width:0;background:var(--ind-bg);color:var(--ind-d);border-radius:6px;padding:0 0 0 8px;font-weight:600}
+.chip i{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip button{flex:none;width:26px;height:26px;font-size:14px;color:var(--ind-d)}
+.see span:first-child{flex:none}
+.send{display:flex;gap:8px;align-items:flex-end}
+.send textarea{flex:1;min-width:0;height:58px;border:1px solid #cbd5e1;border-radius:8px;padding:7px 10px;font-size:13px;resize:none}
+.moved{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--mute)}
+.moved::before,.moved::after{content:"";flex:1;border-top:1px solid var(--line)}
+.ideas{display:grid;gap:6px}
+.ideas button{text-align:left;border:1px solid var(--line);border-radius:8px;padding:8px 11px;font-size:13px}
+.ideas button:hover{border-color:var(--ind-l);background:#f5f7ff}
+/* した こと / 確認 */
+.did{display:flex;gap:9px;align-items:center;border:1px solid #a7f3d0;background:#f6fefb;border-radius:10px;padding:9px 11px;font-size:13px}
+.did .x{flex:1;min-width:0}.did .x small{display:block;color:var(--mute);font-size:12px;line-height:1.45}
+.did.un{border-color:var(--line);background:var(--soft);color:var(--mute)}
+.did .ok{color:var(--ok);font-weight:700}
+.card{border:2px solid var(--ink);border-radius:12px;padding:12px 13px}
+.card h3{font-size:14px;margin-bottom:6px}
+.card dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:12.5px}
+.card dt{color:var(--mute);white-space:nowrap}.card dd{margin:0}
+.card .act{display:flex;gap:8px;margin-top:11px;flex-wrap:wrap}
+.card .act .btn.dark{flex:1}
+.card.gone{border:1px solid var(--line);background:var(--soft)}
+.card.ok{border:1px solid #a7f3d0;background:#f6fefb}
+.note{font-size:12px;color:var(--mute);margin-top:8px;line-height:1.5}
+.rec li{border-bottom:1px solid #f1f5f9;padding:9px 0;font-size:12.5px;display:flex;gap:8px;align-items:flex-start}
+.rec time{flex:none;width:42px;color:var(--mute);font-variant-numeric:tabular-nums}
+.rec .x{flex:1;min-width:0}.rec small{display:block;color:var(--mute);font-size:11.5px}
+/* 画面ごと */
+.field{border:1px solid #cbd5e1;border-radius:8px;padding:8px 12px;margin-bottom:12px;background:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.ph{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:12px;text-align:left;display:block;width:100%}
+.ph .im{height:104px;display:grid;place-items:center;font-size:26px;background:linear-gradient(135deg,#e0e7ff,#fce7f3)}
+.ph:nth-child(3n) .im{background:linear-gradient(135deg,#dbeafe,#d1fae5)}.ph:nth-child(4n) .im{background:linear-gradient(135deg,#fef3c7,#fee2e2)}
+.ph .c{display:block;padding:6px 8px;line-height:1.4}
+.ph.sel{border-color:var(--ind);box-shadow:0 0 0 2px var(--ind-l)}
+.ph .ck{position:absolute;left:7px;top:7px;width:22px;height:22px;border-radius:6px;border:2px solid #fff;background:rgba(15,23,42,.35);color:#fff;display:grid;place-items:center;font-size:13px;font-weight:700}
+.ph.sel .ck{background:var(--ind)}
+.as{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(200px,1fr);gap:18px}
+.big{height:330px;border-radius:12px;background:linear-gradient(135deg,#e0e7ff,#fce7f3);display:grid;place-items:center;font-size:60px}
+.kv{font-size:13px;display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;align-content:start}.kv dt{color:var(--mute)}.kv dd{margin:0}
+.st{display:grid;grid-template-columns:200px minmax(0,1fr);gap:20px;align-items:start}
+.row{display:flex;gap:12px;align-items:center;border-bottom:1px solid #f1f5f9;padding:10px 4px;font-size:13px}
+.row.hl{background:var(--ok-bg)}.row b{min-width:92px}.row span:last-child{margin-left:auto}
+.art{max-width:640px;line-height:1.9}.art h2{font-size:18px;margin:0 0 8px}
+.toast{position:absolute;left:16px;right:16px;bottom:128px;z-index:20;background:rgba(15,23,42,.94);color:#fff;border-radius:8px;padding:9px 12px;font-size:12.5px;text-align:center}
+.pc .toast{position:fixed;left:50%;right:auto;bottom:24px;transform:translateX(-50%)}
+.app.pc{position:relative}
+/* スマホ */
+.sp .mh{flex:none;display:flex;align-items:center;gap:8px;height:48px;border-bottom:1px solid var(--line);padding:0 6px 0 14px;font-weight:700;font-size:15px}
+.sp .mh .fb{margin-left:auto;display:flex;align-items:center;gap:6px;height:44px;padding:0 8px;font-size:12px;color:var(--ind-d)}
+.sp .main{flex:1;overflow:auto;padding:12px 14px 90px}
+.sp .grid{grid-template-columns:repeat(3,1fr);gap:7px}.sp .ph .im{height:92px}.sp .ph .c{display:none}
+.sp .as,.sp .st{display:block}.sp .big{height:210px;margin-bottom:12px}
+.sp .bt{position:absolute;bottom:0;left:0;right:0;display:flex;border-top:1px solid var(--line);background:#fff;z-index:5}
+.sp .bt button{flex:1;padding:14px 0;font-size:11.5px;color:var(--mute)}
+.sp .bt .on{color:var(--ind-d);font-weight:600}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:10;height:62%;display:flex;filter:drop-shadow(0 -6px 18px rgba(15,23,42,.22))}
+.sheet.full{height:calc(100% - 28px)}
+.sheet .pane{flex:1;border:0;border-radius:16px 16px 0 0;overflow:hidden}
+.pull{flex:none;height:22px;width:100%;display:grid;place-items:center}
+.pull::before{content:"";width:42px;height:5px;border-radius:3px;background:#cbd5e1}
+.sp .ptop{padding:0 8px 6px 12px}.sp .ptop .r button{min-height:40px}
+.sp .chip button{width:40px;height:34px}
+.sp .send textarea{height:46px}
+.sp .unsaved{flex-wrap:wrap}.sp .unsaved span{flex:1 1 160px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ind);flex:none}
+</style>
+</head>
+<body>
+<div id="demo"></div>
+<div id="stage"></div>
+<script>
+const Q=new URLSearchParams(location.search),real=innerWidth<768;
+if(Q.has('shot'))document.body.classList.add('shot');
+if(real)document.body.classList.add('real');
+const demo=document.getElementById('demo'),stage=document.getElementById('stage');
+const SCENES=[['closed','1 閉じている'],['open','2 開いた'],['add','3 5 枚を企画に'],['undone','4 元に戻した'],['asset','5 これいつの何？'],['work','6 調べている'],['away','7 閉じて待つ'],['studio','8 作業台の提案'],['dict','9 辞典に足す'],['card','10 公開の確認'],['pushed','11 公開した'],['stale','12 確認が古い'],['record','13 記録'],['cap','14 今月の分が終わり']];
+const PAGES={search:['検索','🔍'],asset:['アセット','🖼'],studio:['作業台','✏️'],dict:['辞典','📖'],article:['記事','📄']};
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const fn=s=>esc(s).replace(/\^\[[^\]]+\]/g,m=>`<sup>${m}</sup>`);
+const DOS='クリスマスマーケット（仮の企画）';
+const ASK={search:'この 5 枚を、クリスマスマーケットの企画に入れて',asset:'これいつの何？ 関連を探して',studio:'この日の話、ほかにも言ってた？ 足して書いて',dict:'「ぬくぬく」を辞典に足して',article:'この記事を公開して push して'};
+const IDEAS={search:['選んだ写真を企画に入れて','あの動画で動物の話をしてたはず。探して','選んだ写真に「冬」のタグを付けて'],asset:['これいつの何？ 関連を探して','これをクリップして','これが入っている企画は？'],studio:['この日の話、ほかにも言ってた？ 足して書いて','走り書きを整えて','選んだ所を短く'],dict:['「ぬくぬく」を辞典に足して','この語をはじめて使ったのはいつ？'],article:['この記事を公開して push して','出典が足りない所はある？']};
+const SRC={1:'坂井新奈トーク 2026.12.15',2:'坂井新奈トーク 2026.12.16（動画）',5:'YouTube の動画（仮の題）',6:'坂井新奈ブログ（仮の題）2025.12'};
+const PR=()=>[
+ {n:1,op:'1 行目を書き直す',at:0,rep:1,t:'坂井新奈は 2026年12月、大田美月とクリスマスマーケットを訪れた^[1]^[2]。',why:'坂井新奈トーク 2026.12.15、12.16',st:''},
+ {n:2,op:'2 行目を書き直す',at:1,rep:1,t:'- 坂井新奈は屋外の席でホットココアを飲んだ^[2]',why:'坂井新奈トーク 2026.12.16（動画）',st:''},
+ {n:3,op:'最後に足す',t:'- 後日の YouTube でも、この日のことを話している^[5@12:34]',why:'YouTube の動画（仮の題）▶ 12:34',st:''},
+ {n:4,op:'最後に足す',t:'- 前の年の冬にも、同じ催しを訪れている（要確認）^[6]',why:'坂井新奈ブログ（仮の題）2025.12',st:'',flag:'同じ会場かどうかは、素材だけでは言い切れませんでした'}];
+const STEPS=['いまの画面を読んでいます','Akashic を検索しています','見つかった素材を読んでいます','動画の字幕を探しています','答えをまとめています'];
+const DONE=['いまの画面を読みました','Akashic を検索（18 件）','関係がありそうな 5 件を読みました','動画の字幕を検索（1 か所）'];
+const m={me:t=>({k:'me',t}),say:t=>({k:'say',t}),moved:p=>({k:'moved',p}),did:(t,sub,key)=>({k:'did',t,sub,key,un:false})};
+let S={w:+(localStorage.getItem('fitanW')||400)};if(Q.has('shot'))S.w=400;
+
+function fresh(page){Object.assign(S,{page,log:[],open:true,ctx:true,sel:[0,1,2,3,4],full:false,busy:0,sec:0,rec:false,cap:false,toast:'',added:false,dict:false,pub:false,body:[{t:'大田美月とクリスマスマーケットに行った^[1]'},{t:'- ココア飲んだ　外の席'},{t:'- ツリーの前で写真撮ってた^[2]'}],props:[]})}
+const R={ // 画面ごとの答え（仮）
+ search(){S.added=true;return[m.did(`「${DOS}」に写真 5 枚を入れました`,'すでに入っていた写真はありません。企画の素材は 4 → 9 件','add')]},
+ asset(){return[m.say('2026年12月16日の夜、クリスマスマーケットに行った日の写真です。本人のトークの 2 枚目で、前後の投稿も同じ日の話でした。'),{k:'found'}]},
+ studio(){S.props=PR();return[m.say('ほかに 2 つ見つけました。写真の行は素材どおりなので、そのままにしています。'),{k:'props'}]},
+ dict(){S.dict=true;return[m.did('辞典に「ぬくぬく」を足しました','ブログ 3 回・トーク 5 回。はじめては 2025年11月。まだサイトには出ません','dict'),m.say('意味は空です。下書きするなら「意味も書いて」と頼んでください。')]},
+ article(){return[{k:'card',st:'wait'}]}};
+function set(sc){
+  clearInterval(S.timer);const v=S.view||(real?'sp':Q.get('view')||'pc'),w=S.w;S={view:v,w,scene:sc};
+  const P={closed:'search',open:'search',add:'search',undone:'search',asset:'asset',work:'asset',away:'article',studio:'studio',dict:'dict',card:'article',pushed:'article',stale:'article',record:'search',cap:'search'}[sc]||'search';fresh(P);S.scene=sc;
+  const say=p=>[m.me(ASK[p]),...R[p]()];
+  if(sc==='closed')S.open=false;
+  if(sc==='add'||sc==='undone')S.log=say('search');
+  if(sc==='undone')undo(S.log[1],true);
+  if(sc==='asset'){S.log=[...say('search'),m.moved('asset'),...say('asset')];S.full=true}
+  if(sc==='work'){S.log=[m.me(ASK.asset)];S.busy=3;S.sec=14}
+  if(sc==='away'){S.log=[m.me(ASK.asset)];S.busy=3;S.sec=21;S.open=false}
+  if(sc==='studio'){S.log=say('studio');adopt(1,true);S.full=true}
+  if(sc==='dict')S.log=say('dict');
+  if(['card','pushed','stale'].includes(sc)){S.log=say('article');S.full=true}
+  if(sc==='pushed')publish(S.log[1],true);
+  if(sc==='stale')S.log[1].st='stale';
+  if(sc==='record'){S.rec=true;S.full=true}
+  if(sc==='cap')S.cap=true;
+  render();
+}
+function go(p){if(p===S.page)return;S.page=p;S.ctx=true;if(S.log.length){if(S.log.at(-1).k==='moved')S.log.pop();S.log.push(m.moved(p))}render()}
+function ask(t){
+  t=(t||document.querySelector('#say').value).trim();if(!t||S.busy||S.cap)return;
+  const p=S.page;S.log.push(m.me(t));S.busy=1;S.sec=0;S.rec=false;if(S.view==='sp'&&(p==='studio'||p==='article'))S.full=true;render(true);
+  const long=p==='asset'||p==='studio';
+  S.timer=setInterval(()=>{S.sec+=long?4:1;S.busy++;if(S.busy>(long?5:2)){clearInterval(S.timer);S.busy=0;S.log.push(...R[p]())}render(true)},600);
+}
+function stop(){clearInterval(S.timer);S.busy=0;S.log.push(m.say('やめました。何も変えていません。'));render(true)}
+function undo(x,q){x.un=true;if(x.key==='add')S.added=false;if(x.key==='dict')S.dict=false;if(!q)render()}
+function publish(x,q){x.st='ok';S.pub=true;if(!q)render()}
+function adopt(n,q){const p=S.props[n-1];if(p.rep){p.old=S.body[p.at].t;S.body[p.at]={t:p.t,in:n}}else S.body.push({t:p.t,in:n});p.st='in';if(!q){toast('本文に入れました（まだ保存していません）')}}
+function unadopt(n){const p=S.props[n-1];if(p.rep)S.body[p.at]={t:p.old};else S.body=S.body.filter(l=>l.in!==n);p.st='';render()}
+let tt;function toast(t){S.toast=t;clearTimeout(tt);tt=setTimeout(()=>{S.toast='';render()},2200);render()}
+const nop="toast('モックでは動きません')";
+
+function item(x,i){
+  if(x.k==='me')return `<div class="me">${esc(x.t)}</div>`;
+  if(x.k==='say')return `<div class="say">${esc(x.t)}</div>`;
+  if(x.k==='moved')return `<div class="moved">ここから「${PAGES[x.p][0]}」の画面</div>`;
+  if(x.k==='did')return x.un?`<div class="did un"><div class="x">元に戻しました<small>${x.key==='add'?'写真 5 枚を企画から外しました。写真はそのまま残っています':'辞典から「ぬくぬく」を外しました'}</small></div></div>`:`<div class="did"><span class="ok">✓</span><div class="x">${esc(x.t)}<small>${esc(x.sub)}</small></div><button class="btn line" onclick="undo(S.log[${i}])">元に戻す</button></div>`;
+  if(x.k==='found')return `<div><div class="sec">関連 3 件</div>${[['🎬',SRC[2],'同じ日の動画','開く'],['🎬',SRC[5],'この日のことを話している場面（字幕から。聞き違いがあるので見て確かめてください）','▶ 12:34 から見る'],['📝',SRC[6],'前の年の冬の話','開く']].map(f=>`<div class="found"><b>${f[0]} ${f[1]}</b><div class="why">${f[2]}</div><div class="act"><button class="lk" onclick="${nop}">${f[3]}</button><button class="lk q" onclick="${nop}">企画に入れる</button></div></div>`).join('')}</div>`;
+  if(x.k==='props'){const left=S.props.filter(p=>!p.st).length;return `<div><div class="sec"><span>本文への提案 4 つ</span><span class="mute">残り ${left}</span></div>${S.props.map(prop).join('')}</div>`}
+  if(x.k==='card')return card(x,i);
+}
+function prop(p){
+  const a=p.st==='in'?`<button class="btn ghost" onclick="unadopt(${p.n})">元に戻す</button>`:p.st==='no'?`<button class="btn ghost" onclick="S.props[${p.n-1}].st='';render()">やっぱり見直す</button>`:`<button class="btn dark" onclick="adopt(${p.n})">本文に入れる</button><button class="btn line" onclick="fix(${p.n})">ここを直して</button><button class="btn ghost" onclick="S.props[${p.n-1}].st='no';render()">入れない</button>`;
+  return `<div class="pr ${p.st==='in'?'done':p.st==='no'?'no-use':''}"><div class="h"><span class="n">${p.n}</span>${p.op}${p.st==='in'?'<span class="new" style="margin-left:auto">本文に入れました</span>':''}</div><div class="t">${fn(p.t)}</div>${p.st?'':`<div class="why">もと: ${p.why}</div>`}${p.flag&&!p.st?`<div class="flag">要確認: ${p.flag}</div>`:''}<div class="act">${a}</div></div>`;
+}
+function fix(n){const f=document.querySelector('#say');f.value='①②③④'[n-1]+' は';f.focus()}
+function card(x,i){
+  if(x.st==='ok')return `<div class="card ok"><h3>✓ 公開しました</h3><dl><dt>記事</dt><dd>クリスマスマーケット（仮の記事）</dd><dt>サイト</dt><dd>数分で出ます</dd><dt>告知</dt><dd>X の順番待ちに入りました</dd></dl><div class="act"><button class="btn line" onclick="${nop}">告知を見る</button><button class="btn ghost" onclick="${nop}">サイトから隠す</button></div><p class="note">外に出たので「元に戻す」はありません。隠すときも、確認が出ます。</p></div>`;
+  if(x.st==='stale')return `<div class="card gone"><h3>この確認は使えなくなりました</h3><p class="small">確認を出したあとに、記事の本文が変わりました。公開していません。</p><div class="act"><button class="btn line" onclick="S.log[${i}].st='wait';render()">今の内容で確認を出し直す</button></div></div>`;
+  if(x.st==='no')return `<div class="card gone"><p class="small">やめました。公開していません。</p></div>`;
+  return `<div class="card"><h3>この記事を公開しますか？</h3><dl><dt>記事</dt><dd><b>クリスマスマーケット（仮の記事）</b></dd><dt>今</dt><dd>非公開 → <b>公開</b></dd><dt>送るもの</dt><dd>この記事 1 本だけ</dd><dt>一緒に起きること</dt><dd>はじめての公開なので、X の告知の順番待ちに入ります</dd><dt>確かめたこと</dt><dd>確認済みの記事・出典 4 件・トークの写しなし</dd></dl><div class="act"><button class="btn dark" onclick="publish(S.log[${i}])">公開して push する</button><button class="btn line" onclick="S.log[${i}].st='no';render()">やめる</button></div><p class="note">このボタンを押すまで公開しません。「はい」と書いても公開しません。10 分たつと使えなくなります。</p></div>`;
+}
+const RECS=[['14:32','クリスマスマーケットの企画に写真 5 枚を入れた','「この 5 枚を…」',1],['14:20','辞典に「ぬくぬく」を足した','「「ぬくぬく」を辞典に…」',1],['13:58','記事を公開して push した','確認のボタンを押して実行',0],['13:41','写真 3 枚に「冬」のタグを付けた','元に戻した（13:42）',0]];
+function pane(){
+  const sp=S.view==='sp',p=PAGES[S.page];
+  const what={search:S.sel.length?`選んだ写真 ${S.sel.length} 枚`:'検索「クリスマス」の結果',asset:'写真（2026.12.16）',studio:'クリスマスマーケットの企画と本文',dict:'辞典の一覧',article:'クリスマスマーケットの記事'}[S.page];
+  let log;
+  if(S.rec)log=`<div class="sec"><span>ふぃたんがしたこと</span><button class="lk" onclick="S.rec=false;render()">会話に戻る</button></div><ul class="rec">${RECS.map(r=>`<li><time>${r[0]}</time><div class="x">${r[1]}<small>${r[2]}</small></div>${r[3]?`<button class="lk" onclick="${nop}">元に戻す</button>`:''}</li>`).join('')}</ul>`;
+  else{
+    log=S.log.map(item).join('');
+    if(!S.log.length&&!S.cap)log=`<div class="say">何をしましょうか。</div><div class="ideas">${IDEAS[S.page].map(t=>`<button onclick="ask('${t}')">${t}</button>`).join('')}</div>`;
+    if(S.cap)log+='<div class="box warn"><b>今月の分を使い切りました。</b>1 月 1 日にまた使えます。画面のボタンは、いつもどおり全部使えます。</div>';
+    if(S.busy)log+=`<div><ul class="steps">${DONE.slice(0,S.busy-1).map(t=>`<li><span class="ic">✓</span>${t}</li>`).join('')}<li class="now"><span class="ic"><span class="spin"></span></span>${STEPS[Math.min(S.busy,5)-1]}</li></ul></div>`;
+  }
+  const foot=S.busy?`<div class="foot"><div class="send"><span class="small mute" style="flex:1;align-self:center">${S.sec} 秒。閉じても、ほかの画面へ移っても続きます</span><button class="btn line" onclick="stop()">やめる</button></div></div>`
+   :`<div class="foot"><div class="see"><span>見ているもの</span>${S.ctx?`<span class="chip"><i>${p[1]} ${what}</i><button aria-label="見ているものを外す" onclick="S.ctx=false;render()">×</button></span>`:`<button class="lk" onclick="S.ctx=true;render()">なし（＋ この画面を渡す）</button>`}</div><div class="send"><textarea id="say" aria-label="ふぃたんに頼む" placeholder="${S.page==='studio'?'例: ② はもっと短く':'「これ」で通じます'}" ${S.cap?'disabled':''}></textarea><button class="btn ind" ${S.cap?'disabled':''} onclick="ask()">頼む</button></div></div>`;
+  return `<section class="pane" aria-label="ふぃたん" ${sp?'':`style="width:${S.w}px"`}>${sp?`<button class="pull" aria-label="${S.full?'小さくする':'大きくする'}" onclick="S.full=!S.full;render()"></button>`:'<div class="grip" role="separator" aria-label="幅を変える" tabindex="0"></div>'}<div class="ptop"><span class="av">ふ</span><b>ふぃたん</b><span class="r"><button onclick="S.rec=!S.rec;render()">記録</button><button onclick="S.log=[];S.rec=false;render()">新しい会話</button><button onclick="S.open=false;render()">閉じる</button></span></div><div class="log">${log}</div>${foot}</section>`;
+}
+function page(){
+  const h=(t,x='')=>`<header class="head"><h1>${t}</h1>${x}</header>`;
+  if(S.page==='search')return h('検索',`<p>12 件${S.open?`・${S.sel.length} 枚を選択中`:''}</p>`)+`<div class="field">クリスマス</div><div class="grid">${[...Array(12)].map((_,i)=>{const on=S.open&&S.sel.includes(i);return `<button class="ph ${on?'sel':''}" onclick="${S.open?`pick(${i})`:`go('asset')`}">${S.open?`<span class="ck">${on?'✓':''}</span>`:''}<span class="im">🖼</span><span class="c">仮の写真 ${i+1}<br><span class="mute">2026.12.${16+i%5}</span>${S.added&&on?' <span class="new">企画に入れた</span>':''}</span></button>`}).join('')}</div>`;
+  if(S.page==='asset')return h('仮の写真 1','<span class="tag">写真</span>')+`<div class="as"><div class="big">🖼</div><dl class="kv"><dt>日付</dt><dd>2026.12.16</dd><dt>出どころ</dt><dd>トーク（仮）</dd><dt>人物</dt><dd>坂井新奈、大田美月</dd><dt>タグ</dt><dd><span class="tag">冬</span></dd><dt>企画</dt><dd>クリスマスマーケット</dd></dl></div>`;
+  if(S.page==='studio'){const o=S.props.filter(p=>!p.st);return h('記事の作業台',`<p>${DOS}</p><span class="tag">おでかけ</span>`)+`<div class="st">${S.view==='sp'?'':`<aside><div class="tabs"><span class="on">素材 4</span><span>検索</span><span>見返す</span></div>${[1,2,3,4].map(k=>`<div class="mat"><div class="th">${k===2?'🎬':'🖼'}</div><div>仮の素材 ${k}<br><span class="no">^[${k}]</span></div></div>`).join('')}</aside>`}<div><div class="unsaved"><span><b>まだ保存していません</b></span><button class="btn dark" onclick="${nop}">保存</button></div><div class="ed"><div class="tool"><b>編集</b><span>プレビュー</span><span>出典・設定</span></div><div class="txt">${S.body.map((l,i)=>{const r=o.find(p=>p.rep&&p.at===i);return `<div class="ln ${l.in?'in':''}">${fn(l.t)}${r?`<span class="mark">${'①②③④'[r.n-1]} 書き直しの案</span>`:''}</div>`}).join('')}${o.filter(p=>!p.rep).map(p=>`<div class="slot">${'①②③④'[p.n-1]} ここに足す案</div>`).join('')}</div></div></div></div>`}
+  if(S.page==='dict')return h('坂井新奈辞典',`<p>${S.dict?4:3} 語（仮）</p>`)+`<div>${[...(S.dict?[['ぬくぬく','意味はまだ空です','8 回',1]]:[]),['仮の語 A','意味の文（仮）','12 回'],['仮の語 B','意味の文（仮）','7 回'],['仮の語 C','意味の文（仮）','5 回']].map(r=>`<div class="row ${r[3]?'hl':''}"><b>${r[0]}</b><span class="mute">${r[1]}</span><span class="tag">${r[2]}</span></div>`).join('')}</div>`;
+  return h('記事',`<span class="tag">${S.pub?'公開中':'非公開'}</span><span class="tag">確認済み</span>`)+`<div class="art"><h2>クリスマスマーケット（仮の記事）</h2><p>坂井新奈は 2026年12月、大田美月とクリスマスマーケットを訪れた。</p><p>屋外の席でホットココアを飲み、ツリーの前で写真を撮った。</p></div>`;
+}
+function pick(i){S.sel=S.sel.includes(i)?S.sel.filter(k=>k!==i):[...S.sel,i];render()}
+function render(end){
+  const l0=document.querySelector('.log'),st=l0?.scrollTop,val=document.querySelector('#say')?.value,mt=document.querySelector('.main')?.scrollTop;
+  demo.innerHTML=`<b>画面案</b><span>文と写真はすべて仮です</span><span class="gap"></span>${SCENES.map(([k,l])=>`<button class="${S.scene===k?'on':''}" onclick="set('${k}')">${l}</button>`).join('')}${real?'':`<span class="gap"></span><button class="${S.view==='pc'?'on':''}" onclick="S.view='pc';render()">PC</button><button class="${S.view==='sp'?'on':''}" onclick="S.view='sp';render()">スマホ</button>`}`;
+  const t=S.toast?`<div class="toast" role="status">${S.toast}</div>`:'',b=S.busy?'<span class="spin"></span>':'<span class="av">ふ</span>';
+  if(S.view==='pc')stage.innerHTML=`<div class="app pc"><nav class="nav"><b>Akashic</b>${Object.entries(PAGES).map(([k,v])=>`<button class="${S.page===k?'on':''}" onclick="go('${k}')">${v[0]}</button>`).join('')}</nav><main class="main">${page()}</main>${S.open?pane():`<button class="strip" aria-label="ふぃたんを開く" onclick="S.open=true;render()">${b}<span class="v">${S.busy?`調べています ${S.sec} 秒`:'ふぃたんに頼む'}</span></button>`}${t}</div>`;
+  else stage.innerHTML=`<div class="frame-sp"><div class="app sp"><header class="mh">${PAGES[S.page][0]}<button class="fb" aria-label="ふぃたんを開く" onclick="S.open=true;render()">${S.busy?`調べています`:'頼む'}${b}</button></header><main class="main">${page()}</main><nav class="bt">${Object.entries(PAGES).map(([k,v])=>`<button class="${S.page===k?'on':''}" onclick="go('${k}')">${v[0]}</button>`).join('')}</nav>${S.open?`<div class="sheet ${S.full?'full':''}">${pane()}</div>`:''}${t}</div></div>`;
+  document.documentElement.style.setProperty('--demo-h',document.body.classList.contains('shot')?'0px':demo.offsetHeight+'px');
+  const l=document.querySelector('.log');if(l)l.scrollTop=end||st==null?1e6:st;if(l&&st==null&&S.scene==='studio')l.scrollTop=0;
+  const mm=document.querySelector('.main');if(mt)mm.scrollTop=mt;
+  if(val&&!end&&document.querySelector('#say'))document.querySelector('#say').value=val;
+  const g=document.querySelector('.grip');if(g){const W=w=>{S.w=Math.max(320,Math.min(640,w));document.querySelector('.pane').style.width=S.w+'px';localStorage.setItem('fitanW',S.w)};
+    g.onpointerdown=e=>{g.setPointerCapture(e.pointerId);const x=e.clientX,w=S.w;g.onpointermove=v=>W(w+x-v.clientX);g.onpointerup=()=>g.onpointermove=null};
+    g.onkeydown=e=>{if(e.key==='ArrowLeft')W(S.w+20);if(e.key==='ArrowRight')W(S.w-20)}}
+}
+set(Q.get('scene')||'open');
+</script>
+</body>
+</html>
