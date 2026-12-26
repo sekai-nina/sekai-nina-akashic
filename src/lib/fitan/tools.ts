@@ -100,7 +100,7 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
   }
   if (op.risk !== "read" && op.about && !s.about(op.about)) {
     const topic = topicLabel(op.about);
-    return fail(`「${op.label}」は頼まれていません。${topic}のことを頼まれたのか分からなければ、「${topic}」と書いて返事で聞いてください`);
+    return fail(`「${op.label}」は頼まれていません。できないのではなく、${topic}のことか分からないだけです。返事で「${topic}のことですか？」と聞いてください`);
   }
   s.onStep(typeof op.step === "string" ? op.step : op.step(parsed.data));
   if (op.name === "asset.search" || op.name === "caption.search") s.pointed.searched = true;
