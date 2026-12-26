@@ -3,11 +3,9 @@ import { describe, expect, it } from "vitest";
 import { exclusionKey, isPureAppend, planAppend } from "@/lib/meetgreet/append";
 import { groupFreshBySource, isFreshClip } from "../merge";
 import { buildMaterialsText } from "../materials";
+import { addCardPlaceFields, expandPlaceCards, insertPlaceCards } from "../place-cards";
 import type { ArticleAssetInput } from "../render";
 import {
-  expandPlaceCards,
-  insertPlaceCards,
-  addCardPlaceFields,
   OUTING_BODY_PLACEHOLDER,
   OUTING_TEMPLATE,
   outingLocations,
@@ -97,6 +95,17 @@ describe("renderOutingArticle", () => {
         "\t- [べたなぎ](https://maps.app.goo.gl/x)という店である",
         "- 出典の無い番号",
         "",
+        // べたなぎは本文に地図へのリンクがある。江ノ島金魚はどの章にも出ない。名前だけの候補はカードにできない
+        "## 場所",
+        "",
+        "```cardlink",
+        "url: https://maps.app.goo.gl/y",
+        'title: "江ノ島金魚"',
+        "host: maps.app.goo.gl",
+        "lat: 35.31",
+        "lng: 139.49",
+        "```",
+        "",
         "## 関連メディア",
         "",
         "- 【トーク・画像】坂井新奈トーク 2025.8.18 20:31^[2]",
@@ -125,7 +134,7 @@ describe("renderOutingArticle", () => {
   });
 
   it("AI が書いてしまった `## 関連メディア` は落として機械の章に置き換える", () => {
-    const r = renderOutingArticle(input([talk, blog]), { ...draft, body: "冒頭^[1]。\n\n## 関連メディア\n\n- 勝手に書いた" });
+    const r = renderOutingArticle(input([talk, blog], []), { ...draft, body: "冒頭^[1]。\n\n## 関連メディア\n\n- 勝手に書いた" });
     expect(r.body).toBe(
       "冒頭^[1]。\n\n## 関連メディア\n\n- 【トーク・画像】坂井新奈トーク 2025.8.18 20:31^[2]\n"
     );

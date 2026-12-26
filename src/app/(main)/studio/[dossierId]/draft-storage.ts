@@ -15,6 +15,8 @@ export type SavedDraft = {
   template?: ArticleTemplate;
   /** 記事のエディタに入れた文 (`KeptDraft`)。記事の保存が済むまで控えは消さない */
   inserted?: string;
+  /** 「入れない」にした場所のカード (場所の名前) */
+  skipCards?: string[];
   /** false = 出典をまだ読み込めていない (種類を選ぶ前・読み込みの失敗)。保存は読み込んでから */
   sourcesLoaded?: false;
 };

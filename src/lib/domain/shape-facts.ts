@@ -18,6 +18,7 @@ export async function loadGuideFacts(user: ActingUser, workflow: DossierArticleW
   return guideFacts({
     template,
     itemCount: loaded.row.itemCount,
+    placeCount: loaded.row.placeCandidates.length,
     materials,
     reports: mergeReports(materials.reports, loaded.keeps),
     hasSketch: !!container?.sketchKey,

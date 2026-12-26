@@ -17,7 +17,7 @@ const materials = (m: Partial<DossierMaterials>): DossierMaterials => ({
   assets: [], reports: [], tiktoks: [], links: [], dossierThumb: null, firstImage: null, places: [], linkedPlaceIds: [], placeCertainties: {}, droppedByClearance: 0, ...m,
 });
 const facts = (template: Parameters<typeof guideFacts>[0]["template"], m: Partial<DossierMaterials>, target: GuideTarget | null = null, hasSketch = false) =>
-  guideFacts({ template, itemCount: m.assets?.length ?? 0, materials: materials(m), reports: m.reports ?? [], hasSketch, target });
+  guideFacts({ template, itemCount: m.assets?.length ?? 0, placeCount: m.places?.length ?? 0, materials: materials(m), reports: m.reports ?? [], hasSketch, target });
 const machine = (t: keyof typeof GUIDE_ROWS, id: string) => GUIDE_ROWS[t].find((r): r is MachineRow => r.kind === "machine" && r.id === id)!;
 const show = (t: keyof typeof GUIDE_ROWS, id: string, f: GuideFacts) => [machine(t, id).example(f), machine(t, id).state(f).text];
 
@@ -84,9 +84,12 @@ describe("灰色の行は、できる記事と同じことを言う", () => {
     expect(show("quote_blog", "excerpts", two)[0]).toContain("2 本あります");
   });
 
-  it("場所は、地図に出せるものだけ数える", () => {
+  it("場所は、記事に渡るものをそのまま出す。編集メモは画面に送らない", () => {
     const place = (p: object) => ({ name: "店", placeId: null, lat: null, lng: null, address: null, googleMapsUrl: null, note: "", ...p });
-    expect(facts("outing", { places: [place({ lat: 1, lng: 2 }), place({ placeId: "p" }), place({})] }).places).toBe(2);
+    const f = facts("outing", { places: [place({ lat: 1, lng: 2, note: "内部のメモ" }), place({})] });
+    expect(f.places.map((p) => p.name)).toEqual(["店", "店"]);
+    expect(JSON.stringify(f)).not.toContain("内部のメモ");
+    expect(show("outing", "places", f)[1]).toBe("2 件");
   });
 
   it("企画の値が無い間、日付や名前の入った見本には「例:」が付く", () => {

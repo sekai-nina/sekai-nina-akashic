@@ -48,10 +48,10 @@ const preview = vi.fn();
 const save = vi.fn();
 const fitanState = { current: BUDGET as BudgetView | null };
 
-function draft(template: ArticleTemplate | null) {
+function draft(template: ArticleTemplate | null, facts = FACTS) {
   return (
     <StudioShell studio={{ dossierId: "d1", title: "【試し】", articleId: null }} header={null} materials={null} hasSide={false} fitan={fitanState.current}>
-      <StudioDraft dossierId="d1" title="【試し】" template={template} facts={FACTS} actions={{ preview, save }} />
+      <StudioDraft dossierId="d1" title="【試し】" template={template} facts={facts} actions={{ preview, save }} />
       <PaneProbe />
     </StudioShell>
   );
@@ -160,6 +160,44 @@ describe("案内は本文に入らない", () => {
     await click(buttons("消して保存")[0]);
     expect(mocks.update).toHaveBeenCalledTimes(1);
     expect((mocks.update.mock.calls[0][2] as FormData).get("body")).toBe("直した本文^[1]\n");
+  });
+});
+
+describe("場所のカード (おでかけ)", () => {
+  const spot = (name: string, over: object = {}) => ({ name, placeId: null, lat: 35, lng: 139, address: null, googleMapsUrl: null, ...over });
+  const facts = { ...FACTS, places: [spot("みんみん亭"), spot("どこかの海"), spot("名前だけの店", { lat: null, lng: null })], hiddenPlaces: 1 };
+  const plan = () => [...host.querySelectorAll('[aria-label="場所のカードが入る所"] p')].map((p) => p.textContent);
+  const BODY = "## 餃子\n\n- みんみん亭で食べた";
+
+  it("保存の前に、いまの本文でどこに入るかを出し、見せた場所と外した場所を保存に渡す", async () => {
+    await render(draft("outing", facts));
+    expect(plan()[0]).toBe("みんみん亭本文を書くと、その場所の話が出る章の下に入る");
+    await type(BODY);
+    expect(plan()).toEqual([
+      "みんみん亭「餃子」の章の下に入る",
+      "どこかの海どの章の話か決められないので、最後に「場所」の章を作って入れる",
+      "名前だけの店カードにできない（座標・住所・Google マップの URL のどれも無い）",
+    ]);
+    expect(guide()!.textContent).toContain("ほかに 1 件は、機密が高いか名前が無いので");
+    await click(host.querySelector<HTMLElement>('[aria-label="どこかの海のカードを入れない"]')!);
+    expect(plan()[1]).toBe("どこかの海入れない");
+    expect(text()).toBe(BODY);
+    await click(buttons("保存（記事を作る）")[0]);
+    expect(save.mock.calls[0][4].body).toBe(BODY);
+    expect(save.mock.calls[0][7]).toEqual({ shown: ["みんみん亭", "どこかの海", "名前だけの店"], skip: ["どこかの海"] });
+  });
+
+  it("本文から消したカードの行は、自動で戻さない。動かしただけなら置いた所のまま", async () => {
+    await render(draft("outing", facts));
+    await type(`{{場所:1}}\n\n${BODY}`);
+    expect(plan()[0]).toBe("みんみん亭本文にあるので、足さない");
+    await type(BODY);
+    expect(plan()[0]).toBe("みんみん亭入れない");
+    await type(`${BODY}\n\n{{場所:1}}`);
+    expect(plan()[0]).toBe("みんみん亭本文にあるので、足さない");
+    await type(BODY);
+    await click(host.querySelector<HTMLElement>('[aria-label="みんみん亭のカードを入れる"]')!);
+    expect(plan()[0]).toBe("みんみん亭「餃子」の章の下に入る");
   });
 });
 

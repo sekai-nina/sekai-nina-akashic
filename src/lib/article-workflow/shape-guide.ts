@@ -1,6 +1,7 @@
 import type { ArticleTemplate } from "@prisma/client";
 import { footnoteRe } from "@/lib/articles/footnotes";
 import { isAboutArticle } from "@/lib/fitan/proposal";
+import type { CardPlace } from "./place-cards";
 
 /**
  * 記事の形の案内 (`docs/article-studio-design.md` の「記事の形を本文の欄に出す」)。純粋関数。
@@ -53,7 +54,10 @@ export interface GuideFacts {
   /** 記事のいちばん上の画像: スケッチ / 「サムネ」にした画像 / 企画の最初の画像 */
   image: "sketch" | "thumb" | "first" | null;
   links: number;
-  places: number;
+  /** 企画の場所 (記事に出せるものだけ。並びは `{{場所:K}}` の番号の順) */
+  places: CardPlace[];
+  /** 記事に出せない場所の数 (機密が高い・名前が無い) */
+  hiddenPlaces: number;
   performances: number;
   /** 公演の表に出る列 */
   performanceColumns: string[];
@@ -61,7 +65,7 @@ export interface GuideFacts {
 
 /** まだ何も用意が無いときの値 */
 export const NO_FACTS: GuideFacts = {
-  materials: 0, lead: null, excerpts: 0, excerptProblem: null, reports: 0, media: { nina: 0, other: 0 }, image: null, links: 0, places: 0, performances: 0, performanceColumns: [],
+  materials: 0, lead: null, excerpts: 0, excerptProblem: null, reports: 0, media: { nina: 0, other: 0 }, image: null, links: 0, places: [], hiddenPlaces: 0, performances: 0, performanceColumns: [],
 };
 
 const none = () => "";
@@ -109,7 +113,7 @@ export const GUIDE_ROWS: Record<ArticleTemplate, readonly GuideRow[]> = {
     { id: "lead", kind: "lead", label: "冒頭の文", example: "例: 2026年8月、坂井新奈は先輩の石塚瑶季に餃子を食べに連れて行ってもらった。本記事では坂井新奈のブログでの言及をもとにまとめる。" },
     { id: "head", kind: "head", label: "章: 場所・したことごと", example: "例: きっかけ / 映画 / 上映後。1 つだけでもよい" },
     { id: "list", kind: "list", label: "その章の箇条書き", example: "例: 二人で映画を観に行った" },
-    { id: "places", kind: "machine", label: "場所", example: () => "記事の場所になる。本文に地図のカードも出すなら、置きたい行に {{場所:1}} と書く", state: count("", "件", (f) => f.places), open: { tab: "places", label: "場所を開く" } },
+    { id: "places", kind: "machine", label: "場所", example: () => "その場所の話が出る章の下に、地図のカードを入れる。記事ができたあとに、消したり動かしたりできる", state: count("", "件", (f) => f.places.length), open: { tab: "places", label: "場所を開く" } },
     related("坂井新奈が出ているもの"),
   ],
   attribute: [

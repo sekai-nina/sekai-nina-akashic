@@ -10,6 +10,7 @@ import type { ArticleTemplate, ArticleType, PlaceCertainty } from "@prisma/clien
 import * as z from "zod";
 import type { AppendLayout } from "@/lib/meetgreet/append";
 import type { ArticleAssetInput, RenderedArticle } from "../render";
+import type { PlaceCardChoice } from "../place-cards";
 import type { TalkCopy } from "../talk-copy";
 
 /** 器を持たないテンプレートの組み立てに渡す、ドシエの素材 */
@@ -30,6 +31,8 @@ export interface DossierRenderInput {
    * `placeId` があれば聖地に昇格済み (frontmatter は `place_id` だけ)、無ければ座標をインラインで持つ
    */
   places: DossierPlace[];
+  /** 場所のカードについて、画面で見せたもの・人が外したもの。無ければすべて自動で入れる */
+  placeCards?: PlaceCardChoice;
   /**
    * 聖地に昇格済みの場所候補の Place ID (非公開の聖地も含む)。記事の ArticlePlace になる (#283)。
    * 非公開の聖地の名前・座標は `places` に入らないので、ここには ID しか無い

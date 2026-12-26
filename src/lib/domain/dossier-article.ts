@@ -12,6 +12,7 @@ import { canEditDossier } from "@/lib/auth/dossier-permissions";
 import { fetchPageTitle } from "@/lib/pages/page-title";
 import { isStoreOnlyCaption } from "@/lib/pages/store-caption";
 import { MAX_ARTICLE_CLEARANCE, MAX_EXTERNAL_AI_CLEARANCE } from "@/lib/meetgreet/config";
+import type { PlaceCardChoice } from "@/lib/article-workflow/place-cards";
 import type { RenderedArticle } from "@/lib/article-workflow/render";
 import {
   getTemplate,
@@ -216,7 +217,7 @@ export async function buildDossierArticle(
   user: ActingUser,
   dossier: { id: string; title: string; classification: string },
   template: ArticleTemplateDef,
-  options: { today?: string; aiDraft?: AiDraft | null } = {}
+  options: { today?: string; aiDraft?: AiDraft | null; placeCards?: PlaceCardChoice } = {}
 ): Promise<BuiltDossierArticle> {
   if (!template.render) throw new TemplateInputError(`テンプレート ${template.key} は器が要ります`);
   // 生成するときだけ本文全文を読む。画像しか無いブログの本文アセットは出典の宛先になるので、
@@ -233,7 +234,7 @@ export async function buildDossierArticle(
 
   const { draft, ai } = await draftForTemplate(user, template, input, options.aiDraft);
   return {
-    ...template.render(input, draft),
+    ...template.render({ ...input, placeCards: options.placeCards }, draft),
     droppedByClearance,
     ai,
     aiDraft: draft,
