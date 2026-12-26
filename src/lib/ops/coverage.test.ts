@@ -1,9 +1,12 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import ts from "typescript";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { COVERAGE, type FileCoverage } from "./coverage";
 import { OPS } from ".";
+
+// DB には触らない (CI には接続先が無い)
+vi.mock("@/lib/db", () => ({}));
 
 /**
  * 書き込む画面の操作 (Server Action) と API が、全部 `coverage.ts` で分けてあることを確かめる。

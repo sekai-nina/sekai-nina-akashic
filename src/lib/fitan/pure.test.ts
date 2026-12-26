@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MAX_INPUT_BOUND, MAX_MODEL_CALLS, canUseFitan, toAiUser } from "./config";
 import { MONTHLY_LIMIT_USD, RUN_LIMIT_MICRO_USD, callCostMicroUsd, monthlyLimitMicroUsd, worstCallCostMicroUsd } from "./cost";
 import { allowedIntents, intentsOf } from "./intents";
@@ -7,6 +7,9 @@ import { NOT_YET, SYSTEM_PROMPT, buildTools, buildUserTurn } from "./prompt";
 import { hideMarks, parseReply } from "./refs";
 import { toFoundCards, toTurns } from "./service";
 import { emptySeen } from "@/lib/ops/define";
+
+// DB には触らない (CI には接続先が無い)
+vi.mock("@/lib/db", () => ({}));
 
 describe("使える人と、AI に渡してよい上限", () => {
   it("段階 1 は admin だけ", () => {
