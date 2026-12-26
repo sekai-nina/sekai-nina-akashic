@@ -88,13 +88,19 @@ export function articleTitleFor(input: {
   return `${jpDate(input.date)} ${kind}${suffix}`;
 }
 
+/** 地の文・alt の種別。略さない正式表記 (タイトルは短縮形) */
+const kindFullOf = (format: "online" | "real") => (format === "online" ? "オンラインミート＆グリート" : "リアルミート＆グリート");
+
+/** 冒頭の文。作業台の「記事の形の案内」も同じものを見せる */
+export function meetGreetLead(input: { date: string; format: "online" | "real" }): string {
+  return `${jpDate(input.date)}、${kindFullOf(input.format)}が開催された。坂井新奈が参加し、後日のブログやTalkでその様子を振り返っている。`;
+}
+
 /** 記事の本文と出典を組み立てる */
 export function renderMeetGreetArticle(input: RenderArticleInput): RenderedMeetGreetArticle {
   const online = input.format === "online";
-  // 地の文・alt は略さない正式表記、タイトルは短縮形
-  const kindFull = online ? "オンラインミート＆グリート" : "リアルミート＆グリート";
   const title = articleTitleFor(input);
-  const titleFull = `${jpDate(input.date)} ${kindFull}`;
+  const titleFull = `${jpDate(input.date)} ${kindFullOf(input.format)}`;
   const tags = online ? ["オンラインミーグリ", "ミーグリ"] : ["リアルミーグリ", "ミーグリ"];
 
   const { blogs, talks } = classifyMaterials(input.assets);
@@ -111,10 +117,7 @@ export function renderMeetGreetArticle(input: RenderArticleInput): RenderedMeetG
   // 2. イントロ (地の文では略称を使わない)
   // 会場はタイトルにだけ出す。地の文に入れるかは記事によって割れており
   // (2026年6月13日 は入れ、2026年8月1日 は入れていない)、直近の形に合わせる
-  body.push(
-    `${jpDate(input.date)}、${kindFull}が開催された。坂井新奈が参加し、後日のブログやTalkでその様子を振り返っている。`,
-    ""
-  );
+  body.push(meetGreetLead(input), "");
 
   // 3. 本人の感想 → 4. ファンのレポ → 5. 関連メディア
   body.push(...renderQuotesSection(quoted));

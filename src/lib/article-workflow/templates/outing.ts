@@ -203,6 +203,9 @@ function cardPlaces(places: DossierPlace[]): { no: number; place: DossierPlace; 
   return out;
 }
 
+/** Google マップのカードにできる場所の数 */
+export const countCardPlaces = (places: DossierPlace[]) => cardPlaces(places).length;
+
 /**
  * カードに書く聖地の行。`place_id:` は frontmatter の訪問と突き合わせてほぼ確定の印を出すため (#333)、
  * `lat:` / `lng:` は写真が無いときの地図サムネイル用 (remark/cardlink.ts)。持っていないものは書かない

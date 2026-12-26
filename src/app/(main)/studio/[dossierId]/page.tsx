@@ -35,7 +35,8 @@ import { StudioShell } from "./studio-shell";
 import { StudioDraft } from "./studio-draft";
 import { MachineStart } from "./machine-start";
 import { TypeBar } from "./type-bar";
-import type { GuideFacts } from "@/lib/article-workflow/shape-guide";
+import { hasMachineRows, NO_FACTS } from "@/lib/article-workflow/shape-guide";
+import { loadGuideFacts } from "@/lib/domain/shape-facts";
 import { withSession } from "@/lib/db";
 import { canUseFitan, isFitanEnabled } from "@/lib/fitan/config";
 import { readBudget } from "@/lib/fitan/ledger";
@@ -102,9 +103,10 @@ export default async function StudioPage({ params, searchParams }: Props) {
   const { article: target, articleId, template: current, needsChoice, preparation } = workflow;
   const editing = !!target && !!articleId && !needsChoice;
 
-  const [article, linkCandidates] = editing
-    ? await Promise.all([getArticleByShortId(target.shortId, user.clearance), listArticleLinkCandidates(target.shortId)])
-    : [null, []];
+  // 記事がまだ無ければ、記事の形の案内に出す今の準備を読む (灰色の行のある種類だけ)
+  const [article, linkCandidates, facts] = editing
+    ? await Promise.all([getArticleByShortId(target.shortId, user.clearance), listArticleLinkCandidates(target.shortId), null])
+    : [null, [], !target && !needsChoice && current && hasMachineRows(current) ? await loadGuideFacts(user, workflow) : null];
   if (editing && !article) notFound();
   const [articlePlaces, backlinks] = article
     ? await Promise.all([listArticlePlaces(article.id, user.clearance), listArticleBacklinks(article, user.clearance)])
@@ -162,18 +164,6 @@ export default async function StudioPage({ params, searchParams }: Props) {
   const unsavedEditor = canDraft && !preparation && (supported || !current) && !needsChoice;
   const typeBar = !target && !preparation && !needsChoice;
   const typeOptions = current && !supported ? [{ key: current, label: ARTICLE_TEMPLATE_LABELS[current] }, ...templates] : templates;
-  // 記事の形の案内に出す、いまの準備
-  const facts: GuideFacts = {
-    materials: preparation?.materialCount ?? materials.length,
-    images: materials.filter((m) => m.kind === "external_image" && m.imageUrl).length,
-    links: materials.filter((m) => m.kind === "external_link" && !/tiktok\.com/i.test(m.externalUrl ?? "")).length,
-    places: dossier.placeCandidates.length,
-    excerpts: materials.filter((m) => m.excerpt?.trim()).length,
-    reports: preparation?.keptReports ?? 0,
-    performances: workflow.target?.kind === "live" ? workflow.target.live.performances.length : 0,
-    hasSketch: preparation?.hasSketch ?? false,
-  };
-
   const header = (
     <StudioHeader
       dossierId={dossierId}
@@ -353,11 +343,11 @@ export default async function StudioPage({ params, searchParams }: Props) {
           }}
         />
       ) : unsavedEditor ? (
-        <StudioDraft dossierId={dossierId} title={dossier.title} template={current} facts={facts} side={generation} />
+        <StudioDraft dossierId={dossierId} title={dossier.title} template={current} facts={facts ?? { ...NO_FACTS, materials: materials.length }} side={generation} />
       ) : (
         <div className="studio-body max-w-2xl space-y-3">
           {current && supported && !target && !needsChoice && (
-            <MachineStart dossierId={dossierId} title={dossier.title} template={current} facts={facts} />
+            <MachineStart dossierId={dossierId} title={dossier.title} template={current} facts={facts ?? { ...NO_FACTS, materials: materials.length }} />
           )}
           {generation}
         </div>

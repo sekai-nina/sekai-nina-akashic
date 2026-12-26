@@ -136,11 +136,12 @@ export function ShapeGuide({
 function MachineLine({ row, facts }: { row: MachineRow; facts: GuideFacts }) {
   const studio = useStudio();
   const { text, missing } = row.state(facts);
+  const example = row.example(facts);
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5">
       <p className="min-w-0 flex-1 basis-40">
         <span className="font-semibold text-slate-600">{row.label}</span>
-        {row.example && <span className="block text-xs">{row.example}</span>}
+        {example && <span className="block break-words text-xs">{example}</span>}
       </p>
       <span className={cn("shrink-0 text-xs", missing ? "font-semibold text-amber-800" : "text-emerald-700")}>{text}</span>
       {missing && row.open && studio && (

@@ -27,7 +27,8 @@ export interface MachineRow {
   id: string;
   kind: "machine";
   label: string;
-  example: string;
+  /** 記事に入る文・並び。**この企画の値で言えないときは「例:」を付ける** (見本の日付が記事に入るように見えないように) */
+  example(f: GuideFacts): string;
   /** いまの状態 (「抜粋 0 件」「まだ」) */
   state(f: GuideFacts): { text: string; missing: boolean };
   /** 足りないときに開くタブ */
@@ -36,49 +37,80 @@ export interface MachineRow {
 
 export type GuideRow = HumanRow | MachineRow;
 
-/** 灰色の行の状態を決める数 */
+/** 灰色の行に出す、この企画の実際の値 (`shape-facts.ts` が記事を作るときと同じ関数で数える) */
 export interface GuideFacts {
+  /** 企画のアイテムの数 */
   materials: number;
-  images: number;
+  /** 記事に入る冒頭の文。作れなければ null */
+  lead: string | null;
+  /** 引用になる抜粋の数 */
+  excerpts: number;
+  /** 抜粋はあるのに引用にできないわけ */
+  excerptProblem: string | null;
+  reports: number;
+  /** 関連メディアに並ぶ数。nina = 坂井新奈が出ているもの */
+  media: { nina: number; other: number };
+  /** 記事のいちばん上の画像: スケッチ / 「サムネ」にした画像 / 企画の最初の画像 */
+  image: "sketch" | "thumb" | "first" | null;
   links: number;
   places: number;
-  excerpts: number;
-  reports: number;
   performances: number;
-  hasSketch: boolean;
+  /** 公演の表に出る列 */
+  performanceColumns: string[];
 }
 
-const onSave = () => ({ text: "保存で入る", missing: false });
-const onCreate = () => ({ text: "作ると入る", missing: false });
+/** まだ何も用意が無いときの値 */
+export const NO_FACTS: GuideFacts = {
+  materials: 0, lead: null, excerpts: 0, excerptProblem: null, reports: 0, media: { nina: 0, other: 0 }, image: null, links: 0, places: 0, performances: 0, performanceColumns: [],
+};
+
+const none = () => "";
 const count = (label: string, unit: string, of: (f: GuideFacts) => number) => (f: GuideFacts) => ({ text: `${label} ${of(f)} ${unit}`.trim(), missing: of(f) === 0 });
 
-const RELATED: Pick<MachineRow, "id" | "kind" | "label"> = { id: "media", kind: "machine", label: "関連メディア" };
+/** 冒頭の文。`sample` は、この企画の値で作れないときに見せる見本 */
+const intro = (sample: string): MachineRow => ({
+  id: "intro",
+  kind: "machine",
+  label: "冒頭の文",
+  example: (f) => f.lead ?? `例: ${sample}`,
+  state: (f) => (f.lead ? { text: "作ると入る", missing: false } : { text: "まだ", missing: true }),
+});
+/** `nina` は、坂井新奈が出ているものの小見出し。無い種類 (ミーグリ・ライブ) は、トーク・ブログの画像などで分かれる */
+const related = (nina?: string): MachineRow => ({
+  id: "media",
+  kind: "machine",
+  label: "関連メディア",
+  example: (f) => (nina && f.media.nina ? [`${nina} ${f.media.nina} 件`, ...(f.media.other ? [`そのほか ${f.media.other} 件`] : [])].join("、") : "企画に入れた画像・動画・トークなど"),
+  state: count("", "件", (f) => f.media.nina + f.media.other),
+  open: { tab: "materials", label: "素材を開く" },
+});
+const IMAGE_FROM = { sketch: "スケッチ", thumb: "「サムネ」にした画像", first: "企画に入れた最初の画像" };
 const SKETCH: MachineRow = {
   id: "sketch",
   kind: "machine",
   label: "サムネイル",
-  example: "スケッチ",
-  state: (f) => (f.hasSketch ? { text: "あり", missing: false } : { text: "まだ", missing: true }),
+  example: (f) => (f.image ? IMAGE_FROM[f.image] : "スケッチか、「サムネ」にした画像"),
+  state: (f) => (f.image ? { text: "あり", missing: false } : { text: "まだ", missing: true }),
   open: { tab: "sketch", label: "スケッチを開く" },
 };
-const QUOTES: MachineRow = { id: "quotes", kind: "machine", label: "本人の感想（ブログより）", example: "", state: count("抜粋", "件", (f) => f.excerpts), open: { tab: "quotes", label: "感想を開く" } };
-const reports = (label: string): MachineRow => ({ id: "reports", kind: "machine", label, example: "", state: count("採用", "件", (f) => f.reports), open: { tab: "reports", label: "レポを開く" } });
+const QUOTES: MachineRow = { id: "quotes", kind: "machine", label: "本人の感想（ブログより）", example: none, state: count("抜粋", "件", (f) => f.excerpts), open: { tab: "quotes", label: "感想を開く" } };
+const reports = (label: string): MachineRow => ({ id: "reports", kind: "machine", label, example: none, state: count("", "件", (f) => f.reports), open: { tab: "reports", label: "レポを開く" } });
 
 /** 種類ごとの行 (公開中の記事を読んで決めた。根拠は設計書の表) */
 export const GUIDE_ROWS: Record<ArticleTemplate, readonly GuideRow[]> = {
   item: [
-    { id: "image", kind: "machine", label: "冒頭の画像", example: "「サムネ」にした画像", state: (f) => (f.images ? { text: "あり", missing: false } : { text: "なし", missing: true }), open: { tab: "links", label: "画像・リンクを開く" } },
+    { id: "image", kind: "machine", label: "冒頭の画像", example: (f) => (f.image ? IMAGE_FROM[f.image] : "企画に入れた画像"), state: (f) => (f.image ? { text: "あり", missing: false } : { text: "なし", missing: true }), open: { tab: "links", label: "画像・リンクを開く" } },
     { id: "lead", kind: "lead", label: "冒頭の文", example: "例: 坂井新奈が先輩からもらった、赤い服を着たカンガルーのぬいぐるみ。2025年6月29日のブログでの言及をもとにまとめる。" },
     { id: "list", kind: "list", label: "事実の箇条書き", example: "例: もらった・買ったいきさつ → 使い方と本人の感想 → その後" },
-    { id: "links", kind: "machine", label: "購入リンク", example: "", state: (f) => (f.links ? { text: `${f.links} 件`, missing: false } : { text: "なし", missing: true }), open: { tab: "links", label: "画像・リンクを開く" } },
-    { ...RELATED, example: "着用・使用しているところ、そのほか", state: onSave },
+    { id: "links", kind: "machine", label: "購入リンク", example: none, state: (f) => (f.links ? { text: `${f.links} 件`, missing: false } : { text: "なし", missing: true }), open: { tab: "links", label: "画像・リンクを開く" } },
+    related("着用・使用しているところ"),
   ],
   outing: [
     { id: "lead", kind: "lead", label: "冒頭の文", example: "例: 2026年8月、坂井新奈は先輩の石塚瑶季に餃子を食べに連れて行ってもらった。本記事では坂井新奈のブログでの言及をもとにまとめる。" },
     { id: "head", kind: "head", label: "章: 場所・したことごと", example: "例: きっかけ / 映画 / 上映後。1 つだけでもよい" },
     { id: "list", kind: "list", label: "その章の箇条書き", example: "例: 二人で映画を観に行った" },
-    { id: "places", kind: "machine", label: "場所のカード", example: "", state: count("場所", "件", (f) => f.places), open: { tab: "places", label: "場所を開く" } },
-    { ...RELATED, example: "坂井新奈が出ているもの、そのほか", state: onSave },
+    { id: "places", kind: "machine", label: "場所", example: () => "記事の場所になる。本文に地図のカードも出すなら、置きたい行に {{場所:1}} と書く", state: count("", "件", (f) => f.places), open: { tab: "places", label: "場所を開く" } },
+    related("坂井新奈が出ているもの"),
   ],
   attribute: [
     { id: "lead", kind: "lead", label: "冒頭の文", example: "例: 坂井新奈は癖っ毛である。／ 坂井新奈の父についてまとめる。", optional: true },
@@ -91,27 +123,30 @@ export const GUIDE_ROWS: Record<ArticleTemplate, readonly GuideRow[]> = {
     { id: "reaction", kind: "reaction", label: "まわりの反応", example: "例: 大野愛実は 2 人の様子を〜と綴っている。", optional: true },
   ],
   quote_blog: [
-    { id: "intro", kind: "machine", label: "冒頭の文", example: "坂井新奈ブログでの名言を紹介する。", state: onCreate },
-    { id: "excerpts", kind: "machine", label: "引用", example: "抜粋 1 つが、引用 1 つになる", state: count("抜粋", "件", (f) => f.excerpts), open: { tab: "excerpt", label: "抜粋を開く" } },
+    intro("坂井新奈ブログでの名言を紹介する。"),
+    { id: "excerpts", kind: "machine", label: "引用", example: (f) => f.excerptProblem ?? "抜粋 1 つが、引用 1 つになる", state: count("抜粋", "件", (f) => f.excerpts), open: { tab: "excerpt", label: "抜粋を開く" } },
   ],
   meetgreet: [
     SKETCH,
-    { id: "intro", kind: "machine", label: "冒頭の文", example: "2026年11月8日、オンラインミート＆グリートが開催された。…", state: onCreate },
+    intro("2026年11月8日、オンラインミート＆グリートが開催された。…"),
     { id: "add", kind: "add", label: "その日のことを足す", example: "例: ペアの相手・コーデ・出来事を 1〜2 文", optional: true },
     QUOTES,
     reports("ファンによるミーグリレポ"),
-    { ...RELATED, example: "", state: count("素材", "件", (f) => f.materials), open: { tab: "materials", label: "素材を開く" } },
+    related(),
   ],
   live: [
     SKETCH,
-    { id: "intro", kind: "machine", label: "冒頭の文", example: "2026年4月4日〜4月5日、7回目のひな誕祭が開催された。…", state: onCreate },
+    intro("2026年4月4日〜4月5日、7回目のひな誕祭が開催された。…"),
     { id: "add", kind: "add", label: "ライブのことを足す", example: "例: 初めて披露した曲・出来事を 1〜2 文", optional: true },
-    { id: "setlist", kind: "machine", label: "公演の表", example: "日付・会場・追加曲・センター曲", state: count("", "公演", (f) => f.performances), open: { tab: "setlist", label: "公演を開く" } },
+    { id: "setlist", kind: "machine", label: "公演の表", example: (f) => (f.performanceColumns.length ? f.performanceColumns.join("・") : "例: 日付・会場・追加曲・センター曲"), state: count("", "公演", (f) => f.performances), open: { tab: "setlist", label: "公演を開く" } },
     QUOTES,
     reports("ファンによるライブレポ"),
-    { ...RELATED, example: "", state: count("素材", "件", (f) => f.materials), open: { tab: "materials", label: "素材を開く" } },
+    related(),
   ],
 };
+
+/** Akashic が入れる行のある種類か (無ければ、企画の値を読まなくてよい) */
+export const hasMachineRows = (template: ArticleTemplate) => GUIDE_ROWS[template].some((r) => r.kind === "machine");
 
 // ------------------------------------------------------------
 // 埋まったか

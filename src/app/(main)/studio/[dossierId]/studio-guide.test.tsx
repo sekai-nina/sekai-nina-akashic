@@ -6,7 +6,7 @@ import type { ArticleTemplate } from "@prisma/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ArticlePreview } from "@/lib/meetgreet/types";
 import type { BudgetView } from "@/lib/fitan/types";
-import { GUIDE_ROWS, type GuideFacts } from "@/lib/article-workflow/shape-guide";
+import { GUIDE_ROWS, NO_FACTS, type GuideFacts } from "@/lib/article-workflow/shape-guide";
 
 /**
  * 記事の形の案内が、本文に決して混ざらないこと (控え・保存・プレビュー・公開・ふぃたんに渡す本文) と、
@@ -27,7 +27,7 @@ import { MachineStart } from "./machine-start";
 import { StudioDraft } from "./studio-draft";
 import { StudioShell } from "./studio-shell";
 
-const FACTS: GuideFacts = { materials: 2, images: 0, links: 0, places: 0, excerpts: 0, reports: 0, performances: 0, hasSketch: false };
+const FACTS: GuideFacts = { ...NO_FACTS, materials: 2 };
 const BUDGET: BudgetView = { percent: 0, usedUsd: 0, limitUsd: 20, exhausted: false, writeExhausted: false, resetsOn: "2027-01-01" };
 const previewOf = (assets: string[]): ArticlePreview => ({
   mode: "create", title: "【試し】", body: "", digest: `d:${assets.join()}`, addedLines: [], droppedByClearance: 0, additions: [], excluded: [], empty: false, shortId: null, ai: null, aiDraft: null,
@@ -177,7 +177,7 @@ describe("書いた文を失わない", () => {
     preview.mockResolvedValue({ ok: true, preview: previewOf(["z", "a"]) });
     await render(draft("outing"));
     expect(text()).toBe("先に書いたメモ^[2]");
-    expect(guide()!.textContent).toContain("場所のカード");
+    expect(guide()!.textContent).toContain("地図のカード");
     expect(guide()!.textContent).not.toContain("購入リンク");
   });
 
