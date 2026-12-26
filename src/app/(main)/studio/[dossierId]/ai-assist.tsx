@@ -9,7 +9,10 @@ import type { AssistResult } from "@/lib/domain/article-assist";
 import { TalkCopyAlert, TalkCopyText } from "@/components/talk-copy";
 import { useFitanStudio } from "@/components/fitan/use-fitan-studio";
 import type { EditorMark } from "@/app/(main)/articles/[shortId]/edit/markdown-editor";
+import type { ArticleTemplate } from "@prisma/client";
 import { useStudio } from "../studio-context";
+import { AskEntry } from "./ask-entry";
+import { KeptDraft } from "./kept-draft";
 import type { ProposalMeta } from "@/lib/fitan/proposal";
 import { studioAssistAction } from "./actions";
 import { pickMaterialSource, pickWebSource, type MaterialSourceRef } from "./material-source";
@@ -354,18 +357,23 @@ export function AiAssistPanel({
   );
 }
 
-/** 作業台の記事のエディタ向け。出典は記事の出典 (無ければ未反映の出典を作り、番号を付ける) */
+/** 作業台の記事のエディタ向けの、本文の上の入口 (「ふぃたんに頼む」。使えなければ「AI に頼む」)。出典は記事の出典 (無ければ未反映の出典を作り、番号を付ける) */
 export function StudioAiAssist({
   dossierId,
   articleId,
   articleTitle,
   sources,
+  template,
+  materials,
   action,
 }: {
   dossierId: string;
   articleId: string;
   articleTitle: string;
   sources: MaterialSourceRef[];
+  template: ArticleTemplate | null;
+  /** 企画の素材の数 */
+  materials: number;
   /** 差し替え口 (画面の確認で架空の案を返すときだけ) */
   action?: typeof studioAssistAction;
 }) {
@@ -427,15 +435,14 @@ export function StudioAiAssist({
       return map;
     },
   };
+  const latest = useRef(adapter);
+  latest.current = adapter;
   const busy = !editor || editor.saving || editor.merging;
   useFitanStudio({ dossierId, articleId, adapter, body: editor?.body ?? "", busy });
   return (
-    <AiAssistPanel
-      dossierId={dossierId}
-      articleTitle={articleTitle}
-      adapter={adapter}
-      disabled={busy}
-      {...(action ? { action } : {})}
-    />
+    <>
+      <KeptDraft dossierId={dossierId} adapter={() => latest.current} disabled={busy} />
+      <AskEntry template={template} materials={materials} panel={{ dossierId, articleTitle, adapter, disabled: busy, ...(action ? { action } : {}) }} />
+    </>
   );
 }

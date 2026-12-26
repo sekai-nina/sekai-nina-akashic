@@ -3,6 +3,8 @@
 import { createContext, useContext, type RefObject } from "react";
 import type { EditorMark } from "@/app/(main)/articles/[shortId]/edit/markdown-editor";
 import type { SectionSpec } from "@/lib/articles/section-insert";
+import type { GuideTab } from "@/lib/article-workflow/shape-guide";
+import type { BudgetView } from "@/lib/fitan/types";
 
 /**
  * 作業台 (`/studio/[dossierId]`) の 3 枚 (素材 / 本文 / 出典・AI) が共有する状態。
@@ -92,6 +94,15 @@ export interface StudioContextValue {
   /** 「メモ」タブで選び、「AI に頼む」に渡す見返しメモ */
   assistNotes: StudioAssistNote[];
   setAssistNotes(notes: StudioAssistNote[]): void;
+  /** 開いたときの、ふぃたんの今月の残り。ペーンを使えない人・止めているときは null */
+  fitan: BudgetView | null;
+  /** 素材の欄のタブを開く (形の案内の「抜粋を開く」など) */
+  openTab(tab: GuideTab): void;
+  /** 開いてほしいタブ。同じタブを続けて頼めるよう、毎回新しい値にする */
+  tabRequest: { tab: GuideTab } | null;
+  /** 記事の種類を変えたあとか (「ふぃたんに頼む」に入れる文が変わる) */
+  typeChanged: boolean;
+  setTypeChanged(changed: boolean): void;
 }
 
 /** 「AI に頼む」に渡す見返しメモ (中身はサーバーが前後の字幕とあわせて組む) */

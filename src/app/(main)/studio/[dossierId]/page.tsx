@@ -33,6 +33,12 @@ import { ARTICLE_TEMPLATE_LABELS, ARTICLE_WORKFLOW_LABELS as L } from "@/lib/uti
 import { ArticleEditor } from "@/app/(main)/articles/[shortId]/edit/article-editor";
 import { StudioShell } from "./studio-shell";
 import { StudioDraft } from "./studio-draft";
+import { MachineStart } from "./machine-start";
+import { TypeBar } from "./type-bar";
+import type { GuideFacts } from "@/lib/article-workflow/shape-guide";
+import { withSession } from "@/lib/db";
+import { canUseFitan, isFitanEnabled } from "@/lib/fitan/config";
+import { readBudget } from "@/lib/fitan/ledger";
 import { SiteVisibility } from "@/app/(main)/articles/[shortId]/site-visibility";
 import { GenerationPanel, StudioHeader } from "./studio-panels";
 import { StudioPendingQueue } from "./pending-queue";
@@ -63,7 +69,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
   const user = session.user;
 
   // 企画の中身・記事の解決・編集画面の選択肢は互いに依らないので並べて引く
-  const [workflow, page, tagOptions, places] = await Promise.all([
+  const [workflow, page, tagOptions, places, fitan] = await Promise.all([
     getDossierArticleWorkflow(user, dossierId, chosen ?? null).catch((error: unknown) => {
       if (error instanceof WorkflowInputError) return { error: error.message };
       throw error;
@@ -71,6 +77,8 @@ export default async function StudioPage({ params, searchParams }: Props) {
     getDossierPage(user, dossierId, { withNinaMedia: false }),
     listArticleTags(),
     listPlaces(user.clearance),
+    // 「ふぃたんに頼む」を出せるか。読めなければ「AI に頼む」を出す
+    isFitanEnabled() && canUseFitan(user) ? withSession(user, (tx) => readBudget(tx)).catch(() => null) : null,
   ]);
   if (!page) notFound();
   if (page.kind === "clips") redirect("/clips");
@@ -149,8 +157,22 @@ export default async function StudioPage({ params, searchParams }: Props) {
   // 本文を AI が書くテンプレートの追記は、案をエディタに差し込む (合意 4)
   const canAiMerge = editing && !!current && !!getTemplate(current)?.needsAi;
   // 本文を AI が書くテンプレートは、記事がまだ無くても最初から本文のエディタを出す。最初の保存で記事 (非公開) を作る
-  const canDraft = !target && !!current && !!getTemplate(current)?.needsAi;
-  const unsavedEditor = canDraft && !preparation && supported && !needsChoice;
+  // (種類を選ぶ前も同じエディタ。選んでも作り直さないので、書いた文が残る)
+  const canDraft = !target && (!current || !!getTemplate(current)?.needsAi);
+  const unsavedEditor = canDraft && !preparation && (supported || !current) && !needsChoice;
+  const typeBar = !target && !preparation && !needsChoice;
+  const typeOptions = current && !supported ? [{ key: current, label: ARTICLE_TEMPLATE_LABELS[current] }, ...templates] : templates;
+  // 記事の形の案内に出す、いまの準備
+  const facts: GuideFacts = {
+    materials: preparation?.materialCount ?? materials.length,
+    images: materials.filter((m) => m.kind === "external_image" && m.imageUrl).length,
+    links: materials.filter((m) => m.kind === "external_link" && !/tiktok\.com/i.test(m.externalUrl ?? "")).length,
+    places: dossier.placeCandidates.length,
+    excerpts: materials.filter((m) => m.excerpt?.trim()).length,
+    reports: preparation?.keptReports ?? 0,
+    performances: workflow.target?.kind === "live" ? workflow.target.live.performances.length : 0,
+    hasSketch: preparation?.hasSketch ?? false,
+  };
 
   const header = (
     <StudioHeader
@@ -213,6 +235,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
       studio={{ dossierId, title: dossier.title || "(無題の企画)", articleId: chosen && article ? article.id : null }}
       header={header}
       hasSide={!!article || unsavedEditor}
+      fitan={fitan}
       materials={
         <MaterialsPane
           dossierId={dossierId}
@@ -291,6 +314,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
         />
       }
     >
+      {typeBar && <TypeBar dossierId={dossierId} current={current} options={typeOptions} />}
       {article ? (
         <ArticleEditor
           // 保存 (本文・AI の組み込み・差分の保存) で updatedAt が進んだら、保存済みの値で組み直す
@@ -322,15 +346,21 @@ export default async function StudioPage({ params, searchParams }: Props) {
             dossierId,
             articleId: article.id,
             side: generation,
+            shape: article.draft && workflow.editable ? current : null,
             aboveBody: workflow.editable ? (
-              <StudioAiAssist dossierId={dossierId} articleId={article.id} articleTitle={article.title} sources={materialSources} />
+              <StudioAiAssist dossierId={dossierId} articleId={article.id} articleTitle={article.title} sources={materialSources} template={current} materials={materials.length} />
             ) : undefined,
           }}
         />
       ) : unsavedEditor ? (
-        <StudioDraft dossierId={dossierId} side={generation} />
+        <StudioDraft dossierId={dossierId} title={dossier.title} template={current} facts={facts} side={generation} />
       ) : (
-        <div className="studio-body max-w-2xl">{generation}</div>
+        <div className="studio-body max-w-2xl space-y-3">
+          {current && supported && !target && !needsChoice && (
+            <MachineStart dossierId={dossierId} title={dossier.title} template={current} facts={facts} />
+          )}
+          {generation}
+        </div>
       )}
     </StudioShell>
   );

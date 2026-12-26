@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { FilePlus2, Loader2, RotateCw, Sparkles, Trash2 } from "lucide-react";
+import type { ArticleTemplate } from "@prisma/client";
 import type { ArticlePreview } from "@/lib/meetgreet/types";
+import { dropEmptyParts, emptyParts, type EmptyPart, type GuideFacts } from "@/lib/article-workflow/shape-guide";
 import type { AiDraft } from "@/lib/article-workflow/templates/types";
 import { MAX_ARTICLE_CLEARANCE } from "@/lib/meetgreet/config";
 import { MarkdownEditor, type MarkdownEditorHandle } from "@/app/(main)/articles/[shortId]/edit/markdown-editor";
@@ -11,7 +13,6 @@ import {
   citeUnsavedSource,
   reconcileUnsaved,
   type ExtraSourceInput,
-  type UnsavedTemplateSource,
 } from "@/lib/article-workflow/extra-sources";
 import { formatFootnoteTime, footnoteTimesInBody } from "@/lib/articles/footnotes";
 import { cn } from "@/lib/utils";
@@ -20,7 +21,11 @@ import type { TalkCopy } from "@/lib/article-workflow/talk-copy";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useFitanStudio } from "@/components/fitan/use-fitan-studio";
 import { useStudio } from "../studio-context";
-import { AiAssistPanel, type AssistAdapter } from "./ai-assist";
+import type { AssistAdapter } from "./ai-assist";
+import { AskEntry, useCanAskFitan } from "./ask-entry";
+import { creatingArticles, draftKey, readDraft, removeDraft, templateSources, type SavedDraft } from "./draft-storage";
+import { EmptyPartsBar } from "./empty-parts-bar";
+import { ShapeGuide } from "./shape-guide";
 import { studioAssistAction } from "./actions";
 
 /**
@@ -29,26 +34,13 @@ import { studioAssistAction } from "./actions";
  *
  * - 開くと出典の番号を振る (テンプレートの出典。AI は呼ばない)。素材・メモ・見返すから脚注を入れられる
  * - テンプレートが拾わない素材 (見返した動画など) を脚注にしたら、続きの番号で出典に足す (`extra-sources.ts`)
- * - 「AI に頼む」は記事があるときと同じ (本文が空なら指示から書く)。テンプレートどおりに書かせることもできる
+ * - 種類を選ぶ前から書ける。選ぶと、その記事の形が本文の下に案内として出る (`ShapeGuide`。本文の文字ではない)。
+ *   種類を変えても本文はそのままで、出典の番号だけ付け替える
+ * - 「ふぃたんに頼む」は記事があるときと同じ。ペーンが使えないときは「AI に頼む」とテンプレートどおりの下書きを出す
  * - 「保存」で記事 (非公開) を作る。公開リポジトリには「公開する」まで送らない。保存すると記事のエディタに替わる
  *
  * 保存までの本文は端末 (localStorage) に控え、開き直しても消えない。前の「下書き」もここに戻る
  */
-
-type Saved = {
-  v: 2;
-  preview: ArticlePreview;
-  body: string;
-  /** AI が書いた本文か (保存で「AI 書きたて（未確認）」にするかを決める) */
-  fromAi: boolean;
-  /** 作る前に足した出典 (テンプレートの出典の続きの番号) */
-  extras: ExtraSourceInput[];
-  /**
-   * false = 出典をまだ読み込めていない (`preview` は空の仮のもの)。読み込みに失敗しても本文は書けるようにし、
-   * 保存は出典を読み込んでから (読み込めたら本文の番号をテンプレートの出典の後ろへ付け替える)
-   */
-  sourcesLoaded?: false;
-};
 
 /** 出典を読み込めなかったときの仮のプレビュー (出典なし)。保存には使わない */
 const NO_SOURCES_PREVIEW: ArticlePreview = {
@@ -74,35 +66,20 @@ function readableError(message: string): string {
   return /[\u3040-\u30ff\u4e00-\u9fff]/.test(message) ? message : "読み込みに失敗しました。少し待って、もう一度お試しください";
 }
 
-const storageKey = (dossierId: string) => `studio-draft:${dossierId}`;
-
-/** 端末に控えた本文。前の形 (v1: 記事を作る前の「下書き」) も読む */
-function readSaved(dossierId: string): Saved | null {
-  try {
-    const raw = localStorage.getItem(storageKey(dossierId));
-    if (!raw) return null;
-    const saved = JSON.parse(raw) as Omit<Partial<Saved>, "v"> & { v?: number; skeleton?: boolean };
-    if (!saved?.preview || typeof saved.body !== "string") return null;
-    if (saved.v === 1) return { v: 2, preview: saved.preview, body: saved.body, fromAi: saved.skeleton === false, extras: [] };
-    if (saved.v === 2) {
-      const v2 = saved as Saved;
-      return { ...v2, extras: Array.isArray(v2.extras) ? v2.extras : [], ...(v2.sourcesLoaded === false ? { sourcesLoaded: false as const } : {}) };
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-const templateSources = (p: ArticlePreview): UnsavedTemplateSource[] =>
-  p.newSources.map((s) => ({ sourceNo: s.sourceNo, assetId: s.assetId, label: s.label, url: s.url }));
-
 export function StudioDraft({
   dossierId,
+  title,
+  template,
+  facts,
   side,
   actions = { preview: previewDossierDraftAction, save: saveDossierArticleAction },
 }: {
   dossierId: string;
+  /** 企画の名前 (種類を選ぶ前は、記事の題もこれを出す) */
+  title: string;
+  /** 記事の種類。まだ選んでいなければ null (出典は読まず、保存もできない) */
+  template: ArticleTemplate | null;
+  facts: GuideFacts;
   /** 右の欄 (テンプレート・反映待ちなど) */
   side?: ReactNode;
   /** 差し替え口 (画面の確認で架空データを流すときだけ渡す) */
@@ -113,11 +90,12 @@ export function StudioDraft({
   };
 }) {
   const studio = useStudio();
+  const canAsk = useCanAskFitan();
   const [pending, startTransition] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
-  const [saved, setSavedState] = useState<Saved | null>(null);
-  const savedRef = useRef<Saved | null>(null);
-  const setSaved = useCallback((next: Saved | null | ((s: Saved | null) => Saved | null)) => {
+  const [saved, setSavedState] = useState<SavedDraft | null>(null);
+  const savedRef = useRef<SavedDraft | null>(null);
+  const setSaved = useCallback((next: SavedDraft | null | ((s: SavedDraft | null) => SavedDraft | null)) => {
     const value = typeof next === "function" ? next(savedRef.current) : next;
     savedRef.current = value;
     setSavedState(value);
@@ -127,6 +105,8 @@ export function StudioDraft({
   const [sideTab, setSideTab] = useState(false);
   /** トークの文の写しが残って使わなかった AI の下書き (端末には控えない) */
   const [blocked, setBlocked] = useState<{ body: string; copies: TalkCopy[] } | null>(null);
+  /** 保存の前に見つかった、中身の無い見出し・記号 */
+  const [empties, setEmpties] = useState<EmptyPart[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const editorRef = useRef<MarkdownEditorHandle>(null);
   /** 端末の本文を戻した / 出典を読んだ (控えるのはこの後だけ) */
@@ -139,13 +119,19 @@ export function StudioDraft({
 
   // 開いたら: 端末に控えた本文を戻す。無ければ出典の番号だけ振る (AI は呼ばない・費用なし)
   useEffect(() => {
-    const prev = readSaved(dossierId);
+    const prev = readDraft(dossierId);
     if (prev) {
       setSaved(prev);
       setReady(true);
       if (prev.body.trim()) setMsg("この端末で前に書いていた本文を戻しました。「保存」すると記事（非公開）になります");
       // 前に出典を読み込めなかったまま閉じた: もう一度読み込む (本文はそのまま)
-      if (prev.sourcesLoaded === false) refreshSources();
+      // エディタの無い種類 (言葉（ブログ）) を挟んで種類が変わった: いまの種類の出典にする
+      if (template && (prev.sourcesLoaded === false || (prev.template && prev.template !== template))) refreshSources();
+      return;
+    }
+    if (!template) {
+      setSaved({ v: 2, preview: NO_SOURCES_PREVIEW, body: "", fromAi: false, extras: [], sourcesLoaded: false });
+      setReady(true);
       return;
     }
     let alive = true;
@@ -162,7 +148,7 @@ export function StudioDraft({
           setReady(true);
           return;
         }
-        setSaved({ v: 2, preview: res.preview, body: "", fromAi: false, extras: [] });
+        setSaved({ v: 2, preview: res.preview, body: "", fromAi: false, extras: [], template });
         setReady(true);
       });
     return () => {
@@ -171,11 +157,19 @@ export function StudioDraft({
     // actions は描画ごとに作り直されるので見ない (開いたときに 1 回)
   }, [dossierId, setSaved]);
 
+  // 種類を選んだ・変えた: 本文はそのまま、出典だけ読み直して番号を付け替える
+  const templateRef = useRef(template);
+  useEffect(() => {
+    if (templateRef.current === template) return;
+    templateRef.current = template;
+    if (template) refreshSources();
+  }, [template]);
+
   // 直すたびに控える
   useEffect(() => {
     if (!ready || !saved) return;
     try {
-      localStorage.setItem(storageKey(dossierId), JSON.stringify(saved));
+      localStorage.setItem(draftKey(dossierId), JSON.stringify(saved));
     } catch {
       // 容量超えなどは控えないだけ (作業は続けられる)
     }
@@ -236,7 +230,7 @@ export function StudioDraft({
         else setMsg(`AI が使えませんでした（${p.ai?.reason ?? "理由不明"}）。本文は手で書くか「AI に頼む」で頼んでください`);
         return;
       }
-      setSaved({ v: 2, preview: p, body: p.aiDraft?.body ?? "", fromAi: true, extras: [] });
+      setSaved({ v: 2, preview: p, body: p.aiDraft?.body ?? "", fromAi: true, extras: [], ...(template ? { template } : {}) });
       setReviewed(false);
       setMsg("AI の下書きを本文に入れました。素材と見比べて直してから「保存」を押してください");
     });
@@ -245,7 +239,8 @@ export function StudioDraft({
   /** 素材が増減したとき: 出典を取り直し、本文の番号をアセットで付け替える (AI は呼ばない) */
   function refreshSources(after?: string) {
     const s = savedRef.current;
-    if (!s) return;
+    const forTemplate = templateRef.current;
+    if (!s || !forTemplate) return;
     const loading = s.sourcesLoaded === false;
     setMsg(loading ? "出典を読み込んでいます…" : "出典を取り直しています…");
     startTransition(async () => {
@@ -264,6 +259,7 @@ export function StudioDraft({
       const { sourcesLoaded: _wasMissing, ...rest } = cur;
       setSaved({
         ...rest,
+        template: forTemplate,
         body: r.body,
         extras: r.extras,
         preview: { ...res.preview, ai: cur.preview.ai, aiDraft: cur.preview.aiDraft },
@@ -280,9 +276,13 @@ export function StudioDraft({
   }
 
   /** 最初の保存: この本文で記事 (非公開) を作る */
-  function create() {
+  function create(checkEmpty = true) {
     const s = savedRef.current;
     if (!s) return;
+    if (!template) {
+      setMsg("上で記事の種類を選んでから保存してください");
+      return;
+    }
     if (s.sourcesLoaded === false) {
       setMsg("出典を読み込んでから保存してください（「もう一度読み込む」）");
       return;
@@ -292,6 +292,9 @@ export function StudioDraft({
       setMsg("本文が空です");
       return;
     }
+    const empty = checkEmpty ? emptyParts(s.body) : [];
+    setEmpties(empty);
+    if (empty.length) return;
     const base = s.preview.aiDraft;
     const aiDraft: AiDraft = {
       body: text,
@@ -304,9 +307,11 @@ export function StudioDraft({
     const usedNos = new Set([...text.matchAll(/\^\[(\d+)/g)].map((m) => Number(m[1])));
     const extras = s.extras.filter((e) => usedNos.has(e.no));
     setMsg("保存して記事を作っています…");
+    creatingArticles.add(dossierId);
     startTransition(async () => {
       const res = await actions.save(dossierId, null, s.preview.digest, [], aiDraft, reviewed || !s.fromAi, extras).catch(fail);
       if (!res.ok) {
+        creatingArticles.delete(dossierId);
         if (res.error.startsWith("内容が変わりました")) {
           // 保存の間に素材が増減した: 出典を取り直して番号を付け替え、もう一度押してもらう
           refreshSources("素材が変わったので、出典を取り直して本文の番号を付け替えました。本文を確かめて、もう一度「保存」を押してください");
@@ -315,7 +320,8 @@ export function StudioDraft({
         setMsg(`エラー: ${readableError(res.error)}`);
         return;
       }
-      localStorage.removeItem(storageKey(dossierId));
+      removeDraft(dossierId);
+      creatingArticles.delete(dossierId);
       // 作業台はサーバー側で描き直され、記事のエディタに切り替わる
       setMsg(`記事（非公開）を作りました（出典 ${res.sources} 件）`);
     });
@@ -363,8 +369,8 @@ export function StudioDraft({
   const saveButton = (
     <button
       type="button"
-      onClick={create}
-      disabled={pending || !saved || saved.sourcesLoaded === false || !body.trim()}
+      onClick={() => create()}
+      disabled={pending || !template || !saved || saved.sourcesLoaded === false || !body.trim()}
       className="inline-flex h-9 items-center gap-1 rounded-md bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
     >
       {pending ? <Loader2 size={13} className="animate-spin" /> : <FilePlus2 size={13} />} 保存（記事を作る）
@@ -384,9 +390,21 @@ export function StudioDraft({
           <p className="min-w-0 flex-1 text-xs text-amber-900">
             <span className="font-semibold">まだ保存していません。</span>
             「保存」すると、この本文で記事（非公開）ができます。サイトに出すのは保存のあと「公開する」で
+            {!template && <span className="block font-semibold">保存は、上で種類を選ぶとできます</span>}
           </p>
           {saveButton}
         </div>
+        {empties.length > 0 && (
+          <EmptyPartsBar
+            parts={empties}
+            onDrop={() => {
+              setSaved((s) => s && { ...s, body: dropEmptyParts(s.body) });
+              create(false);
+            }}
+            onKeep={() => create(false)}
+            onCancel={() => setEmpties([])}
+          />
+        )}
         {side && (
           // ペーンを開いて狭くなった作業台だけに出る (studio.css)
           <div className="studio-side-tab">
@@ -409,7 +427,8 @@ export function StudioDraft({
           </p>
         )}
         {blocked && <TalkBlockedDraft blocked={blocked} />}
-        {saved?.sourcesLoaded === false && (
+        {!template && <p className="text-xs text-slate-600">種類を選ぶと、ここにその記事の形が出ます。先に書き始めても構いません。</p>}
+        {template && loadError && saved?.sourcesLoaded === false && (
           <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
             <p className="min-w-0 flex-1">
               <span className="font-semibold">出典を読み込めませんでした。</span>
@@ -440,7 +459,7 @@ export function StudioDraft({
             <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
               <div>
                 <dt className="inline text-slate-500">タイトル </dt>
-                <dd className="inline font-medium text-slate-800">{preview?.title}</dd>
+                <dd className="inline font-medium text-slate-800">{preview?.title || title}</dd>
               </div>
               {draftMeta?.dateDisplay && (
                 <div>
@@ -457,14 +476,18 @@ export function StudioDraft({
               <div className="text-[11px] text-slate-400">タイトル・時期・タグは保存のあと直せます</div>
             </dl>
 
-            <AiAssistPanel
-              dossierId={dossierId}
-              articleTitle={preview?.title ?? ""}
-              adapter={assistAdapter}
-              disabled={pending}
-              {...(actions.assist ? { action: actions.assist } : {})}
+            <AskEntry
+              template={template}
+              materials={facts.materials}
+              panel={{
+                dossierId,
+                articleTitle: preview?.title || title,
+                adapter: assistAdapter,
+                disabled: pending,
+                ...(actions.assist ? { action: actions.assist } : {}),
+              }}
             />
-            {!body.trim() && (
+            {!canAsk && template && !body.trim() && (
               <button
                 type="button"
                 onClick={draftWithAi}
@@ -483,6 +506,18 @@ export function StudioDraft({
               candidates={[]}
               knownSourceNos={[...sources.map((s) => s.sourceNo), ...extras.map((e) => e.no)]}
               className="min-h-[24rem]"
+              footer={
+                template && (
+                  <ShapeGuide
+                    dossierId={dossierId}
+                    template={template}
+                    body={body}
+                    facts={facts}
+                    disabled={pending}
+                    onPress={(e) => editorRef.current?.insertAt(e.at, e.text, e.cursor)}
+                  />
+                )
+              }
             />
 
             {body.includes("{{場所:") && (
@@ -556,7 +591,7 @@ export function StudioDraft({
               <button
                 type="button"
                 onClick={() => refreshSources()}
-                disabled={pending}
+                disabled={pending || !template}
                 className="h-8 rounded-md px-2 text-[11px] text-slate-500 hover:bg-slate-50 disabled:opacity-50"
               >
                 素材を変えたら: 出典を取り直す
