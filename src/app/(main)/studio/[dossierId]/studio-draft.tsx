@@ -5,6 +5,7 @@ import { FilePlus2, Loader2, RotateCw, Sparkles, Trash2 } from "lucide-react";
 import type { ArticleTemplate } from "@prisma/client";
 import type { ArticlePreview } from "@/lib/meetgreet/types";
 import { dropEmptyParts, emptyParts, type GuideFacts } from "@/lib/article-workflow/shape-guide";
+import { autoPlaceCards } from "@/lib/article-workflow/place-cards";
 import type { AiDraft } from "@/lib/article-workflow/templates/types";
 import { MAX_ARTICLE_CLEARANCE } from "@/lib/meetgreet/config";
 import { MarkdownEditor, type MarkdownEditorHandle } from "@/app/(main)/articles/[shortId]/edit/markdown-editor";
@@ -207,6 +208,15 @@ export function StudioDraft({
     };
   }, [unsavedRef, setSaved]);
 
+  /** 本文から消した場所のカード (`{{場所:K}}` の行など) は、保存で自動で戻さない */
+  function removedCards(s: SavedDraft, next: string): Pick<SavedDraft, "skipCards"> {
+    if (template !== "outing" || !facts.places.length) return {};
+    const inBody = (text: string) => autoPlaceCards(text, facts.places).plan.flatMap((p) => (p.where === "body" ? [p.name] : []));
+    const now = new Set(inBody(next));
+    const gone = inBody(s.body).filter((n) => !now.has(n));
+    return gone.length ? { skipCards: [...new Set([...(s.skipCards ?? []), ...gone])] } : {};
+  }
+
   /** テンプレートどおりに AI に書かせる (費用がかかる)。出典も取り直す */
   function draftWithAi() {
     const s = savedRef.current;
@@ -230,7 +240,7 @@ export function StudioDraft({
         else setMsg(`AI が使えませんでした（${p.ai?.reason ?? "理由不明"}）。本文は手で書くか「AI に頼む」で頼んでください`);
         return;
       }
-      setSaved({ v: 2, preview: p, body: p.aiDraft?.body ?? "", fromAi: true, extras: [], ...(template ? { template } : {}) });
+      setSaved({ v: 2, preview: p, body: p.aiDraft?.body ?? "", fromAi: true, extras: [], skipCards: s?.skipCards, ...(template ? { template } : {}) });
       setReviewed(false);
       setMsg("AI の下書きを本文に入れました。素材と見比べて直してから「保存」を押してください");
     });
@@ -271,7 +281,7 @@ export function StudioDraft({
 
   function discard() {
     if (!window.confirm("書いた本文を消しますか？（記事はまだ作っていません）")) return;
-    setSaved((s) => (s ? { ...s, body: "", extras: [], fromAi: false } : s));
+    setSaved((s) => (s ? { ...s, body: "", extras: [], fromAi: false, skipCards: [] } : s));
     setMsg(null);
   }
 
@@ -309,7 +319,8 @@ export function StudioDraft({
     setMsg("保存して記事を作っています…");
     creatingArticles.add(dossierId);
     startTransition(async () => {
-      const res = await actions.save(dossierId, null, s.preview.digest, [], aiDraft, reviewed || !s.fromAi, extras).catch(fail);
+      const placeCards = template === "outing" ? { shown: facts.places.map((p) => p.name), skip: s.skipCards ?? [] } : undefined;
+      const res = await actions.save(dossierId, null, s.preview.digest, [], aiDraft, reviewed || !s.fromAi, extras, placeCards).catch(fail);
       if (!res.ok) {
         creatingArticles.delete(dossierId);
         if (res.error.startsWith("内容が変わりました")) {
@@ -504,7 +515,7 @@ export function StudioDraft({
             <MarkdownEditor
               ref={editorRef}
               value={body}
-              onChange={(next) => setSaved((s) => (s ? { ...s, body: next } : s))}
+              onChange={(next) => setSaved((s) => (s ? { ...s, body: next, ...removedCards(s, next) } : s))}
               disabled={pending}
               candidates={[]}
               knownSourceNos={[...sources.map((s) => s.sourceNo), ...extras.map((e) => e.no)]}
@@ -517,17 +528,13 @@ export function StudioDraft({
                     body={body}
                     facts={facts}
                     disabled={pending}
+                    skipCards={saved.skipCards}
+                    onSkipCards={(skipCards) => setSaved((s) => s && { ...s, skipCards })}
                     onPress={(e) => editorRef.current?.insertAt(e.at, e.text, e.cursor)}
                   />
                 )
               }
             />
-
-            {body.includes("{{場所:") && (
-              <p className="text-[11px] text-slate-500">
-                {"{{場所:K}}"} の行は、保存するときに Google マップのカードになります（その場所の章の末尾に置きます）
-              </p>
-            )}
 
             {(sources.length > 0 || extras.length > 0) && (
               <div>
@@ -562,7 +569,7 @@ export function StudioDraft({
             {preview && saved.sourcesLoaded !== false && (
               <details className="rounded-md border border-slate-200 p-2">
                 <summary className="cursor-pointer text-[11px] text-slate-600">
-                  保存するときに機械が足す部分（関連メディア・購入リンク・場所のカードなど）の見本
+                  保存するときに機械が足す部分（関連メディア・購入リンクなど）の見本
                 </summary>
                 <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all text-[11px] leading-relaxed text-slate-600">
                   {preview.body}

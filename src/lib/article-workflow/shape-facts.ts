@@ -5,7 +5,6 @@ import { TemplateInputError } from "./errors";
 import { classifyMaterials, quotedBlogs, type RenderedArticle } from "./render";
 import type { GuideFacts } from "./shape-guide";
 import { liveLead, performanceColumns, type LivePerformanceInput } from "./templates/live";
-import { outingLocations } from "./templates/outing";
 import { renderQuoteBlogArticle } from "./templates/quote-blog";
 
 /** 記事の器。ミーグリ・ライブだけ */
@@ -23,6 +22,8 @@ export function guideFacts(input: {
   template: ArticleTemplate | null;
   /** 企画のアイテムの数 */
   itemCount: number;
+  /** 企画の場所候補の数 (記事に出せないものも) */
+  placeCount: number;
   materials: DossierMaterials;
   /** 本文に載るレポ (企画に入れた X と、採用したレポ) */
   reports: string[];
@@ -44,8 +45,9 @@ export function guideFacts(input: {
     media: { nina, other: media.length - nina + materials.tiktoks.length },
     image: target && input.hasSketch ? "sketch" : materials.dossierThumb ? "thumb" : !target && materials.firstImage ? "first" : null,
     links: materials.links.length,
-    // 座標も聖地も無い候補は、記事の場所にならない
-    places: outingLocations(materials.places).length,
+    // メモ (内部の注意書き) は画面に送らない
+    places: materials.places.map(({ note: _note, ...p }) => p),
+    hiddenPlaces: input.placeCount - materials.places.length,
     performances: target?.kind === "live" ? target.performances.length : 0,
     performanceColumns: target?.kind === "live" && target.performances.length ? performanceColumns(target.performances).headers : [],
   };

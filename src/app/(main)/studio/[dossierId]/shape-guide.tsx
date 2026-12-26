@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ArticleTemplate } from "@prisma/client";
 import { GUIDE_ROWS, openRows, pressRow, type GuideEdit, type GuideFacts, type GuideRow, type HumanRow, type MachineRow } from "@/lib/article-workflow/shape-guide";
+import { autoPlaceCards, type PlaceCardPlan } from "@/lib/article-workflow/place-cards";
 import { cn } from "@/lib/utils";
 import { useStudio } from "../studio-context";
 
@@ -30,6 +31,8 @@ export function ShapeGuide({
   facts,
   onPress,
   disabled = false,
+  skipCards = [],
+  onSkipCards,
 }: {
   dossierId: string;
   template: ArticleTemplate;
@@ -39,6 +42,9 @@ export function ShapeGuide({
   /** 行を押したとき。null = まだ本文が無い種類 (記事を作ってから書ける) */
   onPress: ((edit: GuideEdit) => void) | null;
   disabled?: boolean;
+  /** 「入れない」にした場所のカード (場所の名前) */
+  skipCards?: string[];
+  onSkipCards?: (next: string[]) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const key = hiddenKey(dossierId, template);
@@ -99,7 +105,13 @@ export function ShapeGuide({
     <div ref={box} role="group" aria-label="記事の形の案内（本文には入りません）" className="select-none space-y-1.5 px-2.5 pb-3 pt-1 text-[13px] leading-snug text-slate-500">
       {rows.map((r) =>
         r.kind === "machine" ? (
-          facts && <MachineLine key={r.id} row={r} facts={facts} />
+          facts && (
+            <MachineLine key={r.id} row={r} facts={facts}>
+              {r.id === "places" && (facts.places.length > 0 || facts.hiddenPlaces > 0) && (
+                <PlacePlan body={body} facts={facts} skip={skipCards} onSkip={onSkipCards} disabled={disabled} />
+              )}
+            </MachineLine>
+          )
         ) : (
           <div key={r.id} className="flex items-stretch gap-1 rounded-md border border-dashed border-slate-300">
             <button
@@ -133,7 +145,7 @@ export function ShapeGuide({
 }
 
 /** Akashic が記事を作るときに入れる行と、足りない準備を開くボタン */
-function MachineLine({ row, facts }: { row: MachineRow; facts: GuideFacts }) {
+function MachineLine({ row, facts, children }: { row: MachineRow; facts: GuideFacts; children?: ReactNode }) {
   const studio = useStudio();
   const { text, missing } = row.state(facts);
   const example = row.example(facts);
@@ -149,6 +161,71 @@ function MachineLine({ row, facts }: { row: MachineRow; facts: GuideFacts }) {
           {row.open.label}
         </button>
       )}
+      {children}
     </div>
   );
+}
+
+/** 場所のカードがどこに入るか。保存と同じ関数 (`autoPlaceCards`) で、いまの本文から出す */
+function PlacePlan({
+  body,
+  facts,
+  skip,
+  onSkip,
+  disabled,
+}: {
+  body: string;
+  facts: GuideFacts;
+  skip: string[];
+  onSkip?: (next: string[]) => void;
+  disabled: boolean;
+}) {
+  const plan = useMemo(() => autoPlaceCards(body, facts.places, skip).plan, [body, facts.places, skip]);
+  const empty = !body.trim();
+  return (
+    <div className="basis-full text-xs">
+      <ul aria-label="場所のカードが入る所" className="divide-y divide-slate-200 border-t border-slate-200">
+        {plan.map((p, i) => (
+          <li key={i} className="flex flex-wrap items-center gap-x-2">
+            <p className="min-w-0 flex-1 basis-40 break-words py-1.5">
+              <span className="font-semibold text-slate-600">{p.name}</span>
+              <span className={cn("block", (p.where === "none" || p.where === "map") && "text-amber-800")}>{whereText(p, empty)}</span>
+            </p>
+            {onSkip && (p.where === "chapter" || p.where === "end" || p.where === "own" || p.where === "skip") && (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => onSkip(p.where === "skip" ? skip.filter((n) => n !== p.name) : [...skip, p.name])}
+                aria-label={`${p.name}のカードを${p.where === "skip" ? "入れる" : "入れない"}`}
+                className="min-h-11 min-w-14 shrink-0 rounded-md px-2 font-semibold text-indigo-700 hover:bg-white disabled:opacity-60"
+              >
+                {p.where === "skip" ? "入れる" : "入れない"}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {facts.hiddenPlaces > 0 && <p className="border-t border-slate-200 py-1.5 text-amber-800">ほかに {facts.hiddenPlaces} 件は、機密が高いか名前が無いので、記事に入りません</p>}
+      {plan.some((p) => p.no !== null) && <p className="border-t border-slate-200 pt-1.5">置く所を自分で決めるなら、その行に {"{{場所:番号}}"} と書く（番号: {plan.flatMap((p) => (p.no === null ? [] : [`${p.no} ${p.name}`])).join("、")}）</p>}
+    </div>
+  );
+}
+
+function whereText(p: PlaceCardPlan, empty: boolean): string {
+  switch (p.where) {
+    case "chapter":
+      return `「${p.heading}」の章の下に入る`;
+    case "end":
+      return empty ? "本文を書くと、その場所の話が出る章の下に入る" : "本文の最後に入る";
+    case "own":
+      return "どの章の話か決められないので、最後に「場所」の章を作って入れる";
+    case "body":
+      return "本文にあるので、足さない";
+    case "skip":
+      return "入れない";
+    case "map":
+      return "本文に地図の埋め込みがあるので、足さない";
+    case "none":
+      return "カードにできない（座標・住所・Google マップの URL のどれも無い）";
+  }
 }

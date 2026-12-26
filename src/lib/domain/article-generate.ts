@@ -53,7 +53,8 @@ import {
   restoreExtraFootnotes,
   type ExtraSourceInput,
 } from "@/lib/article-workflow/extra-sources";
-import { expandPlaceCards, placesText } from "@/lib/article-workflow/templates/outing";
+import { expandPlaceCards, type PlaceCardChoice } from "@/lib/article-workflow/place-cards";
+import { placesText } from "@/lib/article-workflow/templates/outing";
 import { ArticleAiError } from "@/lib/article-workflow/llm";
 import type { ArticleMode, ArticlePreview } from "@/lib/meetgreet/types";
 import type { ArticleAssetInput, RenderedArticle, RenderedSource } from "@/lib/article-workflow/render";
@@ -206,7 +207,7 @@ interface ResolvedTarget {
    * 組み立てる。`aiDraft` は本文を AI が書くテンプレートだけ意味を持つ
    * (undefined = 生成する / AiDraft = それを使う / null = 骨組みだけ)
    */
-  build: (aiDraft?: AiDraft | null) => Promise<BuiltArticle>;
+  build: (aiDraft?: AiDraft | null, placeCards?: PlaceCardChoice) => Promise<BuiltArticle>;
   /** 除外キーを**読み直してから**足す (1 トランザクション。保存中に別タブで戻されたものを古い値で書き戻さない) */
   addExclusions: (keys: readonly string[]) => Promise<string[]>;
   /** 除外キーを取り消す。戻した数を返す */
@@ -374,7 +375,7 @@ function resolveDossier(
     layout: template.appendLayout,
     articleId,
     storedExclusions: jsonStringArray(dossier.articleExclusions),
-    build: (aiDraft) => buildDossierArticle(user, dossier, template, { aiDraft }),
+    build: (aiDraft, placeCards) => buildDossierArticle(user, dossier, template, { aiDraft, placeCards }),
     // 読み直しと書き込みを 1 トランザクションに収める (別タブで戻されたものを古い値で書き戻さない)
     addExclusions: async (keys) => {
       if (keys.length === 0) return [];
@@ -404,9 +405,9 @@ function resolveDossier(
 }
 
 /** テンプレートの入力エラーを器のエラーに包む (REST が 400 にできる型に揃える) */
-async function buildOrThrow(resolved: ResolvedTarget, aiDraft?: AiDraft | null) {
+async function buildOrThrow(resolved: ResolvedTarget, aiDraft?: AiDraft | null, placeCards?: PlaceCardChoice) {
   try {
-    return await resolved.build(aiDraft);
+    return await resolved.build(aiDraft, placeCards);
   } catch (e) {
     if (e instanceof TemplateInputError) throw resolved.inputError(e.message);
     throw e;
@@ -808,8 +809,9 @@ export async function saveArticle(
    * `reviewed`: 本文を AI が書くテンプレートの新規作成で、人が読んで直した (「AI 書きたて」にしない)。
    * `extraSources`: 作る前の本文で足した出典 (テンプレートが拾わない素材。作業台の「メモ」「見返す」の動画など)。
    * 本文の `^[no]` はこの番号で書かれている。作るときに記事の番号を振り直す (`extra-sources.ts`)
+   * `placeCards`: おでかけの場所のカードについて、画面で見せた場所と、人が「入れない」にした場所
    */
-  options: { reviewed?: boolean; extraSources?: ExtraSourceInput[] } = {}
+  options: { reviewed?: boolean; extraSources?: ExtraSourceInput[]; placeCards?: PlaceCardChoice } = {}
 ): Promise<SaveArticleResult> {
   const actor: ArticleActor = { id: user.id };
   // 素材を読む前の時刻。これより後に入ったクリップは、記事を作ったあとの新しい素材になる
@@ -823,7 +825,7 @@ export async function saveArticle(
     aiDraft && extras.length > 0
       ? { ...aiDraft, body: protectExtraFootnotes(aiDraft.body, new Set(extras.map((e) => e.no))) }
       : aiDraft;
-  const rendered = await buildOrThrow(resolved, resolved.template.needsAi ? (draftForBuild ?? null) : undefined);
+  const rendered = await buildOrThrow(resolved, resolved.template.needsAi ? (draftForBuild ?? null) : undefined, options.placeCards);
 
   const mismatch = (digest: string) => expectedDigest !== undefined && digest !== expectedDigest;
 

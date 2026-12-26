@@ -10,6 +10,8 @@ import { previewArticle, proposeMerge, restoreExclusions, saveArticle, saveMerge
 import { getDossierForArticle, setDossierTemplate } from "@/lib/domain/dossier-article";
 import { AiDraftSchema, ExclusionKeysSchema } from "@/lib/meetgreet/api";
 import type { AiDraft } from "@/lib/article-workflow/templates";
+import type { PlaceCardChoice } from "@/lib/article-workflow/place-cards";
+import { PLACES_CHANGED } from "@/lib/article-workflow/templates/outing";
 import type { ExtraSourceInput } from "@/lib/article-workflow/extra-sources";
 import { formatZodError } from "@/lib/zod-error";
 
@@ -134,6 +136,9 @@ export async function restoreDossierExclusionsAction(
   }
 }
 
+const PlaceNamesSchema = z.array(z.string().max(500)).max(200);
+const PlaceCardChoiceSchema = z.object({ shown: PlaceNamesSchema, skip: PlaceNamesSchema });
+
 export async function saveDossierArticleAction(
   dossierId: string,
   articleId: string | null,
@@ -144,13 +149,17 @@ export async function saveDossierArticleAction(
   /** 作業台で人が読んで直した下書き (確認済みで作る) */
   reviewed = false,
   /** 作る前の本文で足した出典 (作業台の「メモ」「見返す」の動画など)。本文の ^[no] はこの番号で書かれている */
-  extraSources: ExtraSourceInput[] = []
+  extraSources: ExtraSourceInput[] = [],
+  /** おでかけの場所のカード: 画面で見せた場所と、人が「入れない」にした場所 */
+  placeCards?: PlaceCardChoice
 ) {
   const user = await requireMember();
   const parsed = ExclusionKeysSchema.safeParse(exclude);
   if (!parsed.success) return { ok: false as const, error: formatZodError(parsed.error) };
   const extras = ExtraSourcesSchema.safeParse(extraSources);
   if (!extras.success) return { ok: false as const, error: formatZodError(extras.error) };
+  const cards = PlaceCardChoiceSchema.optional().safeParse(placeCards);
+  if (!cards.success) return { ok: false as const, error: formatZodError(cards.error) };
   const draft = aiDraft === undefined ? undefined : AiDraftSchema.nullable().safeParse(aiDraft);
   if (draft && !draft.success) return { ok: false as const, error: formatZodError(draft.error) };
   try {
@@ -161,7 +170,7 @@ export async function saveDossierArticleAction(
       expectedDigest,
       parsed.data,
       draft?.data,
-      { reviewed: reviewed === true, extraSources: extras.data }
+      { reviewed: reviewed === true, extraSources: extras.data, placeCards: cards.data }
     );
     if (!result.ok) return { ok: false as const, error: result.error };
     revalidateWorkflow(workflow, result.shortId);
@@ -173,6 +182,8 @@ export async function saveDossierArticleAction(
       sources: result.sources,
     };
   } catch (e) {
+    // いまの場所を案内に出し直す (別の画面で場所を足した・消したとき)
+    if (e instanceof Error && e.message === PLACES_CHANGED) revalidatePath(`/studio/${dossierId}`, "layout");
     return { ok: false as const, error: errorMessage(e) };
   }
 }

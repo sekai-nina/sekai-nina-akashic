@@ -26,7 +26,7 @@
 import "dotenv/config";
 import { PrismaClient } from "@prisma/client";
 
-import { addCardPlaceFields, insertPlaceCards } from "@/lib/article-workflow/templates/outing";
+import { addCardPlaceFields, insertPlaceCards } from "@/lib/article-workflow/place-cards";
 import type { DossierPlace } from "@/lib/article-workflow/templates/types";
 import { isPublishablePlace } from "@/lib/articles/frontmatter";
 import { addCardPreviews } from "@/lib/places/google-maps-preview";
