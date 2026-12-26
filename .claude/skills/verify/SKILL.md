@@ -71,6 +71,7 @@ try {
 | 作業台 (記事の前) | `/studio/kikaku_<種類>`。種類は `item` `outing` `quote_blog` `quote_situational` `attribute` `meetgreet` `live` | 種類ごとの案内の行と、灰色の行の値。案内の文が本文に入らない。書くと行が消える (章は `## 見出し` だけで、冒頭と箇条書きは出典 `^[1]` も付けて)。スマホは下のタブ 3 つ |
 | 作業台 (記事あり) | `/studio/kikaku_kiji` | 本文・出典・「公開する」の帯 |
 | 作業台の素材の一覧 | `/studio/kikaku_sozai` (種類ひととおり) `/studio/kikaku_ooi` (40 件) | カードで中身が読めるか。スマホは下のタブの「素材」。member には「機密の本文」が出ない |
+| 作業台のほかの一覧 | `/studio/kikaku_meetgreet` の「候補」「感想」「レポ」、`/studio/kikaku_sozai` の「検索」「クリップ」 | 題名だけの行が無いか。候補は開催日から 10 日のトーク 4 件、レポは 2 件 |
 | 企画の素材の整理 | `/studio/kikaku_outing/materials` | 素材 3 つと場所の候補。企画を新しく作るのは `/dossiers/new` |
 | 記事 | `/articles` `/articles/kiji` | 非公開・未 push の印、出典の番号 |
 | push | `/articles/push` | 送れる 1・非公開 2 (うち未確認 1 は選べない)・衝突 1。admin だけ (ほかの人は `/articles` へ移る) |
@@ -88,6 +89,7 @@ try {
 | 頼む文 | 画面 | 出るもの |
 |---|---|---|
 | 見本の写真を探して | どこでも | 素材のカード 3 枚 |
+| トークを探して | どこでも | トークの文・画像の出たカード 3 枚 |
 | この素材で、この形に書いて | `/studio/kikaku_item` | 本文への提案 2 つ。② は「要確認」 |
 | この記事を公開して | `/articles/kiji` | 公開の確認カード |
 | この記事をサイトから隠して | `/articles/kokoa` | 隠す確認カード |

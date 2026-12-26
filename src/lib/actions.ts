@@ -16,8 +16,8 @@ import { createAssetRelation, deleteAssetRelation } from "@/lib/domain/relations
 import { assertClearance } from "@/lib/classification";
 import { AUTH_USER_TAG } from "@/lib/auth";
 import { requireRole, requireUser } from "@/lib/auth/require-role";
-import { loadMaterialTexts } from "@/lib/domain/material-preview";
-import type { PreviewText } from "@/lib/material/preview";
+import { loadMaterialCards, loadMaterialTexts } from "@/lib/domain/material-preview";
+import { CARDS_PER_REQUEST, parseMaterialRef, type MaterialCard, type PreviewText } from "@/lib/material/preview";
 import { normalizeTrait } from "@/lib/domain/testimonial-traits";
 import { clearNinaAbsentIfLinking } from "@/lib/domain/nina-appearance";
 import { roleLabelUpdate } from "@/lib/role-label";
@@ -44,6 +44,14 @@ export async function materialTextsAction(assetId: string): Promise<PreviewText[
   const user = await requireUser();
   if (typeof assetId !== "string" || !/^[a-z0-9]{10,40}$/.test(assetId)) return [];
   return loadMaterialTexts(user.clearance, assetId);
+}
+
+/** 一覧のカードの中身 (書き出し・画像・その時刻の字幕) をまとめて返す (読むだけ)。見えない素材は返さない */
+export async function materialCardsAction(refs: string[]): Promise<Record<string, MaterialCard>> {
+  const user = await requireUser();
+  const wanted = Array.isArray(refs) ? refs.slice(0, CARDS_PER_REQUEST).flatMap((r) => parseMaterialRef(r) ?? []) : [];
+  if (wanted.length === 0) return {};
+  return Object.fromEntries(await withClearance(user.clearance, (tx) => loadMaterialCards(tx, wanted)));
 }
 
 export async function createAsset(formData: FormData) {

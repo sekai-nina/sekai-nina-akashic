@@ -106,7 +106,7 @@ async function main() {
     ],
   });
   await db.dossierPlaceCandidate.create({ data: { dossierId: "kikaku_outing", placeId: "cafe", name: "見本カフェ" } });
-  await db.meetGreet.create({ data: { date: "2026-11-01", format: "online", label: "見本", dossierId: "kikaku_meetgreet", createdById: "admin" } });
+  await db.meetGreet.create({ data: { date: "2026-11-01", format: "online", label: "見本", dossierId: "kikaku_meetgreet", repoCollectionId: "sozairepo", createdById: "admin" } });
   await db.live.create({ data: { name: "見本のライブ", dossierId: "kikaku_live", createdById: "admin" } });
 
   // 記事: kiji = 非公開で未 push、kokoa = 公開中で直しあり、yukidaruma = GitHub とずれた、mikakunin = AI の書きたて
@@ -184,6 +184,11 @@ async function seedMaterials(db: PrismaClient) {
       media: { create: [{ mediaKey: "m1", remoteUrl: img(34) }] },
     },
   });
+  await db.repoTweet.create({
+    data: { collectionId: "sozairepo", tweetId: "1000000000000000002", authorName: "長いレポの人", authorUsername: "repo_long", text: "長いレポの表示を確かめるための文です。\n".repeat(12), url: "https://x.com/repo_long/status/1000000000000000002", tweetedAt: at(12, 21, 0) },
+  });
+  // ミーグリ (11/1 から 10 日) の素材候補に、文・画像のトークを出す
+  await db.assetEntity.createMany({ data: talks.slice(0, 5).map((t) => ({ assetId: t.id, entityId: NINA })) });
   for (const id of ["kikaku_sozai", "kikaku_ooi"]) {
     await db.dossier.create({ data: { id, ownerId: "admin", title: `見本の企画 (${id === "kikaku_sozai" ? "素材の種類" : "素材 40 件"})`, articleTemplate: "quote_situational", viewMode: "clearance", editMode: "clearance" } });
   }

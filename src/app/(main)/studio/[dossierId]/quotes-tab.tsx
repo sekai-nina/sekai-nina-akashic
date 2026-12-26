@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Check, Loader2, Plus } from "lucide-react";
+import { FoldingMaterial } from "@/components/material-preview";
 import { ExcerptStep } from "@/components/workflow/excerpt-step";
 import {
   applyExcerptsAction as applyMeetGreetExcerpts,
@@ -113,9 +114,7 @@ export function QuotesTab({
                     {b.label} <span className="font-normal text-slate-400">{b.date}</span>
                   </p>
                   {b.excerpts.map((e, i) => (
-                    <blockquote key={i} className="mt-1 border-l-2 border-slate-200 pl-2 text-[11px] text-slate-600 line-clamp-4 whitespace-pre-line">
-                      {e}
-                    </blockquote>
+                    <FoldingMaterial key={i} excerpt={e} excerptLabel={b.excerpts.length > 1 ? `抜粋 ${i + 1}/${b.excerpts.length}` : "抜粋"} />
                   ))}
                   <div className="mt-1.5 flex justify-end">
                     {missing.length === 0 ? (

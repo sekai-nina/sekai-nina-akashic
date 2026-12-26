@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findExcerpt, linkUrls, materialDate, orderTexts, previewFor, talkFlows, tweetIdOf, type PreviewText } from "./preview";
+import { findExcerpt, linkUrls, materialDate, materialRef, orderTexts, parseMaterialRef, previewFor, searchPreview, startNearHit, talkFlows, tweetIdOf, type PreviewText } from "./preview";
 
 const talk = (id: string, title: string, date: string, isTalk = true) => ({ id, asset: { title, date }, preview: { talk: isTalk, texts: [] } });
 
@@ -39,11 +39,43 @@ describe("素材の中身", () => {
     expect(previewFor(true, [t("message_body", "文")], "抜粋").texts[0].text).toBe("文");
   });
 
+  it("検索で当たった所。短い文で同じことを 2 回出さない", () => {
+    const talk = { talk: true, texts: [t("message_body", "短い文")] };
+    expect(searchPreview(talk, "短い文")).toEqual({ preview: talk, excerpt: "" });
+    expect(searchPreview(talk, "")).toEqual({ preview: talk, excerpt: "" });
+    // 長いトークは文を残し、当たった所に印を付けられる形にする
+    const long = { talk: true, texts: [t("message_body", `${"あ".repeat(100)}帽子の話${"い".repeat(100)}`)] };
+    expect(searchPreview(long, "…あ帽子の話い…")).toEqual({ preview: long, excerpt: "…あ帽子の話い…" });
+    // 畳むと出ない 3 つ目の文で当たったとき
+    const third = { talk: false, texts: [t("body", "本文"), t("description", "説明"), t("ocr", "帽子")] };
+    expect(searchPreview(third, "帽子").excerpt).toBe("帽子");
+    // ブログの奥で当たったら、書き出しでなく当たった所を見せる
+    const blog = { talk: false, texts: [{ ...t("body", "書き出し"), more: true }] };
+    expect(searchPreview(blog, "…帽子の話…")).toEqual({ preview: { talk: false, texts: [{ type: "body", text: "", more: true }] }, excerpt: "…帽子の話…" });
+  });
+
+  it("見つかった所は、当たった言葉の少し手前から", () => {
+    expect(startNearHit(`…${"あ".repeat(80)}Hat の話`, "ない hat")).toBe(`…${"あ".repeat(16)}Hat の話`);
+    expect(startNearHit("帽子の話", "帽子")).toBe("帽子の話");
+    expect(startNearHit(`${"あ".repeat(30)}ＨＡＴ`, "hat")).toBe(`…${"あ".repeat(16)}ＨＡＴ`);
+    expect(startNearHit("帽子の話", "無い語")).toBe("帽子の話");
+    expect(startNearHit(`🎂🎂${"あ".repeat(15)}帽子`, "帽子")).toBe(`…${"あ".repeat(15)}帽子`);
+  });
+
+  it("カードの頼み方は往復する。形の違うものは断る", () => {
+    const id = "abcdefghij";
+    expect(parseMaterialRef(materialRef(id))).toEqual({ id, sec: null });
+    expect(parseMaterialRef(materialRef(id, 0))).toEqual({ id, sec: 0 });
+    for (const bad of ["短い", `${id}@`, `${id}@1.5`, `${id}'`, null, { id }]) expect(parseMaterialRef(bad)).toBeNull();
+  });
+
   it("抜粋の位置は空白・改行の違いを無視して探す", () => {
     const text = "あい\nう え お";
     const at = findExcerpt(text, "いうえ")!;
     expect(text.slice(at.from, at.to)).toBe("い\nう え");
     expect(findExcerpt(text, "かき")).toBeNull();
+    expect(findExcerpt(text, "…いうえ…")).toEqual(at);
+    expect(findExcerpt(text, "…")).toBeNull();
     expect(findExcerpt(text, " \n")).toBeNull();
   });
 

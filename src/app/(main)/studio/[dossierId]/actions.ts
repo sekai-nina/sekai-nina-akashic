@@ -15,6 +15,8 @@ import { assistArticleText, type AssistRequest, type AssistResult } from "@/lib/
 import { WorkflowInputError } from "@/lib/domain/article-workflow";
 import { withClearance, withSession } from "@/lib/db";
 import { signPlaybackUrl } from "@/lib/r2/videos";
+import { loadMaterialCards } from "@/lib/domain/material-preview";
+import { previewFor, searchPreview, startNearHit, type MaterialCard, type MaterialPreview } from "@/lib/material/preview";
 import { youtubeId } from "@/lib/video/watch";
 import { readSegments, type CaptionSegment } from "@/lib/video/captions";
 import {
@@ -50,12 +52,19 @@ export interface StudioSearchItem {
   kind: string;
   date: string | null;
   thumbnailUrl: string | null;
-  snippet: string | null;
+  fullImageUrl: string | null;
+  preview: MaterialPreview | null;
+  /** 本文・説明・文字起こしの、言葉が当たった所 */
+  excerpt: string;
+  /** 文でない所 (タグ・人物・出典の URL) で当たったときの、その手がかり */
+  reason: string | null;
   /** 作業台で見返せる動画 (YouTube の URL がある・動画か音声) */
   watchable: boolean;
 }
 
 const SEARCH_PER_PAGE = 20;
+/** 文でない所で当たったときの `matchField` */
+const NOT_TEXT = new Set(["entity", "sourceUrl"]);
 const IMG_TOKEN = /\{\{IMG:[a-zA-Z0-9_-]+\}\}/g;
 
 /** 検索の絞り込み (おでかけの既定: 同じ時期・同行者)。日付は "YYYY-MM-DD" (JST) */
@@ -104,28 +113,38 @@ export async function studioSearchAction(
   for (const r of result.items) {
     if (seen.has(r.assetId)) continue;
     seen.add(r.assetId);
-    const snippet = (r.snippets[0] ?? r.bodyPreview ?? "").replace(IMG_TOKEN, "").replace(/[ \t]{2,}/g, " ").trim();
+    const snippet = (r.snippets[0] ?? "").replace(IMG_TOKEN, "").replace(/[ \t]{2,}/g, " ").trim();
+    const byText = r.matchField !== "title" && !NOT_TEXT.has(r.matchField);
     items.push({
       assetId: r.assetId,
       title: r.assetTitle,
       kind: r.assetKind,
       date: (r.canonicalDate ?? r.createdAt)?.toISOString() ?? null,
       thumbnailUrl: r.thumbnailUrl,
-      snippet: snippet || null,
+      fullImageUrl: null,
+      preview: null,
+      excerpt: byText ? snippet : "",
+      reason: NOT_TEXT.has(r.matchField) ? snippet || null : null,
       watchable: r.assetKind === "video" || r.assetKind === "audio",
     });
   }
-  // YouTube の URL だけの記録 (本文も本体も無い) も見返せる。出典の URL を 1 回で引く
-  const rest = items.filter((i) => !i.watchable).map((i) => i.assetId);
-  if (rest.length) {
-    const yt = await withClearance(user.clearance, (tx) =>
-      tx.sourceRecord.findMany({
-        where: { assetId: { in: rest }, url: { contains: "youtu" } },
-        select: { assetId: true, url: true },
-      })
-    );
+  if (items.length) {
+    const rest = items.filter((i) => !i.watchable).map((i) => i.assetId);
+    const { cards, yt } = await withClearance(user.clearance, async (tx) => ({
+      cards: await loadMaterialCards(tx, items.map((i) => ({ id: i.assetId }))),
+      // YouTube の URL だけの記録 (本文も本体も無い) も見返せる。出典の URL を 1 回で引く
+      yt: rest.length
+        ? await tx.sourceRecord.findMany({ where: { assetId: { in: rest }, url: { contains: "youtu" } }, select: { assetId: true, url: true } })
+        : [],
+    }));
     const ids = new Set(yt.filter((x) => youtubeId(x.url)).map((x) => x.assetId));
-    for (const i of items) if (ids.has(i.assetId)) i.watchable = true;
+    for (const i of items) {
+      if (ids.has(i.assetId)) i.watchable = true;
+      const card = cards.get(i.assetId);
+      if (!card) continue;
+      i.fullImageUrl = card.fullImageUrl;
+      Object.assign(i, searchPreview(card.preview, startNearHit(i.excerpt, query)));
+    }
   }
   return { items, total: result.total, hasMore: p * SEARCH_PER_PAGE < result.total };
 }
@@ -138,15 +157,29 @@ export interface StudioClipCard {
   mine: boolean;
   createdBy: string | null;
   asset: { id: string; title: string; kind: string; date: string | null; thumbnailUrl: string | null } | null;
+  /** まとめたクリップなら、その全部の画像 */
+  images: { src: string; fullSrc: string | null }[];
+  preview: MaterialPreview | null;
+}
+
+/** 中身の書き出しまで引くクリップの数 (新しい順)。これより古いものは、抜粋・メモ・画像だけ */
+const CLIP_PREVIEWS = 200;
+
+/** まとめて抜粋したクリップは、抜粋だけで読める (先頭の素材の文を足すと、同じ文が 2 回出る) */
+function clipPreview(card: MaterialCard | undefined, excerpts: string[]): MaterialPreview | null {
+  return card && excerpts.length < 2 ? previewFor(card.preview.talk, card.preview.texts, excerpts.join("")) : null;
 }
 
 /** クリップのプール (記事未定の抜粋)。`/clips` と同じ並び (新しい順) */
 export async function studioClipsAction(): Promise<{ clips: StudioClipCard[]; hasMore: boolean }> {
   const user = await requireRole(["admin", "member"]);
   const { clips, hasMore } = await listClips(user);
+  const groups = groupClipRows(clips);
+  const ids = groups.slice(0, CLIP_PREVIEWS).flatMap(({ members }) => members.flatMap((m) => (m.asset ? [{ id: m.asset.id }] : [])));
+  const cards = await withClearance(user.clearance, (tx) => loadMaterialCards(tx, ids));
   return {
     hasMore,
-    clips: groupClipRows(clips).map(({ head: c, members }) => ({
+    clips: groups.map(({ head: c, members }) => ({
       id: c.id,
       memberIds: members.map((m) => m.id),
       excerpt: members.map((m) => m.excerpt).filter(Boolean).join("\n\n"),
@@ -162,6 +195,8 @@ export async function studioClipsAction(): Promise<{ clips: StudioClipCard[]; ha
             thumbnailUrl: c.asset.thumbnailUrl,
           }
         : null,
+      images: [...new Map(members.flatMap((m) => (m.asset?.thumbnailUrl ? [[m.asset.thumbnailUrl, { src: m.asset.thumbnailUrl, fullSrc: cards.get(m.asset.id)?.fullImageUrl ?? null }] as const] : []))).values()],
+      preview: clipPreview(c.asset ? cards.get(c.asset.id) : undefined, members.map((m) => m.excerpt).filter(Boolean)),
     })),
   };
 }

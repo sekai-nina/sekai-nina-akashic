@@ -8,8 +8,11 @@ import { MAX_USER_TEXT } from "@/lib/fitan/limits";
 import { shortUrl } from "@/lib/fitan/refs";
 import { circled, isForEditor, latestProposals, type Proposal } from "@/lib/fitan/proposal";
 import type { BudgetView, FoundCard, MessageView, OperationCard } from "@/lib/fitan/types";
+import { materialRef, type MaterialCard } from "@/lib/material/preview";
 import { pageTitleFor } from "@/lib/nav";
 import { cn } from "@/lib/utils";
+import { FoldingMaterial, ZoomImage } from "../material-preview";
+import { useMaterialCards } from "../use-material-cards";
 import { fitanActions, useFitan } from "./store";
 import { useElapsed, useFitanChat, type ActiveRun } from "./use-chat";
 import { ConfirmCard, isConfirmCard, type ActOnCard } from "./confirm-card";
@@ -230,8 +233,13 @@ function Conversation({ chat, pathname, selected, clips, role, elapsed, onCard }
   const writing = attached && now.viewing.kind === "studio";
   const screen = pageTitleFor(pathname, role).title;
 
+  // 素材のカードの中身。会話には残さず、出すたびに今の権限で引く
+  const cards = useMaterialCards(useMemo(() => messages.flatMap((m) => (m.found ?? []).flatMap((f) => (f.type === "asset" ? [cardRef(f)] : []))).slice(-MAX_CARDS_READ), [messages]));
+
   // 新しい文が来たら下へ。上を読み返している間は動かさない
   const nearBottom = useRef(true);
+  /** 確認カード・提案を頭から見せている */
+  const pinned = useRef(false);
   const shownCards = useRef(new Set<string>());
   useEffect(() => {
     const el = log.current;
@@ -239,6 +247,7 @@ function Conversation({ chat, pathname, selected, clips, role, elapsed, onCard }
     // 確認カードが出たら、題 (何をするか) から読めるようにする。押すボタンだけが見えている形にしない
     const fresh = [...el.querySelectorAll<HTMLElement>("[data-confirm-card]")].filter((c) => !shownCards.current.has(c.dataset.confirmCard!));
     if (fresh.length) {
+      pinned.current = true;
       fresh.forEach((c) => shownCards.current.add(c.dataset.confirmCard!));
       el.scrollTop += fresh[0].getBoundingClientRect().top - el.getBoundingClientRect().top - 8;
       onCard();
@@ -246,9 +255,21 @@ function Conversation({ chat, pathname, selected, clips, role, elapsed, onCard }
     }
     // 提案が出たら、返事の頭から読めるようにする
     const reply = !run && el.querySelector("[data-new-proposals]");
+    pinned.current = !!reply;
     if (reply) el.scrollTop += reply.getBoundingClientRect().top - el.getBoundingClientRect().top - 8;
     else el.scrollTo({ top: el.scrollHeight });
   }, [messages.length, operations, run, onCard]);
+
+  // カードの中身は返事のあとに届いて背が伸びる。下にいたら、下のまま。頭から見せている返事は動かさない
+  useEffect(() => {
+    const down = () => {
+      if (nearBottom.current && !pinned.current) log.current?.scrollTo({ top: log.current.scrollHeight });
+    };
+    down();
+    // 「続きを読む」の行は、高さを測ったあとに足される
+    const frame = requestAnimationFrame(down);
+    return () => cancelAnimationFrame(frame);
+  }, [cards]);
 
   // この会話の案。同じ番号は、いちばん新しいものだけが生きている
   const { all, newestRun, metaRun } = useMemo(() => {
@@ -330,6 +351,7 @@ function Conversation({ chat, pathname, selected, clips, role, elapsed, onCard }
                 <Operations operations={operations.filter((o) => o.runId === m.runId)} undo={chat.undo} act={chat.actOnCard} />
                 <Reply
                   message={m}
+                  cards={cards}
                   error={m.runId ? chat.failed[m.runId] : undefined}
                   last={i === messages.length - 1 && !run}
                   onChoice={send}
@@ -563,7 +585,11 @@ function UserMessage({ message }: { message: MessageView }) {
   );
 }
 
-function Reply({ message, error, last, onChoice, onAdd, onResume }: { message: MessageView; error?: string; last: boolean; onChoice: (t: string) => void; onAdd: (c: FoundCard) => void; onResume?: () => void }) {
+/** 会話の終わりから、中身を引くカードの数 */
+const MAX_CARDS_READ = 120;
+const cardRef = (f: FoundCard) => materialRef(f.id, f.play?.sec);
+
+function Reply({ message, cards, error, last, onChoice, onAdd, onResume }: { message: MessageView; cards: Record<string, MaterialCard>; error?: string; last: boolean; onChoice: (t: string) => void; onAdd: (c: FoundCard) => void; onResume?: () => void }) {
   const items = message.found?.filter((f) => f.type !== "web" && f.type !== "spot") ?? [];
   const spots = message.found?.filter((f) => f.type === "spot") ?? [];
   const pages = message.found?.filter((f) => f.type === "web") ?? [];
@@ -576,6 +602,7 @@ function Reply({ message, error, last, onChoice, onAdd, onResume }: { message: M
             <li key={`${f.type}-${f.id}-${i}`} className="px-3 py-2">
               <p className="line-clamp-2 break-words font-medium">{f.title}</p>
               <p className="text-xs text-slate-500">{f.meta}</p>
+              {f.type === "asset" && <FoundMaterial found={f} card={cards[cardRef(f)]} />}
               <div className="mt-1 flex flex-wrap gap-x-4 text-xs font-semibold text-indigo-700">
                 {f.play && (
                   <a href={f.play.href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center gap-1 hover:underline">
@@ -613,6 +640,25 @@ function Reply({ message, error, last, onChoice, onAdd, onResume }: { message: M
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/** 見つけた素材の中身 (画像・トークの文・本文の書き出し・その時刻の字幕) */
+function FoundMaterial({ found, card }: { found: FoundCard; card?: MaterialCard }) {
+  const sec = found.play?.sec;
+  const line = card?.line;
+  const scenes = useMemo(() => (line && sec !== undefined ? [{ id: "line", sec, line, note: "" }] : []), [line, sec]);
+  if (!card) return null;
+  return (
+    // 返事のあとから足すので、読み上げの割り込みにはしない
+    <div aria-live="off">
+      {card.thumbnailUrl && (
+        <div className="mt-1">
+          <ZoomImage src={card.thumbnailUrl} fullSrc={card.fullImageUrl} alt={found.title} className="h-24" />
+        </div>
+      )}
+      <FoldingMaterial assetId={found.id} preview={card.preview} scenes={scenes} bare dense />
     </div>
   );
 }

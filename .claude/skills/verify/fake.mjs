@@ -91,7 +91,7 @@ function reply(m) {
     if (result.is_error) return { text: `できませんでした。${found.slice(0, 200)}` };
     if (found.includes("cardShown")) return { text: "確認カードを出しました。中身を見て、よければボタンを押してください。" };
     if (found.includes('"items"') && /出典に/.test(asked)) return { tools: [["add_article_sources", { shortId: onScreen, assetIds: [found.match(/\bmihonphoto\d+\b/)[0]] }]] };
-    if (found.includes('"items"')) return { text: `見つかりました。\n${[...new Set(found.match(/\bmihon(?:photo|blog)\d+\b/g) ?? [])].slice(0, 3).map((i) => `[[asset:${i}]]`).join("\n")}` };
+    if (found.includes('"items"')) return { text: `見つかりました。\n${[...new Set(found.match(/\b(?:mihon(?:photo|blog)|sozai[a-z]+)\d+\b/g) ?? [])].slice(0, 3).map((i) => `[[asset:${i}]]`).join("\n")}` };
     if (found.includes('"waiting"') && /短く/.test(asked)) {
       const [t] = JSON.parse(found).waiting;
       return { tools: [["prepare_tweet_change", { shortId: t.shortId, action: "edit", text: `新しい記事です。\n${t.text.match(/https?:\S+/)[0]}` }]] };
@@ -118,6 +118,7 @@ function reply(m) {
   if (/隠/.test(ask) && shortId) return { tools: [["prepare_hide", { shortId }]] };
   if (/辞典に/.test(ask)) return { tools: [["add_dictionary_word", { word: "ぽわんぽわん", meaning: "ふわふわした気持ちのこと。" }]] };
   if (/(?:聖地|場所).*(?:追加|入れて|載せて)/.test(ask)) return { tools: [["search_places", { q: "" }]] };
+  if (/トークを探して/.test(ask)) return { tools: [["search_assets", { q: "坂井新奈トーク 2026.11.10" }]] };
   if (/探して|見せて/.test(ask)) return { tools: [["search_assets", { q: "見本" }]] };
   return { text: "見本の返事です。「見本の写真を探して」「この記事を公開して」「『ぽわんぽわん』を辞典に入れて」に答えます。" };
 }
