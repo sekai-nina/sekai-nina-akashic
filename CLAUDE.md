@@ -142,7 +142,8 @@ RLS は `clearance_rank(classification::text) <= clearance_rank(current_setting(
 ### 認証
 
 - Supabase Auth（`@supabase/ssr`）。招待制。**MFA 全ユーザー必須**（`src/middleware.ts` が未登録/未検証をリダイレクト）
-- `auth()` は `React.cache` でリクエスト内 1 回、DB 引きは 5 分キャッシュ
+- `auth()` は `React.cache` でリクエスト内 1 回、DB 引きは 5 分キャッシュ。JWT の署名と MFA (`aal2`) を毎回確かめる
+- **Cookie のセッションは `src/lib/auth/verify-session.ts` の `getVerifiedSession` で読む。** `supabase.auth.getSession()` の `session.user` や引数なしの `getAuthenticatorAssuranceLevel()` は、確かめていない値なのでサーバーの判断に使わない
 - 外部システム向けは API キー認証（`Authorization: Bearer ak_<64hex>`）。`requireApiAuth(request, "read"|"write")` は **`ApiKeyUser | NextResponse` を返すので分岐が必須**
 - iPad の story ワーカー（`/api/v1/insta/jobs/*`）は permission `insta_worker` だけのキーで叩く（read / write を持たせない）。ジョブの状態遷移は `src/lib/insta/jobs.ts`（純粋）、Pushcut への送信は `src/lib/insta/dispatch.ts` に閉じる → `docs/ipad-instagram-worker.md`
 - AI アシスタント向けは MCP サーバー（`POST /api/mcp`）。認証は同じ API キーで、**キーの `permissions` によって `tools/list` に出るツールが変わる** → `docs/mcp.md`
