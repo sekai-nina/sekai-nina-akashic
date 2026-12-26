@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { FolderInput, Loader2, Plus } from "lucide-react";
 import { moveClipsAction } from "@/app/(main)/clips/actions";
+import { FoldingMaterial, ImageStrip, ZoomImage } from "@/components/material-preview";
 import { ASSET_KIND_LABELS, cn } from "@/lib/utils";
 import { studioClipsAction, type StudioClipCard } from "./actions";
 import type { StudioInsert } from "./materials-pane";
@@ -113,8 +114,16 @@ export function ClipsTab({
               ) : (
                 <span className="text-slate-400">(見えないアセット)</span>
               )}
-              {c.excerpt && <p className="mt-1 border-l-2 border-sky-200 pl-1.5 text-slate-600 line-clamp-4 whitespace-pre-wrap">{c.excerpt}</p>}
-              {c.note && <p className="mt-1 text-slate-500 line-clamp-2 whitespace-pre-wrap">メモ: {c.note}</p>}
+              {c.images.length > 1 ? (
+                <ImageStrip images={c.images} alt={c.asset?.title ?? ""} />
+              ) : (
+                c.images[0] && (
+                  <div className="mt-1">
+                    <ZoomImage src={c.images[0].src} fullSrc={c.images[0].fullSrc} alt={c.asset?.title ?? ""} className="h-28" />
+                  </div>
+                )
+              )}
+              <FoldingMaterial assetId={c.asset?.id ?? null} preview={c.preview} excerpt={c.excerpt} note={c.note} dense />
               {editable && c.asset && (
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   <button

@@ -7,7 +7,7 @@
  */
 import { Prisma } from "@prisma/client";
 import { withClearance, type TransactionClient } from "@/lib/db";
-import { orderTexts, tweetIdOf, type PreviewText, type PreviewTextType, type TweetPreview } from "@/lib/material/preview";
+import { materialRef, orderTexts, originalImageUrl, tweetIdOf, type MaterialCard, type PreviewText, type PreviewTextType, type TweetPreview } from "@/lib/material/preview";
 import { getR2PublicUrl } from "@/lib/r2";
 import { stripImagePlaceholders } from "@/lib/utils";
 
@@ -59,6 +59,55 @@ function groupRows(rows: Row[]): Map<string, PreviewText[]> {
   for (const { assetId, ...text } of rows) byAsset.set(assetId, [...(byAsset.get(assetId) ?? []), text]);
   for (const [id, texts] of byAsset) byAsset.set(id, orderTexts(texts));
   return byAsset;
+}
+
+/** 時刻を指した動画に、その時刻の字幕を付ける幅 (秒) */
+const LINE_BEFORE = 3;
+const LINE_AFTER = 12;
+
+/**
+ * カードの中身をまとめて引く (検索・クリップ・候補・ふぃたんの一覧)。キーは `materialRef`。
+ * 見えないアセットはキーが無い
+ */
+export async function loadMaterialCards(tx: TransactionClient, refs: { id: string; sec?: number | null }[]): Promise<Map<string, MaterialCard>> {
+  const ids = [...new Set(refs.map((r) => r.id))];
+  if (ids.length === 0) return new Map();
+  const assets = await tx.asset.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, kind: true, thumbnailUrl: true, storageProvider: true, storageKey: true, storageUrl: true },
+  });
+  const texts = await loadPreviewTexts(tx, assets.map((a) => a.id));
+  const lines = await loadCaptionLines(tx, refs);
+  const byId = new Map(assets.map((a) => [a.id, a]));
+  return new Map(
+    refs.flatMap((r): [string, MaterialCard][] => {
+      const a = byId.get(r.id);
+      if (!a) return [];
+      const own = texts.get(a.id) ?? [];
+      const ref = materialRef(r.id, r.sec);
+      const line = lines.get(ref);
+      return [[ref, {
+        preview: { talk: own.some((t) => t.type === "message_body"), texts: own },
+        thumbnailUrl: a.thumbnailUrl,
+        fullImageUrl: originalImageUrl(a),
+        ...(line ? { line } : {}),
+      }]];
+    })
+  );
+}
+
+/** 動画のその時刻の前後の字幕。字幕は長いので、要る行だけを DB の側で選ぶ */
+async function loadCaptionLines(tx: TransactionClient, refs: { id: string; sec?: number | null }[]): Promise<Map<string, string>> {
+  const at = refs.flatMap((r) => (r.sec == null ? [] : [{ id: r.id, sec: r.sec }]));
+  if (at.length === 0) return new Map();
+  const rows = await tx.$queryRaw<{ assetId: string; sec: number; line: string }[]>`
+    SELECT c."assetId", w.sec, string_agg(seg->>'t', E'\n' ORDER BY (seg->>'s')::float) AS line
+    FROM (VALUES ${Prisma.join(at.map((r) => Prisma.sql`(${r.id}::text, ${r.sec}::int)`))}) AS w(id, sec)
+    JOIN "VideoCaption" c ON c."assetId" = w.id AND c.error IS NULL
+    CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(c.segments::jsonb) = 'array' THEN c.segments::jsonb ELSE '[]'::jsonb END) seg
+    WHERE (seg->>'e')::float > w.sec - ${LINE_BEFORE}::int AND (seg->>'s')::float < w.sec + ${LINE_AFTER}::int
+    GROUP BY c."assetId", w.sec`;
+  return new Map(rows.map((r) => [materialRef(r.assetId, r.sec), r.line]));
 }
 
 /** 1 つの素材の文を全部 (「続きを読む」を押したとき)。見えなければ空 */

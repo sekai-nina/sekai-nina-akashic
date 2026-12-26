@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronUp, Loader2 } from "lucide-react";
-import { findExcerpt, previewTextLabel, type MaterialPreview as Preview, type PreviewText, type TweetPreview } from "@/lib/material/preview";
+import { CLOSED_TEXTS, findExcerpt, previewTextLabel, type MaterialPreview as Preview, type PreviewText, type TweetPreview } from "@/lib/material/preview";
 import { cn, formatDate } from "@/lib/utils";
 import { formatTime } from "@/lib/video/watch";
 import { materialTextsAction } from "@/lib/actions";
@@ -29,6 +29,11 @@ export function ZoomImage({ src, fullSrc, alt, className }: { src: string; fullS
   );
 }
 
+export interface CardImage {
+  src: string;
+  fullSrc: string | null;
+}
+
 export interface MaterialScene {
   id: string;
   sec: number;
@@ -37,8 +42,9 @@ export interface MaterialScene {
   note: string;
 }
 
-/** 畳んでいるときに出す文の数・場面の数 */
-const CLOSED_TEXTS = 2;
+/** 既定値。毎回新しい配列にすると、描くたびに高さを測り直す */
+const NO_SCENES: MaterialScene[] = [];
+/** 畳んでいるときに出す場面の数 */
 const CLOSED_SCENES = 3;
 /** 畳んだカードで確実に見えている文字数の目安 (欄がいちばん狭いとき) */
 const VISIBLE_CHARS = { normal: 80, dense: 40 } as const;
@@ -50,12 +56,13 @@ export function MaterialBody({
   excerpt = "",
   excerptLabel = "抜粋",
   note = "",
-  scenes = [],
+  scenes = NO_SCENES,
   onSeek,
   dense = false,
   open,
   onOpenChange,
   emptyText = null,
+  bare = false,
   load = materialTextsAction,
 }: {
   assetId: string | null;
@@ -72,6 +79,8 @@ export function MaterialBody({
   onOpenChange: (open: boolean) => void;
   /** 何も無いときの文 */
   emptyText?: ReactNode;
+  /** 企画の素材でない一覧。抜粋が無いのは当たり前なので「抜粋なし」と断らない */
+  bare?: boolean;
   /** 全文の読み込みの差し替え (テスト用) */
   load?: (assetId: string) => Promise<PreviewText[]>;
 }) {
@@ -164,7 +173,7 @@ export function MaterialBody({
       )}
       {shownTexts.map((t, i) => (
         <div key={`${t.type}:${i}`}>
-          {t.type !== "message_body" && <Label>{t.type === "body" && !excerpt ? (open && full ? "本文（抜粋なし）" : "本文の書き出し（抜粋なし）") : previewTextLabel(t.type)}</Label>}
+          {t.type !== "message_body" && <Label>{t.type === "body" && !excerpt ? `${open && full ? "本文" : "本文の書き出し"}${bare ? "" : "（抜粋なし）"}` : previewTextLabel(t.type)}</Label>}
           <p data-clamp className={cn(para, t.type === "message_body" ? "text-slate-800" : "text-slate-600")}>
             <Marked text={t.text} excerpt={excerpt} label={excerptLabel} />
             {t.more && "…"}
@@ -182,7 +191,7 @@ export function MaterialBody({
           {/* 開閉は同じボタンの文を替える (キーボードの位置を失わない) */}
           <FoldButton onClick={() => (open && !needsFull ? onOpenChange(false) : void readAll())} disabled={loading} expanded={open}>
             {loading ? <Loader2 size={11} className="animate-spin" /> : open && !needsFull ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
-            {open && !needsFull ? "閉じる" : excerpt && !talk ? "本文を読む" : "続きを読む"}
+            {open && !needsFull ? "閉じる" : excerpt && !talk && hasMore ? "本文を読む" : "続きを読む"}
           </FoldButton>
           {open && needsFull && !loading && (
             <FoldButton onClick={() => onOpenChange(false)} expanded>
@@ -193,6 +202,13 @@ export function MaterialBody({
       )}
     </div>
   );
+}
+
+/** 開閉をカードごとに持つ `MaterialBody`。`text` だけ渡せば、渡した文を切って出す */
+export function FoldingMaterial({ text, preview, ...rest }: { text?: string; preview?: Preview | null } & Omit<Partial<ComponentProps<typeof MaterialBody>>, "open" | "onOpenChange" | "preview">) {
+  const [open, setOpen] = useState(false);
+  const own = useMemo<Preview | null>(() => (text ? { talk: true, texts: [{ type: "message_body", text, more: false }] } : null), [text]);
+  return <MaterialBody assetId={null} {...rest} preview={preview ?? own} open={open} onOpenChange={setOpen} />;
 }
 
 /** 文の中の抜粋に印を付ける */
@@ -224,14 +240,14 @@ export function TweetBody({ tweet, dense, open = false }: { tweet: TweetPreview;
   );
 }
 
-/** 横に並べる写真 (押すと拡大) */
-export function ImageStrip({ images, alt }: { images: string[]; alt: string }) {
+/** 横に並べる写真 (押すと拡大。元の画像があればそれで) */
+export function ImageStrip({ images, alt }: { images: (string | CardImage)[]; alt: string }) {
   if (images.length === 0) return null;
   return (
     <div className="mt-1 flex gap-1 overflow-x-auto">
-      {images.map((src) => (
+      {images.map((i) => (typeof i === "string" ? { src: i, fullSrc: null } : i)).map(({ src, fullSrc }) => (
         <div key={src} className="shrink-0">
-          <ZoomImage src={src} alt={alt} className="h-20 w-20 bg-slate-100 object-cover object-center" />
+          <ZoomImage src={src} fullSrc={fullSrc} alt={alt} className="h-20 w-20 bg-slate-100 object-cover object-center" />
         </div>
       ))}
     </div>

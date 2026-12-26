@@ -22,7 +22,7 @@ import { getR2PublicUrl } from "@/lib/r2";
 import type { ClearanceLevel } from "@prisma/client";
 import { accessibleClassifications } from "@/lib/classification";
 import { deriveAssetPlaceSuggestions, isTalkAsset } from "@/lib/domain/dossier-view";
-import { linkUrls, previewFor, tweetIdOf } from "@/lib/material/preview";
+import { linkUrls, originalImageUrl, previewFor, tweetIdOf } from "@/lib/material/preview";
 import { toVisibleCandidate } from "@/lib/domain/place-candidate-location";
 import { PlaceCandidateList } from "@/app/(main)/dossiers/[id]/place-candidate-list";
 import { ItemLinksTab } from "./item-links-tab";
@@ -53,12 +53,6 @@ import "katex/dist/katex.min.css";
 interface Props {
   params: Promise<{ dossierId: string }>;
   searchParams: Promise<{ article?: string }>;
-}
-
-/** 拡大で開く元の画像 (サムネイルは幅 640px)。画像のときだけ */
-function originalImageUrl(a: { kind: string; storageProvider: string; storageKey: string | null; storageUrl: string | null }): string | null {
-  if (a.kind !== "image") return null;
-  return a.storageProvider === "gdrive" && a.storageKey ? `/api/drive-image/${a.storageKey}` : a.storageUrl;
 }
 
 /** AI の下書き・組み込みを含む (記事の生成画面と同じ) */

@@ -25,13 +25,18 @@ export function Lightbox({
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const openerRef = useRef<Element | null>(null);
+  // 呼び出し側が描き直しても、開いている間は focus を動かさない
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  });
 
   useEffect(() => {
     if (!src) return;
     openerRef.current = document.activeElement;
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onCloseRef.current();
     };
     document.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
@@ -41,7 +46,7 @@ export function Lightbox({
       const opener = openerRef.current;
       if (opener instanceof HTMLElement) opener.focus();
     };
-  }, [src, onClose]);
+  }, [src]);
 
   if (!src) return null;
   return createPortal(

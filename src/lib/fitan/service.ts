@@ -323,6 +323,6 @@ export function toFoundCards(refs: Ref[], seen: Seen, registering = true): Found
     const a = seen.assets.get(r.id);
     if (!a) return [];
     const url = r.sec === null ? undefined : seen.moments.get(r.id)?.get(r.sec);
-    return [{ type: "asset", id: r.id, title: a.title, meta: a.meta, href: `/assets/${r.id}`, ...(url ? { play: { label: `${formatTime(r.sec!)} から見る`, href: url } } : {}) }];
+    return [{ type: "asset", id: r.id, title: a.title, meta: a.meta, href: `/assets/${r.id}`, ...(url ? { play: { label: `${formatTime(r.sec!)} から見る`, href: url, sec: r.sec! } } : {}) }];
   });
 }

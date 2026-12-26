@@ -67,10 +67,62 @@ export function previewFor(talk: boolean, texts: PreviewText[], excerpt: string)
   return { talk, texts: trimmed ? texts.map((t) => ({ ...t, text: "", more: true })) : texts };
 }
 
+/** 一覧のカード 1 枚に要るもの (検索・クリップ・候補・ふぃたんの一覧)。企画の素材は `StudioMaterial` が持つ */
+export interface MaterialCard {
+  preview: MaterialPreview;
+  thumbnailUrl: string | null;
+  /** 拡大で開く元の画像 (画像のときだけ) */
+  fullImageUrl: string | null;
+  /** 時刻を指した動画の、その時刻の字幕 */
+  line?: string;
+}
+
+/** 1 回に引けるカードの数 (画面はこの数ずつ頼み、サーバーはこれより多くは返さない) */
+export const CARDS_PER_REQUEST = 60;
+
+/** カードを頼む形: アセットの ID か、動画の時刻つき (`id@754`) */
+export const materialRef = (assetId: string, sec?: number | null): string => (sec == null ? assetId : `${assetId}@${sec}`);
+
+export function parseMaterialRef(ref: unknown): { id: string; sec: number | null } | null {
+  const m = typeof ref === "string" ? /^([a-z0-9]{10,40})(?:@(\d{1,6}))?$/.exec(ref) : null;
+  return m && { id: m[1], sec: m[2] === undefined ? null : Number(m[2]) };
+}
+
+/** 元の画像の URL (サムネイルは幅 640px)。画像のときだけ */
+export function originalImageUrl(a: { kind: string; storageProvider: string; storageKey: string | null; storageUrl: string | null }): string | null {
+  if (a.kind !== "image") return null;
+  return a.storageProvider === "gdrive" && a.storageKey ? `/api/drive-image/${a.storageKey}` : a.storageUrl;
+}
+
+/** 切った抜粋でも当たった言葉が見えるように、最初の言葉の少し手前から始める */
+const HIT_LEAD = 16;
+export function startNearHit(snippet: string, query: string): string {
+  // 検索は全角・半角をそろえて当てる。文字数が変わる文では位置がずれるので、そろえずに探す
+  const fold = (t: string) => t.normalize("NFKC").toLowerCase();
+  const text = fold(snippet).length === snippet.length ? fold(snippet) : snippet.toLowerCase();
+  const at = fold(query).split(/\s+/).filter(Boolean).map((w) => text.indexOf(w)).filter((i) => i >= 0);
+  const from = at.length ? Math.min(...at) - HIT_LEAD : 0;
+  // 絵文字の途中で切らない
+  return from > 1 ? `…${snippet.slice(from).replace(/^[\uDC00-\uDFFF]/, "").trimStart()}` : snippet;
+}
+
+/** 畳んだカードに出す文の数 */
+export const CLOSED_TEXTS = 2;
+
+/**
+ * 検索の当たった所 (`startNearHit` を通したもの) を、カードの抜粋にする。
+ * 書き出しの頭で当たっていて、畳んだカードでも見えるなら、同じ文を 2 回出さない (抜粋は空)
+ */
+export function searchPreview(preview: MaterialPreview, snippet: string): { preview: MaterialPreview; excerpt: string } {
+  const seen = preview.texts.slice(0, CLOSED_TEXTS).some((t) => (findExcerpt(t.text, snippet)?.from ?? Infinity) <= HIT_LEAD);
+  const excerpt = seen ? "" : snippet.trim();
+  return { preview: previewFor(preview.talk, preview.texts, excerpt), excerpt };
+}
+
 /** 文の中の抜粋の位置 (空白と改行の違いは無視)。見つからなければ null */
 export function findExcerpt(text: string, excerpt: string): { from: number; to: number } | null {
-  const want = excerpt.replace(/\s+/g, "");
-  if (!want) return null;
+  const bare = excerpt.replace(/\s+/g, "");
+  if (!bare) return null;
   const at: number[] = [];
   let flat = "";
   for (let i = 0; i < text.length; i++) {
@@ -78,8 +130,12 @@ export function findExcerpt(text: string, excerpt: string): { from: number; to: 
     flat += text[i];
     at.push(i);
   }
-  const start = flat.indexOf(want);
-  return start < 0 ? null : { from: at[start], to: at[start + want.length - 1] + 1 };
+  // 検索の抜粋は、切った所に … が付いている
+  for (const want of [bare, bare.replace(/^…|…$/g, "")]) {
+    const start = want ? flat.indexOf(want) : -1;
+    if (start >= 0) return { from: at[start], to: at[start + want.length - 1] + 1 };
+  }
+  return null;
 }
 
 const jstTime = new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", hour: "numeric", minute: "2-digit" });

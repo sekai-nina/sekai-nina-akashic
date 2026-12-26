@@ -48,7 +48,7 @@ describe.skipIf(!ADMIN_URL)("素材の中身 (ローカル DB)", () => {
         { assetId: "secret", textType: "body", content: "機密の本文" },
       ],
     });
-    await db.videoCaption.create({ data: { assetId: "movie", source: "youtube_auto", text: "う".repeat(5000) } });
+    await db.videoCaption.create({ data: { assetId: "movie", source: "youtube_auto", text: "う".repeat(5000), segments: [{ s: 0, e: 4, t: "はじめ" }, { s: 700, e: 704, t: "手前" }, { s: 752, e: 756, t: "その時" }, { s: 760, e: 764, t: "続き" }, { s: 800, e: 804, t: "先" }] } });
     await db.repoCollection.createMany({ data: [{ id: "open", name: "", groups: [], query: "" }, { id: "closed", name: "", groups: [], query: "", classification: "confidential" }] });
     await db.repoTweet.createMany({ data: [{ collectionId: "open", tweetId: "1", text: "レポ", url: "https://x.com/a/status/1" }, { collectionId: "closed", tweetId: "2", text: "機密のレポ", url: "https://x.com/a/status/2" }] });
     await db.dossier.create({ data: { id: "d", ownerId: "owner", title: "", viewMode: "clearance" } });
@@ -89,6 +89,15 @@ describe.skipIf(!ADMIN_URL)("素材の中身 (ローカル DB)", () => {
     expect(await preview.loadMaterialTexts("internal", "talk")).toEqual([{ type: "message_body", text: "あ".repeat(601), more: false }]);
     expect(await preview.loadMaterialTexts("internal", "secret")).toEqual([]);
     expect((await preview.loadMaterialTexts("restricted", "secret")).map((t) => t.type)).toEqual(["body", "asset_description"]);
+  });
+
+  it("一覧のカードは、見える素材だけを、頼んだ時刻の字幕つきで返す", async () => {
+    const refs = [{ id: "talk" }, { id: "movie", sec: 754 }, { id: "movie", sec: 30 }, { id: "secret", sec: 1 }, { id: "nai" }];
+    const cards = await lib.withClearance("internal", (tx) => preview.loadMaterialCards(tx, refs));
+    expect([...cards.keys()]).toEqual(["talk", "movie@754", "movie@30"]);
+    expect(cards.get("talk")!.preview.talk).toBe(true);
+    expect(cards.get("movie@754")!.line).toBe("その時\n続き");
+    expect(cards.get("movie@30")!.line).toBeUndefined();
   });
 
   it("素材の整理の画面には、今までどおり本文を全部渡す", async () => {

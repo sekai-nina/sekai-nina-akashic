@@ -42,7 +42,7 @@ export interface FoundCard {
   meta: string;
   href: string;
   /** 動画のその時刻から見る */
-  play?: { label: string; href: string };
+  play?: { label: string; href: string; sec?: number };
   /** 地図の候補を選ぶボタン。`text` がそのまま頼みになる */
   ask?: { label: string; text: string };
 }

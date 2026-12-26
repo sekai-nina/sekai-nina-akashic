@@ -5,7 +5,10 @@ import { Check, ChevronDown, ChevronRight, Image as ImageIcon, Video } from "luc
 import type { CandidateAsset, CandidateGroup } from "@/lib/meetgreet/candidates";
 import { MATERIAL_WINDOW_DAYS } from "@/lib/meetgreet/config";
 import { formatDate, MEETGREET_CANDIDATE_GROUP_LABELS } from "@/lib/utils";
+import type { MaterialCard, MaterialPreview } from "@/lib/material/preview";
 import { Lightbox } from "./lightbox";
+import { FoldingMaterial } from "./material-preview";
+import { useMaterialCards } from "./use-material-cards";
 
 /** 「ドシエに反映」の結果。ミーグリ / ライブの Server Action が同じ形で返す */
 export type ApplyMaterialsResult =
@@ -39,7 +42,6 @@ export function MaterialsStep({
 }) {
   const [pending, startTransition] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
-  const [expandedText, setExpandedText] = useState<Set<string>>(new Set());
   const [showAllText, setShowAllText] = useState<Set<string>>(new Set());
   const [zoom, setZoom] = useState<{ url: string; title: string } | null>(null);
   // **最初は何もチェックしない (#160)。** 以前は「おすすめ」を初期チェックにしていたが、
@@ -108,6 +110,9 @@ export function MaterialsStep({
       onCount: visibleIds.filter((id) => selected.has(id)).length,
     };
   });
+
+  // 画像に付いた文・説明は、開いているグループの分だけ後から引く
+  const cards = useMaterialCards(views.flatMap((v) => v.media.map((a) => a.id)));
 
   // 送るのは「まだドシエに無く、いま画面に出ていてチェックされているもの」だけ
   const targetIds = views.flatMap((v) => v.visibleIds.filter((id) => selected.has(id)));
@@ -235,8 +240,7 @@ export function MaterialsStep({
                           asset={a}
                           checked={selected.has(a.id)}
                           onToggle={() => toggle(a.id)}
-                          expanded={expandedText.has(a.id)}
-                          onExpand={() => toggleIn(setExpandedText, a.id)}
+                          talk={g.kind === "talk"}
                           showTime={g.kind === "talk"}
                         />
                       ))}
@@ -249,6 +253,7 @@ export function MaterialsStep({
                         <MediaTile
                           key={a.id}
                           asset={a}
+                          card={cards[a.id]}
                           checked={selected.has(a.id)}
                           onToggle={() => toggle(a.id)}
                           showTime={g.kind === "talk"}
@@ -332,22 +337,28 @@ function uninterestingKeys(groups: CandidateGroup[]): Set<string> {
   );
 }
 
+/** 候補の書き出し (切ってあれば末尾が …)。続きは開いたときに読む */
+function candidatePreview(text: string | null, talk: boolean): MaterialPreview | null {
+  if (!text) return null;
+  const more = text.endsWith("…");
+  return { talk, texts: [{ type: talk ? "message_body" : "body", text: more ? text.slice(0, -1) : text, more }] };
+}
+
 /** テキスト 1 件。題だけでは判断できないので本文の頭を出す */
 function TextRow({
   asset,
   checked,
   onToggle,
-  expanded,
-  onExpand,
+  talk,
   showTime,
 }: {
   asset: CandidateAsset;
   checked: boolean;
   onToggle: () => void;
-  expanded: boolean;
-  onExpand: () => void;
+  talk: boolean;
   showTime: boolean;
 }) {
+  const preview = useMemo(() => candidatePreview(asset.textPreview, talk), [asset.textPreview, talk]);
   return (
     <li className="px-3 py-2">
       <div className="flex items-start gap-3">
@@ -381,16 +392,7 @@ function TextRow({
               {asset.canonicalDate ? formatDate(asset.canonicalDate, showTime) : ""}
             </span>
           </div>
-          {asset.textPreview && (
-            <button
-              type="button"
-              onClick={onExpand}
-              aria-expanded={expanded}
-              className="mt-1 block w-full text-left text-xs text-slate-500 leading-relaxed whitespace-pre-wrap hover:text-slate-700"
-            >
-              <span className={expanded ? "" : "line-clamp-2"}>{asset.textPreview}</span>
-            </button>
-          )}
+          <FoldingMaterial assetId={asset.id} preview={preview} bare dense />
         </div>
       </div>
     </li>
@@ -400,6 +402,7 @@ function TextRow({
 /** 画像 / 動画 1 件。何が写っているかで選ぶので、並べて大きく出す */
 function MediaTile({
   asset,
+  card,
   checked,
   onToggle,
   onZoom,
@@ -410,6 +413,7 @@ function MediaTile({
   onToggle: () => void;
   onZoom: () => void;
   showTime: boolean;
+  card?: MaterialCard;
 }) {
   const Icon = asset.kind === "video" ? Video : ImageIcon;
   return (
@@ -480,6 +484,7 @@ function MediaTile({
           {formatDate(asset.canonicalDate, showTime)}
         </p>
       )}
+      {card && <FoldingMaterial assetId={asset.id} preview={card.preview} bare dense />}
     </li>
   );
 }
