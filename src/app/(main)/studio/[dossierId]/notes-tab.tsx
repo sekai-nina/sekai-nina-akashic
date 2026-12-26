@@ -5,6 +5,9 @@ import type { WatchNoteView } from "@/lib/domain/watch-notes";
 import { formatTime } from "@/lib/video/watch";
 import { footnoteMark } from "@/lib/articles/footnotes";
 import { useStudio } from "../studio-context";
+import { fitanActions } from "@/components/fitan/store";
+import { askPreset } from "@/lib/article-workflow/shape-guide";
+import { useCanAskFitan } from "./ask-entry";
 import type { StudioInsert } from "./materials-pane";
 import type { WatchNotesStore } from "./use-watch-notes";
 import type { WatchTarget } from "./watch-tab";
@@ -16,7 +19,7 @@ import { WatchNoteCard } from "./watch-tab";
  * - 「▶ 12:34 から見る」: 見返すタブでその時刻から再生する
  * - 「本文に脚注 [n] だけ入れる」/「字幕の文を引用で入れる」: 動画の出典 (1 本につき 1 つ) の番号に時刻を付けて
  *   `^[n@12:34]` を入れる。記事の下の出典は 1 行で、本文で使った時刻がその下に並ぶ
- * - 「AI に渡す」で選び、「AI に頼む」に渡す (前後 15 秒の字幕もあわせて渡る)
+ * - 「AI に渡す」で選び、ふぃたん (使えなければ「AI に頼む」) に渡す (前後 15 秒の字幕もあわせて渡る)
  */
 export function NotesTab({
   notes,
@@ -32,6 +35,7 @@ export function NotesTab({
   onWatch: (target: WatchTarget) => void;
 }) {
   const studio = useStudio();
+  const canAsk = useCanAskFitan();
   const chosen = new Set((studio?.assistNotes ?? []).map((n) => n.id));
   // 記事がまだ無くても、本文のエディタはある (最初の保存で記事を作る)。脚注・引用・AI はいつでも使える
   const canWrite = editable && (!!articleId || insert.unsaved);
@@ -59,6 +63,7 @@ export function NotesTab({
             type="button"
             disabled={chosen.size === 0}
             onClick={() => {
+              if (canAsk) return fitanActions.compose(askPreset({ title: "", template: null, body: "", selected: false, notes: chosen.size, materials: 0, changed: false }));
               studio?.showPane("body");
               studio?.notify("「AI に頼む」にメモを渡しました");
               requestAnimationFrame(() =>
@@ -67,12 +72,12 @@ export function NotesTab({
             }}
             className="ml-auto inline-flex h-8 items-center gap-1 rounded bg-indigo-600 px-2.5 text-[12px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
           >
-            <Sparkles size={12} /> 選んだメモを「AI に頼む」に渡す{chosen.size ? `（${chosen.size}）` : ""}
+            <Sparkles size={12} /> {canAsk ? "選んだメモで、ふぃたんに頼む" : "選んだメモを「AI に頼む」に渡す"}{chosen.size ? `（${chosen.size}）` : ""}
           </button>
         )}
       </div>
       {canWrite && chosen.size > 0 && (
-        <p className="text-[11px] text-indigo-700">選んだメモは本文の上の「AI に頼む」に並んでいます。メモの時刻の前後 15 秒の字幕もあわせて渡ります</p>
+        <p className="text-[11px] text-indigo-700">{canAsk ? "選んだメモは、ふぃたんの入力欄の上に並びます。" : "選んだメモは本文の上の「AI に頼む」に並んでいます。"}メモの時刻の前後 15 秒の字幕もあわせて渡ります</p>
       )}
       {insert.error && <p className="text-[11px] text-red-700">{insert.error}</p>}
       {notes.error && <p className="text-[11px] text-red-700">{notes.error}</p>}

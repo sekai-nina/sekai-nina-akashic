@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, type ReactNode, type Ref } from "react";
 import { Compartment, EditorState, RangeSet, StateEffect, StateField, Transaction } from "@codemirror/state";
 import {
   Decoration,
@@ -37,7 +37,7 @@ export interface MarkdownEditorHandle {
   /** カーソル位置 (選択中なら選択範囲) に文字列を入れ、エディタにフォーカスを戻す */
   insertAtCursor: (text: string) => void;
   /** 本文の pos (先頭からの文字数) に入れ、入れた末尾にカーソルを置いて見せる (作業台の章への差し込み) */
-  insertAt: (pos: number, text: string) => void;
+  insertAt: (pos: number, text: string, cursor?: number) => void;
   /** エディタにある本文 (親に渡る前の、いちばん新しいもの) */
   getBody: () => string | null;
   /** 今の選択範囲 (空なら from === to)。エディタから外れても最後の選択が残る */
@@ -72,6 +72,7 @@ export function MarkdownEditor({
   className,
   ref,
   onCursorFootnote,
+  footer,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -83,6 +84,11 @@ export function MarkdownEditor({
   ref?: Ref<MarkdownEditorHandle>;
   /** カーソルが乗っている ^[n] の番号 (無ければ null)。変わったときだけ呼ぶ (作業台のハイライト) */
   onCursorFootnote?: (no: number | null) => void;
+  /**
+   * 本文の下、箱の中に出すもの (記事の形の案内)。編集できる領域の外なので、本文には決して混ざらない。
+   * あるときは本文の高さを中身に合わせて縮め、すぐ下に続ける
+   */
+  footer?: ReactNode;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -196,11 +202,11 @@ export function MarkdownEditor({
       touched.current = true;
       if (!opts?.quiet) requestAnimationFrame(() => view.focus());
     },
-    insertAt(pos: number, text: string) {
+    insertAt(pos: number, text: string, cursor?: number) {
       const view = viewRef.current;
       if (!view) return;
       const at = Math.max(0, Math.min(pos, view.state.doc.length));
-      view.dispatch({ changes: { from: at, insert: text }, selection: { anchor: at + text.length }, scrollIntoView: true, userEvent: "input" });
+      view.dispatch({ changes: { from: at, insert: text }, selection: { anchor: cursor ?? at + text.length }, scrollIntoView: true, userEvent: "input" });
       touched.current = true;
       requestAnimationFrame(() => {
         view.focus();
@@ -239,14 +245,26 @@ export function MarkdownEditor({
 
   return (
     <div
-      ref={hostRef}
+      data-editor-box
+      onMouseDown={(e) => {
+        // 案内の下の空いた所を押しても、書き始められるようにする
+        const view = viewRef.current;
+        if (e.target !== e.currentTarget || !view || disabled) return;
+        e.preventDefault();
+        view.dispatch({ selection: { anchor: view.state.doc.length } });
+        view.focus();
+      }}
       className={cn(
         // 高さはエディタの起動前から確保する (後から伸びて下の欄がずれないように)
         "min-h-[60vh] border border-slate-300 rounded bg-white focus-within:ring-2 focus-within:ring-blue-500",
+        footer && "[--editor-min:3rem]",
         disabled && "bg-slate-50",
         className,
       )}
-    />
+    >
+      <div ref={hostRef} />
+      {footer}
+    </div>
   );
 }
 
@@ -355,12 +373,12 @@ const highlightStyle = HighlightStyle.define([
 ]);
 
 const theme = EditorView.theme({
-  "&": { fontSize: "0.875rem", minHeight: "60vh" },
+  "&": { fontSize: "0.875rem", minHeight: "var(--editor-min, 60vh)" },
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": {
     fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
     lineHeight: "1.625",
-    minHeight: "60vh",
+    minHeight: "var(--editor-min, 60vh)",
   },
   ".cm-content": { padding: "0.375rem 0.75rem" },
   ".cm-line": { padding: "0" },

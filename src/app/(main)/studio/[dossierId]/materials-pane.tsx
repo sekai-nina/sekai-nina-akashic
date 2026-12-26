@@ -118,6 +118,13 @@ export function MaterialsPane({
   // 見返している間は、PC で素材の欄を広げる (作業台の枠に伝える)
   const studioCtx = useStudio();
   const setStudioWatching = studioCtx?.setWatching;
+  // 形の案内の「抜粋を開く」など
+  const request = studioCtx?.tabRequest ?? null;
+  const tabKeys = useRef<Tab[]>([]);
+  tabKeys.current = tabs.map((t) => t.key);
+  useEffect(() => {
+    if (request && tabKeys.current.includes(request.tab)) open(request.tab);
+  }, [request]);
   const watchingNow = !!watching && tab === "watch";
   useEffect(() => {
     setStudioWatching?.(watchingNow);

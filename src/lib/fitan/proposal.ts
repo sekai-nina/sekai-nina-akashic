@@ -277,6 +277,8 @@ const ABOUT_ARTICLE = [
   /^(?!.*(?:\d[年月日]|たこと))[^、]{1,40}についてまとめる。?$/,
   /^.{0,40}での(?:坂井新奈の)?名言を紹介する。?$/,
 ];
+/** 決まり文句だけの文か */
+export const isAboutArticle = (line: string) => (line.match(/[^。]+。?/g) ?? []).some((one) => ABOUT_ARTICLE.some((re) => re.test(one.trim())));
 const withoutAbout = (s: string) => s.replace(/[^。]+。?/g, (one) => (ABOUT_ARTICLE.some((re) => re.test(one.trim())) ? "" : one));
 
 /**

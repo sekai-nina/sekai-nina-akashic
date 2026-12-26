@@ -13,6 +13,7 @@ import {
   type StudioPane,
 } from "../studio-context";
 import "../studio.css";
+import type { BudgetView } from "@/lib/fitan/types";
 import { ResizeHandle } from "./resize-handle";
 
 const PANES: { key: StudioPane; label: string }[] = [
@@ -32,6 +33,7 @@ export function StudioShell({
   children,
   hasSide,
   studio,
+  fitan = null,
 }: {
   /** 「作業台に送る」の宛先として覚える */
   studio: { dossierId: string; title: string; articleId: string | null };
@@ -41,6 +43,8 @@ export function StudioShell({
   children: ReactNode;
   /** 右の欄があるか (記事がまだ無いときは本文の枠に生成を出すので無い) */
   hasSide: boolean;
+  /** ふぃたんの今月の残り。使えないなら null (本文の上に「AI に頼む」を出す) */
+  fitan?: BudgetView | null;
 }) {
   const [pane, setPane] = useState<StudioPane>("body");
   const [editor, setEditor] = useState<StudioEditorState | null>(null);
@@ -49,6 +53,8 @@ export function StudioShell({
   const [activeNo, setActiveNo] = useState<number | null>(null);
   const [watching, setWatching] = useState(false);
   const [assistNotes, setAssistNotes] = useState<StudioAssistNote[]>([]);
+  const [tabRequest, setTabRequest] = useState<StudioContextValue["tabRequest"]>(null);
+  const [typeChanged, setTypeChanged] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   useEffect(() => {
     if (!toast) return;
@@ -72,8 +78,16 @@ export function StudioShell({
       },
       assistNotes,
       setAssistNotes,
+      fitan,
+      openTab: (tab) => {
+        setTabRequest({ tab });
+        if (window.matchMedia("(max-width: 767px)").matches) setPane("materials");
+      },
+      tabRequest,
+      typeChanged,
+      setTypeChanged,
     }),
-    [editor, activeNo, assistNotes]
+    [editor, activeNo, assistNotes, fitan, tabRequest, typeChanged]
   );
   const { dossierId, title, articleId } = studio;
   useEffect(() => {

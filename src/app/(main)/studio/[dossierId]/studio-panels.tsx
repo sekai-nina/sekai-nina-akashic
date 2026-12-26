@@ -141,7 +141,9 @@ export function GenerationPanel({
         </section>
       )}
 
-      {!preparation && (!target || !current) && (
+      {/* 記事がまだ無いときの種類は、本文の上の `TypeBar` で選ぶ */}
+      {!preparation && !target && !needsChoice && current && !supported && <p className={cn(box, "text-xs text-amber-800")}>{L.unsupportedTemplate}</p>}
+      {!preparation && (target ? !current : needsChoice) && (
         <section className={box}>
           <h2 className="mb-2 text-xs font-semibold text-slate-600">{L.template}</h2>
           <TemplatePicker
@@ -190,7 +192,7 @@ export function GenerationPanel({
           <StudioAiMerge dossierId={dossierId} articleId={articleId} />
         ) : canDraft && !target && !preparation && supported ? (
           <p className="text-xs text-slate-500">
-            本文を書いて「保存」すると、記事（非公開）ができます。テンプレートは保存の前なら変えられます
+            本文を書いて「保存」すると、記事（非公開）ができます。種類は保存の前なら変えられます
           </p>
         ) : supported ? (
           <StudioUnsavedGuard>

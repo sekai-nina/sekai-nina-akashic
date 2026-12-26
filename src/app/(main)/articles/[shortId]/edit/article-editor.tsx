@@ -3,7 +3,8 @@
 import { useActionState, useEffect, useMemo, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { Loader2, Save } from "lucide-react";
-import type { ArticleSourceStatus } from "@prisma/client";
+import type { ArticleSourceStatus, ArticleTemplate } from "@prisma/client";
+import { flushSync } from "react-dom";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ArticleEditFormValues } from "@/lib/articles/edit";
 import {
@@ -32,6 +33,9 @@ import { isListArticle } from "@/lib/articles/list-article";
 import { saveMergeAction } from "@/app/(main)/dossiers/[id]/article/actions";
 import { useStudio, type StudioMergeInput } from "@/app/(main)/studio/studio-context";
 import { ResizeHandle } from "@/app/(main)/studio/[dossierId]/resize-handle";
+import { EmptyPartsBar } from "@/app/(main)/studio/[dossierId]/empty-parts-bar";
+import { ShapeGuide } from "@/app/(main)/studio/[dossierId]/shape-guide";
+import { dropEmptyParts, emptyParts, type EmptyPart } from "@/lib/article-workflow/shape-guide";
 import { insertIntoSection } from "@/lib/articles/section-insert";
 
 declare global {
@@ -115,6 +119,8 @@ export function ArticleEditor({
     side: ReactNode;
     /** 本文のエディタのすぐ上 (編集タブのとき)。「AI に頼む」 */
     aboveBody?: ReactNode;
+    /** 記事の種類。非公開の間だけ渡す (書き終えていない行を、本文の下に案内として出す) */
+    shape?: ArticleTemplate | null;
   };
 }) {
   const studioCtx = useStudio();
@@ -313,9 +319,32 @@ export function ArticleEditor({
     // apiRef / setEditor は作業台の間変わらない。中身は latest 越しに最新を読む
   }, []);
 
+  // --- 作業台: 保存の前に、中身の無い見出し・記号を知らせる (前からあるものは言わない) ---
+  const formRef = useRef<HTMLFormElement>(null);
+  const [askingEmpty, setAskingEmpty] = useState(false);
+  const emptyChecked = useRef(false);
+  const isNewEmpty = (p: EmptyPart) => !emptyParts(initial.body).some((o) => o.label === p.label && o.heading === p.heading);
+  const empties = askingEmpty ? emptyParts(values.body).filter(isNewEmpty) : [];
+  function submitChecked(drop: boolean) {
+    flushSync(() => {
+      if (drop) set("body", dropEmptyParts(values.body, isNewEmpty));
+      setAskingEmpty(false);
+    });
+    emptyChecked.current = true;
+    formRef.current?.requestSubmit();
+    // 入力欄の検査で送信が止まったときに、次の保存へ持ち越さない
+    emptyChecked.current = false;
+  }
+
   /** 差し込み中の保存は saveMergeAction (本文と出典だけを書く)。成功すると作業台が描き直される */
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     if (!studio) return;
+    const ask = !emptyChecked.current && emptyParts(values.body).some(isNewEmpty);
+    setAskingEmpty(ask);
+    if (ask) {
+      e.preventDefault();
+      return;
+    }
     // 保存したら控えは要らない (保存で本文が整形・番号の振り直しをされ、控えと食い違って「戻す」が出るのを防ぐ)。
     // 失敗したら下の控えの effect が書き直す (deps に結果を入れてある)
     if (draftKey) {
@@ -419,6 +448,7 @@ export function ArticleEditor({
 
   return (
     <form
+      ref={formRef}
       action={formAction}
       onSubmit={onSubmit}
       data-side-tab={tab === "side" ? "" : undefined}
@@ -461,6 +491,11 @@ export function ArticleEditor({
             saved={!!state?.saved && !changed}
             onCancelMerge={() => studioCtx?.apiRef.current?.cancelMerge()}
           />
+        )}
+        {empties.length > 0 && (
+          <div className="mb-2">
+            <EmptyPartsBar parts={empties} onDrop={() => submitChecked(true)} onKeep={() => submitChecked(false)} onCancel={() => setAskingEmpty(false)} />
+          </div>
         )}
         {studio && activeNo != null && (
           <ActiveFootnoteBar
@@ -546,6 +581,18 @@ export function ArticleEditor({
           className={cn("studio-text", tab === "preview" && "hidden")}
           ref={editorRef}
           onCursorFootnote={studio ? (no) => studioCtx?.setActiveNo(no) : undefined}
+          footer={
+            studio?.shape && (
+              <ShapeGuide
+                dossierId={studio.dossierId}
+                template={studio.shape}
+                body={values.body}
+                facts={null}
+                disabled={locked}
+                onPress={(e) => editorRef.current?.insertAt(e.at, e.text, e.cursor)}
+              />
+            )
+          }
         />
 
         {tab === "preview" && (
