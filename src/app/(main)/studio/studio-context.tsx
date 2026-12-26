@@ -74,6 +74,8 @@ export interface StudioEditorApi {
 }
 
 export interface StudioContextValue {
+  /** 企画の名前 */
+  title: string;
   editor: StudioEditorState | null;
   setEditor(state: StudioEditorState | null): void;
   apiRef: RefObject<StudioEditorApi | null>;

@@ -27,6 +27,8 @@ interface State {
 
 export interface StudioLink {
   dossierId: string;
+  /** 企画の名前 */
+  title: string;
   /** null = 記事がまだ無い */
   articleId: string | null;
   /** 本文。少し遅れて写す (入れるときは adapter から読み直す) */

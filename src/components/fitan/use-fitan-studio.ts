@@ -17,6 +17,7 @@ const ignore = () => {};
 export function useFitanStudio(input: { dossierId: string; articleId: string | null; adapter: AssistAdapter; body: string; busy: boolean; meta?: ProposalMeta | null }) {
   const { dossierId, articleId, body, busy, meta = null } = input;
   const studio = useStudio();
+  const title = studio?.title ?? "";
   const notes = studio?.assistNotes ?? NO_NOTES;
   const setNotes = studio?.setAssistNotes ?? ignore;
   const latest = useRef(input.adapter);
@@ -25,9 +26,9 @@ export function useFitanStudio(input: { dossierId: string; articleId: string | n
   const { proposals } = useFitan();
 
   useEffect(() => {
-    fitanActions.linkStudio({ dossierId, articleId, body: get().getBody(), busy: false, selection: null, notes: NO_NOTES, setNotes, meta: null, adapter: get });
+    fitanActions.linkStudio({ dossierId, title, articleId, body: get().getBody(), busy: false, selection: null, notes: NO_NOTES, setNotes, meta: null, adapter: get });
     return () => fitanActions.unlinkStudio(get);
-  }, [dossierId, articleId, get, setNotes]);
+  }, [dossierId, title, articleId, get, setNotes]);
 
   // 1 文字ごとにペーンを描き直さない
   useEffect(() => {
@@ -35,7 +36,7 @@ export function useFitanStudio(input: { dossierId: string; articleId: string | n
     return () => clearTimeout(t);
   }, [body, busy, get]);
 
-  useEffect(() => fitanActions.updateStudio(get, { notes, meta }), [dossierId, articleId, setNotes, notes, meta, get]);
+  useEffect(() => fitanActions.updateStudio(get, { notes, meta }), [dossierId, title, articleId, setNotes, notes, meta, get]);
 
   useEffect(() => {
     let t: ReturnType<typeof setTimeout> | undefined;

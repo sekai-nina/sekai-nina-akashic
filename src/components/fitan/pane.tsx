@@ -343,7 +343,8 @@ function Conversation({ chat, pathname, selected, role, elapsed, onCard }: { onC
                   onAdd={(card) => {
                     setPicked({ id: card.id, title: card.title });
                     setDetached(null);
-                    fill("これを「」の企画に入れて");
+                    // 作業台を開いていれば、その企画に入れることが多い (違えば名前を直す)
+                    fill(`これを「${studio?.title ?? ""}」の企画に入れて`);
                   }}
                   onResume={m.runId && writing ? () => void send("続きから頼む", m.runId!) : undefined}
                 />
