@@ -81,9 +81,10 @@ type AssetDetailInput = Prisma.AssetGetPayload<{
   };
 }>;
 
-type PlaceSummaryInput = Prisma.PlaceGetPayload<{
-  include: { entity: { include: { _count: { select: { assets: true } } } } };
-}>;
+// 件数は Prisma の `_count` では引かない (遅い)。`src/lib/domain/places.ts` が見える分を数えて同じ形で足す
+type PlaceSummaryInput = Prisma.PlaceGetPayload<{ include: { entity: true } }> & {
+  entity: { _count: { assets: number } };
+};
 
 export function toSearchItem(item: SearchResultItem, baseUrl: string) {
   return {

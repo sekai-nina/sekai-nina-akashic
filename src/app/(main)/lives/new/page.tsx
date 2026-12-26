@@ -2,7 +2,8 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { withClearance } from "@/lib/db";
+import { prisma } from "@/lib/db";
+import { countAssetsByEntityType } from "@/lib/domain/entities";
 import { listSongKeys } from "@/lib/domain/songs";
 import { REPORT_WINDOW_DAYS } from "@/lib/meetgreet/config";
 import { NewLiveForm } from "./new-form";
@@ -13,16 +14,16 @@ export default async function NewLivePage() {
 
   // 過去のライブは既に event エンティティがある (ライブ MV の取り込み等)。名前を打ち直して
   // 別のエンティティができないよう、選べるようにする。event は place ではないので
-  // クリアランスの絞り (entityClearanceWhere) は要らないが、`_count.assets` は保護テーブル
-  // AssetEntity の集計なので withClearance の中で引く (素の prisma だと無言で全部 0 件になる)
-  const [events, songKeys] = await Promise.all([
-    withClearance(session.user.clearance, (tx) =>
-      tx.entity.findMany({
-        where: { type: "event" },
-        select: { id: true, canonicalName: true, _count: { select: { assets: true } } },
-        orderBy: { canonicalName: "asc" },
-      })
-    ),
+  // クリアランスの絞り (entityClearanceWhere) は要らない。
+  // 紐づきアセット数は `_count.assets` で数えない: AssetEntity 全体 (44 万行) を RLS 越しに数える SQL になり、
+  // 本番で 6〜18 秒かかって 15 秒の上限を超えていた (2026-12-26)。イベントの行だけを RLS を通さずに区分で絞って数える (見える分だけ)
+  const [events, counts, songKeys] = await Promise.all([
+    prisma.entity.findMany({
+      where: { type: "event" },
+      select: { id: true, canonicalName: true },
+      orderBy: { canonicalName: "asc" },
+    }),
+    countAssetsByEntityType("event", session.user.clearance),
     listSongKeys(),
   ]);
 
@@ -39,7 +40,7 @@ export default async function NewLivePage() {
         公演と曲は後からも直せます。
       </p>
       <NewLiveForm
-        events={events.map((e) => ({ id: e.id, name: e.canonicalName, assetCount: e._count.assets }))}
+        events={events.map((e) => ({ id: e.id, name: e.canonicalName, assetCount: counts[e.id] ?? 0 }))}
         songKeys={songKeys}
       />
     </div>

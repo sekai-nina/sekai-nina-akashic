@@ -1,4 +1,5 @@
-import { withClearance } from "@/lib/db";
+import { prismaInternal } from "@/lib/db";
+import { accessibleClassifications } from "@/lib/classification";
 import { auth } from "@/lib/auth";
 import { getCachedEntityById } from "@/lib/cache";
 import { addEntityAlias, removeEntityAlias, updateEntityTagGroup } from "@/lib/actions";
@@ -51,19 +52,20 @@ export default async function EntityDetailPage({
   // 3 つは互いに依存しないので並べて引く。見えないエンティティなら結果を捨てて 404 にする
   const [entity, linkedAssets, mentions] = await Promise.all([
     getCachedEntityById(id, userClearance),
-    // Load linked assets (filtered by RLS)
-    withClearance(session.user.clearance, (tx) =>
-      tx.assetEntity.findMany({
-        where: { entityId: id },
-        include: {
-          asset: {
-            select: { id: true, title: true, kind: true, canonicalDate: true, createdAt: true },
-          },
+    // 紐づく新しいアセット 20 件。RLS 越しだと紐づき全件 (坂井新奈は 8,000 件) に RLS を当ててから並べるので
+    // 本番で 2.5〜4 秒かかっていた (2026-12-26)。RLS をバイパスし、親 Asset の区分で明示的に絞る
+    // (AssetEntity・Asset の RLS は親 Asset の区分 ≦ クリアランスだけなので、見える行は同じ)。
+    // (entityId, createdAt) の索引を新しい順にたどり、見える 20 件で止まる
+    prismaInternal.assetEntity.findMany({
+      where: { entityId: id, asset: { classification: { in: accessibleClassifications(userClearance) } } },
+      include: {
+        asset: {
+          select: { id: true, title: true, kind: true, canonicalDate: true, createdAt: true },
         },
-        orderBy: { createdAt: "desc" },
-        take: 20,
-      })
-    ),
+      },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+    }),
     // Search mentions if requested (with classification filtering)
     showMentions === "1" ? searchMentions(id, { excludeLinked: isExcludeLinked, clearance: userClearance }) : null,
   ]);

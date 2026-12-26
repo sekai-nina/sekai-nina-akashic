@@ -134,15 +134,43 @@ export async function getEntityById(id: string, clearance: string) {
   // RLS をバイパスし、区分で明示的に絞ってこの 1 件だけ数える (`getCachedEntityAssetCounts` と同じ数え方)
   const [entity, count] = await Promise.all([
     withClearance(clearance, (tx) => tx.entity.findFirst({ where: { AND: [{ id }, entityClearanceWhere(clearance)] } })),
-    accessibleClassifications(clearance as ClearanceLevel).length === 0
-      ? Promise.resolve([{ n: BigInt(0) }])
-      : prismaInternal.$queryRaw<{ n: bigint }[]>(Prisma.sql`
-          SELECT count(*) AS n
-          FROM "AssetEntity" ae JOIN "Asset" a ON a.id = ae."assetId"
-          WHERE ae."entityId" = ${id} AND ${classificationFilterSql(clearance)}`),
+    countEntityAssets(id, clearance),
   ]);
   // 見えないエンティティ (上位機密の聖地) は件数も返さない
-  return entity ? { ...entity, _count: { assets: Number(count[0]?.n ?? 0) } } : null;
+  return entity ? { ...entity, _count: { assets: count } } : null;
+}
+
+/**
+ * 1 つのエンティティに紐づくアセットのうち、そのクリアランスで見える分の件数。
+ *
+ * Prisma の `_count: { assets }` は AssetEntity 全体 (44 万行) を entityId ごとに数えてから JOIN する SQL になり、
+ * 1 行ずつ RLS がかかって秒単位で遅い。RLS をバイパスして親 Asset の区分で明示的に絞る。
+ * AssetEntity の RLS は「親 Asset の区分 ≦ クリアランス」だけなので、件数は RLS 越しに数えたのと同じになる。
+ * **エンティティ自体が見えるか (上位機密の聖地) は呼び出し側で確かめる。** 見えないエンティティの件数を返さないこと
+ */
+export async function countEntityAssets(entityId: string, clearance: string): Promise<number> {
+  if (accessibleClassifications(clearance as ClearanceLevel).length === 0) return 0;
+  const rows = await prismaInternal.$queryRaw<{ n: bigint }[]>(Prisma.sql`
+    SELECT count(*) AS n
+    FROM "AssetEntity" ae JOIN "Asset" a ON a.id = ae."assetId"
+    WHERE ae."entityId" = ${entityId} AND ${classificationFilterSql(clearance)}`);
+  return Number(rows[0]?.n ?? 0);
+}
+
+/**
+ * 種類 (place / event など) ごとに、エンティティに紐づく見える分のアセット数。`{ [entityId]: 件数 }` (0 件のエンティティは載らない)。
+ * 数え方・注意は `countEntityAssets` と同じ。全エンティティを数える `getCachedEntityAssetCounts` (本番で 6〜10 秒) と違い、
+ * その種類の行だけを索引で引くので、聖地 65 件・イベント 45 件で 0.05〜0.6 秒
+ */
+export async function countAssetsByEntityType(type: EntityType, clearance: string): Promise<Record<string, number>> {
+  if (accessibleClassifications(clearance as ClearanceLevel).length === 0) return {};
+  const rows = await prismaInternal.$queryRaw<{ entityId: string; n: bigint }[]>(Prisma.sql`
+    SELECT ae."entityId", count(*) AS n
+    FROM "AssetEntity" ae JOIN "Asset" a ON a.id = ae."assetId"
+    WHERE ae."entityId" IN (SELECT id FROM "Entity" WHERE type = ${type}::"EntityType")
+      AND ${classificationFilterSql(clearance)}
+    GROUP BY ae."entityId"`);
+  return Object.fromEntries(rows.map((r) => [r.entityId, Number(r.n)]));
 }
 
 export async function addEntityToAsset(

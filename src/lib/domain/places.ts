@@ -1,10 +1,12 @@
-import { ClearanceLevel, type PlaceKind, type Prisma } from "@prisma/client";
-import { withClearance } from "@/lib/db";
+import { ClearanceLevel, Prisma, type PlaceKind } from "@prisma/client";
+import { prismaInternal, withClearance } from "@/lib/db";
+import { accessibleClassifications, classificationFilterSql } from "@/lib/classification";
 import { isPublishablePlace } from "@/lib/articles/frontmatter";
 import { normalizeText } from "@/lib/utils";
-import { getCachedEntityAssetCounts, withAssetCount } from "@/lib/cache";
+import { withAssetCount } from "@/lib/cache";
 import type { AreaHint } from "@/lib/places/area-hints";
 import { logAudit } from "./audit";
+import { countAssetsByEntityType, countEntityAssets } from "./entities";
 
 export interface CreatePlaceData {
   canonicalName: string;
@@ -90,11 +92,7 @@ export async function createPlace(data: CreatePlaceData, clearance: string) {
         area: normalizeArea(data.area) ?? null,
         classification: data.classification ?? "internal",
       },
-      include: {
-        entity: {
-          include: { _count: { select: { assets: true } } },
-        },
-      },
+      include: { entity: true },
     });
   });
 
@@ -105,7 +103,17 @@ export async function createPlace(data: CreatePlaceData, clearance: string) {
     metadata: { canonicalName: data.canonicalName },
   });
 
-  return place;
+  // 既存のエンティティを upsert で拾ったときはアセットが紐づいていることがある
+  return withEntityAssetCount(place, await countEntityAssets(place.entityId, clearance));
+}
+
+/**
+ * 聖地のエンティティに `_count.assets` (見える分の紐づきアセット数) を足す (呼び出し側・MCP の形を変えないため)。
+ * Prisma の `_count: { assets }` は AssetEntity 全体を RLS 越しに数える SQL になって遅いので、`countEntityAssets` で数える。
+ * 聖地が見えないとき (null) は件数を捨てる
+ */
+function withEntityAssetCount<P extends { entity: object }>(place: P, assets: number) {
+  return { ...place, entity: { ...place.entity, _count: { assets } } };
 }
 
 export async function updatePlace(id: string, data: UpdatePlaceData, clearance: string) {
@@ -149,11 +157,7 @@ export async function updatePlace(id: string, data: UpdatePlaceData, clearance: 
         ...(data.area !== undefined ? { area: normalizeArea(data.area) } : {}),
         ...(data.classification !== undefined ? { classification: data.classification } : {}),
       },
-      include: {
-        entity: {
-          include: { _count: { select: { assets: true } } },
-        },
-      },
+      include: { entity: true },
     });
   });
 
@@ -164,7 +168,7 @@ export async function updatePlace(id: string, data: UpdatePlaceData, clearance: 
     metadata: data as unknown as Record<string, unknown>,
   });
 
-  return place;
+  return withEntityAssetCount(place, await countEntityAssets(place.entityId, clearance));
 }
 
 export async function deletePlace(id: string, clearance: string) {
@@ -196,7 +200,8 @@ export async function listPlaces(clearance: string) {
   const maxLevel = clearanceOrder.indexOf(clearance as ClearanceLevel);
   const allowedLevels = clearanceOrder.slice(0, maxLevel + 1);
 
-  // アセット数は RLS 越しの _count だと遅い (API で p75 11 秒) ので、まとめて数えたキャッシュから埋める
+  // アセット数は RLS 越しの _count だと遅い (API で p75 11 秒)。全エンティティを数えるキャッシュ (getCachedEntityAssetCounts) も
+  // 冷えると 6〜10 秒かかり、/api/v1/places は p50 8.8 秒だった (2026-12)。聖地のエンティティだけを数える
   const [places, counts] = await Promise.all([
     withClearance(clearance, (tx) =>
       tx.place.findMany({
@@ -207,7 +212,7 @@ export async function listPlaces(clearance: string) {
         orderBy: { entity: { canonicalName: "asc" } },
       })
     ),
-    getCachedEntityAssetCounts(clearance as ClearanceLevel),
+    countAssetsByEntityType("place", clearance),
   ]);
   return places.map((p) => ({ ...p, entity: withAssetCount(p.entity, counts) }));
 }
@@ -254,19 +259,19 @@ export async function getPlaceById(id: string, clearance: string) {
   const maxLevel = clearanceOrder.indexOf(clearance as ClearanceLevel);
   const allowedLevels = clearanceOrder.slice(0, maxLevel + 1);
 
-  return withClearance(clearance, (tx) =>
-    tx.place.findFirst({
-      where: {
-        id,
-        classification: { in: allowedLevels.length > 0 ? allowedLevels : ["public"] },
-      },
-      include: {
-        entity: {
-          include: { _count: { select: { assets: true } } },
+  const [place, assets] = await Promise.all([
+    withClearance(clearance, (tx) =>
+      tx.place.findFirst({
+        where: {
+          id,
+          classification: { in: allowedLevels.length > 0 ? allowedLevels : ["public"] },
         },
-      },
-    })
-  );
+        include: { entity: true },
+      })
+    ),
+    countPlaceAssets(id, clearance),
+  ]);
+  return place ? withEntityAssetCount(place, assets) : null;
 }
 
 export async function getPlaceByEntityId(entityId: string, clearance: string) {
@@ -274,17 +279,29 @@ export async function getPlaceByEntityId(entityId: string, clearance: string) {
   const maxLevel = clearanceOrder.indexOf(clearance as ClearanceLevel);
   const allowedLevels = clearanceOrder.slice(0, maxLevel + 1);
 
-  return withClearance(clearance, (tx) =>
-    tx.place.findFirst({
-      where: {
-        entityId,
-        classification: { in: allowedLevels.length > 0 ? allowedLevels : ["public"] },
-      },
-      include: {
-        entity: {
-          include: { _count: { select: { assets: true } } },
+  const [place, assets] = await Promise.all([
+    withClearance(clearance, (tx) =>
+      tx.place.findFirst({
+        where: {
+          entityId,
+          classification: { in: allowedLevels.length > 0 ? allowedLevels : ["public"] },
         },
-      },
-    })
-  );
+        include: { entity: true },
+      })
+    ),
+    countEntityAssets(entityId, clearance),
+  ]);
+  return place ? withEntityAssetCount(place, assets) : null;
+}
+
+/** 聖地 ID から、そのエンティティに紐づく見える分のアセット数 (`countEntityAssets` と同じ数え方。聖地を引くのと並べるため) */
+async function countPlaceAssets(placeId: string, clearance: string): Promise<number> {
+  if (accessibleClassifications(clearance as ClearanceLevel).length === 0) return 0;
+  const rows = await prismaInternal.$queryRaw<{ n: bigint }[]>(Prisma.sql`
+    SELECT count(*) AS n
+    FROM "Place" pl
+    JOIN "AssetEntity" ae ON ae."entityId" = pl."entityId"
+    JOIN "Asset" a ON a.id = ae."assetId"
+    WHERE pl.id = ${placeId} AND ${classificationFilterSql(clearance)}`);
+  return Number(rows[0]?.n ?? 0);
 }
