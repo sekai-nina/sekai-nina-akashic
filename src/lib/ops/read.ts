@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { Prisma, type AssetKind } from "@prisma/client";
 import { prisma, withSession } from "@/lib/db";
 import { canEditDossier } from "@/lib/auth/dossier-permissions";
 import { accessibleClassifications } from "@/lib/classification";
@@ -9,7 +10,7 @@ import { NOT_CLIP_POOL } from "@/lib/domain/dossiers";
 import { getFaceSummary } from "@/lib/domain/faces";
 import { resolveEntityNames } from "@/lib/mcp/entity-resolution";
 import { search, SearchTooBroadError } from "@/lib/search";
-import { ASSET_KIND_LABELS, normalizeText, stripImagePlaceholders, toJstDateOnly } from "@/lib/utils";
+import { ASSET_KIND_LABELS, jstDayEndExclusive, jstDayStart, normalizeText, stripImagePlaceholders, toJstDateOnly } from "@/lib/utils";
 import { readSegments } from "@/lib/video/captions";
 import { formatTime, youtubeId, youtubeTimeUrl } from "@/lib/video/watch";
 import { defineOp, ID, OpError, type OpUser, type Seen } from "./define";
@@ -21,8 +22,8 @@ const SEARCH_TIMEOUT_MS = 2_500;
 /** 広い頼みを、AI に聞き直さずにサーバーで絞る幅 (日) */
 const RECENT_DAYS = 60;
 const RETRY_DAYS = 365;
-/** 種類を言っているだけの語。これだけでは全部の素材に当たる */
-const BROAD_WORD = /^(?:ブログ|トーク|写真|画像|動画|メッセージ|坂井新奈|坂井|新奈|日向坂46|日向坂|坂井新奈ブログ|坂井新奈トーク)$/;
+/** 種類を言っているだけの語。どの素材にもあるので、全文検索にかけると時間切れになる */
+const BROAD_WORDS = ["坂井新奈", "日向坂46", "メッセージ", "ブログ", "トーク", "写真", "画像", "動画", "日向坂", "坂井", "新奈", "の", " ", "　"];
 const CAPTION_LIMIT = 15;
 const DOSSIER_LIMIT = 20;
 const DOSSIER_ITEM_LIMIT = 40;
@@ -54,6 +55,47 @@ export function dossierWhere(user: OpUser) {
   return { ...NOT_CLIP_POOL, classification: { in: accessibleClassifications(user.clearance) } };
 }
 
+/**
+ * 種類を言っているだけの検索 (「ブログの写真」「トーク」) なら、題名の語と種類に読み替える。具体的な語があれば null。
+ * 題名は「坂井新奈ブログ「…」」「坂井新奈トーク 2026.5.11」の形
+ */
+export function broadSearch(q: string): { words: string[]; kinds: AssetKind[] } | null {
+  let rest = q.replaceAll("/", "");
+  for (const w of BROAD_WORDS) rest = rest.replaceAll(w, "");
+  if (rest) return null;
+  return {
+    words: [...(/ブログ/.test(q) ? ["ブログ"] : []), ...(/トーク|メッセージ/.test(q) ? ["トーク"] : [])],
+    kinds: [...(/写真|画像/.test(q) ? ["image" as const] : []), ...(/動画/.test(q) ? ["video" as const] : [])],
+  };
+}
+
+/** 新しい順に読むだけの検索。日付の索引を使い、期間の外は読まない */
+async function listNewest(
+  user: OpUser,
+  q: { words: string[]; kinds: AssetKind[]; entityIds?: string[]; from: string; to?: string; page: number },
+): Promise<{ id: string; title: string; kind: AssetKind; canonicalDate: Date | null; messageBodyPreview: string | null }[]> {
+  const from = parseDateOnly(q.from);
+  const to = parseDateOnly(q.to ?? toJstDateOnly(new Date())!);
+  if (!from || !to) throw new OpError("日付は YYYY-MM-DD で書いてください");
+  return withSession(user, async (tx) => {
+    await tx.$executeRaw`SELECT set_config('statement_timeout', ${String(SEARCH_TIMEOUT_MS)}, true)`;
+    // 題名を '' とつなぐのは、PGroonga の索引でなく日付の索引を使わせるため
+    return tx.$queryRaw<{ id: string; title: string; kind: AssetKind; canonicalDate: Date | null; messageBodyPreview: string | null }[]>`
+      SELECT a."id", a."title", a."kind", a."canonicalDate", a."messageBodyPreview"
+      FROM "Asset" a
+      WHERE a."canonicalDate" >= ${jstDayStart(from)} AND a."canonicalDate" < ${jstDayEndExclusive(to)}
+        ${q.words.length ? Prisma.sql`AND (a."title" || '') LIKE ANY (${q.words.map((w) => `%${w}%`)})` : Prisma.empty}
+        ${q.kinds.length ? Prisma.sql`AND a."kind"::text = ANY (${q.kinds})` : Prisma.empty}
+        ${q.entityIds ? Prisma.sql`AND EXISTS (SELECT 1 FROM "AssetEntity" e WHERE e."assetId" = a."id" AND e."entityId" = ANY (${q.entityIds}))` : Prisma.empty}
+      ORDER BY a."canonicalDate" DESC, a."id" DESC
+      LIMIT ${SEARCH_LIMIT} OFFSET ${(q.page - 1) * SEARCH_LIMIT}
+    `;
+  }).catch((e: unknown) => {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.meta?.code === "57014") throw new SearchTooBroadError();
+    throw e;
+  });
+}
+
 export const searchAssets = defineOp({
   name: "asset.search",
   tool: "search_assets",
@@ -64,7 +106,7 @@ export const searchAssets = defineOp({
   description:
     "Akashic の素材 (写真・動画・ブログ・トークなど) を全文検索する。題名・本文・OCR・文字起こしが対象。" +
     "q は空白で分割されない 1 つの語。似た言い方をまとめて探すときは「猫/ネコ/ねこ」のように / でつなぐ。文ではなく短い語で探す。" +
-    "数万件あるので、「ブログ」「写真」のような広い語や絞り込みだけで期間を付けずに探すと、最近の分だけを返す (searched に出る)。もっと前が要るときは dateFrom・dateTo を付ける。結果は、題名に一致したものが先、その中で新しい順。",
+    "「いちばん新しいブログの写真」のように種類だけで探すなら、q は「ブログ」とし kinds で絞る。期間を付けなければ最近の分だけを新しい順に返す (searched に出る)。もっと前が要るときは dateFrom・dateTo を付ける。語で探した結果は、題名に一致したものが先、その中で新しい順。",
   input: z.object({
     q: z.string().max(200).default("").describe("探す語。絞り込みだけなら空でよい"),
     kinds: z.array(z.enum(["image", "video", "audio", "text", "document", "other"])).max(6).optional(),
@@ -80,7 +122,39 @@ export const searchAssets = defineOp({
       entityIds = r.resolved.map((e) => e.id);
       if (entityIds.length === 0) return { total: 0, items: [], note: `「${i.people.join("」「")}」という人物・タグが見つかりません` };
     }
-    if (!i.q.trim() && !entityIds && !i.kinds?.length && !i.dateFrom && !i.dateTo) throw new OpError("探す語か絞り込みが要ります");
+    const tooBroad = (e: unknown): never => {
+      if (e instanceof SearchTooBroadError) throw new OpError("広すぎて探しきれません。dateFrom・dateTo で期間を絞るか、もっと具体的な語で探し直してください");
+      throw e;
+    };
+    const undated = !i.dateFrom && !i.dateTo;
+    const searched = (from: string) => ({ searched: `${from} から${i.dateTo ?? "今日"}まで。もっと前は探していない` });
+
+    const broad = broadSearch(i.q);
+    if (broad) {
+      const list = (from: string) => listNewest(user, { words: broad.words, kinds: i.kinds ?? broad.kinds, entityIds, from, to: i.dateTo, page: i.page });
+      const back = (days: number) => (i.dateTo ? toJstDateOnly(new Date((parseDateOnly(i.dateTo) ?? new Date()).getTime() - days * 86_400_000))! : daysAgo(days));
+      let from = i.dateFrom ?? back(RECENT_DAYS);
+      let rows = await list(from).catch(tooBroad);
+      if (rows.length === 0 && !i.dateFrom) {
+        from = back(RETRY_DAYS);
+        rows = await list(from).catch(tooBroad);
+      }
+      for (const a of rows) noteAsset(seen, a);
+      return {
+        order: "新しい順",
+        ...searched(from),
+        page: i.page,
+        more: rows.length === SEARCH_LIMIT,
+        items: rows.map((a) => ({
+          id: a.id,
+          kind: a.kind,
+          title: a.title,
+          date: toDateOnlyString(a.canonicalDate),
+          ...(a.messageBodyPreview ? { preview: clip(a.messageBodyPreview, 160) } : {}),
+        })),
+      };
+    }
+
     const find = (from: string | undefined, timeout: number) =>
       search(
         {
@@ -95,26 +169,20 @@ export const searchAssets = defineOp({
         user.clearance,
         { statementTimeoutMs: timeout },
       );
-    const tooBroad = (e: unknown): never => {
-      if (e instanceof SearchTooBroadError) throw new OpError("広すぎて探しきれません。dateFrom・dateTo で期間を絞るか、もっと具体的な語で探し直してください");
-      throw e;
-    };
-    // 期間の無い広い検索は、全部を読む前に最近の分から見る。AI に絞り直させると 1 往復 (数秒) よけいにかかる
-    const undated = !i.dateFrom && !i.dateTo;
-    const broad = undated && (!i.q.trim() || i.q.split("/").every((w) => BROAD_WORD.test(w.trim())));
-    let from = broad ? daysAgo(RECENT_DAYS) : i.dateFrom;
+    // 期間の無い検索が時間切れになったら、最近の分だけを見る。AI に絞り直させると 1 往復 (数秒) よけいにかかる
+    let from = i.dateFrom;
     let result = await find(from, undated ? SEARCH_TIMEOUT_MS : SEARCH_TIMEOUT_MS * 2).catch((e: unknown) => {
       if (!undated || !(e instanceof SearchTooBroadError)) return tooBroad(e);
       return null;
     });
-    if (!result || (broad && result.total === 0)) {
+    if (!result) {
       from = daysAgo(RETRY_DAYS);
       result = await find(from, SEARCH_TIMEOUT_MS).catch(tooBroad);
     }
     for (const a of result.items) noteAsset(seen, { id: a.assetId, title: a.assetTitle, kind: a.assetKind, canonicalDate: a.canonicalDate });
     return {
       total: result.total,
-      ...(undated && from ? { searched: `${from} から今日まで。もっと前は探していない` } : {}),
+      ...(undated && from ? searched(from) : {}),
       page: i.page,
       items: result.items.map((a) => ({
         id: a.assetId,
