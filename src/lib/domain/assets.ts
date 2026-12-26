@@ -364,6 +364,34 @@ export async function getAsset(id: string, clearance: string) {
   });
 }
 
+/** `getAssetSummaries` で 1 回に引ける ID の数 */
+export const ASSET_BATCH_MAX_IDS = 500;
+
+/**
+ * ID をまとめて、出典の表示に要る列だけ引く (POST /api/v1/assets/batch)。
+ * サイトの組み立て (sekai-nina-site の sync-sources) が記事の出典 約 370 件を `/assets/:id` で 1 件ずつ、
+ * 本文 (texts) ごと取っていて、push のたびに 25 秒ほど秒 25 本の問い合わせが DB を混ませていた (2026-12-26)。
+ * 見えない ID・無い ID は返さない (`/assets/:id` の 404 と同じ)。sourceRecords は `getAsset` と同じく並びを指定しない
+ */
+export async function getAssetSummaries(ids: string[], clearance: string) {
+  return withClearance(clearance, (tx) =>
+    tx.asset.findMany({
+      where: { id: { in: ids } },
+      select: {
+        id: true,
+        title: true,
+        kind: true,
+        sourceType: true,
+        canonicalDate: true,
+        storageUrl: true,
+        classification: true,
+        updatedAt: true,
+        sourceRecords: { select: { url: true, publisher: true } },
+      },
+    })
+  );
+}
+
 /**
  * 存在確認と classification だけを引く軽量版。
  *

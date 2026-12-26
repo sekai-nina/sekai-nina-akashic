@@ -75,6 +75,7 @@ APIキーは `pnpm cli:keygen <user-email> <key-name> [permissions]` で発行�
 | GET | `/assets/:id` | read | アセット詳細 |
 | PATCH | `/assets/:id` | write | アセット更新 |
 | POST | `/assets/lookup` | read | 出典キー（ブログの URL / トークのメッセージ ID）から登録済みのアセットと本文をまとめて引く |
+| POST | `/assets/batch` | read | ID でまとめて、出典の表示に要る列だけ引く（500 件まで） |
 | GET | `/assets/:id/revisions` | read | 本文の版の一覧 |
 | POST | `/assets/:id/revisions` | write | 取り直した本文を送る（現行と違えば新しい版として積む） |
 | PUT | `/assets/:id/nina-appearance` | write | 坂井新奈が出ているか（出ている / 出ていない / 未確認）を置く |
@@ -477,6 +478,37 @@ API キーからは **引き上げしかできない。** `PATCH /assets/:id` / 
 - 照会したキーはすべて結果に出る。登録が無い（または見えない）キーは空配列
 - `texts` は `body` / `message_body` だけ。本文アセットが無い（= 取り込みが画像の途中で落ちた）ブログは、`kind: "text"` のアセットが無いことで分かる
 - clearance は API キーのユーザーに従う（見えないアセットは無いものとして返る）
+
+### POST /assets/batch
+
+アセットを ID でまとめて引く。出典の表示に要る列だけを返す（本文 `texts` などは返さない）。サイトの組み立て（sekai-nina-site の `scripts/sync-sources.ts`）が記事の出典を取るのに使う。
+
+**リクエストボディ (JSON):**
+
+```json
+{ "ids": ["cm_a", "cm_b"] }
+```
+
+500 件まで（重複は 1 件として数える。超えると 400）。
+
+**レスポンス:**
+
+```json
+{
+  "items": [
+    {
+      "id": "cm_a", "title": "坂井新奈ブログ「…」", "kind": "text", "sourceType": "web",
+      "canonicalDate": "2026-12-01T00:00:00.000Z", "storageUrl": null, "classification": "public",
+      "updatedAt": "2026-12-02T03:04:05.000Z",
+      "sourceRecords": [{ "url": "https://www.hinatazaka46.com/s/official/diary/detail/70748", "publisher": "日向坂46" }]
+    }
+  ],
+  "missing": ["cm_b"]
+}
+```
+
+- `items` の並びは指定しない（ID で突き合わせる）。`sourceRecords` の並びも `GET /assets/:id` と同じく指定しない
+- `missing` は無い ID とクリアランス外の ID（`GET /assets/:id` の 404 と同じ扱い）
 
 ### GET /assets/:id/revisions
 
