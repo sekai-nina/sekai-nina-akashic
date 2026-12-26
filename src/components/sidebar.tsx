@@ -22,6 +22,8 @@ interface SidebarProps {
   user: { name: string; role: string; avatarUrl?: string | null };
   /** クリップ (#41) の件数。プールが見えないクリアランスでは 0 */
   clipCount?: number;
+  /** ふぃたんのペーンを使える。スマホの上の帯の右に「頼む」が載るので、その分を空ける */
+  fitan?: boolean;
 }
 
 /**
@@ -109,7 +111,7 @@ async function signOut(router: ReturnType<typeof useRouter>) {
   router.refresh();
 }
 
-export function Sidebar({ user, clipCount = 0 }: SidebarProps) {
+export function Sidebar({ user, clipCount = 0, fitan = false }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
   const groups = navGroupsFor(user.role);
@@ -130,7 +132,12 @@ export function Sidebar({ user, clipCount = 0 }: SidebarProps) {
   return (
     <>
       {/* スマホの上のバー: ページ名。詳細ページでは戻る */}
-      <header className="md:hidden fixed top-0 left-0 right-0 z-40 flex h-[calc(3rem+env(safe-area-inset-top))] items-center gap-1 border-b border-slate-200 bg-white pt-[env(safe-area-inset-top)] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
+      <header
+        className={cn(
+          "md:hidden fixed top-0 left-0 right-0 z-40 flex h-[calc(3rem+env(safe-area-inset-top))] items-center gap-1 border-b border-slate-200 bg-white pt-[env(safe-area-inset-top)] pl-[max(0.5rem,env(safe-area-inset-left))]",
+          fitan ? "pr-[calc(5.5rem+env(safe-area-inset-right))]" : "pr-[max(1rem,env(safe-area-inset-right))]",
+        )}
+      >
         {nested ? (
           <button
             type="button"

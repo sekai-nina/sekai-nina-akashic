@@ -87,6 +87,7 @@ ARTICLES_DIR=<sekai-nina-public のパス> pnpm test              # 実記事 33
 - **push の出力に影響する書き込みは `Article.dirty = true` を立てる。** `dirty` は「DB の出力 ≠ GitHub」の意味で、`/articles/push` はこれと `draft` を見る
 - **非公開 (`draft: true`) の記事は公開リポジトリに送らない** (2026-12-22 オーナー確定)。まとめて送る push・記事 1 本の push API とも飛ばし (`PUSHABLE_WHERE`)、送るのは「公開する」/「隠す」(`setArticleSiteVisibility`) を押したときと、push 画面の「非公開」の欄でチェックを入れたとき (公開にしてから一緒に送る。`pushArticlesPublishing`) だけ。作業台から作る記事は非公開で作る。前から公開リポジトリに載っていた非公開の記事 17 本は、2026-12-22 にファイルだけ消した (DB の記事は非公開で残す)
 - **記事の文を AI に書かせる経路は `generateWithoutTalkCopies` (`src/lib/article-workflow/talk-guard.ts`) を通し、写しが残った案は入れさせない。** トーク (有料) の文は引用しない決まり。検査は `findTalkCopies` (`src/lib/domain/talk-copy.ts`)。人が書いた本文は止めない → `docs/article-studio-design.md` の「トークの文を写さない」
+- **Server Action や書き込む API を足したら `src/lib/ops/coverage.ts` に分け方を書く** (ふぃたんに頼める操作か・渡さない理由)。無いと `coverage.test.ts` が落ちる → `docs/fitan-pane-design.md`
 - **`Article.githubSha` は取り込みが埋める git blob SHA。** push の衝突検出に使う。`pnpm cli:import-articles --apply` は checkout が origin/main と一致しないと止まる（pull し忘れで DB が巻き戻るのを防ぐ）
 - GitHub への書き込みは `ARTICLES_GITHUB_TOKEN`（fine-grained PAT）。`src/lib/github/` は素の `fetch`。1 push = 1 コミット
 - **記事の出典 (`ArticleSource`) を足す・外す経路は、コミット後に `src/lib/domain/article-dossier-sync.ts` の `afterArticleSourcesAdded` / `afterArticleSourcesRemoved` を呼ぶ** (#337)。呼ばないと記事の企画とずれ、企画の素材が欠けたり「反映待ち」に居座ったりする。渡すのは足した・外した出典だけ (全部を突き合わせると、人が企画から消したアイテムが復活する)。取りこぼしは `pnpm cli:sync-article-dossiers` (既定は下見)
@@ -132,7 +133,7 @@ withSession({ id, clearance }, tx => …)    // 上記 + app.user_id — Dossier
 
 ### 保護テーブル
 
-`Asset`, `AssetText`, `AssetTextRevision`, `AssetEntity`, `AssetRelation`, `SourceRecord`, `Annotation`, `Testimonial`, `Dossier`, `DossierItem`, `DossierPlaceCandidate`, `Place`, `RepoCollection`, `RepoTweet`, `RepoTweetMedia`, `RepoQueryPreset`, `Lens`, `DataSource`, `Coverage`, `LensItemCheck`, `ArticleSource`, `ArticlePlace`, `MeetGreet`, `InstaWatchTarget`, `InstaAccount`, `InstaStoryJob`, `SketchSetting`, `ArticlePromptSetting`, `Anniversary`, `XMentionWatch`, `XMentionSetting`, `XMentionHit`, `Live`, `LivePerformance`, `LiveSong`, `LiveSetlistItem`, `TiktokWatchTarget`, `TiktokVideo`, `ArticleProgress`, `MaterialClipStatus`, `FaceDetection`, `FaceScan`, `Discovery`, `DiscoveryDraftAttempt`, `VideoCaption`, `DossierWatchNote`, `WordCandidate`, `DictionaryEntry`, `DictionaryExample`
+`Asset`, `AssetText`, `AssetTextRevision`, `AssetEntity`, `AssetRelation`, `SourceRecord`, `Annotation`, `Testimonial`, `Dossier`, `DossierItem`, `DossierPlaceCandidate`, `Place`, `RepoCollection`, `RepoTweet`, `RepoTweetMedia`, `RepoQueryPreset`, `Lens`, `DataSource`, `Coverage`, `LensItemCheck`, `ArticleSource`, `ArticlePlace`, `MeetGreet`, `InstaWatchTarget`, `InstaAccount`, `InstaStoryJob`, `SketchSetting`, `ArticlePromptSetting`, `Anniversary`, `XMentionWatch`, `XMentionSetting`, `XMentionHit`, `Live`, `LivePerformance`, `LiveSong`, `LiveSetlistItem`, `TiktokWatchTarget`, `TiktokVideo`, `ArticleProgress`, `MaterialClipStatus`, `FaceDetection`, `FaceScan`, `Discovery`, `DiscoveryDraftAttempt`, `VideoCaption`, `DossierWatchNote`, `WordCandidate`, `DictionaryEntry`, `DictionaryExample`, `FitanThread`, `FitanMessage`, `FitanRun`, `FitanOperation`, `FitanLedger`
 
 RLS は `clearance_rank(classification::text) <= clearance_rank(current_setting('app.clearance', true))`。`clearance_rank()` は未知/未設定を `-1` にして **fail-closed**。全テーブル `ENABLE` + `FORCE ROW LEVEL SECURITY`。
 
@@ -158,6 +159,8 @@ src/
 │   ├── actions.ts          # 汎用 Server Actions
 │   ├── domain/             # ビジネスロジック（coverage, dossiers, assets, …）
 │   ├── search/index.ts     # 検索サービス層
+│   ├── ops/                # ふぃたんに頼める操作の一覧と、全操作の分け方
+│   ├── fitan/              # ふぃたんのペーン（会話・費用の台帳・元に戻す）
 │   ├── mcp/                # MCP サーバー（ツール定義・射影・エンティティ解決）
 │   └── r2/, drive/, thumbnails/, twitter/, supabase/, …
 ├── cli/            # tsx 実行スクリプト
@@ -240,6 +243,7 @@ src/
 | `docs/tiktok-design.md` | TikTok 監視（`/admin/tiktok`・tiktok-watch bot・台帳 API・Discord 通知）設計書 |
 | `docs/article-tweets-design.md` | 新しい記事の告知ツイート（`/articles/tweets`・3 時間おきのキュー・OAuth 1.0a・`pnpm cli:x-authorize`）設計書 |
 | `docs/article-studio-design.md` | 記事の作業台（`/studio`・素材 / 本文 / 出典・AI の 3 枚・スマホの下タブ・AI の案をエディタに差し込む・段階分け）設計書 |
+| `docs/fitan-pane-design.md` | どの画面でも開けるふぃたんのペーン（見ているものを渡す・操作を 3 つに分ける・権限・記録・上限）設計書。段階 1 (探す・企画に入れる・クリップ。admin だけ) を実装済み。公開などの確認カードは案 |
 | `docs/nina-dictionary-design.md` | 坂井新奈辞典（`/dictionary`・週 1 回の候補出し・毎日の数え直し・API はトークの文を返さない）設計書 |
 | `docs/costs-design.md` | LLM コスト管理（`/costs`・利用量の自己申告・プロバイダ取り込み・残クレジット判定）設計書 |
 | `docs/security.md` / `docs/security-admin.md` | 非エンジニア / 管理者向け |

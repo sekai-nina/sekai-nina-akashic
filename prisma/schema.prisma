@@ -212,6 +212,10 @@ model User {
   dossiers            Dossier[]
   dossierItemsCreated DossierItem[]     @relation("DossierItemCreatedBy")
   dossierWatchNotes   DossierWatchNote[]
+  fitanThreads        FitanThread[]
+  fitanMessages       FitanMessage[]
+  fitanRuns           FitanRun[]
+  fitanOperations     FitanOperation[]
   auditLogs           AuditLog[]
   apiKeys             ApiKey[]
   invitation          Invitation?
@@ -2558,4 +2562,118 @@ model DictionaryExample {
 
   @@unique([entryId, assetId, text])
   @@index([assetId])
+}
+
+// ---------------------------------------------------------------------------
+// ふぃたんのペーン (docs/fitan-pane-design.md)
+// ---------------------------------------------------------------------------
+
+/// ペーンの会話。頼んだ人だけが読める (RLS: ownerId = app.user_id)。90 日で消す
+model FitanThread {
+  id             String         @id @default(cuid())
+  ownerId        String
+  owner          User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  /// 会話に入りうる中身の上限 (AI に渡した上限)。あとで本人の権限が下がったら読めなくなる
+  classification ClearanceLevel @default(internal)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  messages       FitanMessage[]
+  runs           FitanRun[]
+
+  @@index([ownerId, updatedAt])
+  @@index([updatedAt])
+}
+
+model FitanMessage {
+  id             String         @id @default(cuid())
+  threadId       String
+  thread         FitanThread    @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  ownerId        String
+  owner          User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  classification ClearanceLevel @default(internal)
+  runId          String?
+  /// user / assistant
+  role           String
+  text           String
+  /// 頼んだときの画面の名前、返事に付いたカードなど (src/lib/fitan/types.ts)
+  data           Json           @default("{}")
+  createdAt      DateTime       @default(now())
+
+  @@index([threadId, createdAt])
+  @@index([ownerId])
+}
+
+/// 1 回の頼み。途中経過もここに書き、画面を開き直したら続きを出す
+model FitanRun {
+  id             String           @id @default(cuid())
+  /// 会話は 90 日で消えるが、回の記録は残す
+  threadId       String?
+  thread         FitanThread?     @relation(fields: [threadId], references: [id], onDelete: SetNull)
+  ownerId        String
+  owner          User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  classification ClearanceLevel   @default(internal)
+  /// running / done / stopped / failed
+  status         String           @default("running")
+  /// 途中経過の行 (「検索しています」)。素材の中身は入れない
+  steps          Json             @default("[]")
+  /// この回で見つけたもの (ID だけ)。続きの頼みで「それ」を指せるように、また、見ていない ID を書き込みに使わせないために持つ
+  seen           Json             @default("{}")
+  model          String
+  inputTokens    Int              @default(0)
+  cachedTokens   Int              @default(0)
+  outputTokens   Int              @default(0)
+  modelCalls     Int              @default(0)
+  /// 頼んでから最初の文が出るまで
+  firstTextMs    Int?
+  error          String?
+  stopRequested  Boolean          @default(false)
+  createdAt      DateTime         @default(now())
+  finishedAt     DateTime?
+  operations     FitanOperation[]
+
+  @@index([ownerId, createdAt])
+  @@index([threadId, createdAt])
+}
+
+/// ふぃたんがした変更。「元に戻す」のために変える前と後の値を持つ
+model FitanOperation {
+  id             String         @id @default(cuid())
+  runId          String
+  run            FitanRun       @relation(fields: [runId], references: [id], onDelete: Cascade)
+  ownerId        String
+  owner          User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  classification ClearanceLevel @default(internal)
+  /// src/lib/ops の操作の名前 (dossier.addAssets など)
+  op             String
+  /// pending (実行中・途中で落ちた) / done / undone / failed
+  status         String         @default("pending")
+  /// 画面に出す文 (Akashic が作る。ふぃたんの文ではない)
+  summary        String         @default("")
+  href           String?
+  count          Int            @default(0)
+  before         Json           @default("{}")
+  after          Json           @default("{}")
+  createdAt      DateTime       @default(now())
+  undoneAt       DateTime?
+
+  @@index([ownerId, createdAt])
+  @@index([runId])
+}
+
+/// 費用の台帳。1 回の頼みにつき 1 行。始める前に見込みの上限を押さえ (reserved)、終わったら実額 (spent) にする。
+/// 終わらずに落ちた回は settledAt が空のままなので、押さえた額がそのまま使ったものとして数えられる
+model FitanLedger {
+  runId            String    @id
+  userId           String
+  /// JST の月 (YYYY-MM)
+  month            String
+  /// 100 万分の 1 ドル
+  reservedMicroUsd Int
+  spentMicroUsd    Int       @default(0)
+  settledAt        DateTime?
+  /// これを過ぎても終わっていなければ、途中で落ちた回とみなす
+  leaseUntil       DateTime
+  createdAt        DateTime  @default(now())
+
+  @@index([month])
 }

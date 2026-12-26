@@ -9,6 +9,15 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    # ふぃたんのペーンの権限・上限のテスト用 (RLS を実 DB で確かめる)。使い捨てで、本番とは関係ない
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -20,6 +29,8 @@ jobs:
       - run: pnpm db:generate
       - run: pnpm typecheck
       - run: pnpm test
+        env:
+          FITAN_TEST_DATABASE_URL: postgresql://postgres:test@localhost:5432/postgres
       # 動画の時間的な裏付けの評価（標準ライブラリのみ・DB 接続なし）
       - run: python3 scripts/evaluate-video-evidence-test.py
       - run: python3 scripts/collect-video-evidence-test.py

@@ -63,3 +63,10 @@
     animation: none;
   }
 }
+
+/* スマホでふぃたんのペーンを開いている間、画面の最後の行までペーンの上に出せるようにする */
+@media (max-width: 767px) {
+  html[data-fitan-open] main {
+    padding-bottom: 62dvh;
+  }
+}

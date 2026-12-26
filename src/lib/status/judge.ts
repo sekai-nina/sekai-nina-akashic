@@ -150,3 +150,10 @@ export function countByLevel(levels: Iterable<StatusLevel>): Record<StatusLevel,
   for (const l of levels) counts[l]++;
   return counts;
 }
+
+/** ふぃたんのペーンの月の上限。80% で warn、1 回分も残っていなければ error */
+export function judgeFitanBudget(b: { percent: number; exhausted: boolean; resetsOn: string }): Pick<CheckOutcome, "status" | "summary"> {
+  if (b.exhausted) return { status: "error", summary: `今月の分を使い切りました (${b.resetsOn} から使えます)` };
+  if (b.percent >= 80) return { status: "warn", summary: `今月の分の ${b.percent}% を使いました` };
+  return { status: "ok", summary: `今月の分の ${b.percent}%` };
+}

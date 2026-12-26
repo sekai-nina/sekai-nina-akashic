@@ -1,0 +1,585 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Fragment, useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Check, Play, Undo2, X } from "lucide-react";
+import { MAX_USER_TEXT } from "@/lib/fitan/limits";
+import type { BudgetView, FoundCard, MessageView, OperationCard } from "@/lib/fitan/types";
+import { pageTitleFor } from "@/lib/nav";
+import { cn } from "@/lib/utils";
+import { fitanActions, useFitan } from "./store";
+import { useElapsed, useFitanChat, type ActiveRun } from "./use-chat";
+import { viewingOf } from "./viewing";
+
+/**
+ * ふぃたんのペーン (docs/fitan-pane-design.md)。
+ *
+ * PC は <main> の右に並び (画面の上には重ならない)、閉じると細い帯になる。スマホは下から出る。
+ * 会話の文は文字として出すだけで、リンクはサーバーが ID から作ったものしか押せない。
+ */
+const OPEN_KEY = "akashic.fitan.open";
+const WIDTH_KEY = "akashic.fitan.width";
+const MIN_WIDTH = 320;
+const MAX_WIDTH = 640;
+const DEFAULT_WIDTH = 400;
+const isPhone = () => window.matchMedia("(max-width: 767px)").matches;
+
+function remember(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // プライベートブラウズなどで書けなくても使える
+  }
+}
+
+export function FitanPane({ role }: { role: string }) {
+  const pathname = usePathname();
+  const { open, selected } = useFitan();
+  const chat = useFitanChat();
+  const { load } = chat;
+  const [width, setWidth] = useState(DEFAULT_WIDTH);
+  const [tall, setTall] = useState(false);
+  const [records, setRecords] = useState(false);
+  const elapsed = useElapsed(chat.run?.startedAt ?? null);
+
+  useEffect(() => {
+    try {
+      const w = Number(localStorage.getItem(WIDTH_KEY));
+      if (w) setWidth(clampWidth(w));
+      // 開いたままだったら続きから。スマホは画面を覆うので、開き直したときは閉じておく
+      if (localStorage.getItem(OPEN_KEY) === "1" && !isPhone()) fitanActions.setOpen(true);
+    } catch {
+      // 読めなければ閉じた状態から
+    }
+  }, []);
+
+  useEffect(() => {
+    if (open) load();
+    // スマホで、一覧の最後の行までペーンの上に出せるようにする (globals.css)
+    document.documentElement.toggleAttribute("data-fitan-open", open);
+    return () => document.documentElement.removeAttribute("data-fitan-open");
+  }, [open, load]);
+
+  // 選んだものは、検索を離れたら外す (見えないものを「これ」にしない)
+  const onSearch = pathname === "/search";
+  useEffect(() => {
+    if (!onSearch) fitanActions.select([]);
+  }, [onSearch]);
+
+  const setOpen = useCallback((next: boolean) => {
+    fitanActions.setOpen(next);
+    remember(OPEN_KEY, next ? "1" : "0");
+    if (!next) setTall(false);
+  }, []);
+
+  const saveWidth = useCallback((w: number) => {
+    setWidth(w);
+    remember(WIDTH_KEY, String(w));
+  }, []);
+
+  const working = chat.run ? `調べています ${elapsed} 秒` : null;
+
+  if (!open) {
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="hidden h-full w-12 shrink-0 flex-col items-center gap-3 border-l border-slate-200 bg-white pt-4 text-xs font-semibold text-indigo-800 hover:bg-indigo-50 md:flex"
+        >
+          <Face />
+          <span className="[writing-mode:vertical-rl]">ふぃたんに頼む</span>
+          {working && <span className="font-normal tabular-nums text-slate-500 [writing-mode:vertical-rl]">{working}</span>}
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="fixed right-[max(0.5rem,env(safe-area-inset-right))] top-[env(safe-area-inset-top)] z-40 flex h-12 items-center gap-1.5 px-2 text-xs font-semibold text-indigo-800 md:hidden"
+        >
+          {chat.run ? <span className="font-normal tabular-nums text-slate-500">{elapsed} 秒</span> : "頼む"}
+          <Face />
+          <span className="sr-only">ふぃたんに頼む</span>
+        </button>
+      </>
+    );
+  }
+
+  return (
+    <aside
+      aria-label="ふぃたん"
+      style={{ "--fitan-w": `${width}px` } as React.CSSProperties}
+      className={cn(
+        "fixed inset-x-0 bottom-0 z-[45] flex flex-col rounded-t-2xl border-slate-200 bg-white shadow-[0_-8px_30px_rgba(15,23,42,0.18)]",
+        tall ? "h-[calc(100dvh-1rem-env(safe-area-inset-top))]" : "h-[62dvh]",
+        "md:relative md:inset-auto md:z-auto md:h-full md:w-[var(--fitan-w)] md:max-w-[50vw] md:shrink-0 md:rounded-none md:border-l md:shadow-none",
+      )}
+    >
+      <WidthHandle width={width} onChange={setWidth} onDone={saveWidth} />
+      <button
+        type="button"
+        onClick={() => setTall((t) => !t)}
+        aria-label={tall ? "ペーンを低くする" : "ペーンを全体に広げる"}
+        className="flex h-6 shrink-0 items-center justify-center md:hidden"
+      >
+        <span className="h-1.5 w-10 rounded-full bg-slate-300" />
+      </button>
+      <header className="flex shrink-0 items-center gap-2 border-b border-slate-200 px-3 pb-2 md:py-2">
+        <Face />
+        <h2 className="text-sm font-bold">ふぃたん</h2>
+        <div className="ml-auto flex text-xs text-slate-600">
+          <HeadButton pressed={records} onClick={() => setRecords((r) => !r)}>
+            {records ? "会話に戻る" : "記録"}
+          </HeadButton>
+          <HeadButton
+            disabled={!!chat.run || !chat.loaded}
+            onClick={() => {
+              chat.startNew();
+              setRecords(false);
+            }}
+          >
+            新しい会話
+          </HeadButton>
+          <HeadButton onClick={() => setOpen(false)}>閉じる</HeadButton>
+        </div>
+      </header>
+      {records ? <Records undo={chat.undo} /> : <Conversation chat={chat} pathname={pathname} selected={selected} role={role} elapsed={elapsed} />}
+    </aside>
+  );
+}
+
+const clampWidth = (w: number) => Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, w)));
+
+function Face() {
+  return (
+    <span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-pink-200 text-xs font-bold text-pink-900">
+      ふ
+    </span>
+  );
+}
+
+function HeadButton({ children, onClick, disabled, pressed }: { children: React.ReactNode; onClick: () => void; disabled?: boolean; pressed?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} aria-pressed={pressed} className="min-h-9 rounded px-2 hover:bg-slate-100 disabled:text-slate-300">
+      {children}
+    </button>
+  );
+}
+
+/** PC の左の縁。つかんで動かすか、矢印キーで 20px ずつ */
+function WidthHandle({ width, onChange, onDone }: { width: number; onChange: (w: number) => void; onDone: (w: number) => void }) {
+  const drag = useRef<{ x: number; width: number } | null>(null);
+  const at = (e: ReactPointerEvent) => clampWidth(drag.current!.width + drag.current!.x - e.clientX);
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="ペーンの幅"
+      aria-valuenow={width}
+      aria-valuemin={MIN_WIDTH}
+      aria-valuemax={MAX_WIDTH}
+      tabIndex={0}
+      onPointerDown={(e) => {
+        drag.current = { x: e.clientX, width };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => drag.current && onChange(at(e))}
+      onPointerUp={(e) => {
+        if (!drag.current) return;
+        onDone(at(e));
+        drag.current = null;
+      }}
+      onPointerCancel={() => (drag.current = null)}
+      onKeyDown={(e) => {
+        const step = e.key === "ArrowLeft" ? 20 : e.key === "ArrowRight" ? -20 : 0;
+        if (!step) return;
+        e.preventDefault();
+        onDone(clampWidth(width + step));
+      }}
+      className="absolute inset-y-0 -left-1 z-10 hidden w-2 cursor-col-resize touch-none hover:bg-indigo-200 focus-visible:bg-indigo-300 focus-visible:outline-none md:block"
+    />
+  );
+}
+
+type Chat = ReturnType<typeof useFitanChat>;
+
+function Conversation({ chat, pathname, selected, role, elapsed }: { chat: Chat; pathname: string; selected: readonly string[]; role: string; elapsed: number }) {
+  const [text, setText] = useState("");
+  const [detached, setDetached] = useState<string | null>(null);
+  /** カードの「企画に入れる」で選んだ 1 件。画面で見ているものより先に使う */
+  const [picked, setPicked] = useState<{ id: string; title: string } | null>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+  const { messages, operations, run, budget } = chat;
+
+  const now = picked ? { viewing: { kind: "asset" as const, id: picked.id }, label: `「${picked.title}」` } : viewingOf(pathname, selected);
+  const key = `${pathname}|${selected.join()}|${picked?.id ?? ""}`;
+  const attached = detached !== key;
+  const screen = pageTitleFor(pathname, role).title;
+
+  // 新しい文が来たら下へ。上を読み返している間は動かさない
+  const nearBottom = useRef(true);
+  useEffect(() => {
+    if (nearBottom.current) log.current?.scrollTo({ top: log.current.scrollHeight });
+  }, [messages, operations, run]);
+
+  async function send(value: string) {
+    const t = value.trim();
+    if (!t || run || !chat.loaded) return;
+    nearBottom.current = true;
+    setText("");
+    setPicked(null);
+    const ok = await chat.ask({ text: t, viewing: attached ? now.viewing : null, viewingLabel: attached ? now.label : "", screen, path: pathname });
+    if (!ok) setText((cur) => cur || t);
+  }
+
+  /** 文を入れて、「」の中にカーソルを置く */
+  function fill(value: string) {
+    setText(value);
+    requestAnimationFrame(() => {
+      const at = value.indexOf("「」");
+      input.current?.focus();
+      if (at >= 0) input.current?.setSelectionRange(at + 1, at + 1);
+    });
+  }
+
+  const exhausted = !!budget?.exhausted;
+  return (
+    <>
+      <div
+        ref={log}
+        role="log"
+        aria-live="polite"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        }}
+        className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-3 text-sm leading-relaxed"
+      >
+        {messages.length === 0 && !run && chat.loaded && !exhausted && <Ideas now={now} attached={attached} onSend={send} onFill={fill} />}
+        {messages.map((m, i) => (
+          <Fragment key={m.id}>
+            {m.role === "user" && m.screen && i > 0 && screenBefore(messages, i) !== m.screen && (
+              <p className="flex items-center gap-2 text-xs text-slate-500 before:h-px before:flex-1 before:bg-slate-200 after:h-px after:flex-1 after:bg-slate-200">
+                ここから「{m.screen}」の画面
+              </p>
+            )}
+            {m.role === "user" ? (
+              <UserMessage message={m} />
+            ) : (
+              <>
+                <Operations operations={operations.filter((o) => o.runId === m.runId)} undo={chat.undo} />
+                <Reply
+                  message={m}
+                  error={m.runId ? chat.failed[m.runId] : undefined}
+                  last={i === messages.length - 1 && !run}
+                  onChoice={send}
+                  onAdd={(card) => {
+                    setPicked({ id: card.id, title: card.title });
+                    setDetached(null);
+                    fill("これを「」の企画に入れて");
+                  }}
+                />
+              </>
+            )}
+          </Fragment>
+        ))}
+        {/* 返事を残せずに落ちた回: 済んだ変更だけ出す */}
+        {!run && <Orphans messages={messages} operations={operations} failed={chat.failed} undo={chat.undo} />}
+        {run && <Working run={run} elapsed={elapsed} operations={operations.filter((o) => o.runId === run.runId)} undo={chat.undo} onStop={chat.stop} />}
+        {chat.notice && (
+          <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">
+            {chat.notice}
+          </p>
+        )}
+        {exhausted && <Exhausted budget={budget!} />}
+      </div>
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send(text);
+        }}
+        className="shrink-0 space-y-2 border-t border-slate-200 px-3 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
+      >
+        {budget && !exhausted && budget.percent >= 80 && <p className="text-xs text-amber-800">今月の分の {budget.percent}% を使いました</p>}
+        <div className="flex min-h-7 items-center gap-2 text-xs text-slate-600">
+          <span className="shrink-0">見ているもの</span>
+          {attached && now.label ? (
+            <span className="flex min-w-0 items-center rounded-md bg-indigo-50 pl-2 font-semibold text-indigo-900">
+              <span className="truncate">{now.label}</span>
+              <button
+                type="button"
+                aria-label="見ているものを渡さない"
+                onClick={() => (picked ? setPicked(null) : setDetached(key))}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-indigo-100"
+              >
+                <X size={12} />
+              </button>
+            </span>
+          ) : attached ? (
+            <span className="truncate">「{screen}」の画面{onSearchHint(pathname)}</span>
+          ) : (
+            <button type="button" onClick={() => setDetached(null)} className="text-indigo-700 underline">
+              渡していません。渡す
+            </button>
+          )}
+        </div>
+        <div className="flex items-end gap-2">
+          <textarea
+            ref={input}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              // 変換中の Enter では送らない。スマホの Enter は改行のまま
+              if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229 || isPhone()) return;
+              e.preventDefault();
+              void send(text);
+            }}
+            rows={2}
+            maxLength={MAX_USER_TEXT}
+            disabled={exhausted}
+            aria-label="ふぃたんへの頼み"
+            placeholder={exhausted ? "来月まで頼めません" : attached && now.label ? "「これ」で通じます" : "頼みたいことを書く"}
+            className="max-h-40 min-h-14 flex-1 resize-none rounded-lg border border-slate-300 px-3 py-2 text-base leading-snug focus:border-indigo-500 focus:outline-none disabled:bg-slate-50 md:text-sm"
+          />
+          <button
+            type="submit"
+            disabled={!text.trim() || !!run || !chat.loaded || exhausted}
+            className="min-h-11 shrink-0 rounded-lg bg-indigo-600 px-4 text-sm font-bold text-white hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-500"
+          >
+            頼む
+          </button>
+        </div>
+      </form>
+    </>
+  );
+}
+
+const onSearchHint = (pathname: string) => (pathname === "/search" ? "（結果の印を押すと選べます）" : "");
+
+function screenBefore(messages: MessageView[], i: number): string | undefined {
+  return messages.slice(0, i).findLast((m) => m.role === "user")?.screen;
+}
+
+function Ideas({ now, attached, onSend, onFill }: { now: { viewing: { kind: string }; label: string }; attached: boolean; onSend: (t: string) => void; onFill: (t: string) => void }) {
+  const kind = attached ? now.viewing.kind : "page";
+  const ideas: { label: string; text: string; fill?: boolean }[] =
+    kind === "assets"
+      ? [
+          { label: "選んだものを企画に入れる", text: "選んだものを「」の企画に入れて", fill: true },
+          { label: "選んだものをクリップする", text: "選んだものをクリップして" },
+        ]
+      : kind === "asset"
+        ? [
+            { label: "これいつの何？", text: "これいつの何？" },
+            { label: "これをクリップする", text: "これをクリップして" },
+            { label: "これを企画に入れる", text: "これを「」の企画に入れて", fill: true },
+          ]
+        : kind === "dossier"
+          ? [
+              { label: "この企画に合う素材を探す", text: "この企画に合いそうで、まだ入っていない素材を探して" },
+              { label: "入っている素材をまとめる", text: "この企画に入っている素材を短くまとめて" },
+            ]
+          : [
+              { label: "動画で話していた場面を探す", text: "動画で「」の話をしている場面を探して", fill: true },
+              { label: "企画を探す", text: "「」の企画を探して", fill: true },
+            ];
+  return (
+    <div className="space-y-2 pt-2">
+      <p className="text-slate-600">探す・企画に入れる・クリップするを頼めます。変えたことは「元に戻す」で戻せます。</p>
+      <div className="flex flex-col items-start gap-2">
+        {ideas.map((i) => (
+          <button
+            key={i.label}
+            type="button"
+            onClick={() => (i.fill ? onFill(i.text) : onSend(i.text))}
+            className="min-h-10 rounded-lg border border-indigo-200 px-3 py-1.5 text-left text-indigo-900 hover:bg-indigo-50"
+          >
+            {i.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function UserMessage({ message }: { message: MessageView }) {
+  return (
+    <div className="flex flex-col items-end">
+      <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-xl rounded-br-sm bg-indigo-50 px-3 py-2">{message.text}</p>
+      {message.viewing && <p className="mt-0.5 max-w-[88%] truncate text-xs text-slate-500">見ていたもの: {message.viewing}</p>}
+    </div>
+  );
+}
+
+function Reply({ message, error, last, onChoice, onAdd }: { message: MessageView; error?: string; last: boolean; onChoice: (t: string) => void; onAdd: (c: FoundCard) => void }) {
+  return (
+    <div className="space-y-2">
+      {message.text && <p className="whitespace-pre-wrap break-words">{message.text}</p>}
+      {!!message.found?.length && (
+        <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+          {message.found.map((f, i) => (
+            <li key={`${f.type}-${f.id}-${i}`} className="px-3 py-2">
+              <p className="line-clamp-2 break-words font-medium">{f.title}</p>
+              <p className="text-xs text-slate-500">{f.meta}</p>
+              <div className="mt-1 flex flex-wrap gap-x-4 text-xs font-semibold text-indigo-700">
+                {f.play && (
+                  <a href={f.play.href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-8 items-center gap-1 hover:underline">
+                    <Play size={12} fill="currentColor" />
+                    {f.play.label}
+                  </a>
+                )}
+                <Link href={f.href} className="inline-flex min-h-8 items-center hover:underline">
+                  開く
+                </Link>
+                {f.type === "asset" && (
+                  <button type="button" onClick={() => onAdd(f)} className="inline-flex min-h-8 items-center hover:underline">
+                    企画に入れる
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">{error}</p>}
+      {last && !!message.choices?.length && (
+        <div className="flex flex-col items-start gap-2">
+          {message.choices.map((c) => (
+            <button key={c} type="button" onClick={() => onChoice(c)} className="min-h-10 rounded-lg border border-indigo-200 px-3 py-1.5 text-left text-indigo-900 hover:bg-indigo-50">
+              {c}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Operations({ operations, undo }: { operations: OperationCard[]; undo: Chat["undo"] }) {
+  return operations.map((o) => <OperationRow key={o.id} operation={o} undo={undo} />);
+}
+
+function OperationRow({ operation: o, undo }: { operation: OperationCard; undo: Chat["undo"] }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const undone = o.status === "undone";
+  return (
+    <div className={cn("rounded-lg border px-3 py-2", o.status === "done" ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-slate-50")}>
+      <div className="flex items-center gap-2">
+        {undone ? <Undo2 size={14} className="shrink-0 text-slate-500" /> : <Check size={14} className={cn("shrink-0", o.status === "done" ? "text-emerald-700" : "text-slate-400")} />}
+        <div className="min-w-0 flex-1 break-words">
+          <p className={cn(undone && "text-slate-500 line-through")}>{o.summary}</p>
+          {undone ? (
+            <p className="text-xs text-slate-600">元に戻しました</p>
+          ) : (
+            o.href && (
+              <Link href={o.href} className="text-xs font-semibold text-indigo-700 hover:underline">
+                開く
+              </Link>
+            )
+          )}
+        </div>
+        {o.undoable && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setError(await undo(o.id));
+              setBusy(false);
+            }}
+            className="min-h-10 shrink-0 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium hover:bg-slate-50 disabled:text-slate-400"
+          >
+            {busy ? "戻しています" : "元に戻す"}
+          </button>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="mt-1 text-xs text-red-700">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Orphans({ messages, operations, failed, undo }: { messages: MessageView[]; operations: (OperationCard & { runId: string })[]; failed: Record<string, string>; undo: Chat["undo"] }) {
+  const answered = new Set(messages.filter((m) => m.role === "assistant").map((m) => m.runId));
+  const asked = messages.findLast((m) => m.role === "user");
+  if (!asked?.runId || answered.has(asked.runId) || !failed[asked.runId]) return null;
+  return (
+    <>
+      <Operations operations={operations.filter((o) => o.runId === asked.runId)} undo={undo} />
+      <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">{failed[asked.runId]}</p>
+    </>
+  );
+}
+
+function Working({ run, elapsed, operations, undo, onStop }: { run: ActiveRun; elapsed: number; operations: OperationCard[]; undo: Chat["undo"]; onStop: () => void }) {
+  return (
+    <div className="space-y-2">
+      <Operations operations={operations} undo={undo} />
+      {run.text && <p className="whitespace-pre-wrap break-words">{run.text}</p>}
+      <div className="flex items-center gap-2 text-xs text-slate-600">
+        <span aria-hidden className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-indigo-500" />
+        <span className="min-w-0 flex-1 truncate">{run.stopping ? "止めています" : (run.steps.at(-1) ?? "考えています")}</span>
+        <span aria-hidden className="tabular-nums">{elapsed} 秒</span>
+        <button type="button" onClick={onStop} disabled={run.stopping || !run.runId} className="min-h-9 rounded-lg border border-slate-300 px-3 font-medium text-slate-700 hover:bg-slate-50 disabled:text-slate-400">
+          やめる
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Exhausted({ budget }: { budget: BudgetView }) {
+  const [, month, day] = budget.resetsOn.split("-").map(Number);
+  return (
+    <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">
+      <p className="font-bold">今月の分を使い切りました</p>
+      <p>
+        {month} 月 {day} 日から、また頼めます。画面のボタンや検索は、今までどおり使えます。済んだ変更は「記録」から戻せます。
+      </p>
+    </div>
+  );
+}
+
+function Records({ undo }: { undo: Chat["undo"] }) {
+  const [rows, setRows] = useState<OperationCard[] | null>(null);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/fitan/thread?records=1")
+      .then((r) => (r.ok ? (r.json() as Promise<{ operations: OperationCard[] }>) : Promise.reject(new Error(String(r.status)))))
+      .then(
+        (b) => alive && setRows(b.operations),
+        () => alive && setError(true),
+      );
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const undoHere = async (id: string) => {
+    const failure = await undo(id);
+    if (!failure) setRows((r) => r && r.map((o) => (o.id === id ? { ...o, status: "undone", undoable: false } : o)));
+    return failure;
+  };
+  return (
+    <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-3 py-3 text-sm">
+      <p className="text-xs text-slate-600">ふぃたんがした変更です。7 日以内なら戻せます。</p>
+      {error && <p className="text-red-700">記録を読めませんでした</p>}
+      {rows === null && !error && <p className="text-slate-500">読んでいます</p>}
+      {rows?.length === 0 && <p className="text-slate-500">まだありません</p>}
+      {rows?.map((o) => (
+        <div key={o.id}>
+          <p className="mb-0.5 text-xs text-slate-500">
+            {new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(o.createdAt))}
+          </p>
+          <OperationRow operation={o} undo={undoHere} />
+        </div>
+      ))}
+    </div>
+  );
+}

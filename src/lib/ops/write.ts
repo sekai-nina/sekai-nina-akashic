@@ -1,0 +1,311 @@
+import * as z from "zod";
+import { DossierKind, Prisma, type DossierItem } from "@prisma/client";
+import { withSession, type TransactionClient } from "@/lib/db";
+import { canEditDossier, canManageDossier } from "@/lib/auth/dossier-permissions";
+import { isAboveClearance } from "@/lib/classification";
+import { ClipInputError } from "@/lib/clips/errors";
+import { createClip, createMessageClip } from "@/lib/domain/clips";
+import { nextSortOrder } from "@/lib/domain/dossiers";
+import { MAX_CHANGES_PER_RUN } from "@/lib/fitan/config";
+import { locateExcerpt } from "@/lib/meetgreet/excerpt";
+import { defineOp, ID, OpError, type OpUser, type WriteContext } from "./define";
+import { dossierWhere } from "./read";
+
+/**
+ * すぐ戻せる変更 (docs/fitan-pane-design.md の ②)。
+ *
+ * どれも `toAiUser` で上限を下げた「頼んだ人」で動く。企画の持ち主・共有設定の判定は、画面と同じ `canEditDossier`。
+ * 「元に戻す」は、あとで変わっていないことを同じトランザクションで確かめてから戻す。
+ */
+
+const WRITERS = ["admin", "member"] as const;
+const ASSET_IDS = z.array(ID).min(1).max(100).transform((ids) => [...new Set(ids)]);
+
+const ACCESS = { id: true, title: true, ownerId: true, classification: true, viewMode: true, editMode: true, kind: true } as const;
+
+/** 書き換えてよい企画か。見えない・クリップの置き場・編集できない企画は断る */
+async function editableDossier(tx: TransactionClient, user: OpUser, id: string) {
+  const d = await tx.dossier.findFirst({ where: { ...dossierWhere(user), id }, select: ACCESS });
+  if (!d) throw new OpError("その企画は見つからないか、ここでは変えられません");
+  if (!canEditDossier(user, d)) throw new OpError(`企画「${d.title}」を変える権限がありません`);
+  return d;
+}
+
+/** 渡された ID は、この会話でサーバーが見せたものだけ */
+function assertSeen(ctx: WriteContext, assetIds: string[]) {
+  const unknown = assetIds.filter((id) => !ctx.seen.assets.has(id));
+  if (unknown.length) throw new OpError(`この会話で見ていない素材です: ${unknown.slice(0, 5).join(", ")}。先に探すか読んでください`);
+}
+
+async function visibleAssets(tx: TransactionClient, assetIds: string[]) {
+  const assets = await tx.asset.findMany({ where: { id: { in: assetIds } }, select: { id: true, title: true, classification: true } });
+  if (assets.length !== assetIds.length) throw new OpError("見つからないか、ここでは使えない素材が混ざっています");
+  const byId = new Map(assets.map((a) => [a.id, a]));
+  return assetIds.map((id) => byId.get(id)!);
+}
+
+async function insertAssets(
+  tx: TransactionClient,
+  user: OpUser,
+  dossier: { id: string; title: string; classification: string },
+  assets: Awaited<ReturnType<typeof visibleAssets>>,
+) {
+  if (assets.some((a) => isAboveClearance(a.classification, dossier.classification))) {
+    throw new OpError(`企画「${dossier.title}」より機密が上の素材が混ざっているので入れられません`);
+  }
+  const sortOrder = await nextSortOrder(tx, dossier.id);
+  const rows = await tx.dossierItem.createManyAndReturn({
+    data: assets.map((a, n) => ({ dossierId: dossier.id, kind: "asset_ref" as const, assetId: a.id, caption: a.title, createdById: user.id, sortOrder: sortOrder + n })),
+    select: { id: true, assetId: true, caption: true },
+  });
+  return rows;
+}
+
+const AddedItems = z.array(z.object({ id: z.string(), assetId: z.string().nullable(), caption: z.string() }));
+
+/** 入れた行を、そのままなら消す。人が抜粋・メモを足していたら消さない */
+async function deleteAddedItems(tx: TransactionClient, dossierId: string, items: z.infer<typeof AddedItems>) {
+  const now = await tx.dossierItem.findMany({ where: { id: { in: items.map((i) => i.id) } } });
+  const saved = new Map(items.map((i) => [i.id, i]));
+  const changed = now.filter((r) => {
+    const s = saved.get(r.id)!;
+    return r.dossierId !== dossierId || r.assetId !== s.assetId || r.caption !== s.caption || r.note !== "" || r.excerpt !== "" || r.clipGroupId !== null;
+  });
+  if (changed.length) throw new OpError(`入れたあとで ${changed.length} 件が書き換えられているので戻せません。画面で確かめてください`);
+  await tx.dossierItem.deleteMany({ where: { id: { in: now.map((r) => r.id) }, dossierId } });
+}
+
+/** 企画の行を握る。戻している間に、ほかの人が素材を足せないようにする */
+async function lockDossier(tx: TransactionClient, id: string) {
+  await tx.$queryRaw`SELECT id FROM "Dossier" WHERE id = ${id} FOR UPDATE`;
+}
+
+const href = (dossierId: string) => `/studio/${dossierId}`;
+
+export const createDossierOp = defineOp({
+  name: "dossier.create",
+  tool: "create_dossier",
+  label: "企画を作る",
+  risk: "undoable",
+  roles: WRITERS,
+  intents: ["create"],
+  step: "企画を作っています",
+  description:
+    "新しい企画を作る。assetIds を渡すと、作ってそのまま素材も入れる。頼んだ人が「新しい企画を作って」と言ったときだけ使う。" +
+    "似た題名の企画が無いか、先に list_dossiers で確かめる。",
+  input: z.object({ title: z.string().trim().min(1).max(80), assetIds: ASSET_IDS.optional() }),
+  count: (i) => Math.max(1, i.assetIds?.length ?? 0),
+  async run(ctx, i) {
+    const ids = i.assetIds ?? [];
+    assertSeen(ctx, ids);
+    const d = await withSession(ctx.user, async (tx) => {
+      const assets = ids.length ? await visibleAssets(tx, ids) : [];
+      // 画面の「新しい企画」と同じ既定 (自分だけ・internal)
+      const dossier = await tx.dossier.create({
+        data: { ownerId: ctx.user.id, title: i.title, classification: ctx.user.clearance === "public" ? "public" : "internal" },
+        select: ACCESS,
+      });
+      const items = assets.length ? await insertAssets(tx, ctx.user, dossier, assets) : [];
+      await ctx.record(tx, {
+        summary: items.length ? `企画「${dossier.title}」を作って ${items.length} 件入れました` : `企画「${dossier.title}」を作りました`,
+        href: href(dossier.id),
+        count: Math.max(1, items.length),
+        after: { dossierId: dossier.id, title: dossier.title, items },
+      });
+      await audit(tx, ctx, "dossier.create", "Dossier", dossier.id, { title: dossier.title, assetIds: ids });
+      return dossier;
+    });
+    ctx.seen.dossiers.set(d.id, { title: d.title });
+    return { ok: true, dossierId: d.id, title: d.title, added: ids.length };
+  },
+  async undo(tx, user, saved) {
+    const s = z.object({ dossierId: z.string(), title: z.string(), items: AddedItems }).parse(saved.after);
+    await lockDossier(tx, s.dossierId);
+    const d = await tx.dossier.findUnique({
+      where: { id: s.dossierId },
+      select: {
+        ...ACCESS, summary: true, articleTemplate: true,
+        items: { select: { id: true } },
+        _count: { select: { placeCandidates: true, articles: true, watchNotes: true } },
+        meetGreet: { select: { id: true } },
+        live: { select: { id: true } },
+      },
+    });
+    if (!d) throw new OpError("この企画はもうありません");
+    if (!canManageDossier(user, d)) throw new OpError("この企画を消す権限がありません");
+    const mine = new Set(s.items.map((x) => x.id));
+    const touched =
+      d.title !== s.title || d.summary !== "" || d.viewMode !== "private" || d.editMode !== "private" || d.articleTemplate !== null ||
+      d.items.some((x) => !mine.has(x.id)) || d._count.placeCandidates + d._count.articles + d._count.watchNotes > 0 || !!d.meetGreet || !!d.live;
+    if (touched) throw new OpError("作ったあとで企画の中身が変わっているので戻せません。消すときは企画の画面から消してください");
+    if (s.items.length) await deleteAddedItems(tx, s.dossierId, s.items);
+    await tx.dossier.delete({ where: { id: s.dossierId } });
+  },
+});
+
+export const addAssetsOp = defineOp({
+  name: "dossier.addAssets",
+  tool: "add_to_dossier",
+  label: "企画に素材を入れる",
+  risk: "undoable",
+  roles: WRITERS,
+  intents: ["add"],
+  step: "企画に入れています",
+  description:
+    "今ある企画に素材を入れる。頼んだ人が「入れて」「足して」と言ったときだけ使う。すでに入っているものは飛ばす。" +
+    "どの企画か 1 つに決められないときは、入れずに候補を出して聞く。",
+  input: z.object({ dossierId: ID, assetIds: ASSET_IDS }),
+  count: (i) => i.assetIds.length,
+  async run(ctx, i) {
+    assertSeen(ctx, i.assetIds);
+    return withSession(ctx.user, async (tx) => {
+      const dossier = await editableDossier(tx, ctx.user, i.dossierId);
+      const assets = await visibleAssets(tx, i.assetIds);
+      const already = await tx.dossierItem.findMany({
+        where: { dossierId: dossier.id, assetId: { in: i.assetIds }, excerpt: "" },
+        select: { assetId: true },
+      });
+      const has = new Set(already.map((x) => x.assetId));
+      const fresh = assets.filter((a) => !has.has(a.id));
+      if (fresh.length === 0) return { ok: true, added: 0, alreadyIn: has.size, title: dossier.title };
+      const items = await insertAssets(tx, ctx.user, dossier, fresh);
+      await ctx.record(tx, {
+        summary: `企画「${dossier.title}」に ${items.length} 件入れました`,
+        href: href(dossier.id),
+        count: items.length,
+        after: { dossierId: dossier.id, items },
+      });
+      await audit(tx, ctx, "dossier.item.add", "Dossier", dossier.id, { assetIds: fresh.map((a) => a.id) });
+      return { ok: true, added: items.length, alreadyIn: has.size, title: dossier.title };
+    });
+  },
+  async undo(tx, user, saved) {
+    const s = z.object({ dossierId: z.string(), items: AddedItems }).parse(saved.after);
+    await lockDossier(tx, s.dossierId);
+    await assertStillEditable(tx, user, s.dossierId);
+    await deleteAddedItems(tx, s.dossierId, s.items);
+  },
+});
+
+export const removeAssetsOp = defineOp({
+  name: "dossier.removeAssets",
+  tool: "remove_from_dossier",
+  label: "企画から素材を外す",
+  risk: "undoable",
+  roles: WRITERS,
+  intents: ["remove"],
+  step: "企画から外しています",
+  description:
+    "企画から素材を外す (素材そのものは消えない)。頼んだ人が「外して」と言ったときだけ使う。同じ素材の抜粋が複数入っていれば、まとめて外れる。",
+  input: z.object({ dossierId: ID, assetIds: ASSET_IDS }),
+  count: (i) => i.assetIds.length,
+  async run(ctx, i) {
+    assertSeen(ctx, i.assetIds);
+    return withSession(ctx.user, async (tx) => {
+      const dossier = await editableDossier(tx, ctx.user, i.dossierId);
+      await visibleAssets(tx, i.assetIds);
+      const rows = await tx.dossierItem.findMany({ where: { dossierId: dossier.id, assetId: { in: i.assetIds } }, orderBy: { sortOrder: "asc" } });
+      if (rows.length === 0) return { ok: true, removed: 0, title: dossier.title };
+      if (rows.length > MAX_CHANGES_PER_RUN) throw new OpError(`抜粋を合わせて ${rows.length} 件あるので、一度に外せません (${MAX_CHANGES_PER_RUN} 件まで)`);
+      await tx.dossierItem.deleteMany({ where: { id: { in: rows.map((r) => r.id) }, dossierId: dossier.id } });
+      await ctx.record(tx, {
+        summary: `企画「${dossier.title}」から ${rows.length} 件外しました`,
+        href: href(dossier.id),
+        count: rows.length,
+        before: { rows },
+        after: { dossierId: dossier.id, itemIds: rows.map((r) => r.id) },
+      });
+      await audit(tx, ctx, "dossier.asset.remove", "Dossier", dossier.id, { assetIds: i.assetIds, count: rows.length });
+      return { ok: true, removed: rows.length, title: dossier.title };
+    });
+  },
+  async undo(tx, user, saved) {
+    const { dossierId } = z.object({ dossierId: z.string() }).parse(saved.after);
+    const rows = (saved.before as { rows: DossierItem[] }).rows;
+    await lockDossier(tx, dossierId);
+    await assertStillEditable(tx, user, dossierId);
+    const assetIds = [...new Set(rows.flatMap((r) => (r.assetId ? [r.assetId] : [])))];
+    const [assets, back, creators] = await Promise.all([
+      tx.asset.count({ where: { id: { in: assetIds } } }),
+      tx.dossierItem.count({ where: { dossierId, assetId: { in: assetIds } } }),
+      tx.user.findMany({ where: { id: { in: rows.flatMap((r) => (r.createdById ? [r.createdById] : [])) } }, select: { id: true } }),
+    ]);
+    if (assets !== assetIds.length) throw new OpError("外した素材がもう無いか、見られなくなっているので戻せません");
+    if (back > 0) throw new OpError("外したあとで同じ素材が入れ直されているので戻せません");
+    const known = new Set(creators.map((u) => u.id));
+    await tx.dossierItem.createMany({
+      data: rows.map((r): Prisma.DossierItemCreateManyInput => ({ ...r, createdAt: new Date(r.createdAt), updatedAt: new Date(r.updatedAt), createdById: r.createdById && known.has(r.createdById) ? r.createdById : null })),
+    });
+  },
+});
+
+export const createClipOp = defineOp({
+  name: "clip.create",
+  tool: "create_clip",
+  label: "クリップする",
+  risk: "undoable",
+  roles: WRITERS,
+  intents: ["clip"],
+  step: "クリップしています",
+  description:
+    "素材をクリップに入れる (あとで企画に振り分けるための置き場)。頼んだ人が「クリップして」と言ったときだけ使う。" +
+    "2 件以上は 1 つのクリップにまとまる。note は頼んだ人が言ったメモだけを書く (無ければ書かない)。" +
+    "quote は素材 1 件の本文の一部をそのまま抜くときだけ書く。",
+  input: z.object({ assetIds: ASSET_IDS, note: z.string().trim().max(1_000).optional(), quote: z.string().trim().max(2_000).optional() }),
+  count: (i) => i.assetIds.length,
+  async run(ctx, i) {
+    assertSeen(ctx, i.assetIds);
+    const auditMetadata = { via: "fitan", operationId: ctx.operationId };
+    if (i.quote) {
+      if (i.assetIds.length !== 1) throw new OpError("抜き出しは素材 1 件ずつです");
+      const texts = await withSession(ctx.user, (tx) => tx.assetText.findMany({ where: { assetId: i.assetIds[0] }, select: { content: true } }));
+      if (!texts.some((t) => locateExcerpt(t.content, i.quote!))) throw new OpError("その文は素材の本文にありません。本文のとおりに書いてください");
+    }
+    try {
+      const ids = i.quote
+        ? [(await createClip(ctx.user, { assetId: i.assetIds[0], note: i.note, excerpt: i.quote, auditMetadata })).id]
+        : (await createMessageClip(ctx.user, { assetIds: i.assetIds, note: i.note, auditMetadata })).ids;
+      await withSession(ctx.user, async (tx) => {
+        const rows = await tx.dossierItem.findMany({ where: { id: { in: ids } }, select: CLIP_ROW });
+        const title = ctx.seen.assets.get(i.assetIds[0])?.title ?? "";
+        await ctx.record(tx, {
+          summary: ids.length > 1 ? `${ids.length} 件を 1 つのクリップにしました` : `「${title}」をクリップしました`,
+          href: "/clips",
+          count: ids.length,
+          after: { rows },
+        });
+      });
+      return { ok: true, clipped: ids.length };
+    } catch (e) {
+      if (e instanceof ClipInputError) throw new OpError(e.message);
+      throw e;
+    }
+  },
+  async undo(tx, user, saved) {
+    const rows = (saved.after as { rows: ClipRow[] }).rows;
+    const pool = await tx.dossier.findFirst({ where: { kind: DossierKind.clips }, select: ACCESS });
+    if (!pool || !canEditDossier(user, pool)) throw new OpError("クリップを消す権限がありません");
+    const now = await tx.dossierItem.findMany({ where: { id: { in: rows.map((r) => r.id) } }, select: CLIP_ROW });
+    const byId = new Map(now.map((r) => [r.id, r]));
+    const same = (a: ClipRow, b: ClipRow | undefined) => !b || CLIP_KEYS.every((k) => a[k] === b[k]);
+    if (!rows.every((r) => same(r, byId.get(r.id)))) throw new OpError("クリップしたあとで動かしたか書き換えているので戻せません");
+    await tx.dossierItem.deleteMany({ where: { id: { in: now.map((r) => r.id) }, dossierId: pool.id } });
+  },
+});
+
+const CLIP_ROW = { id: true, dossierId: true, assetId: true, note: true, excerpt: true, caption: true, clipGroupId: true } as const;
+const CLIP_KEYS = Object.keys(CLIP_ROW) as (keyof typeof CLIP_ROW)[];
+type ClipRow = Prisma.DossierItemGetPayload<{ select: typeof CLIP_ROW }>;
+
+async function assertStillEditable(tx: TransactionClient, user: OpUser, id: string) {
+  const d = await tx.dossier.findUnique({ where: { id }, select: ACCESS });
+  if (!d) throw new OpError("この企画はもうありません");
+  if (!canEditDossier(user, d)) throw new OpError("この企画を変える権限がありません");
+}
+
+/** 今までどおり本人の操作として残し、ふぃたん経由の印と操作の番号を足す */
+async function audit(tx: TransactionClient, ctx: WriteContext, action: string, targetType: string, targetId: string, metadata: object) {
+  await tx.auditLog.create({
+    data: { actorId: ctx.user.id, action, targetType, targetId, metadata: { ...metadata, via: "fitan", operationId: ctx.operationId } },
+  });
+}

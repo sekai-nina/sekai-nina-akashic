@@ -22,6 +22,7 @@ const ROUTER_REFRESH_ALLOWED: Record<string, string> = {
   "src/app/(main)/dossiers/[id]/external-image-form.tsx": "fetch で API を叩いた後",
   "src/app/(main)/assets/new/page.tsx": "fetch で API を叩いた後",
   "src/components/quick-upload-form.tsx": "fetch で API を叩いた後",
+  "src/components/fitan/use-chat.ts": "fetch で API を叩いた後 (ふぃたんの変更・元に戻す。変わったときだけ)",
   "src/components/workflow/sketch-step.tsx": "fetch で API を叩いた後 (参照画像の削除)",
   "src/components/workflow/ref-upload.tsx": "fetch で API を叩いた後",
   "src/app/(main)/articles/[shortId]/article-dossier.tsx": "企画が既にあったとき Action は描き直しを返さない",
