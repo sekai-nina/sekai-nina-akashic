@@ -744,7 +744,7 @@ function Working({ run, elapsed, operations, undo, act, onStop }: { run: ActiveR
       <Operations operations={operations} undo={undo} act={act} />
       {run.text && <p className="whitespace-pre-wrap break-words">{run.text}</p>}
       <div className="flex items-center gap-2 text-xs text-slate-600">
-        <FitanFace className="h-6 w-6 animate-pulse motion-reduce:animate-none" />
+        <FitanFace className="animate-pulse motion-reduce:animate-none" />
         <span className="line-clamp-2 min-w-0 flex-1 break-words">{run.stopping ? "止めています" : (run.steps.at(-1) ?? "考えています")}</span>
         <span aria-hidden className="tabular-nums">{elapsed} 秒</span>
         <button type="button" onClick={onStop} disabled={run.stopping || !run.runId} className="min-h-9 rounded-lg border border-slate-300 px-3 font-medium text-slate-700 hover:bg-slate-50 disabled:text-slate-400">
