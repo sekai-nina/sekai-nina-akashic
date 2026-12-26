@@ -21,5 +21,8 @@ export function refreshAfter(ops: Iterable<string>): void {
     revalidatePath("/articles", "layout");
     revalidatePath("/studio", "layout");
   }
+  if (kinds.has("discovery")) revalidatePath("/discoveries");
+  if (kinds.has("announcement")) revalidatePath("/announcements", "layout");
+  if (kinds.has("anniversary")) revalidatePath("/anniversaries", "layout");
   if (kinds.has("dictionary")) revalidatePath("/dictionary", "layout");
 }

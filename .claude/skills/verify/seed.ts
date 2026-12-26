@@ -139,6 +139,29 @@ async function main() {
   });
   await db.dictionaryExample.create({ data: { entryId: "word1", assetId: "mihonblog1", text: "見本の使用例", at: day(16) } });
   await db.wordCandidate.create({ data: { term: "ほわほわココア", pattern: "ほわほわココア", kind: "phrase", score: 5, count: 4, docCount: 3, otherCount: 0, otherMembers: 0, monthly: { "2026-11": 4 }, computedAt: day(20) } });
+  // 今日の発見: 確認待ち 1・確定済み 1。お知らせ: 下書き 1・公開中 1。記念日 2
+  await db.entity.create({ data: { id: "taghakken", type: "tag", canonicalName: "今日の発見", normalizedName: "今日の発見" } });
+  await db.assetEntity.createMany({ data: ["mihonblog1", "mihonblog2"].map((assetId) => ({ assetId, entityId: "taghakken" })) });
+  await db.discovery.createMany({
+    data: [
+      { assetId: "mihonblog1", position: 0, heading: "プリンにきなこをかけるとわらび餅", excerpt: "きょうの発見は、プリンにきなこをかけるとわらび餅になることです。", isFood: true, ingredients: ["プリン", "きなこ"], result: "わらび餅", confidence: "certain" },
+      { assetId: "mihonblog1", position: 1, heading: "帽子は赤が似合う", excerpt: "帽子は赤がいちばん似合うかもしれません。", isFood: false, ingredients: [], confidence: "maybe" },
+      { assetId: "mihonblog2", position: 0, heading: "ココアに塩", excerpt: "ココアに塩を入れるとおいしいらしいです。", isFood: true, ingredients: ["ココア", "塩"], confidence: "hearsay", reviewedAt: day(18) },
+    ],
+  });
+  await db.discoveryFood.createMany({ data: [{ name: "プリン", category: "sweet" }, { name: "ココア", category: "drink" }, { name: "塩", category: "seasoning" }] });
+  await db.announcement.createMany({
+    data: [
+      { id: "oshirase1", title: "見本のお知らせ (下書き)", body: "見本の本文です。", kind: "info" },
+      { id: "oshirase2", title: "見本のお知らせ (公開中)", body: "公開中の本文です。", kind: "feature", publishedAt: day(18) },
+    ],
+  });
+  await db.anniversary.createMany({
+    data: [
+      { id: "kinenbi1", date: "2024-11-16", title: "見本の帽子の日", description: "はじめて赤い帽子をもらった日。", assetId: "mihonblog1", classification: "internal" },
+      { id: "kinenbi2", date: "2025-11-17", title: "見本の散歩の日", classification: "internal" },
+    ],
+  });
   await db.$disconnect();
 }
 

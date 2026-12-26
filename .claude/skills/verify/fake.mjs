@@ -108,6 +108,23 @@ function reply(m) {
     }
     return { text: "しました。" };
   }
+  // サイトに出すもの
+  const viewing = (key) => text.match(new RegExp(`"${key}":\\{"id":"([^"]+)"`))?.[1];
+  const blog = viewing("viewingAsset");
+  if (/サイトを/.test(ask)) return { tools: [["prepare_site_rebuild", {}]] };
+  if (/発見/.test(ask) && blog) {
+    const action = /取り消/.test(ask) ? "restore" : /棄却/.test(ask) ? "reject" : "confirm";
+    return { tools: [["prepare_discovery_review", { assetId: blog, action, ...(/直/.test(ask) ? { changes: [{ index: 1, ingredients: ["プリン", "黒蜜"] }, { index: 2, remove: true }] } : {}) }]] };
+  }
+  if (/乳製品/.test(ask)) return { tools: [["prepare_food_change", { name: "プリン", category: "dairy" }]] };
+  const news = viewing("viewingAnnouncement");
+  if (/お知らせ/.test(ask) && !news) return { tools: [["save_announcement", { title: "見本の新しいお知らせ", kind: "feature" }]] };
+  if (news && /公開/.test(ask)) return { tools: [["prepare_announcement_publish", { id: news, publish: !/非公開/.test(ask) }]] };
+  if (news && /消して/.test(ask)) return { tools: [["prepare_announcement_delete", { id: news }]] };
+  if (news) return { tools: [["save_announcement", { id: news, body: "ふぃたんが直した見本の本文です。" }]] };
+  const kinenbi = viewing("viewingAnniversary");
+  if (kinenbi && /消して/.test(ask)) return { tools: [["prepare_anniversary_delete", { id: kinenbi }]] };
+  if (/記念日/.test(ask)) return { tools: [["prepare_anniversary", kinenbi ? { id: kinenbi, date: "2024-11-17" } : { date: "2026-11-16", title: "見本の計測の日" }]] };
   // 企画そのものへの頼み。作業台と素材の整理のどちらでも
   const kikaku = /企画/.test(ask) && text.match(/\bkikaku_\w+/)?.[0];
   if (kikaku && /題名/.test(ask)) return { tools: [["edit_dossier", { dossierId: kikaku, title: "見本の新しい企画名" }]] };

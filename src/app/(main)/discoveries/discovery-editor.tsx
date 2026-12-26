@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Ban, ExternalLink, Plus, Trash2 } from "lucide-react";
 import type { DiscoveryConfidenceValue as Confidence } from "@/lib/discoveries/core";
 import { DISCOVERY_CONFIDENCE_LABELS } from "@/lib/utils";
+import { fitanActions } from "@/components/fitan/store";
 import { rejectBlogAction, saveBlogAction } from "./actions";
 
 const inputCls =
@@ -47,6 +48,21 @@ function splitNames(s: string): string[] {
   return [...new Set(s.split(/[、,，+＋・]/).map((x) => x.trim()).filter(Boolean))];
 }
 
+const toDrafts = (rows: EditorBlog["discoveries"]): Draft[] =>
+  rows.map((d, i) => ({
+    uid: i,
+    no: d.no,
+    heading: d.heading,
+    excerpt: d.excerpt,
+    isFood: d.isFood,
+    ingredients: d.ingredients.join("、"),
+    result: d.result ?? "",
+    confidence: d.confidence,
+  }));
+
+/** 足した発見の uid。元の発見の並び順の番号とぶつけない */
+const FIRST_NEW_UID = 1_000;
+
 /** 画面を開いてすぐの ⌘↵ は受け付けない (前のブログで押した・押しっぱなしのキーで次のブログを確定しない) */
 const KEY_GUARD_MS = 800;
 
@@ -56,26 +72,29 @@ const KEY_GUARD_MS = 800;
  * 確認待ちでは保存すると次のブログに切り替わる (呼び出し側が key に assetId を渡して状態を作り直す)
  */
 export function DiscoveryEditor({ blog, mode, canEdit }: { blog: EditorBlog; mode: "review" | "edit"; canEdit: boolean }) {
-  const [items, setItems] = useState<Draft[]>(() =>
-    blog.discoveries.map((d, i) => ({
-      uid: i,
-      no: d.no,
-      heading: d.heading,
-      excerpt: d.excerpt,
-      isFood: d.isFood,
-      ingredients: d.ingredients.join("、"),
-      result: d.result ?? "",
-      confidence: d.confidence,
-    })),
-  );
+  const [items, setItems] = useState<Draft[]>(() => toDrafts(blog.discoveries));
+  // ふぃたんが直したら、欄も新しい中身にする (古い欄のまま保存すると、直しが消える)。番号だけのずれでは書きかけを消さない
+  const server = JSON.stringify(blog.discoveries.map((d) => ({ ...d, no: 0 })));
+  const [shown, setShown] = useState(server);
+  if (server !== shown) {
+    setShown(server);
+    setItems(toDrafts(blog.discoveries));
+  }
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
   const mountedAt = useRef(0);
-  const nextUid = useRef(blog.discoveries.length);
+  const root = useRef<HTMLDivElement>(null);
+  const nextUid = useRef(FIRST_NEW_UID);
   useEffect(() => {
     mountedAt.current = performance.now();
   }, []);
+
+  // ふぃたんに「このブログ」と頼めるようにする
+  useEffect(() => {
+    fitanActions.openDiscoveryBlog(blog.assetId);
+    return () => fitanActions.openDiscoveryBlog(null);
+  }, [blog.assetId]);
 
   const update = (i: number, patch: Partial<Draft>) =>
     setItems((prev) => prev.map((d, j) => (j === i ? { ...d, ...patch } : d)));
@@ -116,7 +135,9 @@ export function DiscoveryEditor({ blog, mode, canEdit }: { blog: EditorBlog; mod
   useEffect(() => {
     if (!canEdit) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
+      if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || e.defaultPrevented) return;
+      // ふぃたんのペーンなど、ほかの欄で押した ⌘↵ では確定しない
+      if (e.target !== document.body && !root.current?.contains(e.target as Node)) return;
       if (e.repeat || e.isComposing || pending || performance.now() - mountedAt.current < KEY_GUARD_MS) {
         e.preventDefault();
         return;
@@ -129,7 +150,7 @@ export function DiscoveryEditor({ blog, mode, canEdit }: { blog: EditorBlog; mod
   });
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <div ref={root} className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <section className="rounded-lg border border-slate-200 bg-white p-4 min-w-0">
         <div className="text-xs text-slate-500">{blog.date}</div>
         <h2 className="font-bold text-slate-900 mt-0.5">{blog.title}</h2>

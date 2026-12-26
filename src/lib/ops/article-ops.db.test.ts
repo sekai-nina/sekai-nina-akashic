@@ -207,7 +207,7 @@ describe.skipIf(!ADMIN_URL)("記事まわりの操作 (ローカル DB)", () => 
 
   it("member には、公開に関わる道具を見せない", async () => {
     const { offered } = await f.ask("こんにちは", [say("はい")], { user: MEMBER });
-    expect(offered[0].filter((t) => /review|tweet|remove_article/.test(t))).toEqual([]);
+    expect(offered[0].filter((t) => /article_review|tweet|remove_article/.test(t))).toEqual([]);
     expect(offered[0]).toContain("add_article_sources");
   });
 });

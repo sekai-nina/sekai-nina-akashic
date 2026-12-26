@@ -3,20 +3,25 @@ import { selectedLines } from "@/lib/fitan/proposal";
 import type { Viewing } from "@/lib/fitan/types";
 import type { StudioLink } from "./store";
 
+/** 今日の発見の画面で開いているブログ */
+export const DISCOVERY_BLOG = "このブログの発見";
+
 /** 一覧や別の機能のページで、ID ではない所 */
 const NOT_ID = new Set(["new", "push", "tweets"]);
 
-const DETAIL: { path: RegExp; kind: "asset" | "dossier" | "article" | "entity" | "word" | "place"; label: string }[] = [
+const DETAIL: { path: RegExp; kind: "asset" | "dossier" | "article" | "entity" | "word" | "place" | "announcement" | "anniversary"; label: string }[] = [
   { path: /^\/(?:assets|video-scenes)\/([\w-]+)/, kind: "asset", label: "このアセット" },
   { path: /^\/studio\/([\w-]+)/, kind: "dossier", label: "この企画" },
   { path: /^\/articles\/([\w-]+)/, kind: "article", label: "この記事" },
   { path: /^\/entities\/([\w-]+)/, kind: "entity", label: "この項目" },
   { path: /^\/dictionary\/([\w-]+)/, kind: "word", label: "この言葉" },
   { path: /^\/places\/([\w-]+)/, kind: "place", label: "この聖地" },
+  { path: /^\/announcements\/([\w-]+)/, kind: "announcement", label: "このお知らせ" },
+  { path: /^\/anniversaries\/([\w-]+)/, kind: "anniversary", label: "この記念日" },
 ];
 
 /** いま見ているもの。渡すのは種類と ID だけ (中身はサーバーが権限を見て読み直す)。label が空なら画面の名前だけを渡す */
-export function viewingOf(pathname: string, selected: readonly string[], studio: StudioLink | null = null, clips: readonly string[] = []): { viewing: Viewing; label: string } {
+export function viewingOf(pathname: string, selected: readonly string[], studio: StudioLink | null = null, clips: readonly string[] = [], discoveryBlog: string | null = null): { viewing: Viewing; label: string } {
   if (selected.length > 0) return { viewing: { kind: "assets", ids: [...selected] }, label: `選んだ素材 ${selected.length} 件` };
   if (clips.length > 0 && pathname === "/clips") {
     const n = clips.length;
@@ -24,6 +29,8 @@ export function viewingOf(pathname: string, selected: readonly string[], studio:
       ? { viewing: { kind: "clips", ids: clips.slice(0, MAX_SELECTED), total: n }, label: `選んだクリップ ${n} 件のうち ${MAX_SELECTED} 件` }
       : { viewing: { kind: "clips", ids: [...clips] }, label: `選んだクリップ ${n} 件` };
   }
+  // 今日の発見の確認は、URL に出ないブログが開いていることがある
+  if (discoveryBlog && pathname === "/discoveries") return { viewing: { kind: "asset", id: discoveryBlog }, label: DISCOVERY_BLOG };
   // 作業台の本文を開いているときだけ、保存前の本文も渡す (送る直前に読み直す)
   if (studio && pathname === `/studio/${studio.dossierId}` && studio.body.length <= MAX_BODY_CHARS) {
     const { dossierId, articleId, body, selection } = studio;

@@ -83,7 +83,9 @@ export default async function AnnouncementDetailPage({ params }: { params: Promi
       {canEdit && (
         <>
           <h2 className="text-lg font-semibold text-slate-900 mb-3">編集</h2>
+          {/* ふぃたんが直したら、欄も新しい中身で作り直す */}
           <AnnouncementForm
+            key={row.updatedAt.toISOString()}
             action={updateAnnouncementAction.bind(null, row.id)}
             initial={{
               title: row.title,

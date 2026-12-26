@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { TIERS, canUseFitan, toAiUser } from "./config";
 import { MONTHLY_LIMIT_USD, RUN_LIMIT_MICRO_USD, callCostMicroUsd, monthlyLimitMicroUsd, worstCallCostMicroUsd } from "./cost";
+import { tokenBound } from "./agent";
 import { aboutPlace, allowedIntents, isAbout, intentsForWriting, intentsOf, isWriting, namesOperation, webWish } from "./intents";
 import { monthKey, nextMonthStart, toBudgetView } from "./ledger";
 import { NOT_YET, STUDIO_PROMPT, SYSTEM_PROMPT, buildTools, buildUserTurn } from "./prompt";
@@ -145,6 +146,24 @@ describe("頼みの言葉", () => {
     for (const t of ["この写真、坂井新奈は出ていないにして", "この動画を文字起こしして", "この写真を限定にして"]) expect([isWriting(t), namesOperation(t)], t).toEqual([false, true]);
     expect([isAbout("asset", "これを消して", null, "/gallery"), isAbout("asset", "これを消して", null, "/articles/x"), isAbout("asset", "この写真を消して", null, "/articles/x")]).toEqual([true, false, true]);
     for (const t of ["この動画を文字起こしして", "素材の題名を「冬」に変えて", "この写真を消して"]) expect(isWriting(t), t).toBe(false);
+  });
+  it("今日の発見・お知らせ・記念日・サイト", () => {
+    for (const t of ["この発見を確定して", "このブログの発見を棄却して", "この下書きは見送って", "今日の発見を確定", "この発見を確認待ちに戻して", "これで確定でいいよ", "確定していいよ", "確定させて", "この発見は載せないで", "発見なしにして"]) expect(i(t), t).toContain("settle");
+    for (const t of ["確定済みの発見を見せて", "まだ確定しないで", "棄却したブログを見せて", "棄却しないで", "確定した発見はどれ？", "花火を見送っている写真"]) expect(i(t), t).not.toContain("settle");
+    for (const t of ["サイトを更新して", "公開サイトを作り直して", "サイトを再ビルドして", "サイトの更新をお願い"]) expect(i(t), t).toContain("rebuild");
+    for (const t of ["サイトの更新日はいつ？", "サイトを更新しないで", "再ビルドしないで", "サイトの更新はいつ？", "サイトの記事を更新して", "この記事をサイトに出して", "サイトを更新したのはいつ？", "ブログの更新を教えて"]) expect(i(t), t).not.toContain("rebuild");
+    for (const t of ["「チーズ」を乳製品にして", "リンゴをりんごに統合して", "リンゴをりんごにそろえて", "リンゴをりんごにして", "「リンゴ」を「りんご」にまとめて"]) expect(i(t), t).toContain("unify");
+    expect(i("確信度を「かも」にして")).toEqual(["edit"]);
+    // 見るだけの頼みに、変更の許可を付けない
+    for (const t of ["この動画をまとめて見せて", "内容をまとめて教えて", "統合された企画を見せて"]) expect(i(t), t).toEqual([]);
+    expect([i("お知らせを下書きに戻して"), i("お知らせを出して"), i("この日を記念日にして")]).toEqual([["hide"], ["publish"], ["add"]]);
+    expect(i("この写真を企画に入れて、果物の写真も探して")).toEqual(["add"]);
+    expect([isAbout("discovery", "これを確定して", null, "/discoveries"), isAbout("discovery", "これを直して", null, "/search"), isAbout("announcement", "お知らせを直して", null, "/search"), isAbout("anniversary", "記念日を消して", null, "/search"), isAbout("anniversary", "この写真を消して", null, "/search")]).toEqual([true, false, true, true, false]);
+    // 「登録して」でも、聖地のことではない
+    expect([aboutPlace("記念日に登録して", null), aboutPlace("お知らせに登録して", null)]).toEqual([false, false]);
+    // 作業台では、操作の頼みと本文の頼みを分ける
+    for (const t of ["記念日に「初〇〇の日」を 2026-12-27 で足して", "この発見を記念日に登録して", "お知らせの下書きを作って", "「冬の特集」というお知らせを作って", "お知らせを公開して", "今日の発見を確定して", "サイトを更新して", "この記念日を消して", "この発見を確定して", "再ビルドして"]) expect([isWriting(t), namesOperation(t)], t).toEqual([false, true]);
+    for (const t of ["記念日の話も足して", "今日の発見の話を本文に入れて", "記念日のことを 2 行目に足して", "お知らせの話を足して", "記念日に行った店の話を足して", "お知らせを公開した話を書いて", "お知らせに出ていた言葉を直して", "お知らせをもとに見出しを作って", "記念日にもらった花の描写を追加して", "記念日に初めて歌った曲の一文を足して", "記念日を追加した章を短くして", "サイトを更新した話を足して"]) expect(isWriting(t), t).toBe(true);
   });
   it("確認済み・告知・出典", () => {
     for (const t of ["この記事を確認済みにして", "読んだから確認済みにしておいて"]) expect(i(t), t).toEqual(["review"]);
@@ -294,7 +313,9 @@ describe("AI に渡す文", () => {
     expect(buildTools("viewer").map((t) => t.name)).not.toContain("add_to_dossier");
     expect(buildTools("viewer").map((t) => t.name).filter((n) => /push|hide|dictionary|tags/.test(n))).toEqual([]);
     expect(buildTools("member").map((t) => t.name).filter((n) => /push|hide/.test(n))).toEqual([]);
-    expect(buildTools("admin")).toHaveLength(48);
+    expect(buildTools("admin")).toHaveLength(59);
+    // 指示と道具だけで、1 回に送れる量の半分を超えない
+    expect(tokenBound(SYSTEM_PROMPT) + tokenBound(buildTools("admin"))).toBeLessThan(TIERS.light.maxInputBound / 2);
     // 本文を書くときは、公開・辞典・タグ・聖地の道具を渡さない
     expect(buildTools("admin", true)).toHaveLength(14);
     expect(buildTools("admin", true).at(-1)?.name).toBe("propose_edits");

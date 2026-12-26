@@ -9,6 +9,10 @@ import { addLinkOp, deleteDossierOp, editDossierOp, reorderDossierOp, setDossier
 import { addWordOp, deleteWordOp, editPublishedWordOp, editWordOp, publishWordOp, searchWords } from "./dictionary";
 import { deletePlaceOp, editPlaceOp, linkPlaceOp, registerPlaceOp, searchMapOp, searchPlacesOp } from "./places";
 import { listDossiers, readArticle, readAsset, readCaptions, readDossier, searchAssets, searchCaptions } from "./read";
+import { deleteAnnouncementOp, listAnnouncementsOp, publishAnnouncementOp, saveAnnouncementOp } from "./announcements";
+import { deleteAnniversaryOp, listAnniversariesOp, saveAnniversaryOp } from "./anniversaries";
+import { changeFoodOp, listDiscoveriesOp, reviewDiscoveryOp } from "./discoveries";
+import { rebuildSiteOp } from "./site";
 import { addTagsOp, removeTagsOp } from "./tags";
 import { addAssetsOp, createClipOp, createDossierOp, removeAssetsOp } from "./write";
 
@@ -65,6 +69,17 @@ export const OPS: readonly Op[] = [
   removeSourcesOp,
   listTweetsOp,
   changeTweetOp,
+  listDiscoveriesOp,
+  reviewDiscoveryOp,
+  changeFoodOp,
+  listAnnouncementsOp,
+  saveAnnouncementOp,
+  publishAnnouncementOp,
+  deleteAnnouncementOp,
+  listAnniversariesOp,
+  saveAnniversaryOp,
+  deleteAnniversaryOp,
+  rebuildSiteOp,
 ];
 
 export function findOp(name: string): Op | undefined {

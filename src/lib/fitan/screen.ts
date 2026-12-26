@@ -1,6 +1,8 @@
 import { withSession } from "@/lib/db";
 import { accessibleClassifications } from "@/lib/classification";
 import { getEntityById } from "@/lib/domain/entities";
+import { announcementForAi } from "@/lib/ops/announcements";
+import { anniversaryForAi } from "@/lib/ops/anniversaries";
 import { readClips } from "@/lib/ops/clips";
 import { placeForAi } from "@/lib/ops/places";
 import { dossierWhere, noteAsset } from "@/lib/ops/read";
@@ -104,6 +106,14 @@ export async function readScreen(user: OpUser, viewing: Viewing | null): Promise
       const place = await placeForAi(user, seen, viewing.id);
       if (!place) return hidden;
       return { label: `聖地「${place.name}」`, data: { viewingPlace: place }, seen };
+    }
+    case "announcement": {
+      const a = await announcementForAi(viewing.id, seen);
+      return a ? { label: `お知らせ「${a.title}」`, data: { viewingAnnouncement: a }, seen } : hidden;
+    }
+    case "anniversary": {
+      const a = await anniversaryForAi(user, viewing.id, seen);
+      return a ? { label: `記念日「${a.title}」`, data: { viewingAnniversary: a }, seen } : hidden;
     }
     case "entity": {
       const e = await getEntityById(viewing.id, user.clearance);

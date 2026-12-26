@@ -18,7 +18,7 @@ import { useElapsed, useFitanChat, type ActiveRun } from "./use-chat";
 import { ConfirmCard, isConfirmCard, type ActOnCard } from "./confirm-card";
 import { FitanFace } from "./fitan-face";
 import { Proposals } from "./proposals";
-import { freshStudio, viewingOf } from "./viewing";
+import { DISCOVERY_BLOG, freshStudio, viewingOf } from "./viewing";
 
 /**
  * ふぃたんのペーン (docs/fitan-pane-design.md)。
@@ -219,7 +219,7 @@ function Conversation({ chat, pathname, selected, clips, role, elapsed, onCard }
   /** カードの「企画に入れる」で選んだ 1 件。画面で見ているものより先に使う */
   const [picked, setPicked] = useState<{ id: string; title: string } | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const { studio, compose } = useFitan();
+  const { studio, compose, discoveryBlog } = useFitan();
   /** 本文で選んだ所を渡さない (選び直したら、また渡す) */
   const [ignored, setIgnored] = useState<string | null>(null);
   const selectionKey = studio?.selection ? `${studio.selection.from}-${studio.selection.to}` : null;
@@ -227,8 +227,8 @@ function Conversation({ chat, pathname, selected, clips, role, elapsed, onCard }
   const log = useRef<HTMLDivElement>(null);
   const { messages, operations, run, budget } = chat;
 
-  const now = picked ? { viewing: { kind: "asset" as const, id: picked.id }, label: `「${picked.title}」` } : viewingOf(pathname, selected, studio && noSelection ? { ...studio, selection: null } : studio, clips);
-  const key = `${pathname}|${selected.join()}|${clips.join()}|${picked?.id ?? ""}`;
+  const now = picked ? { viewing: { kind: "asset" as const, id: picked.id }, label: `「${picked.title}」` } : viewingOf(pathname, selected, studio && noSelection ? { ...studio, selection: null } : studio, clips, discoveryBlog);
+  const key = `${pathname}|${selected.join()}|${clips.join()}|${discoveryBlog ?? ""}|${picked?.id ?? ""}`;
   const attached = detached !== key;
   const writing = attached && now.viewing.kind === "studio";
   const screen = pageTitleFor(pathname, role).title;
@@ -495,7 +495,7 @@ function screenBefore(messages: MessageView[], i: number): string | undefined {
 }
 
 function Ideas({ now, attached, onSend, onFill }: { now: { viewing: { kind: string }; label: string }; attached: boolean; onSend: (t: string) => void; onFill: (t: string) => void }) {
-  const kind = attached ? now.viewing.kind : "page";
+  const kind = !attached ? "page" : now.label === DISCOVERY_BLOG ? "discovery" : now.viewing.kind;
   const ideas: { label: string; text: string; fill?: boolean }[] =
     kind === "assets"
       ? [
@@ -527,6 +527,22 @@ function Ideas({ now, attached, onSend, onFill }: { now: { viewing: { kind: stri
               { label: "説明を書く", text: "この聖地の説明を「」にして", fill: true },
               { label: "住所と位置を直す", text: "この聖地の位置を、このURLに直して: ", fill: true },
               { label: "素材を探してつなぐ", text: "この場所が出てくる素材を探して、つないで" },
+            ]
+        : kind === "discovery"
+          ? [
+              { label: "この下書きを確定する", text: "このブログの発見を確定して" },
+              { label: "材料を直して確定する", text: "このブログの発見の材料を「」に直して確定して", fill: true },
+              { label: "発見なしで棄却する", text: "このブログの発見を棄却して" },
+            ]
+        : kind === "announcement"
+          ? [
+              { label: "文を直す", text: "このお知らせの本文を「」に直して", fill: true },
+              { label: "サイトに公開する", text: "このお知らせを公開して" },
+            ]
+        : kind === "anniversary"
+          ? [
+              { label: "説明を直す", text: "この記念日の説明を「」にして", fill: true },
+              { label: "日付を直す", text: "この記念日の日付を「」に直して", fill: true },
             ]
         : kind === "word"
           ? [

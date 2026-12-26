@@ -26,7 +26,8 @@ export interface AnnouncementInput {
   publishedAt?: Date | null;
 }
 
-function normalizeInput(data: AnnouncementInput) {
+/** フォーム・API・ふぃたんの入力を、同じ決まりで検査して整える */
+export function normalizeAnnouncement(data: AnnouncementInput) {
   const title = data.title.trim();
   if (!title) throw new AnnouncementInputError("見出しは必須です");
   if (title.length > 120) throw new AnnouncementInputError("見出しは 120 文字以内です");
@@ -68,7 +69,7 @@ export async function createAnnouncement(
   data: AnnouncementInput,
   actorId?: string | null
 ): Promise<AnnouncementRow> {
-  const input = normalizeInput(data);
+  const input = normalizeAnnouncement(data);
   const row = await prisma.announcement.create({ data: input });
   await logAudit({
     actorId,
@@ -85,7 +86,7 @@ export async function updateAnnouncement(
   data: AnnouncementInput,
   actorId?: string | null
 ): Promise<AnnouncementRow> {
-  const input = normalizeInput(data);
+  const input = normalizeAnnouncement(data);
   const existing = await prisma.announcement.findUnique({ where: { id }, select: { id: true } });
   if (!existing) throw new Error("Announcement not found");
   const row = await prisma.announcement.update({ where: { id }, data: input });

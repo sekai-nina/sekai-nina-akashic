@@ -104,14 +104,22 @@ export function reviewQueue(all: DiscoveryView[]): string[] {
   return ids;
 }
 
+/** ロックを取ったあと、書く前に呼ぶ。投げれば何も変えない (ふぃたんが、カードに出した中身のままかを見る) */
+export type BeforeWrite = (tx: Prisma.TransactionClient) => Promise<void>;
+
+/** 下書きの保存 (`saveDrafts`) と同じロック。保存・棄却・取り消し・cron・CLI が混ざらないようにする */
+async function lockBlog(tx: Prisma.TransactionClient, assetId: string) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`discovery:${assetId}`}))`;
+}
+
 /**
  * ブログの発見を丸ごと置き換えて確定する。並びは渡した順 (position を 0 から振り直す)。
  * 1 トランザクション。行は親アセットの RLS で守られる (見えないブログには書けない)
  */
-export async function saveReviewedBlog(clearance: string, assetId: string, items: DiscoveryInput[], now = new Date()) {
+export async function saveReviewedBlog(clearance: string, assetId: string, items: DiscoveryInput[], now = new Date(), before?: BeforeWrite) {
   await withClearance(clearance, async (tx) => {
-    // 下書きの保存 (`saveDrafts`) と同じロック。cron・CLI・別の人の保存と混ざらないようにする
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`discovery:${assetId}`}))`;
+    await lockBlog(tx, assetId);
+    await before?.(tx);
     const asset = await tx.asset.findFirst({ where: { id: assetId, ...discoveryBlogWhere }, select: { id: true } });
     if (!asset) throw new Error("今日の発見のブログが見つかりません");
     // 棄却したブログを保存で上書きすると、棄却が黙って外れ元の下書きも消える。先に棄却を取り消してもらう
@@ -119,7 +127,7 @@ export async function saveReviewedBlog(clearance: string, assetId: string, items
     if (rejected > 0) throw new Error("棄却済みのブログです。「棄却済み」タブで取り消してから直してください");
     // ここでは棄却済みの行は無い (上で止める)。ブログの行を丸ごと消して作り直す
     // 下書きしたモデルは残す (人が確かめたかは reviewedAt で分かる)。id と createdAt は作り直しで変わる
-    const before = await tx.discovery.findFirst({ where: { assetId }, select: { draftModel: true } });
+    const old = await tx.discovery.findFirst({ where: { assetId }, select: { draftModel: true } });
     await tx.discovery.deleteMany({ where: { assetId } });
     await tx.discovery.createMany({
       data: items.map((d, position) => ({
@@ -131,7 +139,7 @@ export async function saveReviewedBlog(clearance: string, assetId: string, items
         ingredients: d.isFood ? [...new Set(d.ingredients)] : [],
         result: d.isFood && d.result ? d.result : null,
         confidence: d.confidence,
-        draftModel: before?.draftModel ?? null,
+        draftModel: old?.draftModel ?? null,
         reviewedAt: now,
       })),
     });
@@ -289,10 +297,10 @@ export async function retryGivenUpBlog(clearance: string, assetId: string) {
  * ブログの下書きを棄却する (bot の抜き出しミスなどで載せる発見が無いとき)。そのブログの行すべてに `rejectedAt` を立てる。
  * 行は消さないので `restoreRejectedBlog` で元に戻せる。行が残るので cron も下書きし直さない。棄却した行の数を返す
  */
-export async function rejectBlog(clearance: string, assetId: string, now = new Date()): Promise<number> {
+export async function rejectBlog(clearance: string, assetId: string, now = new Date(), before?: BeforeWrite): Promise<number> {
   return withClearance(clearance, async (tx) => {
-    // 保存 (`saveReviewedBlog`)・下書きの保存と同じロック
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`discovery:${assetId}`}))`;
+    await lockBlog(tx, assetId);
+    await before?.(tx);
     const { count } = await tx.discovery.updateMany({ where: { assetId, rejectedAt: null }, data: { rejectedAt: now } });
     if (count === 0) throw new Error("棄却できる発見がありません");
     return count;
@@ -300,9 +308,10 @@ export async function rejectBlog(clearance: string, assetId: string, now = new D
 }
 
 /** 棄却を取り消す。行は棄却する前のまま (確かめる前の下書きなら確認待ちに戻る) */
-export async function restoreRejectedBlog(clearance: string, assetId: string): Promise<number> {
+export async function restoreRejectedBlog(clearance: string, assetId: string, before?: BeforeWrite): Promise<number> {
   return withClearance(clearance, async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`discovery:${assetId}`}))`;
+    await lockBlog(tx, assetId);
+    await before?.(tx);
     const { count } = await tx.discovery.updateMany({ where: { assetId, rejectedAt: { not: null } }, data: { rejectedAt: null } });
     if (count === 0) throw new Error("棄却した発見がありません");
     return count;
