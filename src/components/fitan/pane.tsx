@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { fitanActions, useFitan } from "./store";
 import { useElapsed, useFitanChat, type ActiveRun } from "./use-chat";
 import { ConfirmCard, isConfirmCard, type ActOnCard } from "./confirm-card";
+import { FitanFace } from "./fitan-face";
 import { Proposals } from "./proposals";
 import { freshStudio, viewingOf } from "./viewing";
 
@@ -102,7 +103,7 @@ export function FitanPane({ role }: { role: string }) {
           onClick={() => setOpen(true)}
           className="hidden h-full w-12 shrink-0 flex-col items-center gap-3 border-l border-slate-200 bg-white pt-4 text-xs font-semibold text-indigo-800 hover:bg-indigo-50 md:flex"
         >
-          <Face />
+          <FitanFace />
           <span className="[writing-mode:vertical-rl]">ふぃたんに頼む</span>
           {working && <span className="font-normal tabular-nums text-slate-500 [writing-mode:vertical-rl]">{working}</span>}
         </button>
@@ -112,7 +113,7 @@ export function FitanPane({ role }: { role: string }) {
           className="fixed right-[max(0.5rem,env(safe-area-inset-right))] top-[env(safe-area-inset-top)] z-40 flex h-12 items-center gap-1.5 px-2 text-xs font-semibold text-indigo-800 md:hidden"
         >
           {chat.run ? <span className="font-normal tabular-nums text-slate-500">{elapsed} 秒</span> : "頼む"}
-          <Face />
+          <FitanFace />
           <span className="sr-only">ふぃたんに頼む</span>
         </button>
       </>
@@ -139,7 +140,7 @@ export function FitanPane({ role }: { role: string }) {
         <span className="h-1.5 w-10 rounded-full bg-slate-300" />
       </button>
       <header className="flex shrink-0 items-center gap-2 border-b border-slate-200 px-3 pb-2 md:py-2">
-        <Face />
+        <FitanFace />
         <h2 className="text-sm font-bold">ふぃたん</h2>
         <div className="ml-auto flex text-xs text-slate-600">
           <HeadButton pressed={records} onClick={() => setRecords((r) => !r)}>
@@ -163,14 +164,6 @@ export function FitanPane({ role }: { role: string }) {
 }
 
 const clampWidth = (w: number) => Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, w)));
-
-function Face() {
-  return (
-    <span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-pink-200 text-xs font-bold text-pink-900">
-      ふ
-    </span>
-  );
-}
 
 function HeadButton({ children, onClick, disabled, pressed }: { children: React.ReactNode; onClick: () => void; disabled?: boolean; pressed?: boolean }) {
   return (
@@ -751,7 +744,7 @@ function Working({ run, elapsed, operations, undo, act, onStop }: { run: ActiveR
       <Operations operations={operations} undo={undo} act={act} />
       {run.text && <p className="whitespace-pre-wrap break-words">{run.text}</p>}
       <div className="flex items-center gap-2 text-xs text-slate-600">
-        <span aria-hidden className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-indigo-500" />
+        <FitanFace className="h-6 w-6 animate-pulse motion-reduce:animate-none" />
         <span className="line-clamp-2 min-w-0 flex-1 break-words">{run.stopping ? "止めています" : (run.steps.at(-1) ?? "考えています")}</span>
         <span aria-hidden className="tabular-nums">{elapsed} 秒</span>
         <button type="button" onClick={onStop} disabled={run.stopping || !run.runId} className="min-h-9 rounded-lg border border-slate-300 px-3 font-medium text-slate-700 hover:bg-slate-50 disabled:text-slate-400">
