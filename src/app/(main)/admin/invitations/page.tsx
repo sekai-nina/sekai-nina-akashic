@@ -1,23 +1,10 @@
 import { auth } from "@/lib/auth";
 import { listInvitations } from "@/lib/domain/invitations";
 import { createInvitationAction, deleteInvitationAction } from "@/lib/actions";
-import { formatDate } from "@/lib/utils";
+import { CLEARANCE_LABELS, formatDate, USER_ROLE_LABELS } from "@/lib/utils";
 import { redirect } from "next/navigation";
 import { SubmitButton } from "@/components/submit-button";
 import { CopyInviteLink } from "./copy-invite-link";
-
-const ROLE_LABELS: Record<string, string> = {
-  admin: "管理者",
-  member: "メンバー",
-  viewer: "閲覧者",
-};
-
-const CLEARANCE_LABELS: Record<string, string> = {
-  public: "公開",
-  internal: "一般",
-  confidential: "限定",
-  restricted: "極秘",
-};
 
 const CLEARANCE_COLORS: Record<string, string> = {
   public: "bg-green-100 text-green-700",
@@ -88,7 +75,7 @@ export default async function AdminInvitationsPage() {
                 name="clearance"
                 className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
-                <option value="internal" selected>一般</option>
+                <option value="internal">一般</option>
                 <option value="confidential">限定</option>
                 <option value="restricted">極秘</option>
               </select>
@@ -134,7 +121,7 @@ export default async function AdminInvitationsPage() {
                   {CLEARANCE_LABELS[inv.clearance] ?? inv.clearance}
                 </span>
                 <span className="text-xs text-slate-500">
-                  {ROLE_LABELS[inv.role] ?? inv.role}
+                  {USER_ROLE_LABELS[inv.role] ?? inv.role}
                 </span>
                 {inv.email && (
                   <span className="text-xs text-slate-400 truncate">→ {inv.email}</span>

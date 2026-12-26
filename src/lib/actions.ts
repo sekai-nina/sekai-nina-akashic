@@ -10,6 +10,7 @@ import { redirect, RedirectType } from "next/navigation";
 import { TagGroup } from "@prisma/client";
 import type { AssetKind, AssetStatus, TrustLevel, SourceType, StorageProvider, EntityType, TextType, SourceKind, AnnotationKind, RelationType, ClearanceLevel, PlaceKind } from "@prisma/client";
 import { createInvitation, deleteInvitation as deleteInvitationDomain } from "@/lib/domain/invitations";
+import { createUserWithAudit, deleteUserWithAudit, updateUserWithAudit } from "@/lib/domain/users";
 import { backupAssetToDrive } from "@/lib/drive";
 import { createAssetRelation, deleteAssetRelation } from "@/lib/domain/relations";
 import { assertClearance } from "@/lib/classification";
@@ -409,7 +410,7 @@ export async function createUser(formData: FormData) {
 
   // Create user in Supabase Auth
   const supabase = createAdminClient();
-  const { error } = await supabase.auth.admin.createUser({
+  const { data: created, error } = await supabase.auth.admin.createUser({
     email,
     password,
     email_confirm: true,
@@ -417,9 +418,13 @@ export async function createUser(formData: FormData) {
   if (error) throw new Error(`Supabase Auth: ${error.message}`);
 
   // Create user in our User table
-  await prisma.user.create({
-    data: { email, name, passwordHash: "", role, clearance },
-  });
+  try {
+    await createUserWithAudit(admin.id, { email, name, role, clearance });
+  } catch (e) {
+    // ログインだけが残ると、同じメールアドレスで作り直せない
+    await supabase.auth.admin.deleteUser(created.user.id);
+    throw e;
+  }
   revalidatePath("/admin/users");
 }
 
@@ -436,51 +441,46 @@ export async function updateUser(id: string, formData: FormData) {
   // Admin cannot grant clearance above their own
   if (clearanceVal) assertClearance(admin.clearance, clearanceVal);
 
-  // Update Supabase Auth user if email or password changed
   const supabase = createAdminClient();
   const { data: authUsers } = await supabase.auth.admin.listUsers();
   const authUser = authUsers?.users.find((u) => u.email === user.email);
-  if (authUser) {
-    const updates: Record<string, string> = {};
-    if (newEmail !== user.email) updates.email = newEmail;
-    if (password) updates.password = password;
-    if (Object.keys(updates).length > 0) {
-      await supabase.auth.admin.updateUserById(authUser.id, updates);
-    }
-  }
 
   const clearance = (formData.get("clearance") as ClearanceLevel) || undefined;
   const avatarUrlRaw = (formData.get("avatarUrl") as string | null)?.trim() ?? "";
   const avatarUrl = avatarUrlRaw === "" ? null : avatarUrlRaw;
 
-  await prisma.user.update({
-    where: { id },
-    data: {
-      email: newEmail,
-      name,
-      role: role as "admin" | "member" | "viewer",
-      avatarUrl,
-      ...(clearance ? { clearance } : {}),
-    },
+  await updateUserWithAudit(admin.id, id, {
+    email: newEmail,
+    name,
+    role: role as "admin" | "member" | "viewer",
+    avatarUrl,
+    ...(clearance ? { clearance } : {}),
+  }, async () => {
+    const updates: { email?: string; password?: string } = {};
+    if (newEmail !== user.email) updates.email = newEmail;
+    if (password) updates.password = password;
+    if (!authUser || Object.keys(updates).length === 0) return;
+    const { error } = await supabase.auth.admin.updateUserById(authUser.id, updates);
+    if (error) throw new Error(`Supabase Auth: ${error.message}`);
   });
   updateTag(AUTH_USER_TAG);
   revalidatePath("/admin/users");
 }
 
 export async function deleteUser(id: string) {
-  await requireRole(["admin"]);
+  const admin = await requireRole(["admin"]);
   const user = await prisma.user.findUnique({ where: { id } });
   if (!user) throw new Error("User not found");
 
-  // Delete from Supabase Auth
   const supabase = createAdminClient();
   const { data: authUsers } = await supabase.auth.admin.listUsers();
   const authUser = authUsers?.users.find((u) => u.email === user.email);
-  if (authUser) {
-    await supabase.auth.admin.deleteUser(authUser.id);
-  }
 
-  await prisma.user.delete({ where: { id } });
+  await deleteUserWithAudit(admin.id, id, async () => {
+    if (!authUser) return;
+    const { error } = await supabase.auth.admin.deleteUser(authUser.id);
+    if (error) throw new Error(`Supabase Auth: ${error.message}`);
+  });
   updateTag(AUTH_USER_TAG);
   revalidatePath("/admin/users");
 }
@@ -620,8 +620,8 @@ export async function createInvitationAction(formData: FormData) {
 }
 
 export async function deleteInvitationAction(id: string) {
-  await requireRole(["admin"]);
-  await deleteInvitationDomain(id);
+  const user = await requireRole(["admin"]);
+  await deleteInvitationDomain(user.id, id);
   revalidatePath("/admin/invitations");
 }
 

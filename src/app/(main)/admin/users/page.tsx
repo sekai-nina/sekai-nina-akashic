@@ -1,23 +1,11 @@
+import { Suspense } from "react";
 import { prisma } from "@/lib/db";
 import { auth } from "@/lib/auth";
 import { createUser, updateUser, deleteUser } from "@/lib/actions";
-import { formatDate } from "@/lib/utils";
+import { CLEARANCE_LABELS, formatDate, USER_ROLE_LABELS } from "@/lib/utils";
 import { redirect } from "next/navigation";
 import { SubmitButton } from "@/components/submit-button";
-
-
-const ROLE_LABELS: Record<string, string> = {
-  admin: "管理者",
-  member: "メンバー",
-  viewer: "閲覧者",
-};
-
-const CLEARANCE_LABELS: Record<string, string> = {
-  public: "公開",
-  internal: "一般",
-  confidential: "限定",
-  restricted: "極秘",
-};
+import { PermissionLog } from "./permission-log";
 
 const CLEARANCE_COLORS: Record<string, string> = {
   public: "bg-green-100 text-green-700",
@@ -34,7 +22,7 @@ function RoleBadge({ role }: { role: string }) {
   };
   return (
     <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${colors[role] ?? "bg-slate-100 text-slate-600"}`}>
-      {ROLE_LABELS[role] ?? role}
+      {USER_ROLE_LABELS[role] ?? role}
     </span>
   );
 }
@@ -255,6 +243,18 @@ export default async function AdminUsersPage() {
       <p className="text-xs text-slate-400 mt-4">
         合計 {users.length} ユーザー
       </p>
+
+      <section className="mt-8">
+        <h2 className="text-sm font-semibold text-slate-700">権限の記録</h2>
+        <p className="mt-1 mb-3 text-xs text-slate-500">
+          ユーザーの作成・権限の変更・削除と、招待、API キーの発行。新しい順に 50 件。記録を始める前の変更は残っていません
+        </p>
+        <div className="bg-white border border-slate-200 rounded-lg">
+          <Suspense fallback={<p className="px-4 py-6 text-center text-sm text-slate-500">読み込み中…</p>}>
+            <PermissionLog />
+          </Suspense>
+        </div>
+      </section>
     </div>
   );
 }
