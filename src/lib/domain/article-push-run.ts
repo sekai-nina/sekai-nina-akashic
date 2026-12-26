@@ -9,6 +9,7 @@ import {
   type ExpectedPush,
   type PushArticlesResult,
 } from "./articles";
+import { TalkStopError, type TalkAllowed, type TalkStop } from "./article-talk-stop";
 import { logAudit } from "./audit";
 
 /**
@@ -16,11 +17,14 @@ import { logAudit } from "./audit";
  * (検査・記録・失敗の文言を 1 か所にする)。認可 (admin だけ) は呼び出し側で済ませておく。
  *
  * `expect` は確認カードで人が見た中身。違っていれば何も送らず PushChangedError を投げる (画面からは渡さない)。
+ *
+ * トークと同じ文がある記事が `allowed` の印なしで混ざっていたら、**1 本も送らずに** `stops` を返す。
+ * 呼び出し側は同じ文を見せ、外して送るか、印を付けて一緒に送るかを選んでもらう。
  */
-export type PushRunState = { ok: true; result: PushArticlesResult } | { ok: false; error: string };
+export type PushRunState = { ok: true; result: PushArticlesResult } | { ok: false; error: string; stops?: TalkStop[] };
 
 /** 選んだ記事を 1 コミットで送る。`publishIds` の非公開の記事は公開にしてから一緒に送る */
-export async function runPush(actor: ArticleActor, subject: string | null, ids: string[], publishIds: string[], expect?: ExpectedPush): Promise<PushRunState> {
+export async function runPush(actor: ArticleActor, subject: string | null, ids: string[], publishIds: string[], expect?: ExpectedPush, allowed?: TalkAllowed): Promise<PushRunState> {
   const all = [...new Set([...ids, ...publishIds])];
   // 「AI 書きたて (未確認)」は push させない (#327。画面でも選べない)
   const unreviewed = await prisma.article.count({ where: { shortId: { in: all }, needsReview: true } });
@@ -31,7 +35,7 @@ export async function runPush(actor: ArticleActor, subject: string | null, ids: 
     };
   }
   try {
-    const result = await pushArticlesPublishing(subject, all, publishIds, actor, expect);
+    const result = await pushArticlesPublishing(subject, all, publishIds, actor, expect, allowed);
     if (result.commit) {
       await logAudit({
         actorId: actor.id,
@@ -46,12 +50,14 @@ export async function runPush(actor: ArticleActor, subject: string | null, ids: 
           conflicts: result.conflicts,
           published: result.published ?? 0,
           dbError: result.dbError,
+          talkAllowed: result.talkAllowed,
         },
       });
     }
     return { ok: true, result };
   } catch (e) {
     if (e instanceof PushChangedError) throw e;
+    if (e instanceof TalkStopError) return { ok: false, error: e.message, stops: e.stops };
     if (e instanceof GithubApiError) {
       const hint =
         e.status === 422
@@ -66,9 +72,9 @@ export async function runPush(actor: ArticleActor, subject: string | null, ids: 
 }
 
 /** 記事 1 本をサイトに公開する・サイトから隠す。その 1 本だけをすぐ送る */
-export async function runSiteVisibility(actor: ArticleActor, shortId: string, hidden: boolean, expect?: ExpectedPush): Promise<PushRunState> {
+export async function runSiteVisibility(actor: ArticleActor, shortId: string, hidden: boolean, expect?: ExpectedPush, allowed?: TalkAllowed): Promise<PushRunState> {
   try {
-    const r = await setArticleSiteVisibility(shortId, hidden, actor, expect);
+    const r = await setArticleSiteVisibility(shortId, hidden, actor, expect, allowed);
     if (!r.ok) {
       return {
         ok: false,
@@ -85,6 +91,7 @@ export async function runSiteVisibility(actor: ArticleActor, shortId: string, hi
     return { ok: true, result: p };
   } catch (e) {
     if (e instanceof PushChangedError) throw e;
+    if (e instanceof TalkStopError) return { ok: false, error: e.message, stops: e.stops };
     if (e instanceof GithubApiError) return { ok: false, error: `push に失敗しました（設定は元に戻しました）: ${e.message}` };
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }

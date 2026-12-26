@@ -61,6 +61,10 @@ export interface ConfirmView {
   button: string;
   rows: { label: string; lines: string[]; strong?: boolean; warn?: boolean }[];
   note: string;
+  /** トークと同じ文がある記事。1 本ずつ「直す」か「それでも出す」を選んでから押す */
+  stops?: { shortId: string; title: string; copies: string[] }[];
+  /** 送る記事の数 (`stops` も入れて) */
+  sending?: number;
   /** 保存前の本文があるなど、画面のほうの注意 */
   caution?: string;
   expiresAt: string;

@@ -18,6 +18,7 @@ import { insertListRow, nextSuffix, pickYearArticle } from "@/lib/progress/list-
 import { isGithubConfigured } from "@/lib/github/client";
 import { todayJst, toJstDateOnly } from "@/lib/utils";
 import { API_APPLY_MAX_CLASSIFICATION } from "@/lib/articles/apply";
+import { TalkStopError } from "./article-talk-stop";
 import { appendToArticle, pushDirtyArticles } from "./articles";
 import { WorkflowInputError, type ActingUser } from "./article-workflow";
 import { logAudit } from "./audit";
@@ -264,8 +265,8 @@ export interface AddListRowResult {
   article: { shortId: string; title: string };
   /** 表に足した行の回番号 (`383` / `20a`) */
   label: string;
-  /** push した / しなかった理由 (人の未 push の編集が残っていた・GitHub 未設定・指定なし・衝突・非公開の出典) */
-  push: "pushed" | "pending_edits" | "not_configured" | "skipped" | "conflict" | "blocked" | "db_error" | "failed";
+  /** push した / しなかった理由 (人の未 push の編集が残っていた・GitHub 未設定・指定なし・衝突・非公開の出典・トークと同じ文) */
+  push: "pushed" | "pending_edits" | "not_configured" | "skipped" | "conflict" | "blocked" | "talk_copies" | "db_error" | "failed";
 }
 
 /**
@@ -387,8 +388,11 @@ export async function addShowListRow(
         }
       } catch (e) {
         // 行は DB に入っている (dirty)。push は /articles/push からやり直せる
-        console.error("出演一覧の push に失敗:", e);
-        push = "failed";
+        if (e instanceof TalkStopError) push = "talk_copies";
+        else {
+          console.error("出演一覧の push に失敗:", e);
+          push = "failed";
+        }
       }
     }
   }

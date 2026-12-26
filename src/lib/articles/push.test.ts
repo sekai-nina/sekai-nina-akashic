@@ -23,6 +23,8 @@ const base = (over: { path: string; githubSha?: string | null; blobSha?: string 
   ok: true,
   markdown: `# ${over.path}`,
   blobSha: over.blobSha ?? `blob-of-${over.path}`,
+  body: "",
+  draft: false,
 });
 
 /** 非 public の出典がある記事 (Markdown は無い) */

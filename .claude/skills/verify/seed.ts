@@ -109,7 +109,8 @@ async function main() {
   await db.meetGreet.create({ data: { date: "2026-11-01", format: "online", label: "見本", dossierId: "kikaku_meetgreet", createdById: "admin" } });
   await db.live.create({ data: { name: "見本のライブ", dossierId: "kikaku_live", createdById: "admin" } });
 
-  // 記事: kiji = 非公開で未 push、kokoa = 公開中で直しあり、yukidaruma = GitHub とずれた、mikakunin = AI の書きたて
+  // 記事: kiji = 非公開で未 push、kokoa = 公開中で直しあり、yukidaruma = GitHub とずれた、mikakunin = AI の書きたて、
+  // utsushi = 非公開で、見本のトークと同じ文がある (push が一度止まる)、futsuu1 = 公開中で直しあり
   const base = { body: "坂井新奈がもらった赤い帽子^[1]\n\n- 見本の本文\n", type: "item" as const, dirty: true, date: day(17) };
   await db.article.createMany({
     data: [
@@ -117,11 +118,14 @@ async function main() {
       { ...base, id: "a_kokoa", shortId: "kokoa", path: "item/kokoa.md", title: "見本の記事 (公開中・直しあり)", githubSha: blobSha("old"), publishedAt: day(18) },
       { ...base, id: "a_yuki", shortId: "yukidaruma", path: "item/yukidaruma.md", title: "見本の記事 (GitHub とずれた)", githubSha: blobSha("before"), publishedAt: day(18) },
       { ...base, id: "a_mikakunin", shortId: "mikakunin", path: "item/mikakunin.md", title: "見本の記事 (未確認)", draft: true, needsReview: true, body: `${base.body}- 値段は 3,000 円（要確認）\n` },
+      { ...base, id: "a_utsushi", shortId: "utsushi", path: "item/utsushi.md", title: "見本の記事 (トークと同じ文)", draft: true, body: `${base.body}- 見本のトークの文。ココアはあたたかかったです。\n` },
+      { ...base, id: "a_futsuu", shortId: "futsuu1", path: "item/futsuu1.md", title: "見本の記事 (少し直した)", githubSha: blobSha("old"), publishedAt: day(18) },
     ],
   });
   await db.articleSource.createMany({
-    data: ["a_kiji", "a_kokoa", "a_yuki", "a_mikakunin"].map((articleId) => ({ articleId, assetId: "mihonblog1", sourceNo: 1, status: "applied" as const, classification: "public" as const, label: "坂井新奈ブログ「見本の帽子」", url: `${BLOG}1`, date: day(16) })),
+    data: ["a_kiji", "a_kokoa", "a_yuki", "a_mikakunin", "a_utsushi", "a_futsuu"].map((articleId) => ({ articleId, assetId: "mihonblog1", sourceNo: 1, status: "applied" as const, classification: "public" as const, label: "坂井新奈ブログ「見本の帽子」", url: `${BLOG}1`, date: day(16) })),
   });
+  await db.articleSource.create({ data: { articleId: "a_utsushi", assetId: "mihontalk1", status: "pending", classification: "internal", label: "見本のトーク" } });
   await db.articleTweet.createMany({ data: [
     { articleId: "a_kokoa", status: "posted" as const },
     { articleId: "a_yuki", status: "queued" as const },

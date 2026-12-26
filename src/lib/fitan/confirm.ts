@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { withSession, type TransactionClient } from "@/lib/db";
 import { findOp } from "@/lib/ops";
-import { CardStale, OpError, type CardResult } from "@/lib/ops/define";
+import { CardStale, OpError, type CardDraft, type CardResult } from "@/lib/ops/define";
 import {
   assertRole, cardExpiry, confirmedContext, CONTENT_CHANGED, draftOf, insertCard, json, OP_SELECT, recorder, savedCard, toOperationCard, whatChanged,
   type CardOp, type OpRow, type SavedCard,
@@ -21,12 +21,14 @@ import type { OperationCard } from "./types";
  */
 type CardView = OperationCard & { runId: string };
 
-export async function pressConfirm(user: FitanUser, operationId: string): Promise<CardView> {
+/** `allowed` は、トークと同じ文があっても「それでも出す」を選んだ記事。選んでいない記事は外して送る */
+export async function pressConfirm(user: FitanUser, operationId: string, allowed: readonly string[] = []): Promise<CardView> {
   const claim = await withSession(user, async (tx) => {
     const { row, op, card } = await lockCard(tx, user, operationId);
     // もう押してある・使えなくなったカードは、今の状態を返すだけ
     if (!card || toOperationCard(row).status !== "confirm") return { row };
-    const claimed = await tx.fitanOperation.update({ where: { id: row.id }, data: { status: "running", after: { pressedAt: new Date().toISOString() } }, select: OP_SELECT });
+    assertChosen(card.draft, allowed);
+    const claimed = await tx.fitanOperation.update({ where: { id: row.id }, data: { status: "running", after: { pressedAt: new Date().toISOString(), allowed: [...allowed] } }, select: OP_SELECT });
     return { row: claimed, op, card };
   });
   if (!claim.card) return toOperationCard(claim.row);
@@ -52,7 +54,7 @@ export async function pressConfirm(user: FitanUser, operationId: string): Promis
       if (!recorded) return await settle("stale", "変えるものがありませんでした。");
       return await read(user, operationId);
     }
-    const result = await op.execute(ctx, card.input, now);
+    const result = await op.execute(ctx, card.input, now, allowed);
     return await finish(user, op, operationId, result);
   } catch (e) {
     if (e instanceof CardStale) return settle("stale", CONTENT_CHANGED);
@@ -60,6 +62,12 @@ export async function pressConfirm(user: FitanUser, operationId: string): Promis
     console.error(`[fitan] ${op.name} の実行に失敗`, e instanceof Error ? e.message : e);
     return settle("error", "途中でうまくいかなくなりました。もう一度押す前に、画面で今の状態を確かめてください");
   }
+}
+
+/** 選べるのは、カードで見せた記事だけ。全部「直す」なら送るものが無いので、押す前のままにする */
+function assertChosen({ stops = [], articles = [] }: CardDraft, allowed: readonly string[]) {
+  if (allowed.some((id) => !stops.some((s) => s.shortId === id))) throw new OpError("このカードに無い記事が選ばれています。実行していません");
+  if (stops.length && articles.length - stops.length + new Set(allowed).size === 0) throw new OpError("「直す」が選ばれているので、送っていません");
 }
 
 /** 「やめる」。何も変えない */

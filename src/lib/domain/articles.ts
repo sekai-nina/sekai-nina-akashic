@@ -35,6 +35,7 @@ import { buildCommitMessage, planPush, type PushPlan, type RenderedArticle } fro
 import { gitBlobSha } from "@/lib/github/blob";
 import { todayJst } from "@/lib/utils";
 import { enqueueArticleTweets } from "@/lib/domain/article-tweets";
+import { assertNoTalkStops, TalkStopError, type TalkAllowed } from "@/lib/domain/article-talk-stop";
 import {
   commitFiles,
   getArticlesRepo,
@@ -1427,23 +1428,25 @@ export type SetSiteVisibilityResult =
  * - 隠しても本文は公開リポジトリに残る (公開サイトの記事ページに出なくなるだけ)
  * - 「AI 書きたて (未確認)」の記事は公開させない (隠すのはいつでもできる)
  * - 未 push の編集があれば一緒に push される
+ * - 公開するときにトークと同じ文があれば、`allowed` に印が無いかぎり止める (隠すときは止めない)
  */
 export async function setArticleSiteVisibility(
   shortId: string,
   hidden: boolean,
   actor: ArticleActor,
   expect?: ExpectedPush,
+  allowed?: TalkAllowed,
 ): Promise<SetSiteVisibilityResult> {
   const article = await prisma.article.findUnique({
     where: { shortId },
-    select: { title: true, draft: true, needsReview: true },
+    select: { ...FLIP_SELECT, title: true, needsReview: true },
   });
   if (!article) return { ok: false, reason: "not_found" };
   if (!hidden && article.needsReview) return { ok: false, reason: "needs_review" };
   const flipped = article.draft !== hidden;
-  if (flipped) {
-    await prisma.article.update({ where: { shortId }, data: { draft: hidden, dirty: true, editedAt: new Date() } });
-  }
+  const after = flipped
+    ? await prisma.article.update({ where: { shortId }, data: { draft: hidden, dirty: true, editedAt: new Date() }, select: { updatedAt: true } })
+    : null;
   // push できなかったら draft を元に戻す。画面が「隠した」と表示したまま、次に誰かが push したときに
   // 黙って切り替わるのを防ぐ (dirty / editedAt は他の未 push 編集と区別できないので残す)
   const revert = async () => {
@@ -1453,21 +1456,21 @@ export async function setArticleSiteVisibility(
   const subject = `${hidden ? "サイトから隠す" : "サイトに公開"}: ${article.title || shortId}`;
   let push: PushArticlesResult;
   try {
-    push = await pushDirtyArticles(subject, { shortId }, { includeDrafts: true, expect });
+    push = await pushDirtyArticles(subject, { shortId }, { includeDrafts: true, expect, allowed });
   } catch (e) {
-    await revert();
+    if (!(e instanceof TalkStopError && after && (await undoFlip(article, after.updatedAt)))) await revert();
     throw e;
   }
   if (push.conflicts || push.blocked) {
     await revert();
     return { ok: true, push };
   }
-  if (flipped) {
+  if (flipped || push.talkAllowed.length) {
     await auditArticle(actor, {
       action: "article.visibility",
       targetType: "Article",
       targetId: shortId,
-      metadata: { hidden, commit: push.commit?.commitSha ?? null },
+      metadata: { hidden, commit: push.commit?.commitSha ?? null, talkAllowed: push.talkAllowed },
     });
   }
   return { ok: true, push };
@@ -1926,9 +1929,10 @@ export async function renderArticlesForPush(
     }
     if (blockedSourceNos.length) return { ...base, ok: false as const, blockedSourceNos };
 
+    const draft = draftAs?.get(article.shortId) ?? article.draft;
     const { markdown, blocked } = renderArticleMarkdown({
       ...article,
-      draft: draftAs?.get(article.shortId) ?? article.draft,
+      draft,
       places: placesByArticle.get(article.id) ?? [],
       publishablePlaceIds,
     });
@@ -1937,7 +1941,7 @@ export async function renderArticlesForPush(
     if (blocked.length) {
       throw new Error(`RLS を通過した非 public の ArticleSource があります (${article.path})`);
     }
-    return { ...base, ok: true as const, markdown, blobSha: gitBlobSha(markdown) };
+    return { ...base, ok: true as const, markdown, blobSha: gitBlobSha(markdown), body: article.body, draft };
   });
 }
 
@@ -2020,6 +2024,19 @@ export async function planArticlesAs(draftAs: ReadonlyMap<string, boolean>): Pro
   return planPush(rendered, tree);
 }
 
+const FLIP_SELECT = { id: true, draft: true, dirty: true, editedAt: true, updatedAt: true } as const;
+
+/**
+ * トークと同じ文で止まったとき、公開にしかけた記事を、更新日時まで元のとおりに戻す。
+ * このあと開いている編集画面で直して保存するので、更新日時が動いたままだと「ほかで変わった」と断られる。
+ * 間にほかの編集が入っていたら何もせず false
+ */
+async function undoFlip(before: Prisma.ArticleGetPayload<{ select: typeof FLIP_SELECT }>, flippedAt: Date): Promise<boolean> {
+  const { id, ...data } = before;
+  const { count } = await prisma.article.updateMany({ where: { id, updatedAt: flippedAt }, data });
+  return count > 0;
+}
+
 /** 送ってよい中身 (shortId → blob SHA)。確認カードで人が見たもの */
 export type ExpectedPush = Readonly<Record<string, string>>;
 
@@ -2053,6 +2070,8 @@ export interface PushArticlesResult {
   blocked: number;
   /** 衝突で除外した記事数 */
   conflicts: number;
+  /** トークと同じ文があるまま「それでも出す」で送った記事 (shortId)。記録に残す */
+  talkAllowed: string[];
   /** push 画面で非公開から公開にして送った記事数 (`pushArticlesPublishing` だけが数える) */
   published?: number;
   /**
@@ -2142,17 +2161,18 @@ export async function pushArticlesPublishing(
   publishShortIds: string[],
   actor: ArticleActor,
   expect?: ExpectedPush,
+  allowed?: TalkAllowed,
 ): Promise<PushArticlesResult> {
   const targets = publishShortIds.length
     ? await prisma.article.findMany({
         where: { shortId: { in: publishShortIds }, dirty: true, draft: true, needsReview: false },
-        select: { id: true, shortId: true },
+        select: { ...FLIP_SELECT, shortId: true },
       })
     : [];
   const ids = targets.map((t) => t.id);
-  if (ids.length) {
-    await prisma.article.updateMany({ where: { id: { in: ids } }, data: { draft: false, editedAt: new Date() } });
-  }
+  const flipped = ids.length
+    ? await prisma.article.updateManyAndReturn({ where: { id: { in: ids } }, data: { draft: false, editedAt: new Date() }, select: { id: true, updatedAt: true } })
+    : [];
   const revert = async (articleIds: string[]) => {
     if (articleIds.length) await prisma.article.updateMany({ where: { id: { in: articleIds } }, data: { draft: true } });
   };
@@ -2162,13 +2182,21 @@ export async function pushArticlesPublishing(
   try {
     push = await pushDirtyArticles(subject, { shortIds: [...new Set([...shortIds, ...targets.map((t) => t.shortId)])] }, {
       expect,
+      allowed,
       onPlan: (plan) => {
         const sent = new Set([...plan.ok, ...plan.unchanged].map((i) => i.article.id));
         publishedIds = ids.filter((id) => sent.has(id));
       },
     });
   } catch (e) {
-    await revert(ids);
+    const undone = new Set<string>();
+    if (e instanceof TalkStopError) {
+      for (const { shortId: _, ...t } of targets) {
+        const after = flipped.find((f) => f.id === t.id);
+        if (after && (await undoFlip(t, after.updatedAt))) undone.add(t.id);
+      }
+    }
+    await revert(ids.filter((id) => !undone.has(id)));
     throw e;
   }
   // 衝突・公開以外の出典で外れた記事は非公開に戻す
@@ -2205,9 +2233,10 @@ export async function pushDirtyArticles(
   /**
    * `includeDrafts`: 非公開の記事も送る (公開・非公開の切り替えだけが使う)。
    * `onPlan`: commit の前に、作った計画を受け取る (どの記事が送られたかを呼び出し側が知るため)。
-   * `expect`: 送る中身がこれと違えば、何も送らずに PushChangedError
+   * `expect`: 送る中身がこれと違えば、何も送らずに PushChangedError。
+   * `allowed`: トークと同じ文があっても送ってよいと人が選んだ記事。印の無い記事があれば、何も送らずに TalkStopError
    */
-  options: { includeDrafts?: boolean; onPlan?: (plan: PushPlan) => void; expect?: ExpectedPush } = {},
+  options: { includeDrafts?: boolean; onPlan?: (plan: PushPlan) => void; expect?: ExpectedPush; allowed?: TalkAllowed } = {},
 ): Promise<PushArticlesResult> {
   if (!isGithubConfigured()) throw new Error("ARTICLES_GITHUB_TOKEN が設定されていません");
 
@@ -2223,6 +2252,8 @@ export async function pushDirtyArticles(
   const [rendered, { head, tree }] = await Promise.all([renderArticlesForPush(where), readUpstream()]);
   const plan = planPush(rendered, tree);
   if (options.expect) assertExpected(plan, options.expect);
+  // 隠す記事 (draft) は止めない。内容が同じ記事 (unchanged) は何も送らないので見ない
+  const passed = await assertNoTalkStops(plan.ok.map((i) => i.article).filter((a) => !a.draft), options.allowed);
   options.onPlan?.(plan);
   const result: PushArticlesResult = {
     pushed: 0,
@@ -2243,6 +2274,7 @@ export async function pushDirtyArticles(
     conflicts: plan.conflicts.length,
     commit: null,
     dbError: null,
+    talkAllowed: passed.map((s) => s.shortId),
   };
 
   if (plan.ok.length) {
