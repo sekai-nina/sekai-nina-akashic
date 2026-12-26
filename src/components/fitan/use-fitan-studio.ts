@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type { AssistAdapter } from "@/app/(main)/studio/[dossierId]/ai-assist";
-import { circled, proposalSpots } from "@/lib/fitan/proposal";
+import { proposalSpots } from "@/lib/fitan/proposal";
 import { fitanActions, useFitan } from "./store";
 
 const SYNC_MS = 200;
@@ -52,8 +52,7 @@ export function useFitanStudio(input: { dossierId: string; articleId: string | n
 
   useEffect(() => {
     const t = setTimeout(() => {
-      const spots = proposalSpots(get().getBody(), proposals);
-      get().mark?.(spots.map((s) => ({ from: s.from, to: s.to, label: `${circled(s.n)} ${s.kind === "replace" ? "書き直しの案" : "ここに足す案"}`, kind: s.kind })));
+      get().mark?.(proposalSpots(get().getBody(), proposals));
     }, SYNC_MS);
     return () => clearTimeout(t);
   }, [body, proposals, get]);

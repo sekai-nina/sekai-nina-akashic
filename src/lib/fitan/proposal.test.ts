@@ -136,7 +136,9 @@ it("同じ番号は後の案が代わる。印は、まだ決めていない入�
   const set = (items: Proposal[]) => ({ dossierId: "d", articleId: null, items });
   const all = latestProposals([set([proposal(1, v), proposal(2, v)]), set([proposal(1, { ...v, text: "短い" })])]);
   expect(all.map((p) => [p.n, p.text])).toEqual([[1, "短い"], [2, v.text]]);
-  expect(proposalSpots(BODY, [proposal(1, v), proposal(2, v, { state: "skipped" }), proposal(3, v, { copies: null })]).map((s) => s.n)).toEqual([1]);
+  expect(proposalSpots(BODY, [proposal(1, v), proposal(2, v, { state: "skipped" }), proposal(3, v, { copies: null })]).map((s) => s.label[0])).toEqual(["①"]);
+  // 同じ所に出る案は、印を 1 つにまとめる (並べると 1 行に収まらない)
+  expect(proposalSpots(BODY, [proposal(1, v), proposal(2, v)])).toHaveLength(1);
 });
 
 it("選んだ所の行番号と、丸の番号", () => {
