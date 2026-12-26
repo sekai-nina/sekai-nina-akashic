@@ -5,7 +5,8 @@ import { NeedsConfirm, OpError, type CardDraft, type MapUse, type OpContext, typ
 import { cardExpiry, draftOf, insertCard, OP_SELECT, recorder, toOperationCard, type CardOp, type SavedCard } from "./cards";
 import { MAX_CARDS_PER_RUN, MAX_CHANGES_PER_RUN, MAX_TOOL_RESULT_CHARS } from "./config";
 import type { Intent } from "./intents";
-import { PROPOSE_TOOL, runPropose, type StudioSession } from "./studio";
+import { deskCard, type DeskSession } from "./place-card";
+import { PROPOSE_TOOL, runPropose, SWITCH_TOOL, type StudioSession } from "./studio";
 import type { OperationCard } from "./types";
 import { runWeb, WEB_TOOL, type WebGuard, type WebSession } from "./web";
 
@@ -37,6 +38,8 @@ export interface ToolSession {
   unsavedArticle: string | null;
   /** 画面で直している途中の記事 (shortId) */
   editing: readonly string[];
+  /** 作業台から頼まれたとき (本文でも操作でも) */
+  desk: DeskSession | null;
   /** 地図の検索 */
   maps: MapUse;
   /** 作業台で本文を書く頼みのときだけ */
@@ -76,6 +79,9 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
     });
     return { content: JSON.stringify(r.content), isError: r.isError };
   }
+  if (tool === SWITCH_TOOL && s.studio) {
+    return fail("もう調べはじめたので、ここからは切り替えられません。本文の頼みでなければ、その操作だけを頼み直すボタン [[choice:〜して]] を返事に付けてください");
+  }
   const op = OPS.find((o) => o.tool === tool);
   if (!op) return fail("その道具はありません");
   if (op.notWhileWriting && s.studio) return fail("本文を書いているときは、この操作はできません。本文のあとで、別に頼んでもらってください");
@@ -94,7 +100,8 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
   try {
     const input = op.resolve ? await op.resolve(context(s), parsed.data) : parsed.data;
     const result = op.risk === "read" ? await op.run(context(s), input) : op.risk === "undoable" ? await runWrite(s, op, input) : await showCard(s, op, input);
-    return { content: JSON.stringify(result).slice(0, MAX_TOOL_RESULT_CHARS), isError: false };
+    const mapCard = s.desk && (await deskCard(s.user, s.desk, op.name, input, result));
+    return { content: JSON.stringify(mapCard ? { mapCard, ...(result as object) } : result).slice(0, MAX_TOOL_RESULT_CHARS), isError: false };
   } catch (e) {
     if (e instanceof OpError) return fail(e.message);
     console.error(`[fitan] ${op.name} が失敗`, e instanceof Error ? e.message : e);
@@ -102,7 +109,7 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
   }
 }
 
-const context = (s: ToolSession): OpContext => ({ user: s.user, seen: s.seen, request: s.request, said: s.said, confirmed: false, maps: s.maps, editing: s.editing });
+const context = (s: ToolSession): OpContext => ({ user: s.user, seen: s.seen, request: s.request, said: s.said, confirmed: false, maps: s.maps, editing: s.editing, desk: s.desk });
 
 /** 確認カードを出す。**ここでは何も変えない** */
 async function showCard(s: ToolSession, op: CardOp, input: unknown): Promise<unknown> {

@@ -28,6 +28,8 @@ import type { StudioViewing } from "./types";
 export interface StudioSession {
   dossierId: string;
   articleId: string | null;
+  /** この企画の記事 */
+  article: { shortId: string; published: boolean } | null;
   body: string;
   lines: string[];
   citations: Map<number, string | null>;
@@ -96,6 +98,19 @@ export function proposeTool(): Anthropic.Tool {
   };
 }
 
+export const SWITCH_TOOL = "switch_to_operations";
+
+/** 本文を書く回に来てしまった操作の頼みを、操作の道具がそろった回に渡す (agent.ts が受ける) */
+export function switchTool(): Anthropic.Tool {
+  return {
+    name: SWITCH_TOOL,
+    description:
+      "頼みが本文を書く・直すことでなく、Akashic の操作 (聖地の登録・記事や企画への追加、素材を企画に入れる・外す、タグ・人、辞典、公開・push・隠す、クリップ、企画を作る) だけのときに、" +
+      "ほかの道具より先に、最初に 1 回だけ呼ぶ。操作の道具がそろった担当が、同じ頼みを引き受ける。",
+    input_schema: { type: "object", properties: {}, additionalProperties: false },
+  };
+}
+
 /** 作業台の「見ているもの」。編集できない・機密が上の企画なら null */
 export async function readStudio(user: OpUser, v: StudioViewing, seen: Seen): Promise<{ label: string; data: object; session: StudioSession; unsavedArticle?: string } | null> {
   const d = await withSession(user, (tx) =>
@@ -152,7 +167,7 @@ export async function readStudio(user: OpUser, v: StudioViewing, seen: Seen): Pr
         citations: [...citations].map(([no, assetId]) => ({ mark: `^[${no}]`, assetId, title: assetId ? seen.assets.get(assetId)?.title : "(渡せない出典・アセットでない出典)" })),
       },
     },
-    session: { dossierId: d.id, articleId: v.articleId, body: v.body, lines, citations, template, rules: null, meta: null, previous: [], nextNo: 1, rejected: 0, rewritten: false, result: null },
+    session: { dossierId: d.id, articleId: v.articleId, article: mine && { shortId: mine.shortId, published: !mine.draft }, body: v.body, lines, citations, template, rules: null, meta: null, previous: [], nextNo: 1, rejected: 0, rewritten: false, result: null },
     ...(mine && mine.body.trim() !== v.body.trim() ? { unsavedArticle: mine.shortId } : {}),
   };
 }

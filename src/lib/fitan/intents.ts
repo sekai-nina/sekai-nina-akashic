@@ -7,7 +7,7 @@
 export type Intent = "add" | "create" | "remove" | "clip" | "tag" | "edit" | "publish" | "hide";
 
 const PATTERNS: Record<Intent, RegExp> = {
-  add: /入れ|いれて|足し|たして|追加|加え|登録|放り込|載せ|のせ|聖地(?:マップ)?に(?:も)?し(?:て(?!い|る|あ)|と)|ピンを?立て/,
+  add: /入れ|いれて|足し|たして|追加|追記|加え|登録|放り込|載せ|のせ|聖地(?:マップ)?に(?:も)?し(?:て(?!い|る|あ)|と)|ピンを?立て/,
   create: /作|つくっ|新しい企画|新規/,
   remove: /外し|外す|はずし|抜い|取り除|除い|削除|消し/,
   clip: /クリップ/,
@@ -100,16 +100,39 @@ export function webWish(text: string, prev: Previous | null): "yes" | "no" | nul
 }
 
 /** 書く・直す頼みの語 */
-const WRITING = /書(?!いてた|いてあ|いてる|いていた|かれて)|直[しすせっそ]|整え|足し|たして|加え|短く|長く|まとめ|言い換|要約|下書|本文|記事に|文に|提案|案|箇条書き|時系列|削|見出し|リライト|[①-⑳]|\d\s*番/;
+const WRITING = /書(?!いてた|いてあ|いてる|いていた|かれて)|直[しすせっそ]|整え|足し|たして|加え|短く|長く|まとめ|言い換|要約|下書|本文|記事に|文に|提案|案|箇条書き|時系列|削|見出し|リライト|[①-⑳]|\d\s*番|(?:話|こと|感想|様子|説明|エピソード|一言|行き方)[をも]?入れて/;
 /** 探す・企画を動かすだけの頼みの語 */
 const NOT_WRITING = /探し|さがし|見つけ|いつ|どこ|どれ|だれ|誰|何|なに|ある？|ある\?|言ってた|言ってない|入れて|外して|クリップ|作って|教えて|見せて/;
 
 /** 記事・辞典・タグを動かす頼みの語。本文を書く語が無ければ、書く頼みではない */
 const OPERATING =
   /公開|push|プッシュ|サイトに|隠[しすせ]|取り下げ|辞典|タグ|登録し(?:て(?!い|る|あ)|たい)|聖地(?:マップ)?に(?:も)?(?:登録|し[てと]|足し|たし|追加|載せ|入れ)|(?:聖地|場所|店).{0,20}(?:つな[いげ]|消して|削除)|聖地の(?:名前|住所|位置|分類|エリア|説明)/i;
+/**
+ * 聖地を記事・企画に足す頼み (「この記事にその聖地を追加」「この場所も載せて」)。`聖地` の後ろに「の話」「への行き方」などが
+ * 続くものは本文の頼みなので、足す言葉がすぐ後ろに来るものだけ
+ */
+const ADD_PLACE = /(?:聖地|場所|地図|マップ|ピン)(?:の(?:カード|地図|ピン))?(?:[をもは]|の(?=登録))?(?:(?:この|その)?(?:記事|企画|本文)?[にへ]も?)?(?:追加|追記|(?:入れ|いれ)(?!替|換|かえ|た(?!い))|足し|たし|加え|載せ|のせ|出し|つな[いげ]|登録)/;
+/** 素材を企画に動かす・素材に人やタグを付ける・記事を送る頼み */
+const MOVING = /(?:企画|素材)に(?:も)?(?:追加|入れ|放り込|足し|たし|加え)|(?:素材|写真|動画|画像)に[^。\n]{1,20}(?:を|も)(?:付け|つけ)[てと]|記事を?(?:も)?(?:反映|送[っる])/;
 const CLEARLY_WRITING = /書[いきけこ](?!た)|書き直|整え|要約|まとめ|言い換|短く|長く|本文|文章|段落|見出し|箇条書き|リライト|記事に/;
 /** 「この記事に出てくる店を登録して」「この記事につないで」の「記事に」は、書く頼みではない */
 const PLACE_IN_ARTICLE = /記事に(?=出|で[てる]|ある|載っ|のっ|登場|も?つな)/g;
+/** 聖地を足す頼みの「記事に」「本文に」は、置き場所のこと */
+const INTO_ARTICLE = /(?:記事|本文)[にへ]も?/g;
+/** 聖地を足す頼みに添えた短い文 (「スカイアリーナってところ」) の長さ。これより長ければ、本文の頼みも入っているとみなす */
+const ASIDE_CHARS = 40;
+
+/** 聖地を足すだけの頼みか。ほかの文に本文の頼みがあれば違う (本文を書く回で、登録のボタンを出す) */
+function onlyAddsPlace(t: string): boolean {
+  const parts = t.split(/[。\n！!]+/).filter((x) => x.trim());
+  const rest = parts.filter((x) => !ADD_PLACE.test(x)).join("");
+  if (rest.length === parts.join("").length) return false;
+  const asks = parts.map((x) => (ADD_PLACE.test(x) ? x.replace(INTO_ARTICLE, "") : x)).join("。");
+  return rest.length <= ASIDE_CHARS && !WRITING.test(rest) && !CLEARLY_WRITING.test(asks) && !/直[しすせっそ]|文に/.test(asks);
+}
+
+/** 本文でなく、企画・素材・辞典など操作の対象を言っているか */
+export const namesOperation = (text: string) => /企画|素材|タグ|辞典|クリップ|公開|push|プッシュ|反映|サイト|登録|人を付/i.test(text.normalize("NFKC"));
 
 /**
  * 作業台での頼みが、本文を書く・直すものか。書く頼みだけ高いモデルを使う。短い返事なら前の頼みを引き継ぐ。
@@ -119,8 +142,11 @@ export function isWriting(text: string, prev: Pick<Previous, "userText" | "choic
   // 地図の候補への「2 番目」は、本文の 2 番のことではない
   if (prev?.picking && isAnswer(text, prev)) return isWriting(prev.userText);
   let t = text.normalize("NFC").replace(/企画に(?:も)?(?:足し|たし|加え|入れ)/g, "企画に入れ").replace(/(?:本文[はをも]?)?(?:まだ)?書かな(?:いで|くて)/g, "");
+  if (onlyAddsPlace(t)) return false;
   if (/聖地|登録し|つな[いげ]/.test(t)) t = t.replace(PLACE_IN_ARTICLE, "");
-  if (OPERATING.test(t) && !CLEARLY_WRITING.test(t)) return false;
+  // 「登録して記事に追加して」「聖地にして記事に入れて」
+  if (/登録して|聖地にして/.test(t)) t = t.replace(/記事に(?:も)?(?=追加|入れ|いれ|載せ|のせ|足し|加え)/g, "");
+  if ((OPERATING.test(t) || MOVING.test(t)) && !CLEARLY_WRITING.test(t)) return false;
   if (WRITING.test(t)) return true;
   if (prev && isAnswer(text, prev)) return isWriting(prev.userText);
   // 「ネットで放送日を調べて」

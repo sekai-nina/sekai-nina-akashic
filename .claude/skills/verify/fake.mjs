@@ -76,6 +76,14 @@ function reply(m) {
       { after: 0, text: "- 値段は 3,000 円" },
     ] }]] };
   }
+  // 聖地を記事に足す: 探す → つなぐ → カードの行き先を伝える
+  const all = JSON.stringify(m.messages.filter((x) => x.role === "user"));
+  if (result && !result.is_error && found.includes('"onSite"')) {
+    const studio = all.match(/\\"article\\":\{\\"shortId\\":\\"(\w+)\\"/)?.[1];
+    const dossierId = all.match(/\bkikaku_\w+/)?.[0];
+    return { tools: [["link_place", { placeId: JSON.parse(found).items[0].id, ...(studio ? { articleId: studio } : { dossierId }) }]] };
+  }
+  if (result && found.includes('"mapCard"')) return { text: `つなぎました。${JSON.parse(found).mapCard}。` };
   if (result) {
     if (result.is_error) return { text: `できませんでした。${found.slice(0, 200)}` };
     if (found.includes("cardShown")) return { text: "確認カードを出しました。中身を見て、よければボタンを押してください。" };
@@ -86,6 +94,7 @@ function reply(m) {
   if (/公開/.test(ask) && shortId) return { tools: [["prepare_push", { publish: [shortId] }]] };
   if (/隠/.test(ask) && shortId) return { tools: [["prepare_hide", { shortId }]] };
   if (/辞典に/.test(ask)) return { tools: [["add_dictionary_word", { word: "ぽわんぽわん", meaning: "ふわふわした気持ちのこと。" }]] };
+  if (/(?:聖地|場所).*(?:追加|入れて|載せて)/.test(ask)) return { tools: [["search_places", { q: "" }]] };
   if (/探して|見せて/.test(ask)) return { tools: [["search_assets", { q: "見本" }]] };
   return { text: "見本の返事です。「見本の写真を探して」「この記事を公開して」「『ぽわんぽわん』を辞典に入れて」に答えます。" };
 }

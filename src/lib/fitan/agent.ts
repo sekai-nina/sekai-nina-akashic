@@ -3,7 +3,7 @@ import { RUN_DEADLINE_MS, RUN_WRAP_UP_MS, TIERS, type Tier } from "./config";
 import { callCostMicroUsd, HIDDEN_INPUT_TOKENS, RUN_LIMIT_MICRO_USD, worstCallCostMicroUsd } from "./cost";
 import { ModelCallError, type CallModel, type ModelReply } from "./model";
 import { hideMarks } from "./refs";
-import { PROPOSE_TOOL } from "./studio";
+import { PROPOSE_TOOL, SWITCH_TOOL } from "./studio";
 import { isWriteTool, PROPOSE_STEP, runTool, type ToolSession } from "./tools";
 import { WEB_TOOL, type WebGuard } from "./web";
 import { WEB_TIMEOUT_MS } from "./web-search";
@@ -46,6 +46,8 @@ export interface AgentResult {
   firstTextMs: number | null;
   /** 時間か額の上限で止まったとき、続きから始めるためのやり取り */
   resume: { messages: Anthropic.MessageParam[]; bound: number } | null;
+  /** 本文でなく操作の頼みだった。操作の道具で、同じ頼みをやり直す (service.ts) */
+  handoff: boolean;
 }
 
 /**
@@ -73,7 +75,7 @@ export async function runAgent(a: AgentInput): Promise<AgentResult> {
   const limit = a.limitMicroUsd ?? RUN_LIMIT_MICRO_USD[a.tier];
   const deadline = startedAt + (a.deadlineMs ?? RUN_DEADLINE_MS);
   const messages = [...a.messages];
-  const r: AgentResult = { status: "failed", text: "", error: null, spentMicroUsd: 0, modelCalls: 0, inputTokens: 0, cachedTokens: 0, outputTokens: 0, firstTextMs: null, resume: null };
+  const r: AgentResult = { status: "failed", text: "", error: null, spentMicroUsd: 0, modelCalls: 0, inputTokens: 0, cachedTokens: 0, outputTokens: 0, firstTextMs: null, resume: null, handoff: false };
   /** 次に送る文のトークン数の上限。実際の数がこれを超えることは無い */
   let bound = a.bound ?? tokenBound(a.system) + tokenBound(a.tools) + tokenBound(messages) + HIDDEN_INPUT_TOKENS;
   let retried = false;
@@ -203,6 +205,12 @@ export async function runAgent(a: AgentInput): Promise<AgentResult> {
 
     if (shown) a.onClear();
     const uses = reply.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
+    // 何も調べていない最初の回だけ。続きからの頼みは本文のこと
+    const untouched = a.bound === undefined && messages.length === a.messages.length;
+    if (writing && untouched && r.spentMicroUsd + RUN_LIMIT_MICRO_USD.light <= limit && uses.some((u) => u.name === SWITCH_TOOL)) {
+      r.handoff = true;
+      return end("done");
+    }
     const tools = watch(Math.min(deadline, Date.now() + WEB_TIMEOUT_MS));
     const results = await runTools(a, uses, { hold, signal: tools.signal }).finally(tools.close);
     const proposed = a.session.studio?.result;

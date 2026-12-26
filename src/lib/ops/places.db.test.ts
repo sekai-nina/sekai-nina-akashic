@@ -7,6 +7,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CallModel, ModelReply } from "@/lib/fitan/model";
+import { placeProposal } from "@/lib/fitan/proposal";
 import type { OperationCard, StreamEvent, Viewing } from "@/lib/fitan/types";
 import { setupRlsDb } from "@/test/rls-db";
 
@@ -116,9 +117,11 @@ describe.skipIf(!ADMIN_URL)("聖地 (ローカル DB)", () => {
   async function askWith(text: string, script: (Use[] | string)[], opts: { viewing?: Viewing | null; threadId?: string | null; path?: string; user?: typeof OWNER } = {}) {
     const bodies: string[] = [];
     const errors: boolean[] = [];
+    const tiers: string[] = [];
     let n = 0;
     let turn = "";
     const callModel: CallModel = async (req, { onText }): Promise<ModelReply> => {
+      tiers.push(req.tier);
       const last = req.messages.at(-1)!;
       if (Array.isArray(last.content)) {
         for (const b of last.content) {
@@ -141,7 +144,7 @@ describe.skipIf(!ADMIN_URL)("聖地 (ローカル DB)", () => {
     const events: StreamEvent[] = [];
     const job = await service.ask(opts.user ?? OWNER, { threadId: opts.threadId ?? null, text, viewing: opts.viewing ?? null, path: opts.path ?? "/search" }, { callModel });
     await job.run((e) => events.push(e));
-    return { ...job, bodies, errors, turn, cards: events.flatMap((e) => (e.t === "op" ? [e.card] : [])), done: events.find((e) => e.t === "done") as Extract<StreamEvent, { t: "done" }> };
+    return { ...job, bodies, errors, tiers, turn, cards: events.flatMap((e) => (e.t === "op" ? [e.card] : [])), done: events.find((e) => e.t === "done") as Extract<StreamEvent, { t: "done" }> };
   }
   const find = (query: string): Use[] => [["search_map", { query }]];
   /** 直前までの地図の結果の n 番目 */
@@ -471,5 +474,156 @@ describe.skipIf(!ADMIN_URL)("聖地 (ローカル DB)", () => {
       expect(r.bodies[0]).not.toContain("機密");
       expect((await places())[0].classification).toBe("internal");
     });
+  });
+
+  describe("作業台から記事に足す", () => {
+    const BODY = "二人で出かけた。\n\n## 水族館\n\n- 新江ノ島水族館でクラゲを見た\n\n## 帰り道\n\n- 電車で帰った";
+    const desk = (body: string, over: { articleId?: string } = {}): Viewing => ({ kind: "studio", dossierId: "trip", articleId: null, body, selection: null, citations: [], ...over });
+    const list: Use[] = [["search_places", { q: "" }]];
+    const link = (more: object): Use[] => [["link_place", { placeId: "aqua", ...more }]];
+    const candidates = () => db.dossierPlaceCandidate.findMany({ select: { dossierId: true, placeId: true } });
+    beforeEach(async () => {
+      await db.dossier.create({ data: { id: "trip", ownerId: "owner", title: "江ノ島のおでかけ", articleTemplate: "outing" } });
+    });
+    /** 企画 trip の記事 */
+    const withArticle = (draft: boolean) => db.article.create({ data: { id: "A3", shortId: "trip1", path: "a/trip1.md", title: "おでかけの記事", body: BODY, draft, dirty: false, dossierId: "trip" } });
+    const linkedTo = async (articleId: string) => (await db.articlePlace.findMany({ where: { articleId } })).map((x) => x.placeId);
+
+    it("記事がまだ無ければ企画につなぎ、カードが入る章を伝える", async () => {
+      await addPlace("aqua", "新江ノ島水族館", 35.3096, 139.4799);
+      const r = await askWith("じゃあこの記事にその聖地を追加", [list, link({ dossierId: "trip" }), say("つなぎました")], { viewing: desk(BODY) });
+      expect([r.tiers[0], r.errors]).toEqual(["light", [false, false]]);
+      expect(r.bodies[1]).toContain("「水族館」の章の下に自動で入る");
+      expect(r.done.proposals).toBeUndefined();
+      expect(await candidates()).toEqual([{ dossierId: "trip", placeId: "aqua" }]);
+      expect(r.cards[0]).toMatchObject({ op: "place.link", status: "done", undoable: true });
+      await store.undoOperation(OWNER, r.cards[0].id);
+      expect(await candidates()).toEqual([]);
+    });
+
+    it("登録は、そのまま企画につながる。「登録だけ」なら、つながない", async () => {
+      const r = await askWith("新江ノ島水族館を聖地に登録して", [find("新江ノ島水族館"), register(), say("登録しました")], { viewing: desk("") });
+      expect(r.errors).toEqual([false, false]);
+      expect(r.bodies[1]).toContain("本文がまだ空");
+      const [made] = await places();
+      expect(await candidates()).toEqual([{ dossierId: "trip", placeId: made.id }]);
+      expect(r.cards[0].summary).toContain("企画「江ノ島のおでかけ」");
+      await store.undoOperation(OWNER, r.cards[0].id);
+      expect([await candidates(), await places()]).toEqual([[], []]);
+      await askWith("新江ノ島水族館を聖地に登録だけして", [find("新江ノ島水族館"), register(), say("x")], { viewing: desk("") });
+      expect([(await candidates()).length, (await places()).length]).toEqual([0, 1]);
+    });
+
+    it("非公開の記事があれば、記事につなぎ、本文にカードを入れる案を出す。カードがある本文には出さない", async () => {
+      await withArticle(true);
+      await addPlace("aqua", "新江ノ島水族館", 35.3096, 139.4799);
+      const r = await askWith("この場所も載せて", [list, link({ articleId: "trip1" }), link({ articleId: "trip1" }), say("つなぎました")], { viewing: desk(BODY, { articleId: "A3" }) });
+      expect(await linkedTo("A3")).toEqual(["aqua"]);
+      const set = r.done.proposals!;
+      expect(set).toMatchObject({ dossierId: "trip", articleId: "A3" });
+      expect(set.items).toHaveLength(1);
+      expect(set.items[0]).toMatchObject({ n: 1, kind: "insert", anchor: "- 新江ノ島水族館でクラゲを見た", state: "open", copies: [] });
+      expect(set.items[0].text).toMatch(/^```cardlink\n[\s\S]*title: "新江ノ島水族館"[\s\S]*place_id: aqua[\s\S]*```$/);
+      expect((await store.getThreadView(OWNER, r.threadId)).messages.at(-1)?.proposals?.items).toHaveLength(1);
+      expect((await db.article.findUniqueOrThrow({ where: { id: "A3" } })).body, "本文は人が入れる").toBe(BODY);
+      const at = placeProposal(BODY, set.items[0], set.items[0].text)!;
+      const next = BODY.slice(0, at.from) + at.text + BODY.slice(at.to);
+      expect(next).toMatch(/クラゲを見た\n\n```cardlink\n[^#]*```\n\n## 帰り道/);
+      const twice = await askWith("この場所も載せて", [list, link({ articleId: "trip1" }), say("x")], { viewing: desk(BODY, { articleId: "A3" }), threadId: r.threadId });
+      expect(twice.done.proposals, "まだ入れていない案があれば、同じ案を重ねない").toBeUndefined();
+      expect(twice.bodies[1]).toContain("前に出してある");
+      await db.article.update({ where: { id: "A3" }, data: { body: next } });
+      const again = await askWith("この場所も載せて", [list, link({ articleId: "trip1" }), say("x")], { viewing: desk(next, { articleId: "A3" }) });
+      expect(again.done.proposals).toBeUndefined();
+      expect(again.bodies[1]).toContain("もう本文にある");
+    });
+
+    it("本文に名前の出ない聖地を 2 つ足しても、「場所」の章は 1 つ", async () => {
+      await withArticle(true);
+      await addPlace("aqua", "灯台", 35.3, 139.47);
+      await addPlace("park", "見晴らし公園", 35.31, 139.48);
+      const r = await askWith("この 2 つの聖地を記事に追加して", [list, link({ articleId: "trip1" }), link({ placeId: "park", articleId: "trip1" }), say("x")], { viewing: desk(BODY, { articleId: "A3" }) });
+      const items = r.done.proposals!.items;
+      expect(items).toHaveLength(1);
+      expect([items[0].text.match(/^## 場所$/gm), items[0].text.match(/^```cardlink$/gm)].map((x) => x?.length)).toEqual([1, 2]);
+    });
+
+    it("「企画には入れないで」なら、登録だけにする", async () => {
+      await askWith("企画には入れないで、新江ノ島水族館を聖地に登録して", [find("新江ノ島水族館"), register(), say("x")], { viewing: desk("") });
+      expect([(await places()).length, await candidates()]).toEqual([1, []]);
+    });
+
+    it("「3行目を消して」が操作の回に渡っても、企画の素材は外せない", async () => {
+      await db.dossierItem.create({ data: { id: "it", dossierId: "trip", assetId: "blog", sortOrder: 0 } });
+      const r = await askWith("3行目を消して", [[["switch_to_operations", {}]], [["remove_from_dossier", { dossierId: "trip", assetIds: ["blog"] }]], say("x")], { viewing: desk(BODY) });
+      expect([r.tiers[1], r.errors, await db.dossierItem.count({ where: { dossierId: "trip" } })]).toEqual(["light", [true], 1]);
+      expect(r.bodies[0]).toContain("頼まれていません");
+    });
+
+    it("公開中の記事には、つなぐ確認カードとカードの案を出す。押すまで何も変わらない", async () => {
+      await withArticle(false);
+      const linkNew: Use[] = [["link_place", (b) => ({ placeId: JSON.parse(b[1]).placeId, articleId: "trip1" })]];
+      const r = await askWith("新江ノ島水族館を登録して記事に追加して", [find("新江ノ島水族館"), register({ articleId: "trip1" }), linkNew, say("押してください")], { viewing: desk(BODY, { articleId: "A3" }) });
+      expect(r.errors).toEqual([false, false, false]);
+      expect(r.cards.map((c) => [c.op, c.status])).toEqual([["place.create", "done"], ["place.link", "confirm"]]);
+      expect(r.done.proposals?.items).toHaveLength(1);
+      expect(r.bodies[2]).toContain("先に確認カード");
+      expect(await linkedTo("A3")).toEqual([]);
+      expect((await confirm.pressConfirm(OWNER, r.cards[1].id)).status).toBe("done");
+      expect(await linkedTo("A3")).toHaveLength(1);
+      expect((await db.article.findUniqueOrThrow({ where: { id: "A3" } })).body).toBe(BODY);
+    });
+
+    it("本文が保存前の記事にはつながない。登録だけは済ませ、保存してからと伝える", async () => {
+      await withArticle(true);
+      const viewing = desk(`${BODY}\n\n書きかけ`, { articleId: "A3" });
+      const r = await askWith("新江ノ島水族館を登録して記事に追加して", [find("新江ノ島水族館"), register({ articleId: "trip1" }), say("x")], { viewing });
+      expect(r.errors).toEqual([false, false]);
+      expect(r.bodies[1]).toContain("本文を保存してから");
+      expect([(await places()).length, await linkedTo("A3"), await candidates(), r.done.proposals]).toEqual([1, [], [], undefined]);
+      const linkFirst: Use[] = [["link_place", (b) => ({ placeId: JSON.parse(b[0]).items[0].id, articleId: "trip1" })]];
+      const l = await askWith("さっき登録した聖地を入れて", [list, linkFirst, say("x")], { viewing });
+      expect(l.errors).toEqual([false, true]);
+      expect(l.bodies[1]).toContain("保存してから");
+    });
+
+    it("書く回に来た操作の頼みは、操作の回に渡してやり切る。費用は両方を数える", async () => {
+      await addPlace("aqua", "新江ノ島水族館", 35.3096, 139.4799);
+      const seen = await askWith("登録済みの聖地を見せて", [list, say("これです [[place:aqua]]")], { viewing: desk(BODY) });
+      const r = await askWith("新江ノ島水族館もよろしく足しといて", [[["switch_to_operations", {}]], link({ dossierId: "trip" }), say("つなぎました")], { viewing: desk(BODY), threadId: seen.threadId });
+      expect(r.tiers).toEqual(["write", "light", "light"]);
+      expect(r.errors).toEqual([false]);
+      expect(await candidates()).toHaveLength(1);
+      expect(await db.fitanRun.findUniqueOrThrow({ where: { id: r.runId } })).toMatchObject({ status: "done", modelCalls: 3 });
+      expect((await db.llmUsageDaily.findMany({ orderBy: { model: "asc" } })).map((u) => [u.model, u.requests])).toEqual([["claude-haiku-5-5", 4], ["claude-sonnet-5-6", 1]]);
+    });
+
+    it("渡せるのは最初だけ。素材を読んだあとは渡せず、渡した先でも頼まれていない変更はできない", async () => {
+      await addPlace("aqua", "新江ノ島水族館", 35.3096, 139.4799);
+      const late = await askWith("もう少しやわらかくして", [[["read_asset", { id: "evil" }]], [["switch_to_operations", {}]], say("x")], { viewing: desk(BODY) });
+      expect(late.tiers).toEqual(["write", "write", "write"]);
+      expect(late.errors.at(-1)).toBe(true);
+      const r = await askWith("もう少しやわらかくして", [[["switch_to_operations", {}]], list, link({ dossierId: "trip" }), say("x")], { viewing: desk(BODY) });
+      expect(r.errors).toEqual([false, true]);
+      expect(await candidates()).toEqual([]);
+    });
+  });
+
+  it("番地の混じった地図の名前は、番地を落として 1 つにまとめる。前に番地つきで登録したものも、同じ場所と分かる", async () => {
+    const same = [
+      ["スカイアリーナ", "東京都墨田区押上１丁目１−２"],
+      ["押上１丁目１−２ スカイアリーナ", "東京都墨田区押上１丁目１−２ 東京スカイツリータウン 4F スカイアリーナ"],
+      ["押上１丁目１−２ スカイアリーナ", "東京都墨田区押上１丁目１−２ 東京スカイツリータウン 4F, スカイアリーナ"],
+    ];
+    map.places.set("スカイアリーナ", same.map(([name, address], i) => ({ ...hit(name, address, 35.7101, 139.8107 + i / 100_000), googleMapsUri: `https://maps.google.com/?cid=${i}` })));
+    const go = () => askWith("スカイアリーナを聖地に登録して", [find("スカイアリーナ"), register(), say("x")]);
+    expect((await go()).errors).toEqual([false, false]);
+    const [made] = await places();
+    expect([made.entity.canonicalName, made.address]).toEqual(["スカイアリーナ", expect.stringContaining("4F")]);
+    await db.entity.update({ where: { id: made.entityId }, data: { canonicalName: "押上１丁目１−２ スカイアリーナ" } });
+    await db.place.update({ where: { id: made.id }, data: { googleMapsUrl: null } });
+    const again = await go();
+    expect(again.errors).toEqual([false, true]);
+    expect(again.bodies[1]).toContain("もう登録があります");
   });
 });

@@ -5,18 +5,19 @@ import { pageTitleFor } from "@/lib/nav";
 import type { MapUse, Seen, SeenPage } from "@/lib/ops/define";
 import { MAX_MAP_SEARCHES, spotAsk } from "@/lib/ops/places";
 import { toJstDateOnly } from "@/lib/utils";
-import { runAgent, tokenBound, type AgentResult } from "./agent";
-import { canSearchWeb, FITAN_FEATURE, MAX_WEB_SEARCHES, TIERS, toAiUser, type FitanUser, type Tier } from "./config";
+import { runAgent, tokenBound, type AgentInput, type AgentResult } from "./agent";
+import { canSearchWeb, FITAN_FEATURE, MAX_WEB_SEARCHES, RUN_DEADLINE_MS, TIERS, toAiUser, type FitanUser, type Tier } from "./config";
 import { RUN_LIMIT_MICRO_USD } from "./cost";
-import { aboutPlace, allowedIntents, isAnswer, intentsForWriting, isWriting, webWish } from "./intents";
+import { aboutPlace, allowedIntents, isAnswer, intentsForWriting, isWriting, namesOperation, webWish } from "./intents";
 import { readBudget, settleRun } from "./ledger";
 import { callClaude, type CallModel } from "./model";
+import { newDesk } from "./place-card";
 import { isForEditor, latestProposals, type ProposalSet } from "./proposal";
 import { buildResumeNote, buildTools, buildUserTurn, STUDIO_PROMPT, SYSTEM_PROMPT } from "./prompt";
 import { parseReply, type Ref } from "./refs";
 import { readScreen } from "./screen";
 import { needsShape } from "./shape";
-import { loadShape } from "./studio";
+import { loadShape, type StudioSession } from "./studio";
 import { finishRun, isStopRequested, saveSteps, startRun, type StartedRun } from "./store";
 import type { FoundCard, OperationStatus, StreamEvent, Viewing } from "./types";
 import { formatTime } from "@/lib/video/watch";
@@ -55,10 +56,13 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
   const { threadId, runId, history, tier, resume } = started;
   const writing = tier !== "light";
   const studio = writing ? screen.studio! : null;
+  const nextNo = Math.max(0, ...started.proposals.flatMap((s) => s.items.map((p) => p.n))) + 1;
+  const mine = screen.studio ? latestProposals(started.proposals.filter((s) => isForEditor(s, screen.studio!))) : [];
+  const desk = screen.studio ? newDesk(screen.studio, nextNo, mine.filter((p) => p.state === "open")) : null;
   if (studio) {
     if (!resume && (!studio.lines.length || needsShape(input.text))) Object.assign(studio, await loadShape(studio));
-    studio.nextNo = Math.max(0, ...started.proposals.flatMap((s) => s.items.map((p) => p.n))) + 1;
-    studio.previous = latestProposals(started.proposals.filter((s) => isForEditor(s, studio)));
+    studio.nextNo = nextNo;
+    studio.previous = mine;
   }
   const fromWeb = started.seen.web.size > 0;
   const openedBefore = { ...started.seen, opened: new Set(started.seen.opened) };
@@ -84,20 +88,27 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
     const registering = !allowed.has("edit") || allowed.has("add");
     const before = (resume?.messages ?? []).flatMap((m) => (typeof m.content === "string" ? [] : m.content.flatMap((b) => (b.type === "tool_use" ? [b.name] : []))));
     const web = !canSearchWeb(user) ? null : newWebSession(deps.searchWeb ?? searchWeb, MAX_WEB_SEARCHES[tier], webWish(resume ? (prev?.userText ?? history.findLast((m) => m.role === "user")?.text ?? "") : input.text, prev), before);
+    const userTurn = (studio: StudioSession | null): Anthropic.MessageParam => ({
+      role: "user",
+      content: buildUserTurn({ text: input.text, screen: screen.data, page, today: toJstDateOnly(new Date())!, shownBefore: lastReply?.found ?? [], cards: started.cards, studio, openedBefore }),
+    });
     const messages: Anthropic.MessageParam[] = resume
       ? withNote(resume.messages, buildResumeNote(resume.body, screen.data, studio?.body ?? ""))
       : [
           ...toTurns(history),
-          { role: "user", content: buildUserTurn({ text: input.text, screen: screen.data, page, today: toJstDateOnly(new Date())!, shownBefore: lastReply?.found ?? [], cards: started.cards, studio, openedBefore }) },
+          userTurn(studio),
         ];
     const shown: OperationStatus[] = [];
     const maps: MapUse = { left: MAX_MAP_SEARCHES, used: 0, open: [] };
-    let result: AgentResult;
-    try {
-      result = await runAgent({
+    const place = input.viewing?.kind === "place" || aboutPlace(input.text, prev && fromWeb ? { ...prev, assistantText: "" } : prev) || namesPlace(input.text, seen);
+    /** 使った分。操作の回に渡したら 2 つになる */
+    const used: { tier: Tier; result: AgentResult }[] = [];
+    const runAs = async (tier: Tier, studio: StudioSession | null, messages: Anthropic.MessageParam[], limits: Pick<AgentInput, "limitMicroUsd" | "deadlineMs"> = {}) => {
+      const r = await runAgent({
+        ...limits,
         tier,
-        system: writing ? `${SYSTEM_PROMPT}\n\n${STUDIO_PROMPT}` : SYSTEM_PROMPT,
-        tools: buildTools(user.role, writing),
+        system: studio ? `${SYSTEM_PROMPT}\n\n${STUDIO_PROMPT}` : SYSTEM_PROMPT,
+        tools: buildTools(user.role, !!studio),
         messages,
         // 足した知らせの分だけ増やす (前の回の実際の数に基づく)
         ...(resume ? { bound: resume.bound + tokenBound((messages.at(-1)!.content as Anthropic.ContentBlockParam[]).at(-1)) } : {}),
@@ -105,14 +116,16 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
           user: aiUser,
           runId,
           seen,
-          allowed: studio ? intentsForWriting(input.text, allowed) : allowed,
+          // 書く回から渡ってきた頼みは、操作の対象を言っているときだけ広げる (「3 行目を消して」で企画の素材を外さない)
+          allowed: writing && (studio || !(place || namesOperation(input.text))) ? intentsForWriting(input.text, allowed) : allowed,
           request: input.text,
           said: prev && isAnswer(input.text, prev) ? `${input.text}\n${prev.userText}` : input.text,
-          aboutPlace: input.viewing?.kind === "place" || aboutPlace(input.text, prev && fromWeb ? { ...prev, assistantText: "" } : prev),
+          aboutPlace: place,
           changed: 0,
           cards: 0,
           unsavedArticle: screen.unsavedArticle ?? null,
           editing: [screen.unsavedArticle, input.path.match(EDITING_PATH)?.[1]].filter((id) => !!id) as string[],
+          desk,
           maps,
           studio,
           web,
@@ -128,14 +141,26 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
         onText: (delta) => emit({ t: "text", delta }),
         onClear: () => emit({ t: "clear" }),
       });
+      used.push({ tier, result: r });
+      return r;
+    };
+    let result: AgentResult;
+    try {
+      result = await runAs(tier, studio, messages);
+      if (result.handoff) {
+        const first = result.spentMicroUsd;
+        const next = await runAs("light", null, [...messages.slice(0, -1), userTurn(null)], { deadlineMs: RUN_DEADLINE_MS - (Date.now() - startedAt) });
+        const sum = (k: "modelCalls" | "inputTokens" | "cachedTokens" | "outputTokens") => used.reduce((n, u) => n + u.result[k], 0);
+        result = { ...next, spentMicroUsd: first + next.spentMicroUsd, modelCalls: sum("modelCalls"), inputTokens: sum("inputTokens"), cachedTokens: sum("cachedTokens"), outputTokens: sum("outputTokens") };
+      }
     } catch (e) {
       // ここに来るのは DB の失敗など。いくら使ったか分からないので、押さえた額を全部使ったことにする
       console.error("[fitan] run", e);
-      result = { status: "failed", text: "", error: "うまくいきませんでした。もう一度頼んでください", spentMicroUsd: RUN_LIMIT_MICRO_USD[tier], modelCalls: 0, inputTokens: 0, cachedTokens: 0, outputTokens: 0, firstTextMs: null, resume: null };
+      result = { status: "failed", text: "", error: "うまくいきませんでした。もう一度頼んでください", spentMicroUsd: RUN_LIMIT_MICRO_USD[tier], modelCalls: 0, inputTokens: 0, cachedTokens: 0, outputTokens: 0, firstTextMs: null, resume: null, handoff: false };
     }
 
     const reply = parseReply(result.text);
-    const proposals = studio?.result?.set ?? null;
+    const proposals = studio?.result?.set ?? desk?.proposals() ?? null;
     const found = withWebPages(withSpots(toFoundCards(reply.refs, seen, registering), maps.open, seen, registering), web?.found ?? [], seen, proposals);
     // 画面に出した候補は、次の頼みで「2 つ目」のように選べる
     found.filter((f) => f.type === "spot").forEach((f, i) => (seen.spots.get(f.id)!.offered = i + 1));
@@ -148,10 +173,11 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
       return readBudget(tx);
     });
     emit({ t: "done", status: result.status, text, found, choices: reply.choices, error: result.error, budget, ...(proposals ? { proposals } : {}), ...(resumeNext ? { resumable: true } : {}) });
-    if (result.modelCalls > 0) {
+    for (const { tier, result: r } of used) {
+      if (r.modelCalls === 0) continue;
       await recordUsage({
         provider: "anthropic", model: TIERS[tier].model, feature: FITAN_FEATURE,
-        inputTokens: result.inputTokens, cachedInputTokens: result.cachedTokens, outputTokens: result.outputTokens, requests: result.modelCalls,
+        inputTokens: r.inputTokens, cachedInputTokens: r.cachedTokens, outputTokens: r.outputTokens, requests: r.modelCalls,
       }).catch((e: unknown) => console.error("[fitan] /costs に申告できませんでした", e));
     }
     if (web && web.usage.calls > 0) {
@@ -162,11 +188,18 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
       ]).catch((e: unknown) => console.error("[fitan] /costs に申告できませんでした", e));
     }
     console.log(
-      `[fitan] run ${runId} ${tier} ${result.status} proposals=${proposals?.items.length ?? 0} ms=${Date.now() - startedAt} calls=${result.modelCalls} in=${result.inputTokens} cached=${result.cachedTokens} out=${result.outputTokens} maps=${maps.used} web=${web?.usage.searches ?? 0} webIn=${web?.usage.inputTokens ?? 0} webOut=${web?.usage.outputTokens ?? 0} usd=${(result.spentMicroUsd / 1e6).toFixed(5)} firstTextMs=${result.firstTextMs}`,
+      `[fitan] run ${runId} ${used.map((u) => u.tier).join(">") || tier} ${result.status} proposals=${proposals?.items.length ?? 0} ms=${Date.now() - startedAt} calls=${result.modelCalls} in=${result.inputTokens} cached=${result.cachedTokens} out=${result.outputTokens} maps=${maps.used} web=${web?.usage.searches ?? 0} webIn=${web?.usage.inputTokens ?? 0} webOut=${web?.usage.outputTokens ?? 0} usd=${(result.spentMicroUsd / 1e6).toFixed(5)} firstTextMs=${result.firstTextMs}`,
     );
   }
 
   return { threadId, runId, run };
+}
+
+/** この会話で見せた聖地・地図の候補を、名前で呼んでいるか (「スカイアリーナも記事に入れて」) */
+export function namesPlace(text: string, seen: Seen): boolean {
+  const flat = (s: string) => s.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+  const t = flat(text);
+  return [...[...seen.places.values()].map((p) => p.title), ...[...seen.spots.values()].map((s) => s.name)].map(flat).some((n) => n.length >= 3 && t.includes(n));
 }
 
 /** 記事の編集画面。開いた時の聖地の一覧を持ったままなので、外から変えない */

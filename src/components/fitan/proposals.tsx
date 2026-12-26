@@ -21,7 +21,7 @@ export type MarkProposal = (n: number, state: ProposalState, applied?: string) =
 const letter = (no: number) => String.fromCharCode(96 + Math.min(no, 26));
 
 /** 脚注の印を読める形にする。元からの番号は [3]、足す出典は [a] */
-const readable = (text: string) => text.replace(/\^\[E(\d+)(?:@[\d:]+)?\]/g, "[$1]").replace(/\^\[(\d+)\]/g, (_, n: string) => `[${letter(Number(n))}]`);
+const readable = (text: string) => text.replace(/^```cardlink\n[\s\S]*?^title: "?(.+?)"?$[\s\S]*?^```$/gm, "［地図のカード］ $1").replace(/\^\[E(\d+)(?:@[\d:]+)?\]/g, "[$1]").replace(/\^\[(\d+)\]/g, (_, n: string) => `[${letter(Number(n))}]`);
 
 /**
  * 本文への提案。入れるのは人が押したとき (1 つずつか、残り全部) だけで、保存はしない。
