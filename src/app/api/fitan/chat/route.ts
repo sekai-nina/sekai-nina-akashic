@@ -1,7 +1,6 @@
 import { after } from "next/server";
 import * as z from "zod";
 import { invalidateDossiers } from "@/lib/cache";
-import { RUN_DEADLINE_MS } from "@/lib/fitan/config";
 import { deny, requireFitanUser } from "@/lib/fitan/http";
 import { FitanBusyError } from "@/lib/fitan/ledger";
 import { MAX_BODY_CHARS, MAX_SELECTED, MAX_USER_TEXT } from "@/lib/fitan/limits";
@@ -34,8 +33,6 @@ const Body = z.object({
     ])
     .nullable(),
   resumeRunId: ID.nullish(),
-  lightModel: z.boolean().optional(),
-  deadlineMs: z.number().int().min(1_000).max(RUN_DEADLINE_MS).optional(),
 });
 
 /**
