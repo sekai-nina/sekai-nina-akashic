@@ -57,6 +57,8 @@ Next 16 では、Server Action の中で `revalidatePath()` / `updateTag()` / `r
 - Client Component に渡す props はそのままブラウザに送られる。全文を渡さない
 - `ILIKE` / `contains` / `mode: "insensitive"` を保護テーブルに当てない (RLS 下では必ず全件走査。CLAUDE.md の PGroonga の節)。並び替えに使う列には索引を張る
 
+**生 SQL で日付の列を比べるときは `${date}::timestamp` と書く。** Prisma は `Date` を timestamptz で送る。列 (timestamp) との比較が leakproof でなくなり、RLS の下では日付の索引が使われず、`Asset` 16 万件を全部読む (2026-12-27。`dateRangeCondition` の期間の絞り込みとふぃたんの新しい順の検索がこれだった)。
+
 ### 5. 画面の本体を先に出す
 
 - ページの `await` は「見出しと本体」に要るものだけにする。脇のパネル (企画・クリップ・顔・件数・おすすめなど) は **async の Server Component に切り出して `<Suspense>` で包む**。届いた順に埋まる
