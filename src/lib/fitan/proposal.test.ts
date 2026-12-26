@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  bodyLines, checkEdit, circled, latestProposals, markUnsourced, placeAtCursor, placeProposal, proposalSpots, selectedLines, toAiText, unplaceProposal,
+  bodyLines, checkEdit, circled, copiedFromPage, latestProposals, markUnsourced, placeAtCursor, placeProposal, proposalSpots, selectedLines, toAiText, unplaceProposal,
   type EditContext, type EditInput, type Proposal,
 } from "./proposal";
 
@@ -11,6 +11,7 @@ const ctx = (over: Partial<EditContext> = {}): EditContext => ({
   isOpened: (id) => ["blog", "video"].includes(id),
   label: (id) => `題名 ${id}`,
   moments: (id) => (id === "video" ? new Map([[65, "https://youtu.be/x?t=65"], [754, "https://youtu.be/x?t=754"]]) : undefined),
+  page: (id) => (id === "w1" ? { url: "https://example.com/a", title: "番組のページ", quotes: [] } : undefined),
   titles: new Set(["ある記事"]),
   ...over,
 });
@@ -24,6 +25,23 @@ const error = (e: EditInput, c = ctx()) => {
   return r.ok ? null : r.error;
 };
 const proposal = (n: number, v: ReturnType<typeof ok>, over: Partial<Proposal> = {}): Proposal => ({ ...v, n, copies: [], state: "open", ...over });
+
+describe("ネットのページを出典にする", () => {
+  it("この会話で見つけたページだけ。題と URL はサーバーの控えから入り、直すときは元の書き方に戻る", () => {
+    const v = ok({ after: 1, text: "番組は 4 月に始まった^[web:w1]。帽子の話もした^[asset:blog]^[web:w1]" });
+    expect(v.text).toBe("番組は 4 月に始まった^[1]。帽子の話もした^[2]^[1]");
+    expect(v.sources[0]).toEqual({ no: 1, assetId: null, webId: "w1", label: "番組のページ", url: "https://example.com/a" });
+    expect(toAiText(v)).toBe("番組は 4 月に始まった^[web:w1]。帽子の話もした^[asset:blog]^[web:w1]");
+    expect(error({ after: 1, text: "始まった^[web:zzz]" })).toContain("見つけていません");
+    expect(error({ after: 1, text: "始まった https://example.com/a ^[web:w1]" })).toContain("URL は書けません");
+  });
+  it("ページの文を長く写したら見つける。空白・記号・脚注を挟んでも同じ。短い重なりと、もとからある文は数えない", () => {
+    const page = "この番組は日向坂46のメンバーがさまざまな企画に挑戦する様子をお届けする三十分間のバラエティ番組です。";
+    expect(copiedFromPage(`前置き。この番組は、日向坂46のメンバーが さまざまな企画に^[1]挑戦する様子をお届けする三十分間の番組`, [page])).not.toBeNull();
+    expect(copiedFromPage("日向坂46のメンバーが企画に挑戦するバラエティ番組", [page])).toBeNull();
+    expect(copiedFromPage(page, [page], page)).toBeNull();
+  });
+});
 
 describe("AI の案の検査", () => {
   it("開いた素材だけを出典にできる", () => {

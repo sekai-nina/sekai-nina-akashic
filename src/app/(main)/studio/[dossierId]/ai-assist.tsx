@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Check, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
-import { addAssetToArticleAction } from "@/app/(main)/articles/actions";
+import { addAssetToArticleAction, addWebSourceToArticleAction } from "@/app/(main)/articles/actions";
 import { applyArticleNumbers } from "@/lib/article-workflow/assist";
 import { formatFootnoteTime } from "@/lib/articles/footnotes";
 import type { AssistResult } from "@/lib/domain/article-assist";
@@ -11,7 +11,7 @@ import { useFitanStudio } from "@/components/fitan/use-fitan-studio";
 import type { EditorMark } from "@/app/(main)/articles/[shortId]/edit/markdown-editor";
 import { useStudio } from "../studio-context";
 import { studioAssistAction } from "./actions";
-import { pickMaterialSource, type MaterialSourceRef } from "./material-source";
+import { pickMaterialSource, pickWebSource, type MaterialSourceRef } from "./material-source";
 
 /**
  * 「AI に頼む」の対象のエディタ。記事のエディタ (作業台) と、記事を作る前の下書きのエディタで中身が違う
@@ -385,7 +385,17 @@ export function StudioAiAssist({
     async resolve(used) {
       const map = new Map<number, number | string>();
       for (const u of used) {
-        if (!u.assetId) continue;
+        if (!u.assetId) {
+          // ネットのページ (ふぃたん)
+          if (!u.url) continue;
+          const page = pickWebSource(u.url, sources);
+          const key = `url:${u.url}`;
+          const id = page?.id ?? made.current.get(key) ?? (await addWebSourceToArticleAction(articleId, { url: u.url, label: u.label })).id;
+          if (!page) made.current.set(key, id);
+          const no = page?.sourceNo ?? api()?.sourceNoFor(id);
+          if (no != null) map.set(u.no, no);
+          continue;
+        }
         if (u.at != null) {
           // 見返しメモ: 動画の出典 (1 本につき 1 つ) の番号に、メモの時刻を付ける (`^[5@27:39]`)
           const source = pickMaterialSource({ asset: { id: u.assetId }, excerpt: "" }, sources);

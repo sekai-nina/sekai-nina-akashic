@@ -3,6 +3,7 @@
 export interface MaterialSourceRef {
   id: string;
   assetId: string | null;
+  url?: string | null;
   sourceNo: number | null;
   status: "applied" | "pending" | "unresolved";
   excerpt: string;
@@ -32,4 +33,12 @@ export function pickMaterialSource(
     pending[0] ??
     null
   );
+}
+
+/**
+ * ネットのページに使える、番号つきの出典。アセットの出典でも、同じ URL ならそれを使う。
+ * 未反映の行はここで選ばない (元のアセットが消えた行と見分けられない)。`addWebSourceToArticle` が印を見て使い回す
+ */
+export function pickWebSource(url: string, sources: MaterialSourceRef[]): MaterialSourceRef | null {
+  return sources.find((s) => s.url === url && s.sourceNo != null) ?? null;
 }

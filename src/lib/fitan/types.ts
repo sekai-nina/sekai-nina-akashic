@@ -30,7 +30,8 @@ export interface StudioViewing {
 
 /** 見つけたもの 1 件のカード。文言・リンクはサーバーが ID から作る */
 export interface FoundCard {
-  type: "asset" | "dossier" | "article";
+  /** web = ネットのページ。`href` は外の URL */
+  type: "asset" | "dossier" | "article" | "web";
   id: string;
   title: string;
   /** 日付・種別など */

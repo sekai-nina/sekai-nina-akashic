@@ -23,6 +23,12 @@ export function shortIdFromArticleSourceUrl(url: string | null | undefined): str
   return SHORT_ID.test(id) ? id : null;
 }
 
+/**
+ * アセットの無い、URL だけの出典の印 (`ArticleSource.note`)。元のアセットが消された行 (`assetId` が null になる) と見分ける。
+ * 反映 (`applyArticleSource`) できるのは、この印のある行だけ。企画 (素材) には写さない (`sourceKey`)
+ */
+export const WEB_SOURCE_NOTE = "ネットで見つけたページ (Akashic の素材ではない)";
+
 /** 保存前に予約した記事出典 (編集フォームの hidden input で送る) */
 export interface ReservedArticleSource {
   /** 参照先の記事 */

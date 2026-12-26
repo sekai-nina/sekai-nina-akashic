@@ -3,6 +3,7 @@ import type { DictionaryEntry, DictionaryKind, Prisma } from "@prisma/client";
 import { withSession, type TransactionClient } from "@/lib/db";
 import { addTerm, deleteEntry, DictionaryInputError, MAX_TERM_LENGTH, readStats, saveEntry, type EntryInput } from "@/lib/domain/dictionary";
 import { findTalkCopies } from "@/lib/domain/talk-copy";
+import { copiedFromPage } from "@/lib/fitan/proposal";
 import { DICTIONARY_KIND_LABELS, toJstDateOnly } from "@/lib/utils";
 import { assertSeen, CardStale, defineOp, ID, NeedsConfirm, OpError, type CardDraft, type CardResult, type OpContext } from "./define";
 
@@ -38,11 +39,14 @@ async function guarded<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-/** AI が書いた意味に、この会話で読んだトークの文が写っていれば断る。頼んだ人が自分で書いた文は数えない */
-async function assertNoTalkCopy(ctx: OpContext, meaning: string | undefined) {
+/** AI が書いた意味に、この会話で読んだトークの文・ネットのページの文が写っていれば断る。頼んだ人が自分で書いた文は数えない */
+async function assertNoCopy(ctx: OpContext, meaning: string | undefined) {
   if (!meaning || ctx.confirmed) return;
   const copies = await findTalkCopies(ctx.user, meaning, { assetIds: [...ctx.seen.assets.keys()].slice(-100), baseline: ctx.request });
   if (copies.length) throw new OpError("意味の文に、トークの文とほぼ同じ所があります。トークの文は写せないので、自分の言葉で書き直してください");
+  if (copiedFromPage(meaning, [...ctx.seen.web.values()].flatMap((p) => p.quotes), ctx.request)) {
+    throw new OpError("意味の文に、ネットのページの文とほぼ同じ所があります。自分の言葉で短く書き直してください");
+  }
 }
 
 /** 「ブログ 3 回・トーク 1 回。はじめては 2026-05-11。まだサイトには出ません」 */
@@ -105,7 +109,7 @@ export const addWordOp = defineOp({
   input: z.object({ word: z.string().trim().min(1).max(MAX_TERM_LENGTH), reading: READING.optional(), kind: z.enum(KINDS).optional(), meaning: MEANING.optional() }),
   count: () => 1,
   async run(ctx, i) {
-    await assertNoTalkCopy(ctx, i.meaning);
+    await assertNoCopy(ctx, i.meaning);
     let detail: string | null = null;
     const id = await guarded(() =>
       addTerm(ctx.user, i.word, async (tx, created, candidate) => {
@@ -204,7 +208,7 @@ export const editPublishedWordOp = defineOp({
   async prepare(ctx, i): Promise<CardDraft> {
     const e = await findEntry(ctx, i.id);
     if (!e.published) throw new OpError(`「${e.headword}」は、いまはサイトに出ていません。もう一度頼めば、そのまま直せます`);
-    await assertNoTalkCopy(ctx, i.meaning);
+    await assertNoCopy(ctx, i.meaning);
     return {
       title: "サイトに出ている項目を直しますか？",
       button: "直す",
@@ -241,7 +245,7 @@ export const editWordOp = defineOp({
   async run(ctx, i) {
     const e = await findEntry(ctx, i.id);
     if (e.published) throw new NeedsConfirm(editPublishedWordOp);
-    await assertNoTalkCopy(ctx, i.meaning);
+    await assertNoCopy(ctx, i.meaning);
     await guarded(() =>
       saveEntry(
         ctx.user,

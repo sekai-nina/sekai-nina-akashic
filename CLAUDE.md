@@ -90,6 +90,7 @@ ARTICLES_DIR=<sekai-nina-public のパス> pnpm test              # 実記事 33
 - **Server Action や書き込む API を足したら `src/lib/ops/coverage.ts` に分け方を書く** (ふぃたんに頼める操作か・渡さない理由)。無いと `coverage.test.ts` が落ちる。外に出る・戻せない操作は `risk: "confirm"` にする (AI は確認カードを出すだけで、実行は人が押した `/api/fitan/confirm` だけ) → `docs/fitan-pane-design.md`
 - **`Article.githubSha` は取り込みが埋める git blob SHA。** push の衝突検出に使う。`pnpm cli:import-articles --apply` は checkout が origin/main と一致しないと止まる（pull し忘れで DB が巻き戻るのを防ぐ）
 - GitHub への書き込みは `ARTICLES_GITHUB_TOKEN`（fine-grained PAT）。`src/lib/github/` は素の `fetch`。1 push = 1 コミット
+- **素材の無い URL だけの出典は `addWebSourceToArticle` で足す** (ふぃたんがネットで見つけたページ。`note` の印が無いと、消されたアセットの出典とみなして反映を断る)
 - **記事の出典 (`ArticleSource`) を足す・外す経路は、コミット後に `src/lib/domain/article-dossier-sync.ts` の `afterArticleSourcesAdded` / `afterArticleSourcesRemoved` を呼ぶ** (#337)。呼ばないと記事の企画とずれ、企画の素材が欠けたり「反映待ち」に居座ったりする。渡すのは足した・外した出典だけ (全部を突き合わせると、人が企画から消したアイテムが復活する)。取りこぼしは `pnpm cli:sync-article-dossiers` (既定は下見)
 
 ## 認可モデル（このリポジトリの肝）
@@ -243,7 +244,7 @@ src/
 | `docs/tiktok-design.md` | TikTok 監視（`/admin/tiktok`・tiktok-watch bot・台帳 API・Discord 通知）設計書 |
 | `docs/article-tweets-design.md` | 新しい記事の告知ツイート（`/articles/tweets`・3 時間おきのキュー・OAuth 1.0a・`pnpm cli:x-authorize`）設計書 |
 | `docs/article-studio-design.md` | 記事の作業台（`/studio`・素材 / 本文 / 出典・AI の 3 枚・スマホの下タブ・AI の案をエディタに差し込む・段階分け）設計書 |
-| `docs/fitan-pane-design.md` | どの画面でも開けるふぃたんのペーン（見ているものを渡す・操作を 3 つに分ける・権限・記録・上限）設計書。段階 1 (探す・企画に入れる・クリップ)・2 (作業台で調べて本文への提案を出す)・3 (確認カードで公開・push、辞典、タグ) を実装済み。admin だけ |
+| `docs/fitan-pane-design.md` | どの画面でも開けるふぃたんのペーン（見ているものを渡す・操作を 3 つに分ける・権限・記録・上限）設計書。段階 1 (探す・企画に入れる・クリップ)・2 (作業台で調べて本文への提案を出す)・3 (確認カードで公開・push、辞典、タグ) とネット検索 (13) を実装済み。admin だけ |
 | `docs/nina-dictionary-design.md` | 坂井新奈辞典（`/dictionary`・週 1 回の候補出し・毎日の数え直し・API はトークの文を返さない）設計書 |
 | `docs/costs-design.md` | LLM コスト管理（`/costs`・利用量の自己申告・プロバイダ取り込み・残クレジット判定）設計書 |
 | `docs/security.md` / `docs/security-admin.md` | 非エンジニア / 管理者向け |

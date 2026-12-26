@@ -29,6 +29,9 @@ export const TIERS: Record<Tier, TierSpec> = {
   write: { model: "claude-sonnet-5-6", effort: "medium", maxModelCalls: 14, maxOutputTokens: 10_000, maxInputBound: 150_000 },
 };
 
+/** 1 回の頼みでネットを検索する回数の上限 */
+export const MAX_WEB_SEARCHES: Record<Tier, number> = { light: 3, write: 5 };
+
 /** `/costs` の内訳に出る機能名 */
 export const FITAN_FEATURE = "akashic.fitan_pane";
 
@@ -64,6 +67,11 @@ export interface FitanUser {
 
 /** 使える人。段階 1 は admin (オーナー) だけ */
 export function canUseFitan(user: { role: string }): boolean {
+  return user.role === "admin";
+}
+
+/** ネットを検索できる人。検索の言葉が外に出るので、ペーンをほかの人に開いても admin だけのまま */
+export function canSearchWeb(user: { role: string }): boolean {
   return user.role === "admin";
 }
 

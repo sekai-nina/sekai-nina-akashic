@@ -19,7 +19,7 @@
 import type { TextType } from "@prisma/client";
 import { isAboveClearance } from "@/lib/classification";
 import { exclusionKey } from "@/lib/meetgreet/append";
-import { shortIdFromArticleSourceUrl } from "@/lib/articles/source-article";
+import { shortIdFromArticleSourceUrl, WEB_SOURCE_NOTE } from "@/lib/articles/source-article";
 
 export interface SyncSource {
   assetId: string | null;
@@ -57,10 +57,11 @@ export interface NewDossierItem {
 }
 
 /**
- * 素材としての同一性。アセットがあればアセット、無ければ URL。記事出典と、どちらも無い行は null。
+ * 素材としての同一性。アセットがあればアセット、無ければ URL。記事出典・ネットのページ・どちらも無い行は null (素材ではない)。
  * 記事出典は `refArticleId` が埋まる前 (参照先を同じ取り込みで作った等) もあるので URL の形でも見る
  */
-export function sourceKey(s: Pick<SyncSource, "assetId" | "url" | "refArticleId">): string | null {
+export function sourceKey(s: Pick<SyncSource, "assetId" | "url" | "refArticleId"> & { note?: string }): string | null {
+  if (!s.assetId && s.note === WEB_SOURCE_NOTE) return null;
   if (s.refArticleId || shortIdFromArticleSourceUrl(s.url?.trim())) return null;
   if (s.assetId) return `asset:${s.assetId}`;
   const url = s.url?.trim();

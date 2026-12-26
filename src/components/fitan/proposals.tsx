@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { AlertTriangle, Check, Play } from "lucide-react";
+import { AlertTriangle, Check, Globe, Play } from "lucide-react";
 import { TalkCopyAlert, TalkCopyText } from "@/components/talk-copy";
 import { applyArticleNumbers } from "@/lib/article-workflow/assist";
 import { formatFootnoteTime } from "@/lib/articles/footnotes";
@@ -10,6 +10,7 @@ import {
   bodyLines, circled, isForEditor, isInsertable, placeAtCursor, placeProposal, unplaceProposal, whereLabel,
   type Proposal, type ProposalSet, type ProposalState,
 } from "@/lib/fitan/proposal";
+import { shortUrl } from "@/lib/fitan/refs";
 import { cn } from "@/lib/utils";
 import { fitanActions, useFitan } from "./store";
 
@@ -163,7 +164,17 @@ function Card({ p, all, here, onMark, onFix }: { p: Proposal; all: readonly Prop
       <p className="whitespace-pre-wrap break-words">{p.copies?.length ? <TalkCopyText text={text} copies={p.copies.map((c) => ({ ...c, text: readable(c.text) }))} /> : text}</p>
       {p.sources.length > 0 && (
         <ul className="space-y-0.5 text-xs text-slate-600">
-          {p.sources.map((s) => (
+          {p.sources.map((s) => s.assetId === null ? (
+            <li key={s.no} className="flex items-baseline gap-1">
+              <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-sky-100 px-1 font-semibold text-sky-900">
+                <Globe size={10} /> ネット [{letter(s.no)}]
+              </span>
+              <a href={s.url ?? undefined} target="_blank" rel="noopener noreferrer" className="min-w-0 text-sky-800 hover:underline" title={`${s.label}\n${s.url}`}>
+                <span className="block truncate">{s.label}</span>
+                <span className="block truncate text-slate-500">{shortUrl(s.url ?? "")}</span>
+              </a>
+            </li>
+          ) : (
             <li key={s.no} className="flex items-baseline gap-1">
               <span className="shrink-0">もと [{letter(s.no)}]</span>
               <Link href={`/assets/${s.assetId}`} target="_blank" className="min-w-0 truncate text-indigo-700 hover:underline" title={s.label}>

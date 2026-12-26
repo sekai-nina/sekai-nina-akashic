@@ -5,6 +5,8 @@ import { ModelCallError, type CallModel, type ModelReply } from "./model";
 import { hideMarks } from "./refs";
 import { PROPOSE_TOOL } from "./studio";
 import { isWriteTool, PROPOSE_STEP, runTool, type ToolSession } from "./tools";
+import { WEB_TOOL, type WebGuard } from "./web";
+import { WEB_TIMEOUT_MS } from "./web-search";
 
 /**
  * 頼み 1 回分の、AI と道具のやり取り。DB には自分では触らない (道具と呼び出し側が短い処理で触る)。
@@ -73,6 +75,36 @@ export async function runAgent(a: AgentInput): Promise<AgentResult> {
   /** 次に送る文のトークン数の上限。実際の数がこれを超えることは無い */
   let bound = a.bound ?? tokenBound(a.system) + tokenBound(a.tools) + tokenBound(messages) + HIDDEN_INPUT_TOKENS;
   let retried = false;
+  /** ネット検索のために押さえている額 (4 つまで同時に動く) */
+  let held = 0;
+  const hold: WebGuard["hold"] = (microUsd) => {
+    // 検索の結果を読んで答える 1 回の分は、残しておく
+    const answer = worstCallCostMicroUsd(a.tier, Math.min(bound + 30_000, spec.maxInputBound));
+    if (r.spentMicroUsd + held + microUsd + answer > limit) return null;
+    held += microUsd;
+    return (actual) => {
+      held -= microUsd;
+      r.spentMicroUsd += actual;
+    };
+  };
+
+  /** 待っている間、「やめる」と時間切れを見張る */
+  const watch = (until: number) => {
+    const abort = new AbortController();
+    const w = { signal: abort.signal, stopped: false, close: () => clearInterval(poll) };
+    const poll = setInterval(() => {
+      if (Date.now() >= until) abort.abort();
+      a.isStopRequested().then(
+        (stop) => {
+          if (!stop) return;
+          w.stopped = true;
+          abort.abort();
+        },
+        () => {}, // 聞けなくても、次の節目でまた聞く
+      );
+    }, a.pollMs ?? 3_000);
+    return w;
+  };
 
   const end = (status: AgentResult["status"], error: string | null = null) => {
     r.status = status;
@@ -106,24 +138,12 @@ export async function runAgent(a: AgentInput): Promise<AgentResult> {
     let raw = "";
     let reply: ModelReply;
     r.modelCalls++;
-    const abort = new AbortController();
-    let stopped = false;
-    const poll = setInterval(() => {
-      if (Date.now() >= deadline) abort.abort();
-      a.isStopRequested().then(
-        (stop) => {
-          if (!stop) return;
-          stopped = true;
-          abort.abort();
-        },
-        () => {}, // 聞けなくても、次の節目でまた聞く
-      );
-    }, a.pollMs ?? 3_000);
+    const waiting = watch(deadline);
     try {
       reply = await a.callModel(
         { tier: a.tier, system: a.system, tools: a.tools, messages, finalAnswer },
         {
-          signal: abort.signal,
+          signal: waiting.signal,
           onToolStart(tool) {
             if (tool === PROPOSE_TOOL) a.session.onStep(PROPOSE_STEP);
           },
@@ -142,7 +162,7 @@ export async function runAgent(a: AgentInput): Promise<AgentResult> {
       if (!(e instanceof ModelCallError)) console.error("[fitan] callModel", e);
       if (err.charged) r.spentMicroUsd += worst;
       r.text = raw;
-      if (stopped) return end("stopped");
+      if (waiting.stopped) return end("stopped");
       if (Date.now() >= deadline) return cutOff(TOO_LONG);
       if (err.retryable && !retried) {
         retried = true;
@@ -151,7 +171,7 @@ export async function runAgent(a: AgentInput): Promise<AgentResult> {
       }
       return end("failed", err.message);
     } finally {
-      clearInterval(poll);
+      waiting.close();
     }
 
     const u = reply.usage;
@@ -172,7 +192,8 @@ export async function runAgent(a: AgentInput): Promise<AgentResult> {
 
     if (shown) a.onClear();
     const uses = reply.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
-    const results = await runTools(a, uses);
+    const tools = watch(Math.min(deadline, Date.now() + WEB_TIMEOUT_MS));
+    const results = await runTools(a, uses, { hold, signal: tools.signal }).finally(tools.close);
     const proposed = a.session.studio?.result;
     if (proposed) {
       // 提案が出たら終わり。「出しました」と言わせるためだけにもう 1 回呼ばない
@@ -189,9 +210,9 @@ export async function runAgent(a: AgentInput): Promise<AgentResult> {
 const MAX_PARALLEL_READS = 4;
 
 /** 読むだけの道具は同時に (4 つまで)、変更は順に 1 つずつ。結果は頼まれた順で 1 つにまとめて返す */
-async function runTools(a: AgentInput, uses: Anthropic.ToolUseBlock[]): Promise<Anthropic.ToolResultBlockParam[]> {
+async function runTools(a: AgentInput, uses: Anthropic.ToolUseBlock[], guard: WebGuard): Promise<Anthropic.ToolResultBlockParam[]> {
   const run = async (u: Anthropic.ToolUseBlock): Promise<Anthropic.ToolResultBlockParam> => {
-    const out = await runTool(a.session, u.name, u.input);
+    const out = await runTool(a.session, u.name, u.input, guard);
     return { type: "tool_result", tool_use_id: u.id, content: out.content, ...(out.isError ? { is_error: true } : {}) };
   };
   const reads = new Map<string, Anthropic.ToolResultBlockParam>();
@@ -201,6 +222,8 @@ async function runTools(a: AgentInput, uses: Anthropic.ToolUseBlock[]): Promise<
       for (let u = queue.shift(); u; u = queue.shift()) reads.set(u.id, await run(u));
     }),
   );
+  // 同じ回に並べて呼んだ検索は、まだ結果を見ていないので「調べた後」に数えない
+  if (a.session.web && uses.some((u) => reads.has(u.id) && u.name !== WEB_TOOL && !reads.get(u.id)!.is_error)) a.session.web.looked = true;
   const results: Anthropic.ToolResultBlockParam[] = [];
   for (const u of uses) results.push(reads.get(u.id) ?? (await run(u)));
   return results;

@@ -1291,7 +1291,7 @@ body は省略可（`subject` を省くと既定のコミットメッセージ�
 | 403 | `above_limit` | 出典（またはその Asset）の classification が `internal` より上（画面から人間が行う） |
 | 404 | `not_found` | 記事か紐づけが無い / クリアランスが足りず見えない（Asset が見えない場合を含む）/ 別の記事の紐づけ |
 | 409 | `not_pending` | 既に反映済みか取り込み由来の出典。再試行しない |
-| 409 | `asset_missing` | 紐づけ先の Asset が削除済み。再試行しない |
+| 409 | `asset_missing` | 紐づけ先の Asset が削除済み。再試行しない（画面のふぃたんがネットで見つけたページの、URL だけの出典は反映できる） |
 | 409 | `conflict` | `updatedAt` が現在と違う。`updatedAt` に現在の値が付くので、それで再試行するか読み直す |
 
 記事の削除 API は無い（削除は画面から人間が行う）。出典を pending で紐づける API は #110。

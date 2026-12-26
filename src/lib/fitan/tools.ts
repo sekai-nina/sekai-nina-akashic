@@ -7,6 +7,7 @@ import { MAX_CARDS_PER_RUN, MAX_CHANGES_PER_RUN, MAX_TOOL_RESULT_CHARS } from ".
 import type { Intent } from "./intents";
 import { PROPOSE_TOOL, runPropose, type StudioSession } from "./studio";
 import type { OperationCard } from "./types";
+import { runWeb, WEB_TOOL, type WebGuard, type WebSession } from "./web";
 
 /**
  * AI が選んだ道具を実際に動かす所。**AI の判断は信じず、ここで毎回確かめる。**
@@ -32,6 +33,8 @@ export interface ToolSession {
   unsavedArticle: string | null;
   /** 作業台で本文を書く頼みのときだけ */
   studio: StudioSession | null;
+  /** ネット検索。null なら使えない */
+  web: WebSession | null;
   /** 残りが少ないので、もう新しく調べさせない */
   closed: boolean;
   onStep(label: string): void;
@@ -46,13 +49,17 @@ export interface ToolOutcome {
 const fail = (message: string): ToolOutcome => ({ content: JSON.stringify({ error: message }), isError: true });
 
 export function isWriteTool(tool: string): boolean {
-  return OPS.find((o) => o.tool === tool)?.risk !== "read";
+  return tool !== WEB_TOOL && OPS.find((o) => o.tool === tool)?.risk !== "read";
 }
 
 /** 書きはじめたときに出す文 (書き終わるまで道具は動かないので、先に出す) */
 export const PROPOSE_STEP = "本文への提案を書いています";
 
-export async function runTool(s: ToolSession, tool: string, rawInput: unknown): Promise<ToolOutcome> {
+export async function runTool(s: ToolSession, tool: string, rawInput: unknown, guard: WebGuard): Promise<ToolOutcome> {
+  if (tool === WEB_TOOL && s.web) {
+    const r = await runWeb(s.web, guard, s.seen, s.closed, rawInput, s.onStep);
+    return { content: JSON.stringify(r.content).slice(0, MAX_TOOL_RESULT_CHARS), isError: r.isError };
+  }
   if (tool === PROPOSE_TOOL && s.studio) {
     s.onStep("出典とトークの写しを確かめています");
     const r = await runPropose(s.user, s.seen, s.studio, rawInput).catch((e: unknown) => {

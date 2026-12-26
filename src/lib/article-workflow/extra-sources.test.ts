@@ -83,3 +83,24 @@ describe("作る前の本文の出典の番号", () => {
     expect(r.extras).toEqual([{ no: 4, assetId: "video", label: "動画", url: null }]);
   });
 });
+
+describe("URL だけの出典 (ネットのページ)", () => {
+  const page = { assetId: null, label: "番組のページ", url: "https://example.com/a" };
+  it("続きの番号で足し、同じ URL は 1 つにまとめる。同じ URL のアセットの出典があればそれを使う", () => {
+    const first = citeUnsavedSource([{ sourceNo: 1, assetId: "blog", label: "b", url: null }], [], page);
+    expect(first).toEqual({ no: 2, extras: [{ no: 2, ...page }] });
+    expect(citeUnsavedSource([], first.extras, page).extras).toHaveLength(1);
+    expect(citeUnsavedSource([{ sourceNo: 1, assetId: "web", label: "w", url: page.url }], [], page)).toEqual({ no: 1, extras: [] });
+  });
+  it("URL の無いほかの出典とは混ざらず、取り直しと保存でも番号が付いていく", () => {
+    const extras = [{ no: 2, ...page }, { no: 3, ...page, url: "https://example.com/b" }];
+    const r = reconcileUnsaved("あ^[1] い^[2] う^[3]", [{ sourceNo: 1, assetId: "a", label: "", url: null }], extras, [
+      { sourceNo: 1, assetId: "z", label: "", url: null },
+      { sourceNo: 2, assetId: "a", label: "", url: null },
+    ]);
+    expect(r.body).toBe("あ^[2] い^[3] う^[4]");
+    const { add, map } = assignExtraSources(r.extras, [{ sourceNo: 1, assetId: "z" }, { sourceNo: 2, assetId: "a" }]);
+    expect(add.map((e) => [e.assetId, e.url, e.sourceNo])).toEqual([[null, "https://example.com/a", 3], [null, "https://example.com/b", 4]]);
+    expect([...map]).toEqual([[3, 3], [4, 4]]);
+  });
+});

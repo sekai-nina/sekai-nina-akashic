@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Check, Play, Undo2, X } from "lucide-react";
+import { Check, ExternalLink, Globe, Play, Undo2, X } from "lucide-react";
 import { MAX_USER_TEXT } from "@/lib/fitan/limits";
+import { shortUrl } from "@/lib/fitan/refs";
 import { circled, isForEditor, latestProposals, type Proposal } from "@/lib/fitan/proposal";
 import type { BudgetView, FoundCard, MessageView, OperationCard } from "@/lib/fitan/types";
 import { pageTitleFor } from "@/lib/nav";
@@ -453,6 +454,7 @@ function Ideas({ now, attached, onSend, onFill }: { now: { viewing: { kind: stri
             ]
           : [
               { label: "動画で話していた場面を探す", text: "動画で「」の話をしている場面を探して", fill: true },
+              { label: "ネットで調べる", text: "「」をネットで調べて", fill: true },
               { label: "企画を探す", text: "「」の企画を探して", fill: true },
               { label: "辞典に言葉を足す", text: "「」を辞典に入れて", fill: true },
               { label: "送っていない記事を push する", text: "まだ送っていない記事を push して" },
@@ -461,8 +463,8 @@ function Ideas({ now, attached, onSend, onFill }: { now: { viewing: { kind: stri
     <div className="space-y-2 pt-2">
       <p className="text-slate-600">
         {kind === "studio"
-          ? "素材を調べて、本文への提案を出します。入れるかは 1 つずつ選べます。保存はしません。"
-          : "探す・企画に入れる・クリップ・タグ・辞典・記事の公開と push を頼めます。変えたことは「元に戻す」で戻せます。サイトに出ることは、先に確認が出ます。"}
+          ? "素材を調べて、本文への提案を出します。足りないことはネットでも調べます。入れるかは 1 つずつ選べます。保存はしません。"
+          : "探す・企画に入れる・クリップ・タグ・辞典・記事の公開と push を頼めます。Akashic に無いことは、ネットでも調べます。変えたことは「元に戻す」で戻せます。サイトに出ることは、先に確認が出ます。"}
       </p>
       <div className="flex flex-col items-start gap-2">
         {ideas.map((i) => (
@@ -490,12 +492,14 @@ function UserMessage({ message }: { message: MessageView }) {
 }
 
 function Reply({ message, error, last, onChoice, onAdd, onResume }: { message: MessageView; error?: string; last: boolean; onChoice: (t: string) => void; onAdd: (c: FoundCard) => void; onResume?: () => void }) {
+  const items = message.found?.filter((f) => f.type !== "web") ?? [];
+  const pages = message.found?.filter((f) => f.type === "web") ?? [];
   return (
     <div className="space-y-2">
       {message.text && <p className="whitespace-pre-wrap break-words">{message.text}</p>}
-      {!!message.found?.length && (
+      {items.length > 0 && (
         <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
-          {message.found.map((f, i) => (
+          {items.map((f, i) => (
             <li key={`${f.type}-${f.id}-${i}`} className="px-3 py-2">
               <p className="line-clamp-2 break-words font-medium">{f.title}</p>
               <p className="text-xs text-slate-500">{f.meta}</p>
@@ -519,6 +523,7 @@ function Reply({ message, error, last, onChoice, onAdd, onResume }: { message: M
           ))}
         </ul>
       )}
+      {pages.length > 0 && <WebPages pages={pages} />}
       {error && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">{error}</p>}
       {last && message.resumable && onResume && (
         <button type="button" onClick={onResume} className="min-h-10 rounded-lg bg-indigo-600 px-4 text-xs font-bold text-white hover:bg-indigo-700">
@@ -535,6 +540,30 @@ function Reply({ message, error, last, onChoice, onAdd, onResume }: { message: M
         </div>
       )}
     </div>
+  );
+}
+
+/** ネットのページ。Akashic の素材のカードと見分けがつくよう、色と見出しを分け、企画に入れるボタンは出さない */
+function WebPages({ pages }: { pages: FoundCard[] }) {
+  return (
+    <section aria-label="ネットのページ" className="rounded-lg border border-sky-200 bg-sky-50">
+      <h3 className="flex items-center gap-1 px-3 pt-2 text-xs font-semibold text-sky-900">
+        <Globe size={12} /> ネットのページ（Akashic の素材ではありません）
+      </h3>
+      <ul className="divide-y divide-sky-100">
+        {pages.map((p) => (
+          <li key={p.id}>
+            <a href={p.href} target="_blank" rel="noopener noreferrer" className="block min-h-10 px-3 py-2 hover:bg-sky-100">
+              <span className="line-clamp-2 break-words font-medium">{p.title}</span>
+              <span className="flex items-center gap-1 text-xs text-sky-800">
+                <span className="min-w-0 truncate">{shortUrl(p.href)}</span>
+                <ExternalLink size={11} className="shrink-0" />
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -613,7 +642,7 @@ function Working({ run, elapsed, operations, undo, act, onStop }: { run: ActiveR
       {run.text && <p className="whitespace-pre-wrap break-words">{run.text}</p>}
       <div className="flex items-center gap-2 text-xs text-slate-600">
         <span aria-hidden className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-indigo-500" />
-        <span className="min-w-0 flex-1 truncate">{run.stopping ? "止めています" : (run.steps.at(-1) ?? "考えています")}</span>
+        <span className="line-clamp-2 min-w-0 flex-1 break-words">{run.stopping ? "止めています" : (run.steps.at(-1) ?? "考えています")}</span>
         <span aria-hidden className="tabular-nums">{elapsed} 秒</span>
         <button type="button" onClick={onStop} disabled={run.stopping || !run.runId} className="min-h-9 rounded-lg border border-slate-300 px-3 font-medium text-slate-700 hover:bg-slate-50 disabled:text-slate-400">
           やめる

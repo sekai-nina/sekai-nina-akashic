@@ -30,6 +30,16 @@ export interface Seen {
   moments: Map<string, Map<number, string>>;
   /** 中身 (本文・字幕) まで開いたもの。**本文の提案の出典にできるのはここにあるものだけ** */
   opened: Set<string>;
+  /** ネットで見つけたページ。**Akashic の素材ではないので、素材の操作には使えない** */
+  web: Map<string, SeenPage>;
+}
+
+export interface SeenPage {
+  url: string;
+  title: string;
+  date: string | null;
+  /** ページの文の一部 (本文に写していないかを見る) */
+  quotes: string[];
 }
 
 export interface OpContext {
@@ -162,7 +172,7 @@ export function defineOp(op: unknown): unknown {
 }
 
 export function emptySeen(): Seen {
-  return { assets: new Map(), dossiers: new Map(), articles: new Map(), words: new Map(), moments: new Map(), opened: new Set() };
+  return { assets: new Map(), dossiers: new Map(), articles: new Map(), words: new Map(), moments: new Map(), opened: new Set(), web: new Map() };
 }
 
 /** 渡された ID は、この会話でサーバーが見せたものだけ */

@@ -10,11 +10,13 @@ import { footnoteRe, formatFootnoteTime, parseFootnoteTime } from "@/lib/article
  */
 export interface ProposalSource {
   no: number;
-  assetId: string;
+  /** null = ネットのページ (`webId` と `url` がある) */
+  assetId: string | null;
+  webId?: string;
   label: string;
   /** 動画の時刻 (秒)。字幕にある時刻だけ */
   at?: number;
-  /** その時刻から見る URL */
+  /** その時刻から見る URL。ネットのページなら、そのページ */
   url?: string | null;
 }
 
@@ -84,12 +86,14 @@ export interface EditContext {
   label(assetId: string): string;
   /** 字幕にある時刻 (秒) と、その時刻から見る URL */
   moments(assetId: string): ReadonlyMap<number, string> | undefined;
+  /** この会話で見つけたネットのページ */
+  page(webId: string): { url: string; title: string; quotes: readonly string[] } | undefined;
   /** 実在する記事の題名 */
   titles: ReadonlySet<string>;
 }
 
-/** `^[3]` `^[3@12:34]` `^[asset:ID]` `^[asset:ID@12:34]` (秒だけの @754 も受ける) */
-const AI_MARK = /\^\[(?:(\d+)|asset:([A-Za-z0-9_-]{1,64}))(?:@([\d:]+))?\]/g;
+/** `^[3]` `^[3@12:34]` `^[asset:ID]` `^[asset:ID@12:34]` (秒だけの @754 も受ける) `^[web:ID]` */
+const AI_MARK = /\^\[(?:(\d+)|asset:([A-Za-z0-9_-]{1,64})|web:([A-Za-z0-9]{1,20}))(?:@([\d:]+))?\]/g;
 const WIKILINK = /\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g;
 /** 機械が組む行 (表・埋め込み・場所のカード・画像) */
 const MACHINE = /^\s*(?:\||<|\{\{|!\[)/;
@@ -161,7 +165,20 @@ export function checkEdit(e: EditInput, ctx: EditContext): Checked {
     sources.push({ no, assetId, label: ctx.label(assetId), ...(sec === undefined ? {} : { at: sec, url }) });
     return `^[${no}]`;
   };
-  let text = raw.replace(AI_MARK, (mark, num: string | undefined, assetId: string | undefined, at: string | undefined) => {
+  const citePage = (webId: string, mark: string): string => {
+    const page = ctx.page(webId);
+    if (!page) {
+      errors.push(`${mark} のページは、この会話で見つけていません。search_web の結果にある ID だけを使ってください`);
+      return "";
+    }
+    const same = sources.find((s) => s.webId === webId);
+    if (same) return `^[${same.no}]`;
+    const no = sources.length + 1;
+    sources.push({ no, assetId: null, webId, label: page.title, url: page.url });
+    return `^[${no}]`;
+  };
+  let text = raw.replace(AI_MARK, (mark, num: string | undefined, assetId: string | undefined, webId: string | undefined, at: string | undefined) => {
+    if (webId) return citePage(webId, mark);
     if (assetId) return cite(assetId, at, mark);
     if (kept.has(mark)) return mark.replace("^[", "^[E");
     const target = ctx.citations.get(Number(num));
@@ -172,7 +189,7 @@ export function checkEdit(e: EditInput, ctx: EditContext): Checked {
     return cite(target, at, mark);
   });
   if (errors.length) return bad([...new Set(errors)].join(" / "));
-  if (/\^\[(?!E?\d+(?:@[\d:]+)?\])/.test(text)) return bad("脚注の書き方が違います。^[asset:ID] か ^[asset:ID@12:34] で書いてください");
+  if (/\^\[(?!E?\d+(?:@[\d:]+)?\])/.test(text)) return bad("脚注の書き方が違います。^[asset:ID] か ^[asset:ID@12:34]、ネットのページなら ^[web:ID] で書いてください");
   text = text.replace(WIKILINK, (whole, title: string, label: string | undefined) =>
     known.includes(whole) || ctx.titles.has(title.trim()) ? whole : label?.trim() || title.trim(),
   );
@@ -180,6 +197,23 @@ export function checkEdit(e: EditInput, ctx: EditContext): Checked {
   const marked = markUnsourced(text, original);
   const check = e.check?.trim().slice(0, 200) || (marked.added ? "出典の無い文があります。素材で確かめてください" : null);
   return { ok: true, value: { kind: replacing ? "replace" : "insert", line, original, anchor, text: marked.text, sources, check } };
+}
+
+/** ネットのページの文と、この字数以上続けて同じなら断る (固有名詞・住所・日付だけでは届かない長さ) */
+export const MAX_SAME_AS_PAGE = 35;
+const bare = (s: string) => s.normalize("NFKC").replace(/\^\[[^\]]*\]/g, "").replace(/[\s*`>#「」『』"'、。,.]/g, "").toLowerCase();
+
+/** ページの文を長く写している所。`known` (もとからある本文) にもあれば数えない */
+export function copiedFromPage(text: string, quotes: readonly string[], known = ""): string | null {
+  const t = bare(text);
+  const old = bare(known);
+  for (const q of quotes.map(bare)) {
+    for (let i = 0; i + MAX_SAME_AS_PAGE <= q.length; i++) {
+      const part = q.slice(i, i + MAX_SAME_AS_PAGE);
+      if (t.includes(part) && !old.includes(part)) return part;
+    }
+  }
+  return null;
 }
 
 /** 本文にある `[[記事]]` の宛先 (題名が実在するかを確かめるため) */
@@ -249,6 +283,7 @@ export function toAiText(p: Pick<Proposal, "text" | "sources">): string {
   return p.text.replace(/\^\[(E?)(\d+)(@[\d:]+)?\]/g, (_, e: string, n: string, at: string | undefined) => {
     if (e) return `^[${n}${at ?? ""}]`;
     const s = p.sources.find((x) => x.no === Number(n));
+    if (s?.webId) return `^[web:${s.webId}]`;
     return s ? `^[asset:${s.assetId}${s.at === undefined ? "" : `@${formatFootnoteTime(s.at)}`}]` : "";
   });
 }

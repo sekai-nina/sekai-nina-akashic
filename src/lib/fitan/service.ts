@@ -2,15 +2,15 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { withSession } from "@/lib/db";
 import { recordUsage } from "@/lib/costs/usage";
 import { pageTitleFor } from "@/lib/nav";
-import type { Seen } from "@/lib/ops/define";
+import type { Seen, SeenPage } from "@/lib/ops/define";
 import { toJstDateOnly } from "@/lib/utils";
 import { runAgent, tokenBound, type AgentResult } from "./agent";
-import { FITAN_FEATURE, TIERS, toAiUser, type FitanUser, type Tier } from "./config";
+import { canSearchWeb, FITAN_FEATURE, MAX_WEB_SEARCHES, TIERS, toAiUser, type FitanUser, type Tier } from "./config";
 import { RUN_LIMIT_MICRO_USD } from "./cost";
-import { allowedIntents, intentsForWriting, isWriting } from "./intents";
+import { allowedIntents, intentsForWriting, isWriting, webWish } from "./intents";
 import { readBudget, settleRun } from "./ledger";
 import { callClaude, type CallModel } from "./model";
-import { isForEditor, latestProposals } from "./proposal";
+import { isForEditor, latestProposals, type ProposalSet } from "./proposal";
 import { buildResumeNote, buildTools, buildUserTurn, STUDIO_PROMPT, SYSTEM_PROMPT } from "./prompt";
 import { parseReply, type Ref } from "./refs";
 import { readScreen } from "./screen";
@@ -19,6 +19,9 @@ import { loadShape } from "./studio";
 import { finishRun, isStopRequested, saveSteps, startRun, type StartedRun } from "./store";
 import type { FoundCard, OperationStatus, StreamEvent, Viewing } from "./types";
 import { formatTime } from "@/lib/video/watch";
+import { newWebSession } from "./web";
+import { searchWeb, WEB_MODEL, type SearchWeb } from "./web-search";
+import { WEB_SEARCH_MODEL } from "@/lib/costs/pricing";
 
 export interface AskInput {
   threadId: string | null;
@@ -33,7 +36,7 @@ export interface AskInput {
  * 頼みを受け付ける。ここで断られる (上限・混雑) ときは FitanBusyError。
  * 受け付けたら、返す `run` を呼び出し側が最後まで待つ (画面が閉じても続ける)。
  */
-export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: CallModel } = {}) {
+export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: CallModel; searchWeb?: SearchWeb } = {}) {
   const aiUser = toAiUser(user);
   const screen = await readScreen(aiUser, input.viewing);
   const page = pageTitleFor(input.path, user.role).title;
@@ -56,6 +59,7 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
     studio.nextNo = Math.max(0, ...started.proposals.flatMap((s) => s.items.map((p) => p.n))) + 1;
     studio.previous = latestProposals(started.proposals.filter((s) => isForEditor(s, studio)));
   }
+  const fromWeb = started.seen.web.size > 0;
   const openedBefore = { ...started.seen, opened: new Set(started.seen.opened) };
   const seen = mergeInto(started.seen, screen.seen);
 
@@ -72,7 +76,11 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
     step(screen.label ? "見ているものを読んでいます" : "考えています");
 
     const lastReply = history.at(-1)?.role === "assistant" ? history.at(-1)! : null;
-    const allowed = allowedIntents(input.text, previousAsk(history));
+    const prev = previousAsk(history);
+    // ネットのページの文が AI の返事に混ざった会話では、変えてよい操作を AI の返事から引き継がない (頼んだ人の文だけを見る)
+    const allowed = allowedIntents(input.text, prev && fromWeb ? { ...prev, assistantText: "" } : prev);
+    const before = (resume?.messages ?? []).flatMap((m) => (typeof m.content === "string" ? [] : m.content.flatMap((b) => (b.type === "tool_use" ? [b.name] : []))));
+    const web = !canSearchWeb(user) ? null : newWebSession(deps.searchWeb ?? searchWeb, MAX_WEB_SEARCHES[tier], webWish(resume ? (prev?.userText ?? history.findLast((m) => m.role === "user")?.text ?? "") : input.text, prev), before);
     const messages: Anthropic.MessageParam[] = resume
       ? withNote(resume.messages, buildResumeNote(resume.body, screen.data, studio?.body ?? ""))
       : [
@@ -99,6 +107,7 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
           cards: 0,
           unsavedArticle: screen.unsavedArticle ?? null,
           studio,
+          web,
           closed: false,
           onStep: step,
           onOperation: (card) => {
@@ -118,10 +127,10 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
     }
 
     const reply = parseReply(result.text);
-    const found = toFoundCards(reply.refs, seen);
+    const proposals = studio?.result?.set ?? null;
+    const found = withWebPages(toFoundCards(reply.refs, seen), web?.found ?? [], seen, proposals);
     const onlyCards = shown.length > 0 && shown.every((s) => s === "confirm");
     const text = (onlyCards ? honest(reply.text) : reply.text) || (result.status === "done" ? (found.length ? "見つかりました" : "") : "");
-    const proposals = studio?.result?.set ?? null;
     const resumeNext = result.resume && studio ? { ...result.resume, tier, body: studio.body } : null;
     const budget = await withSession(user, async (tx) => {
       await settleRun(tx, runId, result.spentMicroUsd);
@@ -135,8 +144,15 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
         inputTokens: result.inputTokens, cachedInputTokens: result.cachedTokens, outputTokens: result.outputTokens, requests: result.modelCalls,
       }).catch((e: unknown) => console.error("[fitan] /costs に申告できませんでした", e));
     }
+    if (web && web.usage.calls > 0) {
+      const u = web.usage;
+      await Promise.all([
+        recordUsage({ provider: "anthropic", model: WEB_MODEL, feature: FITAN_FEATURE, inputTokens: u.inputTokens, cachedInputTokens: u.cachedTokens, outputTokens: u.outputTokens, requests: u.calls }),
+        recordUsage({ provider: "anthropic", model: WEB_SEARCH_MODEL, feature: FITAN_FEATURE, inputTokens: u.searches, requests: u.searches }),
+      ]).catch((e: unknown) => console.error("[fitan] /costs に申告できませんでした", e));
+    }
     console.log(
-      `[fitan] run ${runId} ${tier} ${result.status} proposals=${proposals?.items.length ?? 0} ms=${Date.now() - startedAt} calls=${result.modelCalls} in=${result.inputTokens} cached=${result.cachedTokens} out=${result.outputTokens} usd=${(result.spentMicroUsd / 1e6).toFixed(5)} firstTextMs=${result.firstTextMs}`,
+      `[fitan] run ${runId} ${tier} ${result.status} proposals=${proposals?.items.length ?? 0} ms=${Date.now() - startedAt} calls=${result.modelCalls} in=${result.inputTokens} cached=${result.cachedTokens} out=${result.outputTokens} web=${web?.usage.searches ?? 0} webIn=${web?.usage.inputTokens ?? 0} webOut=${web?.usage.outputTokens ?? 0} usd=${(result.spentMicroUsd / 1e6).toFixed(5)} firstTextMs=${result.firstTextMs}`,
     );
   }
 
@@ -187,7 +203,17 @@ function mergeInto(a: Seen, b: Seen): Seen {
     for (const [id, v] of b[key] as Map<string, never>) (a[key] as Map<string, never>).set(id, v);
   }
   for (const id of b.opened) a.opened.add(id);
+  for (const [id, page] of b.web) a.web.set(id, page);
   return a;
+}
+
+const webCard = (id: string, p: SeenPage): FoundCard => ({ type: "web", id, title: p.title, meta: new URL(p.url).host, href: p.url });
+const MAX_WEB_CARDS = 4;
+
+/** ネットで調べたのに、AI が返事にも案にもページを付けなかったら、見つけたページを添える */
+export function withWebPages(found: FoundCard[], pages: readonly string[], seen: Seen, proposals: ProposalSet | null): FoundCard[] {
+  if (!pages.length || found.some((f) => f.type === "web") || proposals?.items.some((p) => p.sources.some((s) => s.webId))) return found;
+  return [...found, ...pages.slice(0, MAX_WEB_CARDS).map((id) => webCard(id, seen.web.get(id)!))];
 }
 
 /** 返事の印をカードにする。サーバーが見せていない ID は捨てる */
@@ -200,6 +226,10 @@ export function toFoundCards(refs: Ref[], seen: Seen): FoundCard[] {
     if (r.type === "article") {
       const a = seen.articles.get(r.id);
       return a ? [{ type: "article", id: r.id, title: a.title, meta: "記事", href: `/articles/${r.id}` }] : [];
+    }
+    if (r.type === "web") {
+      const page = seen.web.get(r.id);
+      return page ? [webCard(r.id, page)] : [];
     }
     const a = seen.assets.get(r.id);
     if (!a) return [];

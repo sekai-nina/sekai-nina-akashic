@@ -67,6 +67,7 @@ import {
 import { TemplateInputError } from "@/lib/article-workflow/errors";
 import {
   addAssetToArticle,
+  addWebSourceToArticle,
   applyArticleSource,
   createArticle,
   updateArticle,
@@ -621,15 +622,19 @@ async function applySources(
       else failed.push(`${s.label} (番号を振れなかった)`);
       continue;
     }
-    if (!s.assetId) {
+    // 作る前の本文で足した、URL だけの出典 (ふぃたんがネットで見つけたページ)
+    const pageUrl = s.syncDossier && !s.assetId ? s.url : null;
+    if (!s.assetId && !pageUrl) {
       failed.push(`${s.label} (紐づけ先のアセットが無い)`);
       continue;
     }
-    const created = await addAssetToArticle(
-      // 企画の素材から作る出典は企画には写さない (#337)。作る前の本文で足した出典は企画にも入れる
-      { articleId, assetId: s.assetId, label: s.label, actor, skipDossierSync: !s.syncDossier },
-      user.clearance
-    );
+    const created = pageUrl
+      ? await addWebSourceToArticle({ articleId, url: pageUrl, label: s.label, actor }, user.clearance)
+      : await addAssetToArticle(
+          // 企画の素材から作る出典は企画には写さない (#337)。作る前の本文で足した出典は企画にも入れる
+          { articleId, assetId: s.assetId!, label: s.label, actor, skipDossierSync: !s.syncDossier },
+          user.clearance
+        );
     const result = await applyArticleSource(
       {
         shortId,

@@ -684,7 +684,7 @@ async function main() {
       ? new Map(
           (
             await prisma.asset.findMany({
-              where: { id: { in: demote.map((d) => d.assetId!) } },
+              where: { id: { in: demote.flatMap((d) => d.assetId ?? []) } },
               select: { id: true, classification: true },
             })
           ).map((a) => [a.id, a.classification]),
@@ -705,7 +705,7 @@ async function main() {
             status: ArticleSourceStatus.pending,
             sourceNo: null,
             // apply で public にしたものを戻す。アセットが消えていれば internal (既定と同じ)
-            classification: assetClassification.get(d.assetId!) ?? ClearanceLevel.internal,
+            classification: assetClassification.get(d.assetId ?? "") ?? ClearanceLevel.internal,
           },
         }),
       ),
