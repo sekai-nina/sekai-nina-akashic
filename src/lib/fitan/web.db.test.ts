@@ -151,6 +151,14 @@ describe.skipIf(!ADMIN_URL)("ネット検索 (ローカル DB)", () => {
     expect(await db.dictionaryEntry.count()).toBe(0);
   });
 
+  it("調べる回数を使い切ったら、最後の回は「今分かったことで答えて」と知らせて答えさせる", async () => {
+    const r = await askWith("放送日は？", [...Array.from({ length: 7 }, () => use(["read_asset", { id: "a0" }])), say("分かりませんでした")], page());
+    expect(r.requests.map((q) => q.finalAnswer)).toEqual([...Array(7).fill(false), true]);
+    const told = r.requests.map((q) => JSON.stringify(q.messages.at(-1)).includes("もう調べられません"));
+    expect(told).toEqual([...Array(7).fill(false), true]);
+    expect(r.done).toMatchObject({ status: "done", text: "分かりませんでした" });
+  });
+
   it("「ネットは見ないで」なら検索しない。admin でなければ道具そのものが無い", async () => {
     const no = await askWith("放送日は？ ネットは見ないで", [use(["read_asset", { id: "a0" }]), use(web()), say("分かりません")], page());
     expect([no.asked.length, no.results[1]]).toEqual([0, expect.stringContaining("調べないように")]);

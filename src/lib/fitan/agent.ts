@@ -61,6 +61,8 @@ export function tokenBound(v: unknown): number {
 
 const WRAP_UP =
   "(Akashic からの知らせ) この頼みで使える時間か額が残り少ないので、もう調べられません。今ある材料で propose_edits を呼んでください。足りなかったことは reply に書いてください";
+/** 軽い頼みの最後の回。道具を止めるだけだと、何も書かずに終わることがある (2026-12-27 に本番で 1 回) */
+const LAST_ANSWER = "(Akashic からの知らせ) もう調べられません。今までに分かったことで、頼んだ人への返事を書いてください。分からなかったことは、そう書いてください";
 const TOO_LONG = "時間がかかりすぎたので、いったん止めました";
 const TOO_MUCH = "1 回の頼みで使える分を使い切りました";
 
@@ -117,6 +119,16 @@ export async function runAgent(a: AgentInput): Promise<AgentResult> {
     return end("failed", writing ? `${why}。「続きから頼む」で、調べた所から続けられます` : `${why}。分けて頼んでください`);
   };
 
+  /** 最後の user の文の後ろに知らせを足す (やり直しの回は、もう足してある) */
+  const tell = (note: string) => {
+    const { content } = messages.at(-1)!;
+    const blocks: Anthropic.ContentBlockParam[] = typeof content === "string" ? [{ type: "text", text: content }] : content;
+    const last = blocks.at(-1);
+    if (last?.type === "text" && last.text === note) return;
+    messages[messages.length - 1] = { role: "user", content: [...blocks, { type: "text", text: note }] };
+    bound += tokenBound(note);
+  };
+
   while (true) {
     if (await a.isStopRequested()) return end("stopped");
     if (Date.now() >= deadline) return cutOff(TOO_LONG);
@@ -128,11 +140,10 @@ export async function runAgent(a: AgentInput): Promise<AgentResult> {
     // 作業台では道具 (提案) を使わないと出せないので、道具は残したまま、調べるのをやめさせる
     if (writing && !a.session.closed && r.modelCalls > 0 && (nearEnd || Date.now() - startedAt > (a.wrapUpMs ?? RUN_WRAP_UP_MS))) {
       a.session.closed = true;
-      const last = messages.at(-1)!;
-      messages[messages.length - 1] = { role: "user", content: [...(last.content as Anthropic.ContentBlockParam[]), { type: "text", text: WRAP_UP }] };
-      bound += tokenBound(WRAP_UP);
+      tell(WRAP_UP);
     }
     const finalAnswer = nearEnd && !writing;
+    if (finalAnswer && Array.isArray(messages.at(-1)!.content)) tell(LAST_ANSWER);
 
     let shown = "";
     let raw = "";
