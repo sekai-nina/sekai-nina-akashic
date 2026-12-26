@@ -103,6 +103,11 @@ try {
 | この写真の機密を限定に上げて / この素材を消して / この画像を OCR して (6 番だけ) | `/assets/mihonphoto5` `/assets/mihonphoto6` | 確認カード |
 | この企画の題名を変えて / この企画を日付の新しい順に並べ替えて / https://example.com/x をこの企画に足して | `/studio/kikaku_outing/materials` | 済んだ印と「元に戻す」 |
 | この企画を全員が見られるようにして / この企画を消して | `/studio/kikaku_outing/materials` | 確認カード |
+| このブログの発見を確定して / 〜材料を直して / 〜棄却して | `/discoveries` | 確認カード。発見 2 つの中身と抜粋が全部出る |
+| プリンを乳製品にして | `/discoveries?tab=foods` | 分類を変える確認カード |
+| お知らせの下書きを作って / このお知らせの本文を直して | `/search` / `/announcements/oshirase1` | 済んだ印と「元に戻す」。公開中の `oshirase2` なら確認カード |
+| このお知らせを公開して / このお知らせを消して | `/announcements/oshirase1` | 確認カード |
+| 記念日に足して / この記念日の日付を直して | `/anniversaries` / `/anniversaries/kinenbi1` | 確認カード |
 | 「ぽわんぽわん」を辞典に入れて | `/dictionary` | 済んだ印と「元に戻す」 |
 
 - 公開・push は押してよい。送り先は偽の GitHub で、`down` で消える (`status` の URL が `localhost` なのを確かめてから)

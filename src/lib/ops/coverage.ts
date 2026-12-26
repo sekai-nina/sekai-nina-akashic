@@ -117,11 +117,24 @@ export const COVERAGE: Record<string, FileCoverage> = {
     undo: "setCandidateStatusAction toggleExampleAction addManualExampleAction removeExampleAction recountEntryAction",
   },
   "app/(main)/discoveries/actions.ts": {
-    undo: "setFoodCategoryAction renameFoodAction",
-    confirm: "saveBlogAction regenerateFoodIconAction retryGivenUpAction rejectBlogAction restoreRejectedBlogAction rebuildSiteAction",
+    op: {
+      saveBlogAction: "discovery.review",
+      rejectBlogAction: "discovery.review",
+      restoreRejectedBlogAction: "discovery.review",
+      setFoodCategoryAction: "discovery.changeFood",
+      renameFoodAction: "discovery.changeFood",
+      rebuildSiteAction: "site.rebuild",
+    },
+    // アイコンは OpenAI の画像生成 (費用がかかり、出来は目で見て決める)
+    confirm: "regenerateFoodIconAction retryGivenUpAction",
   },
-  "app/(main)/announcements/actions.ts": { confirm: "createAnnouncementAction updateAnnouncementAction deleteAnnouncementAction" },
-  "app/(main)/anniversaries/actions.ts": { confirm: "createAnniversaryAction updateAnniversaryAction deleteAnniversaryAction" },
+  "app/(main)/announcements/actions.ts": {
+    // updateAnnouncementAction は公開・下書きに戻すも兼ねる。ふぃたんでは announcement.save / publish に分けてある
+    op: { createAnnouncementAction: "announcement.save", updateAnnouncementAction: "announcement.save", deleteAnnouncementAction: "announcement.delete" },
+  },
+  "app/(main)/anniversaries/actions.ts": {
+    op: { createAnniversaryAction: "anniversary.save", updateAnniversaryAction: "anniversary.save", deleteAnniversaryAction: "anniversary.delete" },
+  },
   "app/(main)/songs/actions.ts": { undo: "updateSongAction", confirm: "mergeSongsAction" },
 
   // --- ライブ・ミーグリ ---

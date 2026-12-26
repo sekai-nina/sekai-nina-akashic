@@ -74,7 +74,8 @@ export function sortByMonthDay<T extends { date: string }>(rows: T[]): T[] {
   });
 }
 
-function normalizeInput(data: AnniversaryInput, clearance: string) {
+/** フォーム・API・ふぃたんの入力を、同じ決まりで検査して整える */
+export function normalizeAnniversary(data: AnniversaryInput, clearance: string) {
   const date = data.date.trim();
   if (!isValidDateString(date)) {
     throw new AnniversaryInputError("日付は暦に実在する YYYY-MM-DD で指定してください");
@@ -126,7 +127,7 @@ export async function createAnniversary(
   clearance: string,
   actorId?: string | null
 ): Promise<AnniversaryRow> {
-  const input = normalizeInput(data, clearance);
+  const input = normalizeAnniversary(data, clearance);
 
   const row = await withClearance(clearance, async (tx) => {
     await assertLinks(tx, input.assetId, input.articleId);
@@ -152,7 +153,7 @@ export async function updateAnniversary(
   clearance: string,
   actorId?: string | null
 ): Promise<AnniversaryRow> {
-  const input = normalizeInput(data, clearance);
+  const input = normalizeAnniversary(data, clearance);
 
   const row = await withClearance(clearance, async (tx) => {
     const existing = await tx.anniversary.findUnique({ where: { id }, select: { id: true } });
@@ -188,7 +189,7 @@ export async function deleteAnniversary(id: string, clearance: string, actorId?:
  * 紐づけ先の存在確認。Asset は RLS 下 (= 自分のクリアランスで見えるものだけ)、
  * Article は非保護テーブルなので素の prisma でよいがトランザクション内で引く。
  */
-async function assertLinks(
+export async function assertLinks(
   tx: Prisma.TransactionClient,
   assetId: string | null,
   articleId: string | null
