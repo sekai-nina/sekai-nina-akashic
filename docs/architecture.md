@@ -164,3 +164,5 @@ AI がツールを呼ぶ経路である以上、プロンプトインジェク�
 ## 監査ログ
 
 主要操作（Asset の作成・更新、Entity 追加、Dossier 作成、MCP 経由の書き込み）を `AuditLog` に記録する。MCP 経由は `actorId` だけでは人間の操作と区別できないため、`mcp.<tool>` という専用の action を別途残している。
+
+権限の変更（ユーザーの作成・役割とクリアランスの変更・削除、招待の作成・使用・取り消し、API キーの発行）は `src/lib/domain/permission-audit.ts` の `logPermissionChange` で、**変更と同じトランザクションの中**に書く。記録を書けなければ変更も取り消される。`User` の行を書くのは `src/lib/domain/users.ts` だけにする（Discord でのログイン時に `discordId` とアイコンを埋めるのを除く）。メールアドレス・トークン・秘密の値は `metadata` に入れない。

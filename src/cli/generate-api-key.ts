@@ -18,6 +18,7 @@ import { ARTICLE_PUSH_PERMISSION } from "@/lib/articles/append";
 import { CLIP_PERMISSION } from "@/lib/clips/errors";
 import { FACE_WORKER_PERMISSION } from "@/lib/faces/policy";
 import { SCENE_WORKER_PERMISSION } from "@/lib/video-scenes/policy";
+import { auditName, logPermissionChange } from "@/lib/domain/permission-audit";
 import { CAPTION_WORKER_PERMISSION } from "@/lib/domain/video-captions";
 
 const prisma = new PrismaClient();
@@ -61,14 +62,25 @@ async function main() {
   const keyHash = createHash("sha256").update(rawKey).digest("hex");
   const keyPrefix = rawKey.slice(0, 11);
 
-  await prisma.apiKey.create({
-    data: {
-      name,
-      keyHash,
-      keyPrefix,
-      userId: user.id,
-      permissions,
-    },
+  // 発行と記録を一緒に通す。CLI からはだれが実行したか分からないので actorId は空
+  await prisma.$transaction(async (tx) => {
+    const key = await tx.apiKey.create({
+      data: {
+        name,
+        keyHash,
+        keyPrefix,
+        userId: user.id,
+        permissions,
+      },
+    });
+    await logPermissionChange(tx, {
+      actorId: null,
+      action: "api_key.create",
+      targetId: key.id,
+      targetName: auditName(user),
+      after: user,
+      keyPermissions: permissions,
+    });
   });
 
   console.log("API key created successfully!");

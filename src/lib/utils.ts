@@ -1,3 +1,4 @@
+import type { PermissionAction } from "@/lib/domain/permission-audit";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import type { ArticleBacklinkVia } from "@/lib/articles/related";
@@ -255,6 +256,27 @@ export const PLACE_CLASSIFICATION_SHORT_LABELS: Record<ClearanceLevel, string> =
   confidential: "限定",
   restricted: "極秘",
 };
+
+/** ユーザーの役割 */
+export const USER_ROLE_LABELS: Record<string, string> = {
+  admin: "管理者",
+  member: "メンバー",
+  viewer: "閲覧者",
+};
+
+/** ユーザーと招待のクリアランス */
+export const CLEARANCE_LABELS: Record<string, string> = PLACE_CLASSIFICATION_SHORT_LABELS;
+
+/** 権限の記録 (`src/lib/domain/permission-audit.ts`) の操作 */
+export const PERMISSION_ACTION_LABELS: Record<string, string> = {
+  "user.create": "ユーザーを作成",
+  "user.register": "招待で登録",
+  "user.permissions.update": "権限を変更",
+  "user.delete": "ユーザーを削除",
+  "invitation.create": "招待を作成",
+  "invitation.delete": "招待を取り消し",
+  "api_key.create": "API キーを発行",
+} satisfies Record<PermissionAction, string>;
 
 /**
  * 聖地のクリアランス。公開サイトの聖地マップと記事の locations に出るのは internal まで (#283)。

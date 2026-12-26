@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "crypto";
+import { createHash } from "crypto";
 import { prisma } from "@/lib/db";
 import { NextResponse } from "next/server";
 import type { User } from "@prisma/client";
@@ -88,34 +88,4 @@ export async function requireApiAuth(
     );
   }
   return user;
-}
-
-/**
- * 新しいAPIキーを生成する。
- * 返り値のrawKeyは一度だけ表示し、以降は復元不可。
- */
-export async function generateApiKey(
-  userId: string,
-  name: string,
-  options?: { permissions?: string[]; expiresAt?: Date }
-): Promise<{ rawKey: string; apiKey: { id: string; keyPrefix: string; name: string } }> {
-  const rawKey = "ak_" + randomBytes(32).toString("hex");
-  const keyHash = hashKey(rawKey);
-  const keyPrefix = rawKey.slice(0, 11); // "ak_" + 8文字
-
-  const apiKey = await prisma.apiKey.create({
-    data: {
-      name,
-      keyHash,
-      keyPrefix,
-      userId,
-      permissions: options?.permissions ?? ["read", "write"],
-      expiresAt: options?.expiresAt ?? null,
-    },
-  });
-
-  return {
-    rawKey,
-    apiKey: { id: apiKey.id, keyPrefix: apiKey.keyPrefix, name: apiKey.name },
-  };
 }

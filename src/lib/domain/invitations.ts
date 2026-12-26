@@ -1,5 +1,6 @@
 import { randomBytes } from "crypto";
-import { prisma } from "@/lib/db";
+import { prisma, type TransactionClient } from "@/lib/db";
+import { auditName, logPermissionChange, PERMISSION_TX } from "@/lib/domain/permission-audit";
 import type { ClearanceLevel, Role } from "@prisma/client";
 
 const invitationSelect = {
@@ -31,17 +32,21 @@ export async function createInvitation(
 
   const token = randomBytes(32).toString("hex");
 
-  return prisma.invitation.create({
-    data: {
-      token,
-      email: opts.email || null,
-      role: opts.role ?? "member",
-      clearance: opts.clearance ?? "internal",
-      expiresAt,
-      createdById,
-    },
-    select: invitationSelect,
-  });
+  return prisma.$transaction(async (tx) => {
+    const invitation = await tx.invitation.create({
+      data: {
+        token,
+        email: opts.email || null,
+        role: opts.role ?? "member",
+        clearance: opts.clearance ?? "internal",
+        expiresAt,
+        createdById,
+      },
+      select: invitationSelect,
+    });
+    await logPermissionChange(tx, { actorId: createdById, action: "invitation.create", targetId: invitation.id, after: invitation });
+    return invitation;
+  }, PERMISSION_TX);
 }
 
 export async function getInvitationByToken(token: string) {
@@ -58,20 +63,19 @@ export async function getInvitationByToken(token: string) {
 }
 
 /**
- * Atomically consume an invitation. Returns the updated invitation,
- * or null if it was already consumed or expired (race condition safe).
- *
- * Pass `userId` for the email/password flow where the user already exists.
- * Omit it for OAuth flows that must claim the invitation before creating
- * the user (set `usedById` in a follow-up update once the user is created).
+ * 招待を使用済みにする。使用済み・期限切れなら null (同時に使われても 1 人だけが通る)。
+ * ユーザーの作成と同じトランザクションで呼ぶ (`registerInvitedUser`)。
  */
-export async function consumeInvitation(token: string, userId?: string) {
-  const result = await prisma.invitation.updateMany({
+export async function claimInvitation(tx: TransactionClient, token: string) {
+  const result = await tx.invitation.updateMany({
     where: { token, usedAt: null, expiresAt: { gte: new Date() } },
-    data: userId ? { usedAt: new Date(), usedById: userId } : { usedAt: new Date() },
+    data: { usedAt: new Date() },
   });
   if (result.count === 0) return null;
-  return prisma.invitation.findUnique({ where: { token } });
+  return tx.invitation.findUniqueOrThrow({
+    where: { token },
+    select: { id: true, role: true, clearance: true, createdBy: { select: { name: true, email: true } } },
+  });
 }
 
 export async function listInvitations() {
@@ -81,6 +85,18 @@ export async function listInvitations() {
   });
 }
 
-export async function deleteInvitation(id: string) {
-  return prisma.invitation.delete({ where: { id } });
+export async function deleteInvitation(actorId: string, id: string) {
+  return prisma.$transaction(async (tx) => {
+    const invitation = await tx.invitation.delete({
+      where: { id },
+      select: { role: true, clearance: true, usedBy: { select: { name: true, email: true } } },
+    });
+    await logPermissionChange(tx, {
+      actorId,
+      action: "invitation.delete",
+      targetId: id,
+      targetName: invitation.usedBy ? auditName(invitation.usedBy) : undefined,
+      before: invitation,
+    });
+  }, PERMISSION_TX);
 }

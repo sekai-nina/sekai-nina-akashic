@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { prisma } from "@/lib/db";
-import { getInvitationByToken, consumeInvitation } from "@/lib/domain/invitations";
+import { getInvitationByToken } from "@/lib/domain/invitations";
+import { registerInvitedUser } from "@/lib/domain/users";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 
@@ -95,32 +96,17 @@ export async function GET(request: Request) {
     return NextResponse.redirect(`${origin}/login?error=email_mismatch`);
   }
 
-  // Atomically consume invitation first (race-condition safe).
-  // usedById is set after the user is created below.
-  const consumed = await consumeInvitation(inviteToken);
-  if (!consumed) {
+  // 招待の使用・ユーザーの作成・記録を 1 つのトランザクションで行う
+  const user = await registerInvitedUser(inviteToken, {
+    email,
+    name: discordName || email.split("@")[0],
+    discordId,
+    avatarUrl: discordAvatar,
+  });
+  if (!user) {
     await supabase.auth.signOut();
     return NextResponse.redirect(`${origin}/login?error=invalid_invite`);
   }
-
-  // Create user in our DB
-  const user = await prisma.user.create({
-    data: {
-      email,
-      name: discordName || email.split("@")[0],
-      passwordHash: "",
-      role: invitation.role,
-      clearance: invitation.clearance,
-      discordId,
-      avatarUrl: discordAvatar,
-    },
-  });
-
-  // Update invitation with actual user ID
-  await prisma.invitation.update({
-    where: { token: inviteToken },
-    data: { usedById: user.id },
-  });
 
   cookieStore.delete("invite_token");
 
