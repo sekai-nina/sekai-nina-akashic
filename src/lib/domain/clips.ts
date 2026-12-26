@@ -16,7 +16,7 @@
 
 import { randomUUID } from "node:crypto";
 import { ClearanceLevel, DossierKind, Prisma, type TextType } from "@prisma/client";
-import { withSession } from "@/lib/db";
+import { withSession, type TransactionClient } from "@/lib/db";
 import { isAboveClearance } from "@/lib/classification";
 import { canEditDossier } from "@/lib/auth/dossier-permissions";
 import { locateExcerpt } from "@/lib/meetgreet/excerpt";
@@ -36,7 +36,7 @@ const CLIP_POOL_TITLE = "クリップ";
 /** プールの機密レベル。これより上のアセットはクリップできない (`createClip`) */
 const CLIP_POOL_CLASSIFICATION = ClearanceLevel.internal;
 /** 一度に移動・削除できる上限 (画面の全選択がこれを超えることはまず無い) */
-const MAX_CLIPS_PER_BATCH = 200;
+export const MAX_CLIPS_PER_BATCH = 200;
 /** 一覧に載せる上限。プールはここまで溜まる前に振り分ける前提。超えたら `hasMore` で知らせる */
 export const MAX_CLIPS_LISTED = 1000;
 
@@ -366,16 +366,17 @@ const IN_CLIP_POOL = { dossier: { kind: DossierKind.clips } } as const;
  * プールの中身を新しい順に返す。絞り込み・並び替えは画面側で行う
  * (件数が小さく、エンティティチップの集計も画面で済むため)。
  * `hasMore` は上限で切れたことを示す (画面で「古いものは表示していない」と出す)。
+ * `ids` を渡すと、そのクリップと、同じまとまりの行だけを返す
  */
-export async function listClips(user: ActingUser): Promise<{ clips: ClipListRow[]; hasMore: boolean }> {
-  const rows = await withSession(user, (tx) =>
-    tx.dossierItem.findMany({
-      where: IN_CLIP_POOL,
-      orderBy: { createdAt: "desc" },
-      take: MAX_CLIPS_LISTED + 1,
-      select: CLIP_SELECT(user.clearance),
-    })
-  );
+export async function listClips(user: ActingUser, ids?: readonly string[]): Promise<{ clips: ClipListRow[]; hasMore: boolean }> {
+  const rows = await withSession(user, async (tx) => {
+    const where: Prisma.DossierItemWhereInput = { ...IN_CLIP_POOL };
+    if (ids) {
+      const groups = await tx.dossierItem.findMany({ where: { ...IN_CLIP_POOL, id: { in: [...ids] }, clipGroupId: { not: null } }, select: { clipGroupId: true } });
+      where.OR = [{ id: { in: [...ids] } }, { clipGroupId: { in: groups.map((g) => g.clipGroupId!) } }];
+    }
+    return tx.dossierItem.findMany({ where, orderBy: { createdAt: "desc" }, take: MAX_CLIPS_LISTED + 1, select: CLIP_SELECT(user.clearance) });
+  });
   return { clips: rows.slice(0, MAX_CLIPS_LISTED), hasMore: rows.length > MAX_CLIPS_LISTED };
 }
 
@@ -413,6 +414,13 @@ export type MoveClipsTarget =
   | { kind: "dossier"; dossierId: string }
   | { kind: "new"; title: string };
 
+/** 移す前の行。同じ場所・同じ並びに戻すのに使う */
+export interface MovedClip {
+  id: string;
+  dossierId: string;
+  sortOrder: number;
+}
+
 interface MoveClipsResult {
   dossierId: string;
   moved: number;
@@ -437,7 +445,12 @@ interface MoveClipsResult {
 export async function moveClips(
   user: ActingUser,
   itemIds: string[],
-  target: MoveClipsTarget
+  target: MoveClipsTarget,
+  opts: {
+    /** 移したのと同じトランザクションで、移す前の行を受け取る (ふぃたんの「元に戻す」の記録) */
+    onMoved?(tx: TransactionClient, moved: { dossierId: string; title: string; before: MovedClip[] }): Promise<void>;
+    auditMetadata?: object;
+  } = {}
 ): Promise<MoveClipsResult> {
   const ids = [...new Set(itemIds)];
   if (ids.length === 0) throw new ClipInputError("クリップが選ばれていません");
@@ -502,6 +515,10 @@ export async function moveClips(
     for (const [i, row] of grouped.entries()) {
       await tx.dossierItem.update({ where: { id: row.id }, data: { sortOrder: sortOrder + i } });
     }
+    if (opts.onMoved) {
+      const { title } = await tx.dossier.findUniqueOrThrow({ where: { id: dossierId }, select: { title: true } });
+      await opts.onMoved(tx, { dossierId, title, before: found.map((f) => ({ id: f.id, dossierId: pool.id, sortOrder: f.sortOrder })) });
+    }
     return { dossierId, moved: count };
   });
 
@@ -511,7 +528,7 @@ export async function moveClips(
       action: "dossier.create",
       targetType: "Dossier",
       targetId: result.dossierId,
-      metadata: { title: newTitle, fromClips: true },
+      metadata: { title: newTitle, fromClips: true, ...opts.auditMetadata },
     });
   }
   await logAudit({
@@ -519,7 +536,7 @@ export async function moveClips(
     action: "clip.move",
     targetType: "Dossier",
     targetId: result.dossierId,
-    metadata: { itemIds: ids, created: newTitle !== null },
+    metadata: { itemIds: ids, created: newTitle !== null, ...opts.auditMetadata },
   });
   return result;
 }

@@ -2,7 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { withSession } from "@/lib/db";
 import { recordUsage } from "@/lib/costs/usage";
 import { pageTitleFor } from "@/lib/nav";
-import type { MapUse, Seen, SeenPage } from "@/lib/ops/define";
+import { TITLED_KINDS, type MapUse, type Seen, type SeenPage } from "@/lib/ops/define";
 import { MAX_MAP_SEARCHES, spotAsk } from "@/lib/ops/places";
 import { toJstDateOnly } from "@/lib/utils";
 import { runAgent, tokenBound, type AgentInput, type AgentResult } from "./agent";
@@ -254,7 +254,7 @@ export function toTurns(history: { role: "user" | "assistant"; text: string }[])
 function mergeInto(a: Seen, b: Seen): Seen {
   // 時刻は動画ごとに足し合わせる (前に見せた時刻を消さない)
   for (const [id, at] of b.moments) a.moments.set(id, new Map([...(a.moments.get(id) ?? []), ...at]));
-  for (const key of ["assets", "dossiers", "articles", "words", "places", "spots"] as const) {
+  for (const key of ["assets", ...TITLED_KINDS, "places", "spots"] as const) {
     // 見ているものを後ろに置く (残す数を絞るときに、新しいほうが残るように)
     for (const [id, v] of b[key] as Map<string, never>) (a[key] as Map<string, never>).set(id, v);
   }

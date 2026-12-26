@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Prisma } from "@prisma/client";
 import { prismaInternal, withSession, type TransactionClient } from "@/lib/db";
-import { emptySeen, OpError, type Seen, type SeenPage, type SeenSpot } from "@/lib/ops/define";
+import { emptySeen, OpError, TITLED_KINDS, type TitledKind, type Seen, type SeenPage, type SeenSpot } from "@/lib/ops/define";
 import { findOp } from "@/lib/ops";
 import { describeForAi, isUndoExpired, OP_SELECT, toOperationCard } from "./cards";
 import { TIERS, RUN_LEASE_MS, THREAD_KEEP_DAYS, UNDO_DAYS, toAiUser, type FitanUser, type Tier } from "./config";
@@ -42,11 +42,8 @@ export interface Resume {
   body: string;
 }
 
-export type SeenJson = {
+export type SeenJson = Partial<Record<TitledKind, [string, string][]>> & {
   assets?: [string, string, string][];
-  dossiers?: [string, string][];
-  articles?: [string, string][];
-  words?: [string, string][];
   places?: [string, string, string][];
   spots?: [string, SeenSpot][];
   moments?: [string, [number, string][]][];
@@ -62,9 +59,7 @@ const SPOT_KEEP = 40;
 export function seenToJson(seen: Seen): SeenJson {
   return {
     assets: [...seen.assets].slice(-SEEN_KEEP).map(([id, a]) => [id, a.title, a.meta]),
-    dossiers: [...seen.dossiers].slice(-SEEN_KEEP).map(([id, d]) => [id, d.title]),
-    articles: [...seen.articles].slice(-SEEN_KEEP).map(([id, a]) => [id, a.title]),
-    words: [...seen.words].slice(-SEEN_KEEP).map(([id, w]) => [id, w.title]),
+    ...Object.fromEntries(TITLED_KINDS.map((k) => [k, [...seen[k]].slice(-SEEN_KEEP).map(([id, x]) => [id, x.title])])),
     places: [...seen.places].slice(-SEEN_KEEP).map(([id, p]) => [id, p.title, p.meta]),
     spots: [...seen.spots].slice(-SPOT_KEEP),
     moments: [...seen.moments].slice(-SEEN_KEEP).map(([id, m]) => [id, [...m]]),
@@ -77,9 +72,7 @@ function mergeSeen(rows: SeenJson[]): Seen {
   const seen = emptySeen();
   for (const j of rows) {
     for (const [id, title, meta] of j.assets ?? []) seen.assets.set(id, { title, meta });
-    for (const [id, title] of j.dossiers ?? []) seen.dossiers.set(id, { title });
-    for (const [id, title] of j.articles ?? []) seen.articles.set(id, { title });
-    for (const [id, title] of j.words ?? []) seen.words.set(id, { title });
+    for (const k of TITLED_KINDS) for (const [id, title] of j[k] ?? []) seen[k].set(id, { title });
     for (const [id, title, meta] of j.places ?? []) seen.places.set(id, { title, meta });
     for (const [id, spot] of j.spots ?? []) seen.spots.set(id, spot);
     for (const [id, m] of j.moments ?? []) seen.moments.set(id, new Map(m));

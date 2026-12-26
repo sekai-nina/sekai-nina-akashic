@@ -51,9 +51,7 @@ export const COVERAGE: Record<string, FileCoverage> = {
 
   // --- クリップ・企画 ---
   "app/(main)/clips/actions.ts": {
-    op: { createClipAction: "clip.create", createMessageClipAction: "clip.create" },
-    undo: "moveClipsAction updateClipNoteAction",
-    confirm: "deleteClipsAction",
+    op: { createClipAction: "clip.create", createMessageClipAction: "clip.create", moveClipsAction: "clip.move", updateClipNoteAction: "clip.editNote", deleteClipsAction: "clip.delete" },
   },
   "app/(main)/dossiers/actions.ts": {
     op: {
