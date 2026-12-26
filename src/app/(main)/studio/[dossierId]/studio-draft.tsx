@@ -495,8 +495,8 @@ export function StudioDraft({
                 <div className="mb-1 text-[11px] font-medium text-slate-600">出典（押すとカーソルの位置に ^[n] を入れます）</div>
                 <ul className="flex flex-col gap-1">
                   {[
-                    ...sources.map((s) => ({ no: s.sourceNo, label: s.label, added: false })),
-                    ...extras.map((e) => ({ no: e.no, label: e.label, added: true })),
+                    ...sources.map((s) => ({ no: s.sourceNo, label: s.label, from: null })),
+                    ...extras.map((e) => ({ no: e.no, label: e.label, from: e.assetId ? "見返し・メモから" : "ネットのページ" })),
                   ].map((s) => (
                     <li key={s.no}>
                       <button
@@ -507,7 +507,7 @@ export function StudioDraft({
                       >
                         <span className="mr-1.5 font-mono text-indigo-700">^[{s.no}]</span>
                         {s.label}
-                        {s.added && <span className="ml-1 text-slate-400">（見返し・メモから）</span>}
+                        {s.from && <span className="ml-1 text-slate-500">（{s.from}）</span>}
                         {(times.get(s.no) ?? []).map((sec) => (
                           <span key={sec} className="ml-1.5 font-semibold text-orange-700">
                             ▶ {formatFootnoteTime(sec)}
