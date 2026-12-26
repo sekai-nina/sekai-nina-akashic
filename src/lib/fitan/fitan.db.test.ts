@@ -387,6 +387,12 @@ describe.skipIf(!ADMIN_URL)("ふぃたんのペーン (ローカル DB)", () => 
 
   // ------------------------------------------------------------
   describe("動き方", () => {
+    it("一度にたくさん読んでも、全部の結果を頼まれた順に返す", async () => {
+      const ids = Array.from({ length: 9 }, (_, i) => `a${i}`);
+      const r = await askWith(OWNER, "これ何？", [use(...ids.map((id): Use => ["read_asset", { id }])), say("写真です")]);
+      expect(r.results.map((x) => JSON.parse(x.body).id)).toEqual(ids);
+    });
+
     it("AI の返事を待つ間、DB の接続を持っていない", async () => {
       let open = -1;
       const callModel: CallModel = async () => {
