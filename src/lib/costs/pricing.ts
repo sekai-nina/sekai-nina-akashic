@@ -24,6 +24,9 @@ export interface ModelPricing {
   output: number;
 }
 
+/** モデルではなく、Claude の web search の料金の行 */
+export const WEB_SEARCH_MODEL = "web-search";
+
 /** Anthropic のキャッシュ読み出しは入力の約 1/10 */
 const anthropic = (input: number, output: number, cachedInput = input * 0.1): ModelPricing => ({
   input,
@@ -77,6 +80,8 @@ export const PRICING: Record<LlmProvider, Record<string, ModelPricing>> = {
     // Fable のキャッシュ読み出しは $0.25/MTok (1/10 ではない)
     "claude-fable-5": anthropic(10, 50, 0.25),
     "claude-fable-5-1": anthropic(10, 50, 0.25),
+    // Claude の web search は検索の回数で課金する ($10 / 1,000 回) ので、inputTokens に回数を入れる
+    [WEB_SEARCH_MODEL]: { input: 10_000, output: 0 },
   },
   google: {
     // 3.x の値は 2026-12-31 までの料金。年明けに見直す

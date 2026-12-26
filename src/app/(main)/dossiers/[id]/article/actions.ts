@@ -37,12 +37,15 @@ const TemplateSchema = z.enum(ArticleTemplate);
 /** 作る前の本文で足した出典。アセットが見えるか・公開してよいかは保存で確かめる (`addAssetToArticle` / `applyArticleSource`) */
 const ExtraSourcesSchema = z
   .array(
-    z.object({
-      no: z.number().int().min(1).max(999),
-      assetId: z.string().regex(/^[a-z0-9]{10,40}$/),
-      label: z.string().trim().min(1).max(300),
-      url: z.string().max(2000).regex(/^https?:\/\//).nullable(),
-    })
+    z
+      .object({
+        no: z.number().int().min(1).max(999),
+        // null = URL だけの出典 (ふぃたんがネットで見つけたページ)
+        assetId: z.string().regex(/^[a-z0-9]{10,40}$/).nullable(),
+        label: z.string().trim().min(1).max(300),
+        url: z.string().max(2000).regex(/^https?:\/\//).nullable(),
+      })
+      .refine((s) => s.assetId || s.url, "出典の URL がありません")
   )
   .max(50);
 

@@ -26,6 +26,15 @@ export interface CallUsage {
   output_tokens: number;
 }
 
+/** ネット検索 1 回の料金 ($10 / 1,000 回。2026-12-27 に公式の料金表で確認)。読んだ結果のトークン代は別にかかる */
+export const WEB_SEARCH_MICRO_USD = 10_000;
+
+/**
+ * ネット検索 1 回のために押さえる額 = 検索の料金 + 結果を 10 万トークン読んだとき + 返事の上限。
+ * 途中で切れて実額が分からない回も、この額を使ったことにする
+ */
+export const WEB_HOLD_MICRO_USD = WEB_SEARCH_MICRO_USD + 14_000;
+
 /** 1 回の呼び出しの実額 */
 export function callCostMicroUsd(model: FitanModel, u: CallUsage): number {
   const rate = RATES[model];

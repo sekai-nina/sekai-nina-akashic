@@ -5,6 +5,7 @@ import { redirect, RedirectType } from "next/navigation";
 import { requireRole } from "@/lib/auth/require-role";
 import {
   addAssetToArticle,
+  addWebSourceToArticle,
   applyArticleSource,
   ArticleDossierError,
   ensureArticleDossier,
@@ -56,6 +57,19 @@ export async function addAssetToArticleAction(
   // 作業台の素材から「出典にして挿入」したとき、出典の一覧を描き直す
   revalidatePath("/studio", "layout");
   return { id: created.id, articleId: created.articleId };
+}
+
+/**
+ * ネットのページを URL だけの出典として紐づける (ふぃたんの案の「本文に入れる」)。status は pending 固定。
+ * URL は画面から来るので、サーバーで http(s) か確かめる
+ */
+export async function addWebSourceToArticleAction(articleId: string, page: { url: string; label: string }) {
+  const user = await requireRole(["admin", "member"]);
+  if (typeof articleId !== "string" || typeof page?.url !== "string" || typeof page?.label !== "string") throw new Error("入力が正しくありません");
+  const created = await addWebSourceToArticle({ articleId, url: page.url, label: page.label, actor: { id: user.id } }, user.clearance);
+  revalidatePath("/articles");
+  revalidatePath("/studio", "layout");
+  return { id: created.id };
 }
 
 export async function removeArticleSourceAction(id: string, shortId: string) {

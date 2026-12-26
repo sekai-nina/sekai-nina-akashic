@@ -10,10 +10,23 @@ import { footnoteRe, renumberFootnotes } from "@/lib/articles/footnotes";
 export interface ExtraSourceInput {
   /** 作る前の本文で振った番号 */
   no: number;
-  assetId: string;
+  /** null = アセットの無い、URL だけの出典 (ふぃたんがネットで見つけたページ)。`url` が要る */
+  assetId: string | null;
   label: string;
   /** 出典の URL (動画は時刻なし。時刻は本文の `^[n@27:39]` が持つ) */
   url: string | null;
+}
+
+type SourceId = { assetId: string | null; url?: string | null };
+
+/** 同じ出典か。アセットがあればアセット、無ければ URL で見る */
+const keyOf = (s: SourceId): string | null => (s.assetId ? `asset:${s.assetId}` : s.url ? `url:${s.url}` : null);
+/** この出典を指せる印。URL だけの出典は、同じ URL を持つアセットの出典も指せる */
+const keysOf = (s: SourceId): string[] => [...(s.assetId ? [`asset:${s.assetId}`] : []), ...(s.url ? [`url:${s.url}`] : [])];
+
+/** 印 → 番号。先に来たものを使う */
+function noteKeys(map: Map<string, number>, s: SourceId, no: number) {
+  for (const k of keysOf(s)) if (!map.has(k)) map.set(k, no);
 }
 
 const TOKEN_RE = /⟦脚注(\d+)(?:@(\d{1,2}(?::\d{2}){1,2}))?⟧/g;
@@ -40,18 +53,20 @@ export function restoreExtraFootnotes(body: string, map: ReadonlyMap<number, num
  */
 export function assignExtraSources(
   extras: readonly ExtraSourceInput[],
-  rendered: readonly { sourceNo: number; assetId: string | null }[]
+  rendered: readonly { sourceNo: number; assetId: string | null; url?: string | null }[]
 ): { add: (ExtraSourceInput & { sourceNo: number })[]; map: Map<number, number> } {
-  const byAsset = new Map<string, number>();
-  for (const s of rendered) if (s.assetId && !byAsset.has(s.assetId)) byAsset.set(s.assetId, s.sourceNo);
+  const byKey = new Map<string, number>();
+  for (const s of rendered) noteKeys(byKey, s, s.sourceNo);
   let next = rendered.reduce((max, s) => Math.max(max, s.sourceNo), 0);
   const add: (ExtraSourceInput & { sourceNo: number })[] = [];
   const map = new Map<number, number>();
   for (const e of extras) {
-    let no = byAsset.get(e.assetId);
+    const key = keyOf(e);
+    if (!key) continue;
+    let no = byKey.get(key);
     if (no == null) {
       no = ++next;
-      byAsset.set(e.assetId, no);
+      noteKeys(byKey, e, no);
       add.push({ ...e, sourceNo: no });
     }
     map.set(e.no, no);
@@ -74,9 +89,11 @@ export interface UnsavedTemplateSource {
 export function citeUnsavedSource(
   template: readonly UnsavedTemplateSource[],
   extras: readonly ExtraSourceInput[],
-  source: { assetId: string; label: string; url: string | null }
+  source: { assetId: string | null; label: string; url: string | null }
 ): { no: number; extras: ExtraSourceInput[] } {
-  const hit = template.find((s) => s.assetId === source.assetId) ?? extras.find((e) => e.assetId === source.assetId);
+  const key = keyOf(source);
+  const same = (s: SourceId) => !!key && keysOf(s).includes(key);
+  const hit = template.find(same) ?? extras.find(same);
   if (hit) return { no: "no" in hit ? hit.no : hit.sourceNo, extras: [...extras] };
   const no = Math.max(0, ...template.map((s) => s.sourceNo), ...extras.map((e) => e.no)) + 1;
   return { no, extras: [...extras, { no, assetId: source.assetId, label: source.label, url: source.url }] };
@@ -94,19 +111,21 @@ export function reconcileUnsaved(
   extras: readonly ExtraSourceInput[],
   after: readonly UnsavedTemplateSource[]
 ): { body: string; extras: ExtraSourceInput[] } {
-  const afterByAsset = new Map<string, number>();
-  for (const s of after) if (s.assetId && !afterByAsset.has(s.assetId)) afterByAsset.set(s.assetId, s.sourceNo);
+  const afterByKey = new Map<string, number>();
+  for (const s of after) noteKeys(afterByKey, s, s.sourceNo);
   let next = after.reduce((max, s) => Math.max(max, s.sourceNo), 0);
   const map = new Map<number, number>();
   const kept: ExtraSourceInput[] = [];
-  const carry = (no: number, src: { assetId: string; label: string; url: string | null }) => {
-    const to = afterByAsset.get(src.assetId);
+  const carry = (no: number, src: { assetId: string | null; label: string; url: string | null }) => {
+    const key = keyOf(src);
+    if (!key) return;
+    const to = afterByKey.get(key);
     if (to != null) {
       map.set(no, to);
       return;
     }
     const mine = ++next;
-    afterByAsset.set(src.assetId, mine);
+    noteKeys(afterByKey, src, mine);
     kept.push({ no: mine, assetId: src.assetId, label: src.label, url: src.url });
     map.set(no, mine);
   };

@@ -105,6 +105,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
   const materialSources = (article?.sources ?? []).map((s) => ({
     id: s.id,
     assetId: s.assetId,
+    url: s.url,
     sourceNo: s.sourceNo,
     status: s.status,
     excerpt: s.excerpt,

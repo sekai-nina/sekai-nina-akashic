@@ -467,7 +467,7 @@ function safeSourceUrl(url: string | undefined): string | null {
 
 async function createPendingSource(
   tx: Prisma.TransactionClient,
-  input: AddAssetToArticleInput,
+  input: Omit<AddAssetToArticleInput, "assetId"> & { assetId: string | null; note?: string },
   classification: ClearanceLevel,
   clearance: string
 ) {
@@ -491,11 +491,51 @@ async function createPendingSource(
       excerptStart: input.excerptStart,
       excerptEnd: input.excerptEnd,
       url: safeSourceUrl(input.url),
+      note: input.note ?? "",
       sortOrder: (last?.sortOrder ?? -1) + 1,
       classification,
     },
     include: ARTICLE_SOURCE_DETAIL_INCLUDE,
   });
+}
+
+/**
+ * アセットの無い、URL だけの出典の印 (`note`)。元のアセットが消された行 (`assetId` が null になる) と見分ける。
+ * 反映 (`applyArticleSource`) できるのは、この印のある行だけ
+ */
+export const WEB_SOURCE_NOTE = "ネットで見つけたページ (Akashic の素材ではない)";
+
+/**
+ * ネットのページを、URL だけの出典として記事に足す (ふぃたんの案を人が「本文に入れる」で入れたとき)。
+ * 公開サイトは `ref` の無い出典を「題と外へのリンク」として出す (`src/content.config.ts` の `source` はどの欄も省ける)。
+ * 規則は `addAssetToArticle` と同じで pending から始まる。同じ URL の未反映の行があれば、それを返す
+ */
+export async function addWebSourceToArticle(
+  input: { articleId: string; url: string; label: string; actor: ArticleActor },
+  clearance: string
+) {
+  const url = safeSourceUrl(input.url);
+  const label = input.label.replace(/\s+/g, " ").trim().slice(0, 300);
+  if (!url || !label) throw new Error("出典にできない URL です");
+  const { created, isNew } = await withClearance(clearance, async (tx) => {
+    const same = await tx.articleSource.findFirst({
+      where: { articleId: input.articleId, assetId: null, url, note: WEB_SOURCE_NOTE, status: ArticleSourceStatus.pending },
+      include: ARTICLE_SOURCE_DETAIL_INCLUDE,
+    });
+    if (same) return { created: same, isNew: false };
+    const row = await createPendingSource(
+      tx,
+      { articleId: input.articleId, assetId: null, url, label, note: WEB_SOURCE_NOTE },
+      ClearanceLevel.internal,
+      clearance
+    );
+    return { created: row, isNew: true };
+  });
+  if (isNew) {
+    await auditSourceAdd(input.actor, created);
+    await afterArticleSourcesAdded(input.articleId, [created], input.actor.id);
+  }
+  return created;
 }
 
 function auditSourceAdd(actor: ArticleActor, source: { id: string; articleId: string; assetId: string | null }) {
@@ -765,6 +805,8 @@ async function applyArticleSourceTx(
           status: true,
           classification: true,
           label: true,
+          note: true,
+          url: true,
           assetId: true,
           asset: { select: { title: true, classification: true } },
         },
@@ -772,10 +814,12 @@ async function applyArticleSourceTx(
       if (!source || source.articleId !== article.id) throw new ApplyAbort({ reason: "not_found" });
       if (source.status !== ArticleSourceStatus.pending) throw new ApplyAbort({ reason: "not_pending" });
       // 紐づけた後に Asset が消されて SetNull された行。ref の無い出典を公開しても意味がない
-      if (!source.assetId) throw new ApplyAbort({ reason: "asset_missing" });
+      // (ネットのページは、はじめからアセットが無い。URL が出典そのもの)
+      const isWeb = !source.assetId && source.note === WEB_SOURCE_NOTE && !!source.url;
+      if (!source.assetId && !isWeb) throw new ApplyAbort({ reason: "asset_missing" });
       // FK があるので「assetId はあるのに関係が null」= RLS で見えていない。見えないものは公開しない
-      if (!source.asset) throw new ApplyAbort({ reason: "not_found" });
-      for (const classification of [source.classification, source.asset.classification]) {
+      if (!isWeb && !source.asset) throw new ApplyAbort({ reason: "not_found" });
+      for (const classification of [source.classification, ...(source.asset ? [source.asset.classification] : [])]) {
         assertClearance(clearance, classification);
         if (input.maxClassification && isAboveClearance(classification, input.maxClassification)) {
           throw new ApplyAbort({ reason: "above_limit" });

@@ -83,7 +83,7 @@ export const COVERAGE: Record<string, FileCoverage> = {
   // --- 記事 ---
   "app/(main)/articles/actions.ts": {
     op: { setSiteVisibilityAction: "article.hide" },
-    undo: "addAssetToArticleAction removeArticleSourceAction ensureArticleDossierAction",
+    undo: "addAssetToArticleAction addWebSourceToArticleAction removeArticleSourceAction ensureArticleDossierAction",
     confirm: "removeUnreferencedSourcesAction applyArticleSourceAction",
   },
   // updateArticleAction は「確認済み」の印と公開の設定も変えられる

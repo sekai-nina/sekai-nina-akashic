@@ -347,7 +347,7 @@ export function StudioDraft({
       let s = savedRef.current;
       if (!s) return map;
       for (const u of used) {
-        if (!u.assetId) continue;
+        if (!u.assetId && !u.url) continue;
         const r = citeUnsavedSource(templateSources(s.preview), s.extras, { assetId: u.assetId, label: u.label, url: u.url ?? null });
         if (r.extras.length !== s.extras.length) s = { ...s, extras: r.extras };
         map.set(u.no, u.at != null ? `${r.no}@${formatFootnoteTime(u.at)}` : r.no);

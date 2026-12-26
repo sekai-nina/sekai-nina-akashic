@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { TIERS, canUseFitan, toAiUser } from "./config";
 import { MONTHLY_LIMIT_USD, RUN_LIMIT_MICRO_USD, callCostMicroUsd, monthlyLimitMicroUsd, worstCallCostMicroUsd } from "./cost";
-import { allowedIntents, intentsForWriting, intentsOf, isWriting } from "./intents";
+import { allowedIntents, intentsForWriting, intentsOf, isWriting, webWish } from "./intents";
 import { monthKey, nextMonthStart, toBudgetView } from "./ledger";
 import { NOT_YET, STUDIO_PROMPT, SYSTEM_PROMPT, buildTools, buildUserTurn } from "./prompt";
-import { hideMarks, parseReply } from "./refs";
-import { honest, toFoundCards, toTurns } from "./service";
+import { hideMarks, parseReply, shortUrl } from "./refs";
+import { honest, toFoundCards, toTurns, withWebPages } from "./service";
 import { emptySeen } from "@/lib/ops/define";
 
 // DB には触らない (CI には接続先が無い)
@@ -18,6 +18,35 @@ describe("使える人と、AI に渡してよい上限", () => {
   it("頼んだ人の権限と internal の低いほう。知らない値は上げない", () => {
     const at = (clearance: string) => toAiUser({ id: "u", role: "admin", clearance }).clearance;
     expect([at("restricted"), at("confidential"), at("internal"), at("public")]).toEqual(["internal", "internal", "internal", "public"]);
+  });
+});
+
+describe("ネットの検索", () => {
+  it("頼みの言葉から、すぐ検索してよいか・しないかを決める", () => {
+    for (const t of ["放送日をネットで調べて", "ググって", "Webでも探して", "この店の場所、ウェブで見て", "ネットで見つからないか探して", "ネットにしかない話も調べて"]) expect(webWish(t, null), t).toBe("yes");
+    for (const t of ["ネットは見ないで", "ネットで調べなくていいから探して", "ネット検索なしで教えて", "ネットは使わないで", "ググらなくていい"]) expect(webWish(t, null), t).toBe("no");
+    for (const t of ["番組の放送日はいつ？", "ネットワークの話をしてた動画", "ネットフリックスの話"]) expect(webWish(t, null), t).toBeNull();
+    const prev = { userText: "放送日は？", assistantText: "素材にはありません。ネットで調べますか？", choices: [] };
+    expect([webWish("お願い", prev), webWish("別の写真を探して", prev)]).toEqual(["yes", null]);
+  });
+  it("作業台で「ネットで調べて」だけなら軽いほう。書く頼みなら書くほう", () => {
+    expect([isWriting("この番組の放送日をネットで調べて"), isWriting("放送日をネットで調べて足して")]).toEqual([false, true]);
+  });
+  it("ネットを検索できるのは admin だけ", () => {
+    expect(["admin", "member"].map((r) => buildTools(r).some((t) => t.name === "search_web"))).toEqual([true, false]);
+  });
+  it("控えにあるページだけがカードになる。付け忘れたら、見つけたページを添える", () => {
+    const seen = emptySeen();
+    seen.web.set("w1", { url: "https://example.com/a", title: "番組", date: null, quotes: [] });
+    const cards = toFoundCards(parseReply("4 月です\n[[web:w1]]\n[[web:w9]]").refs, seen);
+    expect(cards).toEqual([{ type: "web", id: "w1", title: "番組", meta: "example.com", href: "https://example.com/a" }]);
+    expect(withWebPages([], ["w1"], seen, null)).toEqual(cards);
+    expect(withWebPages(cards, ["w1"], seen, null)).toBe(cards);
+  });
+  it("URL を短く出す。壊れた %.. でも落ちない", () => {
+    expect(shortUrl("https://www.example.com/%E3%81%82/")).toBe("example.com/あ");
+    expect(shortUrl("https://example.com/%E3%8")).toBe("example.com/%E3%8");
+    expect(shortUrl(`https://example.com/${"a".repeat(90)}`)).toHaveLength(61);
   });
 });
 
@@ -164,9 +193,9 @@ describe("AI に渡す文", () => {
     expect(buildTools("viewer").map((t) => t.name)).not.toContain("add_to_dossier");
     expect(buildTools("viewer").map((t) => t.name).filter((n) => /push|hide|dictionary|tags/.test(n))).toEqual([]);
     expect(buildTools("member").map((t) => t.name).filter((n) => /push|hide/.test(n))).toEqual([]);
-    expect(buildTools("admin")).toHaveLength(21);
+    expect(buildTools("admin")).toHaveLength(22);
     // 本文を書くときは、公開・辞典・タグの道具を渡さない
-    expect(buildTools("admin", true)).toHaveLength(12);
+    expect(buildTools("admin", true)).toHaveLength(13);
     expect(buildTools("admin", true).at(-1)?.name).toBe("propose_edits");
     expect(STUDIO_PROMPT).toContain("トークの文は引用しない");
     expect(JSON.stringify(buildTools("admin"))).toBe(JSON.stringify(buildTools("admin")));

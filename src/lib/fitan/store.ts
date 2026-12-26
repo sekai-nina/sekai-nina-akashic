@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Prisma } from "@prisma/client";
 import { prismaInternal, withSession, type TransactionClient } from "@/lib/db";
-import { emptySeen, OpError, type Seen } from "@/lib/ops/define";
+import { emptySeen, OpError, type Seen, type SeenPage } from "@/lib/ops/define";
 import { findOp } from "@/lib/ops";
 import { describeForAi, isUndoExpired, OP_SELECT, toOperationCard } from "./cards";
 import { TIERS, RUN_LEASE_MS, THREAD_KEEP_DAYS, UNDO_DAYS, toAiUser, type FitanUser, type Tier } from "./config";
@@ -49,10 +49,12 @@ export type SeenJson = {
   words?: [string, string][];
   moments?: [string, [number, string][]][];
   opened?: string[];
+  web?: [string, SeenPage][];
   resume?: Resume;
 };
 
 const SEEN_KEEP = 200;
+const WEB_KEEP = 40;
 
 export function seenToJson(seen: Seen): SeenJson {
   return {
@@ -62,6 +64,7 @@ export function seenToJson(seen: Seen): SeenJson {
     words: [...seen.words].slice(-SEEN_KEEP).map(([id, w]) => [id, w.title]),
     moments: [...seen.moments].slice(-SEEN_KEEP).map(([id, m]) => [id, [...m]]),
     opened: [...seen.opened].slice(-SEEN_KEEP),
+    web: [...seen.web].slice(-WEB_KEEP),
   };
 }
 
@@ -74,6 +77,7 @@ function mergeSeen(rows: SeenJson[]): Seen {
     for (const [id, title] of j.words ?? []) seen.words.set(id, { title });
     for (const [id, m] of j.moments ?? []) seen.moments.set(id, new Map(m));
     for (const id of j.opened ?? []) seen.opened.add(id);
+    for (const [id, page] of j.web ?? []) seen.web.set(id, page);
   }
   return seen;
 }

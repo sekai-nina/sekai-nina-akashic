@@ -45,6 +45,20 @@ function isAnswer(text: string, choices: readonly string[]): boolean {
   return choices.includes(t) || (t.length <= 30 && ANSWER.test(t.normalize("NFKC")));
 }
 
+const WEB = /ネット(?!ワーク|フリ)|ウェブ|web(?!p)|ググ|グーグル|google|インターネット/i;
+const NO_WEB = /(?:ネット|ウェブ|web|ググ|google)[^。、\n]{0,8}?(?:(?:し|せ|見|使わ|調べ|探さ|いら|ら)(?:ないで|なくて(?:も)?(?:いい|よい|大丈夫))|(?:使わ|見|せ)ずに|いらない|不要|(?:なし|無し)で|禁止)/i;
+
+/**
+ * ネットの検索を頼まれたか。"yes" ならすぐ検索してよい。"no" なら検索しない。
+ * どちらでもなければ、先に Akashic の中を探してから (tools.ts が確かめる)
+ */
+export function webWish(text: string, prev: { userText: string; assistantText: string; choices: string[] } | null): "yes" | "no" | null {
+  const t = text.normalize("NFKC");
+  if (NO_WEB.test(t)) return "no";
+  if (WEB.test(t)) return "yes";
+  return prev && isAnswer(text, prev.choices) && WEB.test(`${prev.userText}\n${prev.assistantText}`) ? "yes" : null;
+}
+
 /** 書く・直す頼みの語 */
 const WRITING = /書(?!いてた|いてあ|いてる|いていた|かれて)|直[しすせっそ]|整え|足し|たして|加え|短く|長く|まとめ|言い換|要約|下書|本文|記事に|文に|提案|案|箇条書き|時系列|削|見出し|リライト|[①-⑳]|\d\s*番/;
 /** 探す・企画を動かすだけの頼みの語 */
@@ -63,6 +77,8 @@ export function isWriting(text: string, prev: { userText: string; choices: strin
   if (OPERATING.test(t) && !CLEARLY_WRITING.test(t)) return false;
   if (WRITING.test(t)) return true;
   if (prev && isAnswer(text, prev.choices)) return isWriting(prev.userText);
+  // 「ネットで放送日を調べて」
+  if (WEB.test(t)) return false;
   return !NOT_WRITING.test(t);
 }
 

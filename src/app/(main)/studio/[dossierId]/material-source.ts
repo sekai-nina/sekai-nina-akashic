@@ -3,6 +3,7 @@
 export interface MaterialSourceRef {
   id: string;
   assetId: string | null;
+  url?: string | null;
   sourceNo: number | null;
   status: "applied" | "pending" | "unresolved";
   excerpt: string;
@@ -32,4 +33,10 @@ export function pickMaterialSource(
     pending[0] ??
     null
   );
+}
+
+/** URL だけの出典 (ネットのページ)。番号つきを先に使う。アセットの出典でも、同じ URL なら番号つきのものを使う */
+export function pickWebSource(url: string, sources: MaterialSourceRef[]): MaterialSourceRef | null {
+  const same = sources.filter((s) => s.url === url);
+  return same.find((s) => s.sourceNo != null) ?? same.find((s) => s.assetId === null && s.status === "pending") ?? null;
 }

@@ -3,12 +3,12 @@
  * リンクと題名はサーバーが作るので、文に外の URL を紛れ込ませられない。
  */
 export interface Ref {
-  type: "asset" | "dossier" | "article";
+  type: "asset" | "dossier" | "article" | "web";
   id: string;
   sec: number | null;
 }
 
-const MARK = /\[\[(asset|dossier|article):([A-Za-z0-9_-]{1,40})(?:@(\d{1,6}))?\]\]/g;
+const MARK = /\[\[(asset|dossier|article|web):([A-Za-z0-9_-]{1,40})(?:@(\d{1,6}))?\]\]/g;
 const CHOICE = /\[\[choice:([^\[\]\n]{1,60})\]\]/g;
 const MAX_REFS = 12;
 const MAX_CHOICES = 4;
@@ -46,4 +46,15 @@ export function hideMarks(partial: string): string {
     return cut.slice(0, open - (cut[open - 1] === "[" ? 1 : 0));
   }
   return cut;
+}
+
+/** 画面に出す URL (`example.com/news/123`)。長ければ後ろを切る */
+export function shortUrl(url: string, max = 60): string {
+  let s = url.replace(/^https?:\/\/(?:www\.)?/, "").replace(/\/$/, "");
+  try {
+    s = decodeURI(s);
+  } catch {
+    // 壊れた %.. はそのまま出す
+  }
+  return s.length > max ? `${s.slice(0, max)}…` : s;
 }

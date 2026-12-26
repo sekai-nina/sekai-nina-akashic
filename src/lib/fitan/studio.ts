@@ -12,7 +12,7 @@ import { noteAsset, dossierWhere, readDossier } from "@/lib/ops/read";
 import type { OpUser, Seen } from "@/lib/ops/define";
 import { ARTICLE_TEMPLATE_LABELS } from "@/lib/utils";
 import {
-  bodyLines, checkEdit, MAX_PROPOSALS, selectedLines, toAiText, wikiTitles,
+  bodyLines, checkEdit, copiedFromPage, MAX_PROPOSALS, selectedLines, toAiText, wikiTitles,
   type EditContext, type Proposal, type ProposalSet,
 } from "./proposal";
 import type { StudioViewing } from "./types";
@@ -181,9 +181,11 @@ export async function runPropose(user: OpUser, seen: Seen, s: StudioSession, raw
     isOpened: (id) => seen.opened.has(id),
     label: (id) => seen.assets.get(id)?.title ?? "(題名なし)",
     moments: (id) => seen.moments.get(id),
+    page: (id) => seen.web.get(id),
     titles,
   };
 
+  const pageTexts = [...seen.web.values()].flatMap((p) => p.quotes);
   const errors: string[] = [];
   const good: (Omit<Proposal, "n" | "copies" | "state"> & { revises?: number })[] = [];
   const taken: [number, number][] = [];
@@ -203,6 +205,9 @@ export async function runPropose(user: OpUser, seen: Seen, s: StudioSession, raw
     if (place.from !== undefined && place.after !== undefined) return void errors.push(`${where}: from と after はどちらか 1 つにしてください`);
     const r = checkEdit({ ...place, text: e.text, check: e.check }, ctx);
     if (!r.ok) return void errors.push(`${where}: ${r.error}`);
+    // 出典に付けていないページの文でも、写しは断る
+    const same = copiedFromPage(r.value.text, pageTexts, s.body);
+    if (same) return void errors.push(`${where}: ネットのページの文がそのまま入っています (「${same.slice(0, 20)}…」)。事実だけを、自分の短い文で書いてください`);
     if (r.value.kind === "replace") {
       const range: [number, number] = [r.value.line, r.value.line + r.value.original.split("\n").length - 1];
       if (taken.some(([a, b]) => range[0] <= b && a <= range[1])) return void errors.push(`${where}: 同じ行を 2 つの案で書き直しています`);
