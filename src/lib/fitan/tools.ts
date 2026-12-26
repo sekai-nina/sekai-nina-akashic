@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { withSession } from "@/lib/db";
 import { OPS } from "@/lib/ops";
-import { NeedsConfirm, OpError, type CardDraft, type OpContext, type OpUser, type Seen, type UndoableOp } from "@/lib/ops/define";
+import { NeedsConfirm, OpError, type CardDraft, type MapUse, type OpContext, type OpUser, type Seen, type UndoableOp } from "@/lib/ops/define";
 import { cardExpiry, draftOf, insertCard, OP_SELECT, recorder, toOperationCard, type CardOp, type SavedCard } from "./cards";
 import { MAX_CARDS_PER_RUN, MAX_CHANGES_PER_RUN, MAX_TOOL_RESULT_CHARS } from "./config";
 import type { Intent } from "./intents";
@@ -25,12 +25,20 @@ export interface ToolSession {
   allowed: ReadonlySet<Intent>;
   /** 頼んだ人の文 */
   request: string;
+  /** 短い返事なら、受けている前の頼みの文も足したもの */
+  said: string;
+  /** 聖地・場所のことを頼まれている */
+  aboutPlace: boolean;
   /** ここまでに変えた件数 */
   changed: number;
   /** ここまでに出した確認カードの数 */
   cards: number;
   /** 保存前の本文が画面にある記事 (shortId) */
   unsavedArticle: string | null;
+  /** 画面で直している途中の記事 (shortId) */
+  editing: readonly string[];
+  /** 地図の検索 */
+  maps: MapUse;
   /** 作業台で本文を書く頼みのときだけ */
   studio: StudioSession | null;
   /** ネット検索。null なら使えない */
@@ -79,9 +87,13 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
   if (op.risk !== "read" && !op.intents.some((i) => s.allowed.has(i))) {
     return fail(`「${op.label}」は頼まれていません。頼んだ人の文に無い変更はできません。必要なら、返事で聞いてください`);
   }
+  if (op.risk !== "read" && op.aboutPlace && !s.aboutPlace) {
+    return fail(`「${op.label}」は頼まれていません。聖地のことを頼まれたのか分からなければ、返事で「聖地に〜しますか？」と聞いてください`);
+  }
   s.onStep(typeof op.step === "string" ? op.step : op.step(parsed.data));
   try {
-    const result = op.risk === "read" ? await op.run(context(s), parsed.data) : op.risk === "undoable" ? await runWrite(s, op, parsed.data) : await showCard(s, op, parsed.data);
+    const input = op.resolve ? await op.resolve(context(s), parsed.data) : parsed.data;
+    const result = op.risk === "read" ? await op.run(context(s), input) : op.risk === "undoable" ? await runWrite(s, op, input) : await showCard(s, op, input);
     return { content: JSON.stringify(result).slice(0, MAX_TOOL_RESULT_CHARS), isError: false };
   } catch (e) {
     if (e instanceof OpError) return fail(e.message);
@@ -90,7 +102,7 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
   }
 }
 
-const context = (s: ToolSession): OpContext => ({ user: s.user, seen: s.seen, request: s.request, confirmed: false });
+const context = (s: ToolSession): OpContext => ({ user: s.user, seen: s.seen, request: s.request, said: s.said, confirmed: false, maps: s.maps, editing: s.editing });
 
 /** 確認カードを出す。**ここでは何も変えない** */
 async function showCard(s: ToolSession, op: CardOp, input: unknown): Promise<unknown> {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { TIERS, canUseFitan, toAiUser } from "./config";
 import { MONTHLY_LIMIT_USD, RUN_LIMIT_MICRO_USD, callCostMicroUsd, monthlyLimitMicroUsd, worstCallCostMicroUsd } from "./cost";
-import { allowedIntents, intentsForWriting, intentsOf, isWriting, webWish } from "./intents";
+import { aboutPlace, allowedIntents, intentsForWriting, intentsOf, isWriting, webWish } from "./intents";
 import { monthKey, nextMonthStart, toBudgetView } from "./ledger";
 import { NOT_YET, STUDIO_PROMPT, SYSTEM_PROMPT, buildTools, buildUserTurn } from "./prompt";
 import { hideMarks, parseReply, shortUrl } from "./refs";
@@ -112,6 +112,19 @@ describe("頼みの言葉", () => {
     // 聞いているだけ・似た語
     for (const t of ["いつ公開された動画？", "公開中の記事は何本？", "昨日送ってきたトークはどれ？", "あの写真を見つけて", "気をつけてって言ってたのいつ？", "この言葉の意味は？", "ブログに何て書いてた？", "これ何て書いてある？"]) expect(i(t), t).toEqual([]);
   });
+  it("聖地", () => {
+    for (const t of ["江ノ島の水族館を聖地に登録して", "この店を聖地にして", "この場所を聖地マップに足して"]) expect(i(t), t).toContain("add");
+    expect(i("この聖地をこの記事につないで")).toEqual(["tag"]);
+    expect(i("この聖地のエリアを湘南にして")).toEqual(["edit"]);
+    expect(i("この聖地を消して")).toEqual(["remove"]);
+    for (const t of ["この聖地はどこ？", "この話とつながる素材はある？", "聖地に行った話を探して", "まだつながないで", "聖地にしてある場所を教えて", "ピンを立てないで"]) expect(i(t), t).toEqual([]);
+  });
+  it("聖地のことか。別の頼みの回には聖地を動かさない", () => {
+    for (const t of ["この店を登録して", "この場所を足して", "えのすいをこの記事につないで", "https://maps.app.goo.gl/abc を登録して"]) expect(aboutPlace(t, null), t).toBe(true);
+    for (const t of ["この素材を企画に入れて", "「ぽわ」を辞典に登録して", "辞典の意味を直して", "はい"]) expect(aboutPlace(t, null), t).toBe(false);
+    const prev = { userText: "この店を聖地に登録して", assistantText: "どれですか？", choices: [], picking: true };
+    expect([aboutPlace("鎌倉のほうで", prev), [...allowedIntents("鎌倉のほうで", prev)], [...allowedIntents("別の写真を探して", prev)]]).toEqual([true, ["add"], []]);
+  });
   it("「しないで」は頼みではない", () => {
     for (const t of ["まだ公開しないで", "push はしないで", "この記事は隠さないで", "印は付けなくていい", "直さなくていい", "サイトには反映しないで"]) expect(i(t), t).toEqual([]);
     expect(i("まだ入れないで")).toEqual([]);
@@ -133,6 +146,10 @@ describe("作業台での頼み", () => {
   });
   it("作業台でも、公開・push・辞典・タグだけの頼みは書く頼みにしない", () => {
     for (const t of ["この記事を公開して push して", "これを push して", "この記事を隠して", "「ぽわ」を辞典に足して", "この写真に冬のタグを付けて"]) expect(isWriting(t), t).toBe(false);
+    for (const t of ["この記事に出てくる店を聖地に登録して", "この記事に載ってる場所を登録して"]) expect(isWriting(t), t).toBe(false);
+    for (const t of ["この聖地を企画につないで", "この聖地の住所を直して", "とびっちょの聖地を消して"]) expect(isWriting(t), t).toBe(false);
+    expect(isWriting("2番目", { userText: "この店を聖地に登録して", choices: [], picking: true })).toBe(false);
+    for (const t of ["会員登録の話も足して", "チャンネル登録を呼びかけた話を足して", "聖地への行き方を足して", "聖地にある看板の話を足して", "辞典の意味を記事に載せて", "記事にある公開日を直して", "聖地に行った話も足して", "この聖地の話を足して書いて", "聖地についても足して"]) expect(isWriting(t), t).toBe(true);
     for (const t of ["本文を直してから公開して", "辞典の説明を本文に足して", "公開できるように文章を整えて"]) expect(isWriting(t), t).toBe(true);
   });
   it("短い返事は前の頼みを引き継ぐ", () => {
@@ -190,13 +207,15 @@ describe("AI に渡す文", () => {
   it("まだできないことと場所の案内が入っている", () => {
     expect(NOT_YET.some((n) => n.what.includes("確認済み")) && NOT_YET.some((n) => n.what.includes("削除")) && NOT_YET.some((n) => n.what.includes("告知ツイート"))).toBe(true);
     for (const n of NOT_YET) expect(SYSTEM_PROMPT).toContain(n.where);
+    // 聖地は登録できる。できないのは公開範囲とつながりを外すことだけ
+    expect(NOT_YET.filter((n) => /場所|聖地/.test(n.what)).map((n) => n.what).join()).toMatch(/公開範囲.*外す/);
   });
   it("viewer には変更の道具を見せない。道具の定義は毎回同じ", () => {
     expect(buildTools("viewer").map((t) => t.name)).not.toContain("add_to_dossier");
     expect(buildTools("viewer").map((t) => t.name).filter((n) => /push|hide|dictionary|tags/.test(n))).toEqual([]);
     expect(buildTools("member").map((t) => t.name).filter((n) => /push|hide/.test(n))).toEqual([]);
-    expect(buildTools("admin")).toHaveLength(22);
-    // 本文を書くときは、公開・辞典・タグの道具を渡さない
+    expect(buildTools("admin")).toHaveLength(28);
+    // 本文を書くときは、公開・辞典・タグ・聖地の道具を渡さない
     expect(buildTools("admin", true)).toHaveLength(13);
     expect(buildTools("admin", true).at(-1)?.name).toBe("propose_edits");
     expect(STUDIO_PROMPT).toContain("トークの文は引用しない");

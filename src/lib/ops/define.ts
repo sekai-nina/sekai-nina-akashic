@@ -26,12 +26,41 @@ export interface Seen {
   articles: Map<string, { title: string }>;
   /** 辞典の項目 */
   words: Map<string, { title: string }>;
+  /** 登録済みの聖地 */
+  places: Map<string, { title: string; meta: string }>;
+  /** 地図の検索か、渡された URL で見つけた場所。**座標と住所はここからだけ取る** (AI には書かせない) */
+  spots: Map<string, SeenSpot>;
   /** 字幕にある時刻のうち、見せたもの。assetId → 秒 → 再生 URL */
   moments: Map<string, Map<number, string>>;
   /** 中身 (本文・字幕) まで開いたもの。**本文の提案の出典にできるのはここにあるものだけ** */
   opened: Set<string>;
   /** ネットで見つけたページ。**Akashic の素材ではないので、素材の操作には使えない** */
   web: Map<string, SeenPage>;
+}
+
+export interface SeenSpot {
+  name: string;
+  /** 取れなければ空 */
+  address: string;
+  lat: number;
+  lng: number;
+  /** 開いて確かめる Google マップの URL */
+  url: string;
+  /** 地図の検索の言葉。null = 渡された URL */
+  query: string | null;
+  /** 一緒に見つかったほかの候補。空なら 1 つに決まっている */
+  rivals: string[];
+  /** 候補として画面に出した順番 (1 から)。0 = まだ見せていない */
+  offered: number;
+  /** もう登録がある聖地の ID */
+  registered: string | null;
+}
+
+/** 1 回の頼みで地図を検索できる残りの回数と、まだ 1 つに決まっていない候補 */
+export interface MapUse {
+  left: number;
+  used: number;
+  open: string[];
 }
 
 export interface SeenPage {
@@ -47,8 +76,13 @@ export interface OpContext {
   seen: Seen;
   /** 頼んだ人の文 (AI の文ではない)。トークの写しの検査で、人が自分で書いた文を数えないのに使う */
   request: string;
+  /** `request` に、短い返事 (「2 つ目」) が受けている前の頼みの文を足したもの。名前・エリア・URL を頼んだ人が言ったかを見る */
+  said: string;
   /** 人が確認カードを押した (または、カードの中身を作り直している)。見せたものかどうかは、カードを作るときに確かめてある */
   confirmed: boolean;
+  maps: MapUse;
+  /** 画面で本文を直している途中の記事 (shortId)。外から変えると、あとの保存で消えたり消したりするので触らない */
+  editing: readonly string[];
 }
 
 /** AI に渡して直させてよい失敗 (文言は画面にも出しうる) */
@@ -129,11 +163,18 @@ interface OpBase<S extends z.ZodType> {
   step: string | ((input: z.output<S>) => string);
   /** 作業台で本文を書く頼みのときは渡さない (道具を増やすと費用が増え、選び違える) */
   notWhileWriting?: boolean;
+  /** 聖地の操作。頼みの文が聖地・場所のことだと分かるときだけ動かす (`aboutPlace`) */
+  aboutPlace?: boolean;
+  /**
+   * AI の入力を、サーバーが持っている値に置き換える (場所の座標など)。返したものがそのまま実行・確認カードに渡る。
+   * ここで足した欄は道具の定義に無いので、AI からは渡せない
+   */
+  resolve?(ctx: OpContext, input: z.output<S>): Promise<z.output<S>>;
 }
 
 export interface ReadOp<S extends z.ZodType = z.ZodType> extends OpBase<S> {
   risk: "read";
-  run(ctx: Pick<OpContext, "user" | "seen">, input: z.output<S>): Promise<unknown>;
+  run(ctx: Pick<OpContext, "user" | "seen" | "request" | "said" | "maps">, input: z.output<S>): Promise<unknown>;
 }
 
 export interface UndoableOp<S extends z.ZodType = z.ZodType> extends OpBase<S> {
@@ -172,11 +213,11 @@ export function defineOp(op: unknown): unknown {
 }
 
 export function emptySeen(): Seen {
-  return { assets: new Map(), dossiers: new Map(), articles: new Map(), words: new Map(), moments: new Map(), opened: new Set(), web: new Map() };
+  return { assets: new Map(), dossiers: new Map(), articles: new Map(), words: new Map(), places: new Map(), spots: new Map(), moments: new Map(), opened: new Set(), web: new Map() };
 }
 
 /** 渡された ID は、この会話でサーバーが見せたものだけ */
-export function assertSeen(ctx: OpContext, kind: "assets" | "articles" | "words", ids: readonly string[]) {
+export function assertSeen(ctx: OpContext, kind: "assets" | "articles" | "words" | "places" | "dossiers", ids: readonly string[]) {
   if (ctx.confirmed) return;
   const unknown = ids.filter((id) => !ctx.seen[kind].has(id));
   if (unknown.length) throw new OpError(`この会話で見ていないものです: ${unknown.slice(0, 5).join(", ")}。先に探すか読んでください`);

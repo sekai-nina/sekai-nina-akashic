@@ -1,6 +1,7 @@
 import { hideArticleOp, listPushOp, pushArticlesOp } from "./article";
 import type { Op } from "./define";
 import { addWordOp, deleteWordOp, editPublishedWordOp, editWordOp, publishWordOp, searchWords } from "./dictionary";
+import { deletePlaceOp, editPlaceOp, linkPlaceOp, registerPlaceOp, searchMapOp, searchPlacesOp } from "./places";
 import { listDossiers, readArticle, readAsset, readCaptions, readDossier, searchAssets, searchCaptions } from "./read";
 import { addTagsOp, removeTagsOp } from "./tags";
 import { addAssetsOp, createClipOp, createDossierOp, removeAssetsOp } from "./write";
@@ -29,6 +30,12 @@ export const OPS: readonly Op[] = [
   editPublishedWordOp,
   publishWordOp,
   deleteWordOp,
+  searchPlacesOp,
+  searchMapOp,
+  registerPlaceOp,
+  linkPlaceOp,
+  editPlaceOp,
+  deletePlaceOp,
   listPushOp,
   pushArticlesOp,
   hideArticleOp,

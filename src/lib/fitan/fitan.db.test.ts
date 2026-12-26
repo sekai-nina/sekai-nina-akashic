@@ -466,7 +466,7 @@ describe.skipIf(!ADMIN_URL)("ふぃたんのペーン (ローカル DB)", () => 
         { id: "k1", kind: "image" as const, title: "坂井新奈トーク", canonicalDate: ago(200) },
       ].map((a) => ({ classification: "internal" as const, ...a })),
     });
-    const ctx = { user: { ...MEMBER, clearance: "internal" as const }, seen: emptySeen() };
+    const ctx = { user: { ...MEMBER, clearance: "internal" as const }, seen: emptySeen(), request: "", said: "", maps: { left: 0, used: 0, open: [] } };
     const ids = async (i: object) => ((await searchAssets.run(ctx, searchAssets.input.parse(i))) as { items: { id: string }[] }).items.map((x) => x.id);
     expect(await ids({ q: "ブログの写真" })).toEqual(["b2", "o1", "b1"]);
     expect(await ids({ q: "坂井新奈ブログ", kinds: ["image"] })).toEqual(["b2", "b1"]);
@@ -493,7 +493,7 @@ describe.skipIf(!ADMIN_URL)("ふぃたんのペーン (ローカル DB)", () => 
     });
     await db.assetEntity.createMany({ data: ["n1", "n2"].map((assetId) => ({ assetId, entityId: NINA_ENTITY_ID, roleLabel: "author" })) });
 
-    const ctx = { user: { ...MEMBER, clearance: "internal" as const }, seen: emptySeen() };
+    const ctx = { user: { ...MEMBER, clearance: "internal" as const }, seen: emptySeen(), request: "", said: "", maps: { left: 0, used: 0, open: [] } };
     const run = async (i: object) => (await searchAssets.run(ctx, searchAssets.input.parse(i))) as { total: number; nina?: { total: number; items: { id: string }[] }; items: { id: string }[] };
     const many = await run({ q: "餃子" });
     expect(many.total).toBe(14);

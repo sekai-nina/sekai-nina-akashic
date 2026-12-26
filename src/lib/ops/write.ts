@@ -23,7 +23,7 @@ export const ASSET_IDS = z.array(ID).min(1).max(100).transform((ids) => [...new 
 const ACCESS = { id: true, title: true, ownerId: true, classification: true, viewMode: true, editMode: true, kind: true } as const;
 
 /** 書き換えてよい企画か。見えない・クリップの置き場・編集できない企画は断る */
-async function editableDossier(tx: TransactionClient, user: OpUser, id: string) {
+export async function editableDossier(tx: TransactionClient, user: OpUser, id: string) {
   const d = await tx.dossier.findFirst({ where: { ...dossierWhere(user), id }, select: ACCESS });
   if (!d) throw new OpError("その企画は見つからないか、ここでは変えられません");
   if (!canEditDossier(user, d)) throw new OpError(`企画「${d.title}」を変える権限がありません`);
@@ -346,7 +346,7 @@ const CLIP_ROW = { id: true, dossierId: true, assetId: true, note: true, excerpt
 const CLIP_KEYS = Object.keys(CLIP_ROW) as (keyof typeof CLIP_ROW)[];
 type ClipRow = Prisma.DossierItemGetPayload<{ select: typeof CLIP_ROW }>;
 
-async function assertStillEditable(tx: TransactionClient, user: OpUser, id: string) {
+export async function assertStillEditable(tx: TransactionClient, user: OpUser, id: string) {
   const d = await tx.dossier.findUnique({ where: { id }, select: ACCESS });
   if (!d) throw new OpError("この企画はもうありません");
   if (!canEditDossier(user, d)) throw new OpError("この企画を変える権限がありません");

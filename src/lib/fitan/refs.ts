@@ -3,12 +3,12 @@
  * リンクと題名はサーバーが作るので、文に外の URL を紛れ込ませられない。
  */
 export interface Ref {
-  type: "asset" | "dossier" | "article" | "web";
+  type: "asset" | "dossier" | "article" | "web" | "place" | "spot";
   id: string;
   sec: number | null;
 }
 
-const MARK = /\[\[(asset|dossier|article|web):([A-Za-z0-9_-]{1,40})(?:@(\d{1,6}))?\]\]/g;
+const MARK = /\[\[(asset|dossier|article|web|place|spot):([A-Za-z0-9_-]{1,40})(?:@(\d{1,6}))?\]\]/g;
 const CHOICE = /\[\[choice:([^\[\]\n]{1,60})\]\]/g;
 const MAX_REFS = 12;
 const MAX_CHOICES = 4;

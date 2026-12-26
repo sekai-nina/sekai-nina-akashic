@@ -1,15 +1,21 @@
 import { revalidatePath } from "next/cache";
-import { invalidateAssets, invalidateDossiers, invalidateEntities } from "@/lib/cache";
+import { invalidateAssets, invalidateDossiers, invalidateEntities, invalidatePlaces } from "@/lib/cache";
 
 /** 変えたもののキャッシュを捨てる。ペーンからの変更 (頼み・元に戻す・確認カード) はすべてここを通す */
 export function refreshAfter(ops: Iterable<string>): void {
   const kinds = new Set([...ops].map((o) => o.split(".")[0]));
   if (kinds.has("dossier") || kinds.has("clip")) invalidateDossiers();
-  if (kinds.has("asset")) {
+  if (kinds.has("place")) {
+    // 素材・企画・記事につないだ分も変わる
+    invalidatePlaces();
+    invalidateDossiers();
+    revalidatePath("/places", "layout");
+  }
+  if (kinds.has("asset") || kinds.has("place")) {
     invalidateAssets();
     invalidateEntities();
   }
-  if (kinds.has("article")) {
+  if (kinds.has("article") || kinds.has("place")) {
     revalidatePath("/articles", "layout");
     revalidatePath("/studio", "layout");
   }

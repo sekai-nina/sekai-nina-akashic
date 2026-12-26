@@ -119,7 +119,7 @@ describe("画面の操作と API が、ふぃたんにどう扱わせるか決�
 describe("渡している操作", () => {
   it("外に出る・戻せない操作 (公開・push・隠す・削除) は、必ず確認カードになる", () => {
     const outside = OPS.filter((o) => /delete|publish|push|hide|visibility/i.test(o.name) && o.risk !== "read");
-    expect(outside.map((o) => o.name).sort()).toEqual(["article.hide", "article.push", "dictionary.delete", "dictionary.editPublished", "dictionary.publish"]);
+    expect(outside.map((o) => o.name).sort()).toEqual(["article.hide", "article.push", "dictionary.delete", "dictionary.editPublished", "dictionary.publish", "place.delete"]);
     for (const o of outside) expect(o.risk, o.name).toBe("confirm");
   });
 

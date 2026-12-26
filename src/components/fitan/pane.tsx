@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Check, ExternalLink, Globe, Play, Undo2, X } from "lucide-react";
+import { Check, ExternalLink, Globe, MapPin, Play, Undo2, X } from "lucide-react";
 import { MAX_USER_TEXT } from "@/lib/fitan/limits";
 import { shortUrl } from "@/lib/fitan/refs";
 import { circled, isForEditor, latestProposals, type Proposal } from "@/lib/fitan/proposal";
@@ -493,11 +493,19 @@ function Ideas({ now, attached, onSend, onFill }: { now: { viewing: { kind: stri
             { label: "これをクリップする", text: "これをクリップして" },
             { label: "これを企画に入れる", text: "これを「」の企画に入れて", fill: true },
             { label: "これにタグを付ける", text: "これに「」のタグを付けて", fill: true },
+            { label: "出てくる場所を聖地に登録する", text: "これに出てくる場所を聖地に登録して" },
           ]
         : kind === "article"
           ? [
               { label: "この記事を公開して push する", text: "この記事を公開して push して" },
               { label: "この記事の直した分を push する", text: "この記事の直した分を push して" },
+              { label: "出てくる場所を聖地に登録する", text: "この記事に出てくる場所を聖地に登録して、この記事につないで" },
+            ]
+        : kind === "place"
+          ? [
+              { label: "説明を書く", text: "この聖地の説明を「」にして", fill: true },
+              { label: "住所と位置を直す", text: "この聖地の位置を、このURLに直して: ", fill: true },
+              { label: "素材を探してつなぐ", text: "この場所が出てくる素材を探して、つないで" },
             ]
         : kind === "word"
           ? [
@@ -521,6 +529,7 @@ function Ideas({ now, attached, onSend, onFill }: { now: { viewing: { kind: stri
               { label: "ネットで調べる", text: "「」をネットで調べて", fill: true },
               { label: "企画を探す", text: "「」の企画を探して", fill: true },
               { label: "辞典に言葉を足す", text: "「」を辞典に入れて", fill: true },
+              { label: "聖地を登録する", text: "「」を聖地に登録して", fill: true },
               { label: "送っていない記事を push する", text: "まだ送っていない記事を push して" },
             ];
   return (
@@ -528,7 +537,7 @@ function Ideas({ now, attached, onSend, onFill }: { now: { viewing: { kind: stri
       <p className="text-slate-600">
         {kind === "studio"
           ? "素材を調べて、本文への提案を出します。足りないことはネットでも調べます。入れるかは 1 つずつ選べます。保存はしません。"
-          : "探す・企画に入れる・クリップ・タグ・辞典・記事の公開と push を頼めます。Akashic に無いことは、ネットでも調べます。変えたことは「元に戻す」で戻せます。サイトに出ることは、先に確認が出ます。"}
+          : "探す・企画に入れる・クリップ・タグ・辞典・聖地・記事の公開と push を頼めます。Akashic に無いことは、ネットでも調べます。変えたことは「元に戻す」で戻せます。サイトに出ることは、先に確認が出ます。"}
       </p>
       <div className="flex flex-col items-start gap-2">
         {ideas.map((i) => (
@@ -556,7 +565,8 @@ function UserMessage({ message }: { message: MessageView }) {
 }
 
 function Reply({ message, error, last, onChoice, onAdd, onResume }: { message: MessageView; error?: string; last: boolean; onChoice: (t: string) => void; onAdd: (c: FoundCard) => void; onResume?: () => void }) {
-  const items = message.found?.filter((f) => f.type !== "web") ?? [];
+  const items = message.found?.filter((f) => f.type !== "web" && f.type !== "spot") ?? [];
+  const spots = message.found?.filter((f) => f.type === "spot") ?? [];
   const pages = message.found?.filter((f) => f.type === "web") ?? [];
   return (
     <div className="space-y-2">
@@ -587,6 +597,7 @@ function Reply({ message, error, last, onChoice, onAdd, onResume }: { message: M
           ))}
         </ul>
       )}
+      {spots.length > 0 && <Spots spots={spots} onPick={last ? onChoice : undefined} />}
       {pages.length > 0 && <WebPages pages={pages} />}
       {error && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">{error}</p>}
       {last && message.resumable && onResume && (
@@ -604,6 +615,35 @@ function Reply({ message, error, last, onChoice, onAdd, onResume }: { message: M
         </div>
       )}
     </div>
+  );
+}
+
+/** 地図で見つけた、まだ登録していない場所。選ぶと、その場所の名前と住所で頼み直す */
+function Spots({ spots, onPick }: { spots: FoundCard[]; onPick?: (t: string) => void }) {
+  return (
+    <section aria-label="地図の候補" className="rounded-lg border border-emerald-200 bg-emerald-50">
+      <h3 className="flex items-center gap-1 px-3 pt-2 text-xs font-semibold text-emerald-900">
+        <MapPin size={12} /> 地図の候補（まだ登録していません）
+      </h3>
+      <ul className="divide-y divide-emerald-100">
+        {spots.map((s) => (
+          <li key={s.id} className="px-3 py-2">
+            <p className="break-words font-medium">{s.title}</p>
+            <p className="break-words text-xs text-slate-600">{s.meta || "住所は取れませんでした"}</p>
+            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold">
+              {s.ask && onPick && (
+                <button type="button" onClick={() => onPick(s.ask!.text)} className="min-h-10 rounded-lg bg-emerald-700 px-3 text-white hover:bg-emerald-800">
+                  {s.ask.label}
+                </button>
+              )}
+              <a href={s.href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-1 text-emerald-900 hover:underline">
+                地図で見る <ExternalLink size={11} />
+              </a>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
