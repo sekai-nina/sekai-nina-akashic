@@ -93,6 +93,8 @@ async function main() {
       { dossierId, assetId: "mihonvideo1", sortOrder: 2 },
     ]),
   });
+  await seedMaterials(db);
+
   // クリップ: 1 件ずつ 2 つと、2 件をまとめたもの 1 つ
   const clip = { dossierId: "clips", createdById: "admin" };
   await db.dossierItem.createMany({
@@ -134,6 +136,74 @@ async function main() {
   await db.dictionaryExample.create({ data: { entryId: "word1", assetId: "mihonblog1", text: "見本の使用例", at: day(16) } });
   await db.wordCandidate.create({ data: { term: "ほわほわココア", pattern: "ほわほわココア", kind: "phrase", score: 5, count: 4, docCount: 3, otherCount: 0, otherMembers: 0, monthly: { "2026-11": 4 }, computedAt: day(20) } });
   await db.$disconnect();
+}
+
+/**
+ * 素材の一覧で中身を読む画面用の企画 2 つ。kikaku_sozai = 種類をひととおり、kikaku_ooi = 40 件 (ミーグリ・ライブの量)。
+ * 検索・ギャラリーの件数を変えないよう、「見本」の語と顔の検出は付けない
+ */
+async function seedMaterials(db: PrismaClient) {
+  const at = (d: number, h: number, m: number) => new Date(Date.UTC(2026, 10, d, h - 9, m));
+  const talk = (id: string, date: Date, label: string, body: string | null, image?: number) => ({ id, date, title: `坂井新奈トーク 2026.11.${label}`, body, image });
+  const long = "長いトークの表示を確かめるための文です。改行も入ります。\n".repeat(14);
+  const talks = [
+    talk("sozaitalk1", at(10, 19, 13), "10 19:13", "短い文のトークです。全文がそのまま読めます。"),
+    talk("sozaitalk2", at(10, 22, 13), "10 22:13", "画像に付いた文です。", 31),
+    talk("sozaitalk3", at(10, 22, 14), "10 22:14", null, 32),
+    talk("sozaitalk4", at(10, 22, 20), "10 22:20", long),
+    talk("sozaitalk5", at(11, 0, 25), "11 0:25", "日付が変わったあとの文です。"),
+    ...Array.from({ length: 40 }, (_, i) => talk(`sozaimany${i + 1}`, at(12 + Math.floor(i / 10), 10 + (i % 10), 5), `${12 + Math.floor(i / 10)} ${10 + (i % 10)}:05`, i % 3 === 0 ? null : i % 3 === 1 ? `${i + 1} 番目の短い文です。` : long, i % 3 === 0 ? 40 + i : undefined)),
+  ];
+  const others = [
+    { id: "sozaiblog1", kind: "text" as const, title: "坂井新奈ブログ「帽子の色」", type: "body" as const, body: "ひとつ目の段落です。\n赤い帽子を選びました。\n次の日は青い帽子にしました。\n" + "続きの段落です。\n".repeat(30) },
+    { id: "sozaiblog2", kind: "text" as const, title: "坂井新奈ブログ「川べり」", type: "body" as const, body: "{{IMG:sozaitalk2}}川べりを歩いた日の書き出しです。\n" + "書き出しの続きです。\n".repeat(30) },
+    { id: "sozaivoice1", kind: "audio" as const, title: "坂井新奈トーク 2026.11.13 8:00", type: "transcript" as const, body: "音声の文字起こしの文です。" },
+    { id: "sozaiphoto1", kind: "image" as const, title: "雑誌の 1 ページ", type: "ocr" as const, body: "画像から読み取った文字です。", image: 33 },
+    { id: "sozaisecret", kind: "text" as const, title: "機密の文", type: "body" as const, body: "機密の本文です。", classification: "confidential" as const },
+  ];
+  await db.asset.createMany({
+    data: [
+      ...talks.map((t) => ({ id: t.id, kind: t.image ? ("image" as const) : ("text" as const), title: t.title, canonicalDate: t.date, thumbnailUrl: t.image ? img(t.image) : null })),
+      ...others.map((o) => ({ id: o.id, kind: o.kind, title: o.title, canonicalDate: at(13, 8, 0), thumbnailUrl: "image" in o ? img(o.image!) : null, classification: "classification" in o ? o.classification : ("internal" as const), description: o.id === "sozaiphoto1" ? "写真の説明の文です。" : "" })),
+    ].map((a) => ({ status: "organized" as const, createdById: "admin", updatedById: "admin", ...a })),
+  });
+  await db.assetText.createMany({
+    data: [...talks.flatMap((t) => (t.body ? [{ assetId: t.id, textType: "message_body" as const, content: t.body }] : [])), ...others.map((o) => ({ assetId: o.id, textType: o.type, content: o.body }))].map((t) => ({ ...t, normalizedContent: normalizeText(t.content) })),
+  });
+  await db.sourceRecord.createMany({
+    data: [
+      ...talks.map((t) => ({ assetId: t.id, sourceKind: "other" as const, title: "Talk" })),
+      { assetId: "sozaivoice1", sourceKind: "other", title: "Talk" },
+      ...["sozaiblog1", "sozaiblog2"].map((assetId, i) => ({ assetId, sourceKind: "url" as const, title: assetId, url: `${BLOG}${i + 5}` })),
+    ],
+  });
+  await db.repoCollection.create({ data: { id: "sozairepo", name: "レポ", groups: [], query: "" } });
+  await db.repoTweet.create({
+    data: {
+      collectionId: "sozairepo", tweetId: "1000000000000000001", authorName: "レポの人", authorUsername: "repo_sample", text: "レポの文です。手を振ってもらえました。", url: "https://x.com/repo_sample/status/1000000000000000001", tweetedAt: at(12, 20, 0), status: "keep",
+      media: { create: [{ mediaKey: "m1", remoteUrl: img(34) }] },
+    },
+  });
+  for (const id of ["kikaku_sozai", "kikaku_ooi"]) {
+    await db.dossier.create({ data: { id, ownerId: "admin", title: `見本の企画 (${id === "kikaku_sozai" ? "素材の種類" : "素材 40 件"})`, articleTemplate: "quote_situational", viewMode: "clearance", editMode: "clearance" } });
+  }
+  const dossierId = "kikaku_sozai";
+  await db.dossierItem.createMany({
+    data: [
+      ...["sozaitalk1", "sozaitalk2", "sozaitalk3", "sozaitalk4", "sozaitalk5"].map((assetId) => ({ dossierId, assetId })),
+      { dossierId, assetId: "sozaiblog1", excerpt: "赤い帽子を選びました。", excerptType: "body" as const },
+      { dossierId, assetId: "sozaiblog1", excerpt: "次の日は青い帽子にしました。", excerptType: "body" as const, note: "色の話のメモ" },
+      { dossierId, assetId: "sozaiblog2" },
+      { dossierId, assetId: "mihonvideo1" },
+      { dossierId, assetId: "sozaivoice1" },
+      { dossierId, assetId: "sozaiphoto1" },
+      { dossierId, assetId: "sozaisecret" },
+      { dossierId, kind: "external_link" as const, externalUrl: "https://x.com/repo_sample/status/1000000000000000001" },
+      { dossierId, kind: "external_link" as const, externalUrl: "https://example.com/shop/hat", caption: "帽子の店", note: "店のページのメモ" },
+    ].map((i, sortOrder) => ({ ...i, sortOrder })),
+  });
+  await db.dossierItem.createMany({ data: Array.from({ length: 40 }, (_, i) => ({ dossierId: "kikaku_ooi", assetId: `sozaimany${i + 1}`, sortOrder: i })) });
+  await db.dossierWatchNote.create({ data: { dossierId, assetId: "mihonvideo1", sec: 754, note: "ココアの場面のメモ", createdById: "admin" } });
 }
 
 main().catch((e) => {

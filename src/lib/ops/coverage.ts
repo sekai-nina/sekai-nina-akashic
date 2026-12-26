@@ -32,6 +32,7 @@ export const COVERAGE: Record<string, FileCoverage> = {
       updatePlaceAction: "place.edit",
       deletePlaceAction: "place.delete",
     },
+    read: "materialTextsAction",
     undo:
       "createAsset quickCreateAsset updateAssetStatus addAssetRelation removeAssetRelation " +
       "addAssetText updateAssetText addSourceRecord addAnnotation updateEntityAliases addEntityAlias removeEntityAlias updateEntityTagGroup " +

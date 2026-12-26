@@ -21,7 +21,8 @@ import {
   reorderItemsAction,
 } from "../actions";
 import type { NinaAppearance } from "@/lib/nina";
-import { Lightbox } from "@/components/lightbox";
+import { ZoomImage } from "@/components/material-preview";
+import { linkUrls } from "@/lib/material/preview";
 import { NinaAppearanceToggle } from "./article/nina-appearance-toggle";
 import type { DossierItemBody } from "@/lib/domain/dossier-view";
 import { DeleteConfirm } from "./delete-confirm";
@@ -72,14 +73,6 @@ interface ItemRowProps {
   indexInList: number;
   /** 画像・動画に坂井新奈が出ているか (#261)。付け外しできる人にだけ渡す */
   ninaAppearance?: { appearance: NinaAppearance; author: boolean };
-}
-
-function parseLinks(value: string | null): string[] {
-  if (!value) return [];
-  return value
-    .split(/\r?\n/)
-    .map((s) => s.trim())
-    .filter(Boolean);
 }
 
 const LINK_COLLAPSE_THRESHOLD = 3;
@@ -250,7 +243,7 @@ export function DossierItemRow({ dossierId, item, body, talk = false, editable, 
             )}
           </div>
         ) : item.externalUrl ? (
-          <LinkList urls={parseLinks(item.externalUrl)} />
+          <LinkList urls={linkUrls(item.externalUrl)} />
         ) : null}
 
         {/* 本文。編集できない人には抜粋も全文で見えるので、抜粋が本文そのものなら二重に出さない */}
@@ -316,26 +309,6 @@ function KindIcon({ kind }: { kind: string }) {
   return <FileText className="h-3 w-3" />;
 }
 
-/** トークの画像。スクショなどは切り抜くと読めないので全体を出し、押すと元画像で拡大する (読めなければ一覧の画像) */
-function TalkImage({ src, fullSrc, alt }: { src: string; fullSrc: string; alt: string }) {
-  const [open, setOpen] = useState(false);
-  const [fullFailed, setFullFailed] = useState(false);
-  return (
-    <>
-      <button type="button" onClick={() => setOpen(true)} title="画像を拡大" className="block w-full cursor-zoom-in">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt={alt} loading="lazy" className="w-full h-auto rounded bg-slate-100 hover:opacity-90 transition-opacity" />
-      </button>
-      <Lightbox
-        src={open ? (fullFailed ? src : fullSrc) : null}
-        alt={alt}
-        onClose={() => setOpen(false)}
-        onError={() => setFullFailed(true)}
-      />
-    </>
-  );
-}
-
 function ItemPreview({ item, talk }: { item: Item; talk: boolean }) {
   if (item.kind === "external_image") {
     const fullSrc = item.externalImageUrl ?? null;
@@ -359,7 +332,7 @@ function ItemPreview({ item, talk }: { item: Item; talk: boolean }) {
     );
   }
   if (item.kind === "external_link") {
-    const n = parseLinks(item.externalUrl).length;
+    const n = linkUrls(item.externalUrl).length;
     return (
       <PlaceholderBlock
         label={n > 1 ? `外部リンク ${n}` : "外部リンク"}
@@ -371,10 +344,10 @@ function ItemPreview({ item, talk }: { item: Item; talk: boolean }) {
   if (!item.asset) return <PlaceholderBlock label="アセット未参照" />;
   const a = item.asset;
   if (talk && a.kind === "image") {
-    // サムネイルは幅 640px なので、拡大は元画像にする。サムネイルがまだ無いものは一覧も元画像
+    // スクショなどは切り抜くと読めないので全体を出す。サムネイルは幅 640px なので、拡大は元画像にする。サムネイルがまだ無いものは一覧も元画像
     const original = a.storageProvider === "gdrive" && a.storageKey ? `/api/drive-image/${a.storageKey}` : a.storageUrl;
     const src = a.thumbnailUrl ?? original;
-    if (src) return <TalkImage src={src} fullSrc={original ?? src} alt={a.title} />;
+    if (src) return <ZoomImage src={src} fullSrc={original} alt={a.title} className="h-auto w-full bg-slate-100" />;
   }
   if (a.thumbnailUrl) {
     // eslint-disable-next-line @next/next/no-img-element

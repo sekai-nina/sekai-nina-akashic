@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import Link from "next/link";
-import { ExternalLink, FileText, Image as ImageIcon, Link2, Loader2, Play, Plus, Search } from "lucide-react";
-import { footnoteRefsInBody } from "@/lib/articles/footnotes";
-import { ASSET_KIND_LABELS, cn } from "@/lib/utils";
+import type { MaterialPreview, TweetPreview } from "@/lib/material/preview";
+import { cn } from "@/lib/utils";
 import { useStudio } from "../studio-context";
-import { pickMaterialSource, type MaterialSourceRef } from "./material-source";
+import { DossierMaterials } from "./dossier-materials";
+import type { MaterialSourceRef } from "./material-source";
 import { useStudioInsert } from "./use-studio-insert";
 import { SearchTab } from "./search-tab";
 import type { StudioSearchDefaults } from "./search-defaults";
@@ -30,6 +29,12 @@ export interface StudioMaterial {
   excerptEnd: number | null;
   externalUrl: string | null;
   imageUrl: string | null;
+  /** 拡大で開く元の画像 (無ければ一覧の画像) */
+  fullImageUrl: string | null;
+  /** 一覧で読む中身 (文の書き出し)。アセットでなければ null */
+  preview: MaterialPreview | null;
+  /** 貼った X のポストのうち、レポとして集めてあるもの */
+  tweets: TweetPreview[];
   asset: {
     id: string;
     kind: string;
@@ -186,6 +191,7 @@ export function MaterialsPane({
           sources={sources}
           editable={editable}
           insert={insert}
+          notes={notes.groups}
           onWatch={watch}
           onSearch={container ? null : () => open("search")}
         />
@@ -244,185 +250,4 @@ export interface StudioLoaders {
   watch?: typeof studioWatchAction;
   /** 見返しメモの読み書き */
   notes?: Partial<WatchNoteActions>;
-}
-
-/** 企画の素材 (アイテム) と、記事の出典との対応 */
-function DossierMaterials({
-  dossierId,
-  articleId,
-  items,
-  sources,
-  editable,
-  insert,
-  onWatch,
-  onSearch,
-}: {
-  dossierId: string;
-  articleId: string | null;
-  items: StudioMaterial[];
-  sources: MaterialSourceRef[];
-  editable: boolean;
-  insert: StudioInsert;
-  onWatch: (target: WatchTarget) => void;
-  /** 検索タブへ (器の無い企画だけ。素材が少ないときの入口) */
-  onSearch: (() => void) | null;
-}) {
-  const studio = useStudio();
-  const editor = studio?.editor ?? null;
-  const activeNo = studio?.activeNo ?? null;
-  const used = new Set(footnoteRefsInBody(editor?.body ?? ""));
-  const listRef = useRef<HTMLUListElement>(null);
-
-  // 本文で ^[n] にカーソルを置いた・[n] を押したら、その素材まで送る
-  useEffect(() => {
-    if (activeNo == null) return;
-    listRef.current
-      ?.querySelector<HTMLElement>(`[data-source-no="${activeNo}"]`)
-      ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [activeNo]);
-
-  return (
-    <div className="space-y-2">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="text-xs font-semibold text-slate-500">企画の素材 {items.length}</h2>
-        <Link href={`/studio/${dossierId}/materials`} className="text-[11px] text-slate-500 hover:underline">
-          並べ替え・メモは企画で →
-        </Link>
-      </div>
-      {!articleId && !insert.unsaved && items.length > 0 && (
-        <p className="text-[11px] text-slate-500">記事を作ると、ここから本文に ^[n] を入れられます</p>
-      )}
-      {articleId && editor?.merging && (
-        <p className="text-[11px] text-indigo-700">AI の差し込み中は挿入できません（保存か取り消しの後で）</p>
-      )}
-      {onSearch && items.length <= 2 && (
-        // トップダウン (先に企画を立て、あとで「あの動画で言ってた」を探す) の入口。クリップが無くても始められる
-        <button
-          type="button"
-          onClick={onSearch}
-          className="flex w-full items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50/60 p-3 text-left text-xs text-indigo-900 hover:bg-indigo-50"
-        >
-          <Search size={16} className="shrink-0 text-indigo-600" />
-          <span className="min-w-0">
-            <span className="block font-semibold">覚えている動画や記事を探す</span>
-            <span className="block text-[11px] text-indigo-800/80">題・日付・うろ覚えの言葉で探し、動画は「▶ 見返す」で作業台の中で再生して、場面を時刻つきの出典にできます</span>
-          </span>
-        </button>
-      )}
-      {items.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-slate-300 bg-white p-4 text-center text-xs text-slate-500">
-          素材はまだありません。{onSearch ? "上の「探す」から入れられます" : "「検索」のタブで探して入れられます"}
-        </div>
-      ) : (
-        <ul ref={listRef} className="space-y-2">
-          {items.map((item) => {
-            const source = item.asset ? pickMaterialSource(item, sources) : null;
-            const no = source ? source.sourceNo ?? editor?.numbered[source.id] ?? null : null;
-            const inBody = no != null && used.has(no);
-            const active = no != null && no === activeNo;
-            return (
-              <li
-                key={item.id}
-                data-source-no={no ?? undefined}
-                className={cn(
-                  "rounded-lg border bg-white p-2 text-xs transition-colors",
-                  active ? "border-indigo-400 ring-2 ring-indigo-200 bg-indigo-50/40" : "border-slate-200"
-                )}
-              >
-                <div className="flex gap-2">
-                  {(item.asset?.thumbnailUrl || item.imageUrl) && (
-                    // eslint-disable-next-line @next/next/no-img-element -- R2 のサムネイル。最適化の中継を通さない
-                    <img
-                      src={item.asset?.thumbnailUrl ?? item.imageUrl ?? ""}
-                      alt=""
-                      loading="lazy"
-                      className="h-12 w-12 shrink-0 rounded object-cover bg-slate-100"
-                    />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1 text-[10px] text-slate-400">
-                      {item.kind === "external_link" ? <Link2 size={10} /> : item.kind === "external_image" ? <ImageIcon size={10} /> : <FileText size={10} />}
-                      <span>
-                        {item.asset
-                          ? `${ASSET_KIND_LABELS[item.asset.kind] ?? item.asset.kind}${item.asset.date ? ` · ${item.asset.date.slice(0, 10)}` : ""}`
-                          : item.kind === "external_link"
-                            ? "外部リンク"
-                            : "外部画像"}
-                      </span>
-                    </div>
-                    <div className="font-medium text-slate-800 line-clamp-2 break-all">
-                      {item.asset ? (
-                        <Link href={`/assets/${item.asset.id}`} target="_blank" className="hover:underline">
-                          {item.caption || item.asset.title || "(無題)"}
-                        </Link>
-                      ) : item.externalUrl ? (
-                        <a href={item.externalUrl} target="_blank" rel="noreferrer" className="hover:underline inline-flex items-center gap-0.5">
-                          {item.caption || item.externalUrl}
-                          <ExternalLink size={10} />
-                        </a>
-                      ) : (
-                        item.caption || "(無題)"
-                      )}
-                    </div>
-                  </div>
-                </div>
-                {item.excerpt && (
-                  <p className="mt-1 border-l-2 border-slate-200 pl-1.5 text-slate-600 line-clamp-4 whitespace-pre-wrap">{item.excerpt}</p>
-                )}
-                {item.note && <p className="mt-1 text-slate-500 line-clamp-3 whitespace-pre-wrap">メモ: {item.note}</p>}
-                {item.asset?.watchable && (
-                  <button
-                    type="button"
-                    onClick={() => onWatch({ assetId: item.asset!.id, title: item.caption || item.asset!.title })}
-                    className="mt-1.5 inline-flex items-center gap-0.5 rounded bg-indigo-600 px-2 py-0.5 text-[11px] text-white hover:bg-indigo-700"
-                  >
-                    <Play size={10} /> 見返す
-                  </button>
-                )}
-                {(articleId || insert.unsaved) && item.asset && (
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    {!articleId ? null : no != null ? (
-                      <button
-                        type="button"
-                        onClick={() => studio?.setActiveNo(active ? null : no)}
-                        title="本文と出典で光らせる"
-                        className={cn("rounded px-1.5 py-0.5 text-[10px]", inBody ? "bg-indigo-50 text-indigo-700" : "bg-orange-50 text-orange-700")}
-                      >
-                        ^[{no}] {inBody ? "本文で使用" : "本文で未使用"}
-                      </button>
-                    ) : source ? (
-                      <span className="rounded px-1.5 py-0.5 text-[10px] bg-amber-50 text-amber-800">未反映の出典</span>
-                    ) : (
-                      <span className="rounded px-1.5 py-0.5 text-[10px] bg-slate-100 text-slate-500">出典なし</span>
-                    )}
-                    {editable && (
-                      <button
-                        type="button"
-                        disabled={!insert.canInsert}
-                        onClick={() =>
-                          insert.insert({
-                            key: item.id,
-                            assetId: item.asset!.id,
-                            label: item.caption || item.asset!.title,
-                            excerpt: item.excerpt,
-                            excerptType: item.excerptType,
-                            excerptStart: item.excerptStart,
-                            excerptEnd: item.excerptEnd,
-                          })
-                        }
-                        className="ml-auto inline-flex items-center gap-0.5 rounded border border-slate-300 px-1.5 py-0.5 text-[11px] text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                      >
-                        {insert.pendingKey === item.id ? <Loader2 size={10} className="animate-spin" /> : <Plus size={10} />}
-                        {no != null ? `^[${no}] を挿入` : source ? "番号を付けて挿入" : "出典にして挿入"}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
-  );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 
 /**
  * 画像の拡大表示 (#135)。素材もレポの写真もこれを使う。
@@ -8,6 +9,7 @@ import { useEffect, useRef } from "react";
  * `/gallery` の同等の実装に合わせて Esc と背面のスクロール止めを入れ、加えて
  * **開いたら閉じるボタンに focus を移し、閉じたら元の位置へ戻す**
  * (キーボードだけで開くと、閉じた後どこにいるか分からなくなるため)。
+ * body の直下に出す。作業台の素材の欄のように重なりの順が閉じた枠の中で開いても、本文のボタンが上に出ないように。
  */
 export function Lightbox({
   src,
@@ -42,7 +44,7 @@ export function Lightbox({
   }, [src, onClose]);
 
   if (!src) return null;
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -60,6 +62,7 @@ export function Lightbox({
       >
         閉じる
       </button>
-    </div>
+    </div>,
+    document.body
   );
 }

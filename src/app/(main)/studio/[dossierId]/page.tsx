@@ -21,7 +21,8 @@ import { frontmatterExtraKeys, toArticleEditFormValues, toArticleEditValues } fr
 import { getR2PublicUrl } from "@/lib/r2";
 import type { ClearanceLevel } from "@prisma/client";
 import { accessibleClassifications } from "@/lib/classification";
-import { deriveAssetPlaceSuggestions } from "@/lib/domain/dossier-view";
+import { deriveAssetPlaceSuggestions, isTalkAsset } from "@/lib/domain/dossier-view";
+import { linkUrls, previewFor, tweetIdOf } from "@/lib/material/preview";
 import { toVisibleCandidate } from "@/lib/domain/place-candidate-location";
 import { PlaceCandidateList } from "@/app/(main)/dossiers/[id]/place-candidate-list";
 import { ItemLinksTab } from "./item-links-tab";
@@ -54,6 +55,12 @@ interface Props {
   searchParams: Promise<{ article?: string }>;
 }
 
+/** 拡大で開く元の画像 (サムネイルは幅 640px)。画像のときだけ */
+function originalImageUrl(a: { kind: string; storageProvider: string; storageKey: string | null; storageUrl: string | null }): string | null {
+  if (a.kind !== "image") return null;
+  return a.storageProvider === "gdrive" && a.storageKey ? `/api/drive-image/${a.storageKey}` : a.storageUrl;
+}
+
 /** AI の下書き・組み込みを含む (記事の生成画面と同じ) */
 export const maxDuration = 300;
 
@@ -75,7 +82,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
       if (error instanceof WorkflowInputError) return { error: error.message };
       throw error;
     }),
-    getDossierPage(user, dossierId, { withNinaMedia: false }),
+    getDossierPage(user, dossierId, { withNinaMedia: false, previews: true }),
     listArticleTags(),
     listPlaces(user.clearance),
     // 「ふぃたんに頼む」を出せるか。読めなければ「AI に頼む」を出す
@@ -126,7 +133,8 @@ export default async function StudioPage({ params, searchParams }: Props) {
     kind: i.kind,
     caption: i.caption,
     note: i.note,
-    excerpt: i.excerpt,
+    // 見えないアセットの抜粋は、そのアセットの中身なので出さない
+    excerpt: i.kind === "asset_ref" && !i.asset ? "" : i.excerpt,
     excerptType: i.excerptType,
     excerptStart: i.excerptStart,
     excerptEnd: i.excerptEnd,
@@ -136,6 +144,9 @@ export default async function StudioPage({ params, searchParams }: Props) {
       : i.externalImageKey
         ? getR2PublicUrl(i.externalImageKey)
         : null,
+    fullImageUrl: i.externalImageKey ? getR2PublicUrl(i.externalImageKey) : i.asset ? originalImageUrl(i.asset) : null,
+    preview: i.asset ? previewFor(isTalkAsset(i.asset), page.previews.get(i.asset.id) ?? [], i.excerpt) : null,
+    tweets: linkUrls(i.externalUrl).flatMap((u) => page.tweets.get(tweetIdOf(u) ?? "") ?? []),
     asset: i.asset
       ? {
           id: i.asset.id,
