@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { OPS } from "@/lib/ops";
 import { aboutPlace, allowedIntents, isAbout, isWriting } from "./intents";
+
+// DB には触らない (CI には接続先が無い)
+vi.mock("@/lib/db", () => ({}));
 
 /**
  * 作業台は「企画」と「本文」の両方の画面なので、操作の頼みを「本文を書く頼み」と取り違えやすい。
