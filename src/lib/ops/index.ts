@@ -5,6 +5,7 @@ import { reviewArticleOp } from "./article-review";
 import { addSourcesOp, removeSourcesOp } from "./article-sources";
 import { changeTweetOp, listTweetsOp } from "./article-tweets";
 import type { Op } from "./define";
+import { addLinkOp, deleteDossierOp, editDossierOp, reorderDossierOp, setDossierClassificationOp, shareDossierOp } from "./dossiers";
 import { addWordOp, deleteWordOp, editPublishedWordOp, editWordOp, publishWordOp, searchWords } from "./dictionary";
 import { deletePlaceOp, editPlaceOp, linkPlaceOp, registerPlaceOp, searchMapOp, searchPlacesOp } from "./places";
 import { listDossiers, readArticle, readAsset, readCaptions, readDossier, searchAssets, searchCaptions } from "./read";
@@ -26,6 +27,12 @@ export const OPS: readonly Op[] = [
   createDossierOp,
   addAssetsOp,
   removeAssetsOp,
+  editDossierOp,
+  addLinkOp,
+  reorderDossierOp,
+  shareDossierOp,
+  setDossierClassificationOp,
+  deleteDossierOp,
   createClipOp,
   listClipsOp,
   moveClipsOp,

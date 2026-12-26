@@ -133,8 +133,14 @@ describe("頼みの言葉", () => {
     for (const t of ["坂井新奈が写っている写真を冬の企画に入れて", "新奈が出ている動画を探して", "坂井新奈が写っていないのはどれ？", "新奈が出ていないにしないで", "出ている印は付けないで", "新奈が写っている回に「冬」のタグを付けて", "新奈が出ているブログにタグを付けて", "新奈が出ている記事を直して"]) expect(i(t), t).not.toContain("appear");
     for (const t of ["この動画を文字起こしして", "この画像を文字に起こして（OCR）", "この写真を OCR して", "選んだ画像の OCR", "このトークを文字にして"]) expect(i(t), t).toContain("recognize");
     for (const t of ["この動画の文字起こしを見せて", "文字起こしに「帽子」がある動画を探して", "文字起こししないで", "OCR はしないで", "OCRをかけないで", "文字起こしを実行しないで", "文字起こしした動画はどれ？"]) expect(i(t), t).not.toContain("recognize");
-    for (const t of ["この素材の機密を限定に上げて", "機密を下げて", "この写真を限定にして", "公開に下げて", "この写真を一般にして", "internalにして", "公開から限定に"]) expect(i(t), t).toContain("classify");
+    for (const t of ["この素材の機密を限定に上げて", "機密を下げて", "この写真を限定にして", "公開に下げて", "この写真を一般にして", "この企画を一般にして", "internalにして", "公開から限定に"]) expect(i(t), t).toContain("classify");
     for (const t of ["限定の写真を探して", "機密の素材はある？", "この記事を公開して", "機密を上げないで", "期間限定にして", "数量限定にして"]) expect(i(t), t).not.toContain("classify");
+    for (const t of ["この企画を日付順に並べ替えて", "この写真を一番上に移して", "並び順を逆にして", "写真を先頭に持ってきて", "2番目に移して", "あの写真の次に移して", "古い順でお願い", "最後に回して"]) expect(i(t), t).toContain("reorder");
+    for (const t of ["並べ替えないで", "この写真を企画に入れて", "日付順に並んでる？", "並び替えはしないで", "前にしてた話を探して", "以前に移した写真はどこ", "日付順に並べた一覧を見せて"]) expect(i(t), t).not.toContain("reorder");
+    for (const t of ["この企画を自分だけにして", "みんなが見られるようにして", "この企画を共有して", "共有をやめて", "僕だけ見れるように", "だれでも見られるようにして", "全員に共有"]) expect(i(t), t).toContain("share");
+    for (const t of ["共有している企画はどれ？", "みんなで見た動画を探して", "共有しないで", "自分だけにしないで", "全員が見られるようにしないで", "共有を広げないで"]) expect(i(t), t).not.toContain("share");
+    for (const t of ["この企画の題名を「冬」に変えて", "企画のメモに「手袋」と足して", "この企画を消して", "企画を日付順に並べ替えて", "この企画を共有して", "この写真を一番上にして"]) expect([isWriting(t), namesOperation(t) || t.includes("一番上")], t).toEqual([false, true]);
+    for (const t of ["企画のメモをもとに直して", "企画のメモに合わせて足して", "時系列に並べ替えて", "動画の感想を最後に足して", "写真の話を最後に持ってきて", "動画の最後に言ってた話を足して", "家族と共有した話を足して", "素材を順に並べて紹介して", "企画のタイトルをもとに導入を足して", "企画のメモを読んで直して", "この企画を一般向けにやさしくして", "企画のメモにある話を足して"]) expect(isWriting(t), t).toBe(true);
     // 作業台でも、本文の頼みとみなさず操作の担当へ渡す
     for (const t of ["この写真、坂井新奈は出ていないにして", "この動画を文字起こしして", "この写真を限定にして"]) expect([isWriting(t), namesOperation(t)], t).toEqual([false, true]);
     expect([isAbout("asset", "これを消して", null, "/gallery"), isAbout("asset", "これを消して", null, "/articles/x"), isAbout("asset", "この写真を消して", null, "/articles/x")]).toEqual([true, false, true]);
@@ -288,7 +294,7 @@ describe("AI に渡す文", () => {
     expect(buildTools("viewer").map((t) => t.name)).not.toContain("add_to_dossier");
     expect(buildTools("viewer").map((t) => t.name).filter((n) => /push|hide|dictionary|tags/.test(n))).toEqual([]);
     expect(buildTools("member").map((t) => t.name).filter((n) => /push|hide/.test(n))).toEqual([]);
-    expect(buildTools("admin")).toHaveLength(42);
+    expect(buildTools("admin")).toHaveLength(48);
     // 本文を書くときは、公開・辞典・タグ・聖地の道具を渡さない
     expect(buildTools("admin", true)).toHaveLength(14);
     expect(buildTools("admin", true).at(-1)?.name).toBe("propose_edits");
