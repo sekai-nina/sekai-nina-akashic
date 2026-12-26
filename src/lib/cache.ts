@@ -2,7 +2,7 @@ import { unstable_cache, revalidateTag, updateTag } from "next/cache";
 import { prismaInternal, withClearance } from "@/lib/db";
 import { getDashboardStats } from "@/lib/domain/stats";
 import { AUTHOR_ROLE_LABEL } from "@/lib/nina";
-import { entityClearanceWhere } from "@/lib/domain/entities";
+import { countEntityAssets, entityClearanceWhere } from "@/lib/domain/entities";
 import { ClearanceLevel, Prisma } from "@prisma/client";
 import { accessibleClassifications, classificationFilterSql } from "@/lib/classification";
 
@@ -220,7 +220,7 @@ export const getCachedEntityList = (clearance: ClearanceLevel) =>
   )();
 
 export const getCachedEntityById = async (id: string, clearance: ClearanceLevel) => {
-  const [entity, counts] = await Promise.all([
+  const [entity, count] = await Promise.all([
     unstable_cache(
       () =>
         withClearance(clearance, (tx) =>
@@ -232,9 +232,11 @@ export const getCachedEntityById = async (id: string, clearance: ClearanceLevel)
       [`entity-detail-v3-${clearance}-${id}`],
       { tags: [CACHE_TAGS.entities], revalidate: 60 }
     )(),
-    getCachedEntityAssetCounts(clearance),
+    // 全エンティティを数える getCachedEntityAssetCounts は冷えると本番で 6〜10 秒かかるので、この 1 件だけ数える
+    // (坂井新奈 8,000 件で 1.5 秒・ほかは数十ミリ秒)。表示用なので getCachedEntityAssetCounts と同じく 10 分のずれは許す
+    unstable_cache(() => countEntityAssets(id, clearance), [`entity-asset-count-${clearance}-${id}`], { revalidate: 600 })(),
   ]);
-  return entity ? withAssetCount(entity, counts) : null;
+  return entity ? withAssetCount(entity, { [entity.id]: count }) : null;
 };
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;

@@ -42,16 +42,21 @@ async function getFullGraphData(clearance: string) {
       assetIds.add(r.targetId);
     }
 
-    const assets = await tx.asset.findMany({
-      where: { id: { in: [...assetIds] } },
-      select: {
-        id: true,
-        title: true,
-        kind: true,
-        thumbnailUrl: true,
-        _count: { select: { relationsAsSource: true, relationsAsTarget: true } },
-      },
-    });
+    // リレーション数は `_count: { relationsAsSource, relationsAsTarget }` で数えない。AssetRelation 全体を
+    // RLS 越しに数えてから JOIN する SQL になり、本番で 4〜10 秒かかっていた (2026-12-26)。
+    // 対象のアセットに絞った groupBy なら RLS は絞った行にしか当たらない (同じトランザクションなので見える分だけ数える)
+    const ids = [...assetIds];
+    const [assets, bySource, byTarget] = await Promise.all([
+      tx.asset.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, title: true, kind: true, thumbnailUrl: true },
+      }),
+      tx.assetRelation.groupBy({ by: ["sourceId"], where: { sourceId: { in: ids } }, _count: { _all: true } }),
+      tx.assetRelation.groupBy({ by: ["targetId"], where: { targetId: { in: ids } }, _count: { _all: true } }),
+    ]);
+    const relationCounts = new Map<string, number>();
+    for (const r of bySource) relationCounts.set(r.sourceId, (relationCounts.get(r.sourceId) ?? 0) + r._count._all);
+    for (const r of byTarget) relationCounts.set(r.targetId, (relationCounts.get(r.targetId) ?? 0) + r._count._all);
 
     // Only include edges where both ends are visible
     const visibleIds = new Set(assets.map((a) => a.id));
@@ -61,7 +66,7 @@ async function getFullGraphData(clearance: string) {
       label: a.title || "(無題)",
       kind: a.kind,
       thumbnailUrl: a.thumbnailUrl,
-      relationCount: a._count.relationsAsSource + a._count.relationsAsTarget,
+      relationCount: relationCounts.get(a.id) ?? 0,
     }));
 
     const edges = relations
