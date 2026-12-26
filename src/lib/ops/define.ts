@@ -2,6 +2,7 @@ import * as z from "zod";
 import type { ClearanceLevel } from "@prisma/client";
 import type { TransactionClient } from "@/lib/db";
 import type { Intent, Topic } from "@/lib/fitan/intents";
+import { isLeftover, pointsBack, type Pointed } from "./picked";
 
 /**
  * ふぃたんに渡す操作の形 (docs/fitan-pane-design.md の 3・4・6)。
@@ -94,6 +95,8 @@ export interface OpContext {
   desk: Desk | null;
   /** 頼んだ人が画面で開いている記事 (shortId)。「この記事」と名指ししたとみなす */
   onScreen: readonly string[];
+  /** 頼んだ人が画面で指しているものと、前の返事で見せたもの。前の話のものを勝手に使わないために見る */
+  pointed: Pointed;
 }
 
 /** AI に渡して直させてよい失敗 (文言は画面にも出しうる) */
@@ -234,6 +237,10 @@ export function assertSeen(ctx: OpContext, kind: "assets" | "articles" | "words"
   if (ctx.confirmed) return;
   const unknown = ids.filter((id) => !ctx.seen[kind].has(id));
   if (unknown.length) throw new OpError(`この会話で見ていないものです: ${unknown.slice(0, 5).join(", ")}。先に探すか読んでください`);
+  if (kind !== "assets" || !ctx.pointed.searched) return;
+  // 新しく探したのに見つからず、前の返事のものを代わりに使おうとした
+  const left = ids.filter((id) => isLeftover(ctx.pointed, id, ctx.seen.assets.get(id)) && !pointsBack(ctx.said, ctx.seen.assets.get(id)!.title));
+  if (left.length) throw new OpError(`前の話で見せただけの素材で、今回探したものではありません: ${left.slice(0, 5).join(", ")}。頼みに合うものが見つからなければ、何も変えずにそう伝えてください`);
 }
 
 export const ID = z.string().min(1).max(64);

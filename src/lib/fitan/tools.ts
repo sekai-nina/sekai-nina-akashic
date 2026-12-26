@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { withSession } from "@/lib/db";
 import { OPS } from "@/lib/ops";
 import { NeedsConfirm, OpError, type CardDraft, type MapUse, type OpContext, type OpUser, type Seen, type UndoableOp } from "@/lib/ops/define";
+import type { Pointed } from "@/lib/ops/picked";
 import { cardExpiry, draftOf, insertCard, OP_SELECT, recorder, toOperationCard, type CardOp, type SavedCard } from "./cards";
 import { MAX_CARDS_PER_RUN, MAX_CHANGES_PER_RUN, MAX_TOOL_RESULT_CHARS } from "./config";
 import { topicLabel, type Intent, type Topic } from "./intents";
@@ -42,6 +43,8 @@ export interface ToolSession {
   desk: DeskSession | null;
   /** 画面で開いている記事 (shortId) */
   onScreen: readonly string[];
+  /** 画面で指しているものと、前の返事で見せたもの */
+  pointed: Pointed;
   /** 地図の検索 */
   maps: MapUse;
   /** 作業台で本文を書く頼みのときだけ */
@@ -100,6 +103,7 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
     return fail(`「${op.label}」は頼まれていません。${topic}のことを頼まれたのか分からなければ、「${topic}」と書いて返事で聞いてください`);
   }
   s.onStep(typeof op.step === "string" ? op.step : op.step(parsed.data));
+  if (op.name === "asset.search" || op.name === "caption.search") s.pointed.searched = true;
   try {
     const input = op.resolve ? await op.resolve(context(s), parsed.data) : parsed.data;
     const result = op.risk === "read" ? await op.run(context(s), input) : op.risk === "undoable" ? await runWrite(s, op, input) : await showCard(s, op, input);
@@ -112,7 +116,7 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
   }
 }
 
-const context = (s: ToolSession): OpContext => ({ user: s.user, seen: s.seen, request: s.request, said: s.said, confirmed: false, maps: s.maps, editing: s.editing, desk: s.desk, onScreen: s.onScreen });
+const context = (s: ToolSession): OpContext => ({ user: s.user, seen: s.seen, request: s.request, said: s.said, confirmed: false, maps: s.maps, editing: s.editing, desk: s.desk, onScreen: s.onScreen, pointed: s.pointed });
 
 /** 確認カードを出す。**ここでは何も変えない** */
 async function showCard(s: ToolSession, op: CardOp, input: unknown): Promise<unknown> {

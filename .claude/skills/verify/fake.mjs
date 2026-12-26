@@ -81,10 +81,10 @@ function reply(m) {
     ] }]] };
   }
   // 聖地を記事に足す: 探す → つなぐ → カードの行き先を伝える
-  const all = JSON.stringify(m.messages.filter((x) => x.role === "user"));
-  if (result && !result.is_error && found.includes('"onSite"')) {
-    const studio = all.match(/\\"article\\":\{\\"shortId\\":\\"(\w+)\\"/)?.[1];
-    const dossierId = all.match(/\bkikaku_\w+/)?.[0];
+  const turns = JSON.stringify(m.messages.filter((x) => x.role === "user"));
+  if (result && !result.is_error && found.includes('"onSite"') && found.includes('"items"')) {
+    const studio = turns.match(/\\"article\\":\{\\"shortId\\":\\"(\w+)\\"/)?.[1];
+    const dossierId = turns.match(/\bkikaku_\w+/)?.[0];
     return { tools: [["link_place", { placeId: JSON.parse(found).items[0].id, ...(studio ? { articleId: studio } : { dossierId }) }]] };
   }
   if (result && found.includes('"mapCard"')) return { text: `つなぎました。${JSON.parse(found).mapCard}。` };
