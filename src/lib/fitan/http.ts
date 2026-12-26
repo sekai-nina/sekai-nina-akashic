@@ -7,7 +7,7 @@ export function deny(status: number, error: StartError): Response {
 }
 
 /**
- * ペーンの API の入口。ログイン (MFA は middleware) と、使える人かを毎回確かめる。
+ * ペーンの API の入口。ログイン (MFA を含む) と、使える人かを毎回確かめる。
  * 変更する入口は、よそのサイトから送られた頼みを断る (Origin が自分のホストと同じときだけ)。
  */
 export async function requireFitanUser(request: Request): Promise<FitanUser | Response> {

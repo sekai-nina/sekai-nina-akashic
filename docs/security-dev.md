@@ -46,6 +46,17 @@ const auth = await requireApiAuth(request, "read");
 const clearance = auth.clearance;
 ```
 
+## ログインの確認 (`auth()`)
+
+**サーバーでログイン中の人を知るには `auth()` だけを使う。** ページ・Server Action・Cookie で叩く API は、middleware に任せず、それぞれが `auth()` (か `requireUser` / `requireRole`) を呼ぶ。
+
+- Cookie のセッションを読むのは `src/lib/auth/verify-session.ts` の `getVerifiedSession()` だけ。`getClaims()` で JWT の署名と期限を確かめ、メールアドレスと `aal` を**確かめた JWT からだけ**取る
+- `supabase.auth.getSession()` の `session.user` と、引数なしの `getAuthenticatorAssuranceLevel()` は Cookie の中身そのまま。サーバーの判断に使わない
+- `auth()` は二段階認証まで済んだ (`aal2`) 人だけを返す。middleware の役目は、途中の人を `/mfa/*` へ送ることと、期限の近いセッションの更新
+- 公開鍵は SDK がインスタンスごとに 10 分控える。控えが無い・古いときに認証サーバーへ届かなければ (5 秒で打ち切り) `null` = 通さない。期限切れの更新だけは打ち切らない (新しい Cookie を失うため。SDK の再試行で最長 30 秒ほど)。ログに `[auth] セッションを確かめられない` と出る
+- ログアウトや強制失効のあとも、発行済みの JWT は期限 (最長 1 時間) まで通る。すぐ止めたいときは `/admin/users` で権限を下げるか消す (`auth()` の控えもその場で捨てる)。DB を直接変えたときは、次の 1 回まで古い権限が返ることがある
+- テストは `src/lib/auth.test.ts`
+
 ## いつ `withClearance` を使い、いつ使わないか
 
 | 状況 | 使うもの |
