@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
-import { FilePlus2, Loader2, Sparkles, Trash2 } from "lucide-react";
+import { FilePlus2, Loader2, RotateCw, Sparkles, Trash2 } from "lucide-react";
 import type { ArticlePreview } from "@/lib/meetgreet/types";
 import type { AiDraft } from "@/lib/article-workflow/templates/types";
 import { MAX_ARTICLE_CLEARANCE } from "@/lib/meetgreet/config";
@@ -39,7 +39,36 @@ type Saved = {
   fromAi: boolean;
   /** 作る前に足した出典 (テンプレートの出典の続きの番号) */
   extras: ExtraSourceInput[];
+  /**
+   * false = 出典をまだ読み込めていない (`preview` は空の仮のもの)。読み込みに失敗しても本文は書けるようにし、
+   * 保存は出典を読み込んでから (読み込めたら本文の番号をテンプレートの出典の後ろへ付け替える)
+   */
+  sourcesLoaded?: false;
 };
+
+/** 出典を読み込めなかったときの仮のプレビュー (出典なし)。保存には使わない */
+const NO_SOURCES_PREVIEW: ArticlePreview = {
+  mode: "create",
+  title: "",
+  body: "",
+  digest: "",
+  addedLines: [],
+  newSources: [],
+  droppedByClearance: 0,
+  additions: [],
+  excluded: [],
+  empty: false,
+  shortId: null,
+  ai: null,
+  aiDraft: null,
+};
+
+/**
+ * 画面に出すエラー文。サーバーの日本語の文はそのまま、英語の内部エラー (DB のトランザクション切れなど) は出さない
+ */
+function readableError(message: string): string {
+  return /[\u3040-\u30ff\u4e00-\u9fff]/.test(message) ? message : "読み込みに失敗しました。少し待って、もう一度お試しください";
+}
 
 const storageKey = (dossierId: string) => `studio-draft:${dossierId}`;
 
@@ -51,7 +80,10 @@ function readSaved(dossierId: string): Saved | null {
     const saved = JSON.parse(raw) as Omit<Partial<Saved>, "v"> & { v?: number; skeleton?: boolean };
     if (!saved?.preview || typeof saved.body !== "string") return null;
     if (saved.v === 1) return { v: 2, preview: saved.preview, body: saved.body, fromAi: saved.skeleton === false, extras: [] };
-    if (saved.v === 2) return { ...(saved as Saved), extras: Array.isArray(saved.extras) ? saved.extras : [] };
+    if (saved.v === 2) {
+      const v2 = saved as Saved;
+      return { ...v2, extras: Array.isArray(v2.extras) ? v2.extras : [], ...(v2.sourcesLoaded === false ? { sourcesLoaded: false as const } : {}) };
+    }
     return null;
   } catch {
     return null;
@@ -92,7 +124,10 @@ export function StudioDraft({
   /** 端末の本文を戻した / 出典を読んだ (控えるのはこの後だけ) */
   const [ready, setReady] = useState(false);
 
-  const fail = (e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : "通信に失敗しました" });
+  const fail = (e: unknown) => {
+    console.error("[studio-draft]", e);
+    return { ok: false as const, error: "通信に失敗しました。少し待って、もう一度お試しください" };
+  };
 
   // 開いたら: 端末に控えた本文を戻す。無ければ出典の番号だけ振る (AI は呼ばない・費用なし)
   useEffect(() => {
@@ -101,6 +136,8 @@ export function StudioDraft({
       setSaved(prev);
       setReady(true);
       if (prev.body.trim()) setMsg("この端末で前に書いていた本文を戻しました。「保存」すると記事（非公開）になります");
+      // 前に出典を読み込めなかったまま閉じた: もう一度読み込む (本文はそのまま)
+      if (prev.sourcesLoaded === false) refreshSources();
       return;
     }
     let alive = true;
@@ -110,7 +147,11 @@ export function StudioDraft({
       .then((res) => {
         if (!alive) return;
         if (!res.ok) {
-          setLoadError(res.error);
+          // 読み込めなくても本文は書けるようにする (出典は「もう一度読み込む」で後から)
+          console.error("[studio-draft] 出典を読み込めませんでした", res.error);
+          setLoadError(readableError(res.error));
+          setSaved({ v: 2, preview: NO_SOURCES_PREVIEW, body: "", fromAi: false, extras: [], sourcesLoaded: false });
+          setReady(true);
           return;
         }
         setSaved({ v: 2, preview: res.preview, body: "", fromAi: false, extras: [] });
@@ -172,7 +213,7 @@ export function StudioDraft({
     startTransition(async () => {
       const res = await actions.preview(dossierId, false).catch(fail);
       if (!res.ok) {
-        setMsg(`エラー: ${res.error}`);
+        setMsg(`エラー: ${readableError(res.error)}`);
         return;
       }
       const p = res.preview;
@@ -192,22 +233,30 @@ export function StudioDraft({
   function refreshSources(after?: string) {
     const s = savedRef.current;
     if (!s) return;
-    setMsg("出典を取り直しています…");
+    const loading = s.sourcesLoaded === false;
+    setMsg(loading ? "出典を読み込んでいます…" : "出典を取り直しています…");
     startTransition(async () => {
       const res = await actions.preview(dossierId, true).catch(fail);
       if (!res.ok) {
-        setMsg(`エラー: ${res.error}`);
+        if (loading) {
+          console.error("[studio-draft] 出典を読み込めませんでした", res.error);
+          setLoadError(readableError(res.error));
+          setMsg(null);
+        } else setMsg(`エラー: ${readableError(res.error)}`);
         return;
       }
       const cur = savedRef.current ?? s;
+      // 読み込めていなかったときは出典 0 件から付け替える (足した出典はテンプレートの出典の後ろの番号になる)
       const r = reconcileUnsaved(cur.body, templateSources(cur.preview), cur.extras, templateSources(res.preview));
+      const { sourcesLoaded: _wasMissing, ...rest } = cur;
       setSaved({
-        ...cur,
+        ...rest,
         body: r.body,
         extras: r.extras,
         preview: { ...res.preview, ai: cur.preview.ai, aiDraft: cur.preview.aiDraft },
       });
-      setMsg(after ?? "出典を取り直し、本文の番号を付け替えました");
+      setLoadError(null);
+      setMsg(after ?? (loading ? (cur.body.trim() ? "出典を読み込み、本文の番号を付け替えました" : "出典を読み込みました") : "出典を取り直し、本文の番号を付け替えました"));
     });
   }
 
@@ -221,6 +270,10 @@ export function StudioDraft({
   function create() {
     const s = savedRef.current;
     if (!s) return;
+    if (s.sourcesLoaded === false) {
+      setMsg("出典を読み込んでから保存してください（「もう一度読み込む」）");
+      return;
+    }
     const text = s.body.trim();
     if (!text) {
       setMsg("本文が空です");
@@ -246,7 +299,7 @@ export function StudioDraft({
           refreshSources("素材が変わったので、出典を取り直して本文の番号を付け替えました。本文を確かめて、もう一度「保存」を押してください");
           return;
         }
-        setMsg(`エラー: ${res.error}`);
+        setMsg(`エラー: ${readableError(res.error)}`);
         return;
       }
       localStorage.removeItem(storageKey(dossierId));
@@ -292,7 +345,7 @@ export function StudioDraft({
     <button
       type="button"
       onClick={create}
-      disabled={pending || !saved || !body.trim()}
+      disabled={pending || !saved || saved.sourcesLoaded === false || !body.trim()}
       className="inline-flex h-9 items-center gap-1 rounded-md bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
     >
       {pending ? <Loader2 size={13} className="animate-spin" /> : <FilePlus2 size={13} />} 保存（記事を作る）
@@ -319,16 +372,27 @@ export function StudioDraft({
             {msg}
           </p>
         )}
+        {saved?.sourcesLoaded === false && (
+          <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+            <p className="min-w-0 flex-1">
+              <span className="font-semibold">出典を読み込めませんでした。</span>
+              本文はこのまま書けます（書いた本文はこの端末に残ります）。保存は出典を読み込んでからできます
+              {loadError && loadError !== "読み込みに失敗しました。少し待って、もう一度お試しください" && <>（{loadError}）</>}
+            </p>
+            <button
+              type="button"
+              onClick={() => refreshSources()}
+              disabled={pending}
+              className="inline-flex h-8 items-center gap-1 rounded-md border border-red-300 bg-white px-3 text-xs font-medium text-red-800 hover:bg-red-100 disabled:opacity-50"
+            >
+              {pending ? <Loader2 size={12} className="animate-spin" /> : <RotateCw size={12} />} もう一度読み込む
+            </button>
+          </div>
+        )}
         {!saved ? (
-          loadError ? (
-            <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700">
-              出典を読み込めませんでした: {loadError}
-            </p>
-          ) : (
-            <p className="flex items-center gap-1 text-xs text-slate-500">
-              <Loader2 size={12} className="animate-spin" /> 出典の番号を振っています…
-            </p>
-          )
+          <p className="flex items-center gap-1 text-xs text-slate-500">
+            <Loader2 size={12} className="animate-spin" /> 出典の番号を振っています…
+          </p>
         ) : (
           <>
             {preview && preview.droppedByClearance > 0 && (
@@ -420,7 +484,7 @@ export function StudioDraft({
               </div>
             )}
 
-            {preview && (
+            {preview && saved.sourcesLoaded !== false && (
               <details className="rounded-md border border-slate-200 p-2">
                 <summary className="cursor-pointer text-[11px] text-slate-600">
                   保存するときに機械が足す部分（関連メディア・購入リンク・場所のカードなど）の見本

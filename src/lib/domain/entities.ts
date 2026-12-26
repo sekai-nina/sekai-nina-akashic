@@ -1,6 +1,6 @@
 import { EntityType, Prisma, type ClearanceLevel } from "@prisma/client";
-import { prisma, withClearance } from "@/lib/db";
-import { accessibleClassifications } from "@/lib/classification";
+import { prisma, prismaInternal, withClearance } from "@/lib/db";
+import { accessibleClassifications, classificationFilterSql } from "@/lib/classification";
 import { normalizeText, spacelessKey } from "@/lib/utils";
 import { logAudit } from "./audit";
 import { clearNinaAbsentIfLinking } from "./nina-appearance";
@@ -129,12 +129,20 @@ export async function listEntities(
 
 /** ID 引き。クリアランスで参照できない place エンティティは null を返す。 */
 export async function getEntityById(id: string, clearance: string) {
-  return withClearance(clearance, (tx) =>
-    tx.entity.findFirst({
-      where: { AND: [{ id }, entityClearanceWhere(clearance)] },
-      include: { _count: { select: { assets: true } } },
-    })
-  );
+  // 紐づきアセット数は RLS 越しに数えない。`_count: { assets }` は AssetEntity の 1 行ずつに RLS (親 Asset の区分) を
+  // 当てるので、坂井新奈 (8,000 行超) だと 15 秒の上限を超えて /api/v1/entities/:id が 500 になっていた (2026-12)。
+  // RLS をバイパスし、区分で明示的に絞ってこの 1 件だけ数える (`getCachedEntityAssetCounts` と同じ数え方)
+  const [entity, count] = await Promise.all([
+    withClearance(clearance, (tx) => tx.entity.findFirst({ where: { AND: [{ id }, entityClearanceWhere(clearance)] } })),
+    accessibleClassifications(clearance as ClearanceLevel).length === 0
+      ? Promise.resolve([{ n: BigInt(0) }])
+      : prismaInternal.$queryRaw<{ n: bigint }[]>(Prisma.sql`
+          SELECT count(*) AS n
+          FROM "AssetEntity" ae JOIN "Asset" a ON a.id = ae."assetId"
+          WHERE ae."entityId" = ${id} AND ${classificationFilterSql(clearance)}`),
+  ]);
+  // 見えないエンティティ (上位機密の聖地) は件数も返さない
+  return entity ? { ...entity, _count: { assets: Number(count[0]?.n ?? 0) } } : null;
 }
 
 export async function addEntityToAsset(

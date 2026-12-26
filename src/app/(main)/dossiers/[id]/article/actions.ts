@@ -3,7 +3,7 @@
 import { invalidateDossiers } from "@/lib/cache";
 import { requireDossierArticleWorkflow, type DossierArticleWorkflow } from "@/lib/domain/dossier-article-workflow";
 import { revalidatePath } from "next/cache";
-import { ArticleTemplate } from "@prisma/client";
+import { ArticleTemplate, Prisma } from "@prisma/client";
 import * as z from "zod";
 import { requireRole } from "@/lib/auth/require-role";
 import { previewArticle, proposeMerge, restoreExclusions, saveArticle, saveMerge } from "@/lib/domain/article-generate";
@@ -15,7 +15,20 @@ import { formatZodError } from "@/lib/zod-error";
 
 const requireMember = () => requireRole(["admin", "member"]);
 
+/**
+ * 画面に返すエラー文。DB の内部エラー (トランザクションの時間切れ・接続切れなど) は英語のまま画面に出さず、
+ * ログに残して日本語で返す。入力の誤りなどこちらで投げた日本語の文はそのまま
+ */
 function errorMessage(e: unknown): string {
+  if (
+    e instanceof Prisma.PrismaClientKnownRequestError ||
+    e instanceof Prisma.PrismaClientUnknownRequestError ||
+    e instanceof Prisma.PrismaClientInitializationError ||
+    e instanceof Prisma.PrismaClientRustPanicError
+  ) {
+    console.error("[dossier-article] DB エラー", e);
+    return "データベースが混み合っていて読み込めませんでした。少し待って、もう一度お試しください";
+  }
   return e instanceof Error ? e.message : String(e);
 }
 

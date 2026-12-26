@@ -50,9 +50,11 @@ export interface DossierForMaterials {
       sourceRecords: { sourceKind: string; title: string; url: string | null; publishedAt: Date | null }[];
       /** `withTexts` のときだけ (AI に渡す本文と人物) */
       texts?: { textType: TextType; content: string }[];
-      entities?: { entity: { canonicalName: string } }[];
-      /** 坂井新奈の AssetEntity の数 (1 なら #261 の「出ている」)。おでかけ記事の関連メディアを分ける */
-      _count?: { entities: number };
+      /**
+       * 紐づくエンティティ。いつも坂井新奈の行 (あれば #261 の「出ている」。おでかけ記事の関連メディアを分ける) を、
+       * `withTexts` のときは人物 (AI に渡す) も一緒に引く
+       */
+      entities: { entityId: string; entity?: { canonicalName: string; type: string } }[];
       ninaAbsent?: boolean;
     } | null;
   }[];
@@ -99,7 +101,11 @@ const ASSET_SELECT = {
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     take: 1,
   },
-  _count: { select: { entities: { where: { entityId: NINA_ENTITY_ID } } } },
+  // 坂井新奈が出ているか。**`_count: { entities: { where } }` にしない。** Prisma が新奈の AssetEntity
+  // (本番 8,000 行超) を全部 GROUP BY してから JOIN する SQL を出し、RLS (親 Asset の区分) を 1 行ずつ当てるので、
+  // アイテム 4 件の企画でも 0.8〜7.6 秒かかり、混んでいると withSession の 15 秒を超えて作業台の出典が読めなかった
+  // (2026-12-26)。こう書けば assetId で絞った行だけを読む
+  entities: { where: { entityId: NINA_ENTITY_ID }, select: { entityId: true } },
   ninaAbsent: true,
 } satisfies Prisma.AssetSelect;
 
@@ -117,9 +123,10 @@ const ASSET_SELECT_WITH_TEXTS = {
     select: { textType: true, content: true },
     orderBy: { createdAt: "asc" },
   },
+  // 人物 (AI に渡す) と、坂井新奈が出ているかを 1 本で引く (`entities` は 1 つしか書けないので ASSET_SELECT のものを広げる)
   entities: {
-    where: { entity: { type: "person" } },
-    select: { entity: { select: { canonicalName: true } } },
+    where: { OR: [{ entityId: NINA_ENTITY_ID }, { entity: { type: "person" } }] },
+    select: { entityId: true, entity: { select: { canonicalName: true, type: true } } },
   },
 } satisfies Prisma.AssetSelect;
 
@@ -284,13 +291,13 @@ function toAssetInput(a: LoadedAsset, item: { excerpt?: string; caption?: string
       ? { kind: src.sourceKind, title: src.title, url: src.url, publishedAt: toJstDateOnly(src.publishedAt) }
       : null,
     excerpts: item.excerpt ? [item.excerpt] : [],
-    ...((a._count?.entities ?? 0) > 0 && !a.ninaAbsent ? { ninaAppears: true } : {}),
+    ...(a.entities.some((e) => e.entityId === NINA_ENTITY_ID) && !a.ninaAbsent ? { ninaAppears: true } : {}),
     ...(a.texts !== undefined
       ? {
           text: pickText(a.texts),
           caption: item.caption || undefined,
           notes: item.note?.trim() ? [item.note.trim()] : [],
-          people: (a.entities ?? []).map((e) => e.entity.canonicalName),
+          people: a.entities.flatMap((e) => (e.entity?.type === "person" ? [e.entity.canonicalName] : [])),
         }
       : {}),
   };

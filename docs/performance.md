@@ -44,6 +44,7 @@ Next 16 では、Server Action の中で `revalidatePath()` / `updateTag()` / `r
 - 件数は `prismaInternal` + `classificationFilter` / `classificationFilterSql` で数えて `unstable_cache` に置く (前例: `src/lib/cache.ts` の `getCachedEntityAssetCounts`)
 - **bot の取り込みのたびに消えるタグ (`assets` など) を、重い集計のキャッシュに付けない。** 付けるとほぼ毎回ミスになる。`revalidate` の秒数だけで更新する (前例: 同じく `getCachedEntityAssetCounts` のコメント)
 - 一覧の件数バッジのために詳細ページで `_count` を取らない。キャッシュ済みの件数を `withAssetCount` で埋める
+- **数件のアセットに付ける `_count: { 関係: { where } }` も同じ。** Prisma は「関係の表を条件で全部 `GROUP BY` してから JOIN する」SQL を出すので、絞りたい数件ではなく条件に合う全行 (坂井新奈の `AssetEntity` なら 8,000 行超) に RLS が当たる。作業台の出典の読み込み (企画のアイテム 4 件) がこれで 0.8〜7.6 秒かかり、混んでいると withSession の 15 秒を超えて失敗した (2026-12-26)。有無だけなら `関係: { where, select: { id: true } }` で行を引けば、`assetId IN (…)` で絞った行だけを読む (`dossier-materials.ts` の `ASSET_SELECT`。前例は `ocr.ts` の `getOcrStates`)
 - **待ち行列を「`Asset` 全体に条件 + `ORDER BY "createdAt" DESC LIMIT n`」で探さない。** 未処理の行がほとんど無いと、プランナは「すぐ n 件たまる」と見積もって `Asset_createdAt_idx` を新しい順にたどる。実際は全 16.5 万行を 1 行ずつ確かめて読み切る。15 分おきの cron やワーカーのポーリングでは、空振りのたびに 6〜12 秒かかっていた (2026-12-16。顔認識・文字起こし・場面の候補探し)。候補が小さい集合 (本人の紐づき・頼まれた行) から引けるならその ID を先に集めて主キーで絞り、並べ替えは手元でする (`pendingTranscribeTargets`・`discoverSceneTask`)。対象が大きいなら `WITH … AS MATERIALIZED` で未処理の集合を先に作ってから並べる (`pendingQueueSql`)。頼まれた行だけを拾うなら部分索引を張る (`Asset_ocr_pending_idx`)
 
 ### 4. 要る列・要る行だけを引く
