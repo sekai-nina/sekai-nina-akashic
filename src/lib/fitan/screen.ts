@@ -3,6 +3,9 @@ import { accessibleClassifications } from "@/lib/classification";
 import { getEntityById } from "@/lib/domain/entities";
 import { dossierWhere, noteAsset } from "@/lib/ops/read";
 import { emptySeen, type OpUser, type Seen } from "@/lib/ops/define";
+import type { ArticleTemplate } from "@prisma/client";
+import { getTemplate } from "@/lib/article-workflow/templates";
+import { readStudio, type StudioSession } from "./studio";
 import type { Viewing } from "./types";
 
 /**
@@ -15,6 +18,8 @@ export interface Screen {
   /** AI に渡す中身 */
   data: object;
   seen: Seen;
+  /** 作業台の本文があるとき */
+  studio?: StudioSession;
 }
 
 const HIDDEN = "この画面の中身は渡せません";
@@ -48,13 +53,18 @@ export async function readScreen(user: OpUser, viewing: Viewing | null): Promise
         seen,
       };
     }
+    case "studio": {
+      const s = await readStudio(user, viewing, seen);
+      // 直せない企画なら、本文は渡さずに企画として見せる
+      return s ? { label: s.label, data: s.data, seen, studio: s.session } : readScreen(user, { kind: "dossier", id: viewing.dossierId });
+    }
     case "dossier": {
       const d = await withSession(user, (tx) =>
-        tx.dossier.findFirst({ where: { ...dossierWhere(user), id: viewing.id }, select: { id: true, title: true, _count: { select: { items: true } } } }),
+        tx.dossier.findFirst({ where: { ...dossierWhere(user), id: viewing.id }, select: { id: true, title: true, articleTemplate: true, meetGreet: { select: { id: true } }, live: { select: { id: true } }, _count: { select: { items: true, articles: true } } } }),
       );
       if (!d) return hidden;
       seen.dossiers.set(d.id, { title: d.title });
-      return { label: `企画「${d.title}」`, data: { viewingDossier: { id: d.id, title: d.title, itemCount: d._count.items } }, seen };
+      return { label: `企画「${d.title}」`, data: { viewingDossier: { id: d.id, title: d.title, itemCount: d._count.items }, writing: writingNote(d._count.articles > 0, d.articleTemplate ?? (d.meetGreet ? "meetgreet" : d.live ? "live" : null)) }, seen };
     }
     case "article": {
       const a = await withSession(user, (tx) =>
@@ -74,4 +84,12 @@ export async function readScreen(user: OpUser, viewing: Viewing | null): Promise
       return { label: e.canonicalName, data: { viewingEntity: { type: e.type, name: e.canonicalName } }, seen };
     }
   }
+}
+
+/** 本文のエディタが無い企画の画面で「書いて」と頼まれたときの案内 */
+function writingNote(hasArticle: boolean, template: ArticleTemplate | null): string {
+  if (hasArticle) return "いまの画面には本文のエディタが無い。本文のことを頼まれたら、この企画の作業台で記事を開いてから頼むよう案内する";
+  if (!template) return "まだ記事が無い。本文を書いてと頼まれたら、作業台でテンプレートを選ぶと本文のエディタが出て、ここで書けると案内する";
+  if (getTemplate(template)?.needsAi) return "まだ記事が無い。本文を書いてと頼まれたら、この企画の作業台を開けばエディタが出て、ここで書けると案内する";
+  return "まだ記事が無い。この種類の記事の最初の本文は、素材から機械が組む。本文を書いてと頼まれたら、素材がそろったら作業台のボタンで記事を作り、その後ならここで直せると案内する";
 }

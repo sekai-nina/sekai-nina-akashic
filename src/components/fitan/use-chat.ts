@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import type { ProposalState } from "@/lib/fitan/proposal";
 import type { BudgetView, MessageView, OperationCard, StartError, StreamEvent, ThreadView, Viewing } from "@/lib/fitan/types";
 
 type RunOperation = OperationCard & { runId: string };
@@ -21,6 +22,8 @@ export interface AskArgs {
   viewingLabel: string;
   screen: string;
   path: string;
+  /** 時間切れで止まった頼みを、続きから */
+  resumeRunId?: string;
 }
 
 const POLL_MS = 3_000;
@@ -146,7 +149,7 @@ export function useFitanChat() {
           case "done": {
             finished = true;
             const id = runId ?? localId;
-            setMessages((m) => [...m, { id: `${id}-reply`, role: "assistant", text: e.text, createdAt: new Date().toISOString(), runId: id, found: e.found, choices: e.choices }]);
+            setMessages((m) => [...m, { id: `${id}-reply`, role: "assistant", text: e.text, createdAt: new Date().toISOString(), runId: id, found: e.found, choices: e.choices, proposals: e.proposals, resumable: e.resumable }]);
             if (e.error) setFailed((f) => ({ ...f, [id]: e.error! }));
             setBudget(e.budget);
           }
@@ -157,7 +160,7 @@ export function useFitanChat() {
         const res = await fetch("/api/fitan/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ threadId, text: a.text, viewing: a.viewing, path: a.path }),
+          body: JSON.stringify({ threadId, text: a.text, viewing: a.viewing, path: a.path, resumeRunId: a.resumeRunId }),
         });
         if (!res.ok || !res.body) {
           const err = await readError(res);
@@ -217,6 +220,22 @@ export function useFitanChat() {
     [refreshScreen],
   );
 
+  /** 案を入れた・入れない・戻した。画面はすぐ変え、記録は後から */
+  const markProposal = useCallback((runId: string, n: number, state: ProposalState, applied?: string) => {
+    setMessages((m) =>
+      m.map((x) =>
+        x.runId === runId && x.proposals
+          ? { ...x, proposals: { ...x.proposals, items: x.proposals.items.map((p) => (p.n === n ? { ...p, state, applied } : p)) } }
+          : x,
+      ),
+    );
+    void fetch("/api/fitan/proposal", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runId, n, state, applied }) })
+      .then((r) => r.ok, () => false)
+      .then((ok) => {
+        if (!ok) setNotice("提案の印を残せませんでした。本文はそのままです。画面を開き直すと、この案がもう一度「入れる前」に見えます");
+      });
+  }, []);
+
   const startNew = useCallback(() => {
     if (busy.current) return;
     setThreadId(null);
@@ -226,7 +245,7 @@ export function useFitanChat() {
     setNotice(null);
   }, []);
 
-  return { loaded, load, messages, operations, run, failed, budget, notice, ask, stop, undo, startNew };
+  return { loaded, load, messages, operations, run, failed, budget, notice, ask, stop, undo, startNew, markProposal };
 }
 
 /** 頼んでからの秒数。動いている間だけ 1 秒ごとに描き直す */

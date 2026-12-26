@@ -1,0 +1,243 @@
+import * as z from "zod";
+import type Anthropic from "@anthropic-ai/sdk";
+import type { ArticleTemplate } from "@prisma/client";
+import { prisma, withSession } from "@/lib/db";
+import { canEditDossier } from "@/lib/auth/dossier-permissions";
+import { accessibleClassifications } from "@/lib/classification";
+import { getTemplate } from "@/lib/article-workflow/templates";
+import type { TalkCopy } from "@/lib/article-workflow/talk-copy";
+import { getArticlePromptRules } from "@/lib/domain/article-prompt-setting";
+import { findTalkCopies } from "@/lib/domain/talk-copy";
+import { noteAsset, dossierWhere, readDossier } from "@/lib/ops/read";
+import type { OpUser, Seen } from "@/lib/ops/define";
+import { ARTICLE_TEMPLATE_LABELS } from "@/lib/utils";
+import {
+  bodyLines, checkEdit, MAX_PROPOSALS, selectedLines, toAiText, wikiTitles,
+  type EditContext, type Proposal, type ProposalSet,
+} from "./proposal";
+import type { StudioViewing } from "./types";
+
+/**
+ * 作業台で、本文への提案を受け取る所。**AI の書いたものは信じず、出典・時刻・要確認・トークの写しをここで確かめる。**
+ * 本文にも DB の記事にも書かない。入れるのは人が画面で押したとき、保存も人。
+ */
+export interface StudioSession {
+  dossierId: string;
+  articleId: string | null;
+  body: string;
+  lines: string[];
+  citations: Map<number, string | null>;
+  /** 本文を書くときの形の参考 (本文が空のときだけ) */
+  rules: string | null;
+  /** この会話で、この本文にこれまでに出した案 */
+  previous: Proposal[];
+  /** 次の案の番号 (会話を通して続ける) */
+  nextNo: number;
+  /** 断って書き直させた回数 */
+  rejected: number;
+  /** トークの写しを言い直させたか (1 回だけ) */
+  rewritten: boolean;
+  /** 受け取った提案。入ったら頼みは終わり */
+  result: { set: ProposalSet; reply: string } | null;
+}
+
+/** この回数を超えて直らない案は捨て、確かめられた案だけを出す */
+const MAX_REJECTIONS = 2;
+/** AI に見せる本文の長さ (文字)。長い記事は選んだ所のまわりだけ */
+const BODY_SHOWN = 16_000;
+
+export const PROPOSE_TOOL = "propose_edits";
+
+const ProposeInput = z.object({
+  edits: z
+    .array(
+      z.object({
+        from: z.number().int().min(1).optional().describe("書き直す最初の行。書き直すときだけ"),
+        to: z.number().int().min(1).optional().describe("書き直す最後の行。1 行なら省く"),
+        after: z.number().int().min(0).optional().describe("この行の後に足す。0 は先頭。足すときだけ"),
+        text: z.string().min(1).describe("書き直した行、または足す行。段落 1 つか箇条書き 1 項目"),
+        check: z.string().optional().describe("人に確かめてほしいことがあれば 1 文で"),
+        revises: z.number().int().min(1).optional().describe("前に出した案を直すときの、その番号。場所が同じなら from・after は要らない"),
+      }),
+    )
+    .min(1)
+    .max(MAX_PROPOSALS),
+  reply: z.string().max(400).describe("頼んだ人への返事。何が分かり、何を提案したかを 1〜2 文で。案の本文は書かない"),
+});
+
+export function proposeTool(): Anthropic.Tool {
+  const { $schema: _, ...schema } = z.toJSONSchema(ProposeInput, { io: "input" }) as Record<string, unknown>;
+  return {
+    name: PROPOSE_TOOL,
+    description:
+      "作業台の本文への提案を出す。1 つの提案は段落 1 つか箇条書き 1 項目で、頼んだ人が 1 つずつ入れるかを選ぶ。変えなくてよい行は出さない。" +
+      "これを呼ぶと頼みは終わるので、調べ終えてから 1 回だけ、全部まとめて呼ぶ。",
+    input_schema: schema as Anthropic.Tool.InputSchema,
+    eager_input_streaming: true,
+  };
+}
+
+/** 作業台の「見ているもの」。編集できない・機密が上の企画なら null */
+export async function readStudio(user: OpUser, v: StudioViewing, seen: Seen): Promise<{ label: string; data: object; session: StudioSession } | null> {
+  const d = await withSession(user, (tx) =>
+    tx.dossier.findFirst({
+      where: { ...dossierWhere(user), id: v.dossierId },
+      select: { id: true, title: true, ownerId: true, classification: true, viewMode: true, editMode: true, articleTemplate: true, meetGreet: { select: { id: true } }, live: { select: { id: true } } },
+    }),
+  );
+  if (!d || !canEditDossier(user, d)) return null;
+  const template: ArticleTemplate | null = d.articleTemplate ?? (d.meetGreet ? "meetgreet" : d.live ? "live" : null);
+  const def = template ? getTemplate(template) : null;
+  const lines = bodyLines(v.body);
+  const wanted = [...new Set(v.citations.flatMap((c) => c.assetId ?? []))];
+  const [dossier, article, assets, rules] = await Promise.all([
+    readDossier.run({ user, seen }, { id: d.id }),
+    v.articleId ? prisma.article.findUnique({ where: { id: v.articleId }, select: { title: true, dossierId: true } }) : null,
+    wanted.length
+      ? withSession(user, (tx) =>
+          tx.asset.findMany({ where: { id: { in: wanted }, classification: { in: accessibleClassifications(user.clearance) } }, select: { id: true, title: true, kind: true, canonicalDate: true } }),
+        )
+      : [],
+    lines.length === 0 && def?.needsAi ? getArticlePromptRules(def.key).then((r) => r ?? def.defaultRules) : null,
+  ]);
+  for (const a of assets) noteAsset(seen, a);
+  const visible = new Set(assets.map((a) => a.id));
+  const citations = new Map(v.citations.map((c) => [c.no, c.assetId && visible.has(c.assetId) ? c.assetId : null]));
+  const selected = selectedLines(v);
+  return {
+    label: `「${d.title || "無題の企画"}」の企画と本文${selected ? `（選んだ ${selected.from === selected.to ? `${selected.from} 行目` : `${selected.from}〜${selected.to} 行目`}）` : ""}`,
+    data: {
+      studio: {
+        dossier,
+        template: template ? ARTICLE_TEMPLATE_LABELS[template] : null,
+        articleTitle: article?.dossierId === d.id ? article.title : null,
+        body: lines.length ? numbered(lines, selected?.from ?? null) : "(まだ空)",
+        ...(selected ? { selected } : {}),
+        citations: [...citations].map(([no, assetId]) => ({ mark: `^[${no}]`, assetId, title: assetId ? seen.assets.get(assetId)?.title : "(渡せない出典・アセットでない出典)" })),
+      },
+    },
+    session: { dossierId: d.id, articleId: v.articleId, body: v.body, lines, citations, rules, previous: [], nextNo: 1, rejected: 0, rewritten: false, result: null },
+  };
+}
+
+/** `12| 文`。長い本文は、選んだ所 (無ければ終わり) のまわりだけ */
+function numbered(lines: string[], focus: number | null): string {
+  let from = 0;
+  let to = lines.length;
+  const size = (a: number, b: number) => lines.slice(a, b).reduce((n, l) => n + l.length + 5, 0);
+  if (size(0, to) > BODY_SHOWN) {
+    const mid = (focus ?? lines.length) - 1;
+    from = to = mid;
+    for (let grew = true; grew; ) {
+      grew = false;
+      if (to < lines.length && size(from, to + 1) <= BODY_SHOWN) (to++, (grew = true));
+      if (from > 0 && size(from - 1, to) <= BODY_SHOWN) (from--, (grew = true));
+    }
+  }
+  return [
+    ...(from > 0 ? [`(1〜${from} 行目は長いので省略)`] : []),
+    ...lines.slice(from, to).map((l, i) => `${from + i + 1}| ${l}`),
+    ...(to < lines.length ? [`(${to + 1}〜${lines.length} 行目は長いので省略)`] : []),
+  ].join("\n");
+}
+
+/** 前に出した案を AI に見せる形にする */
+export function previousForAi(previous: readonly Proposal[]): object[] {
+  return previous
+    .slice(-MAX_PROPOSALS * 2)
+    .map((p) => ({
+      n: p.n,
+      state: { open: "まだ入れていない", inserted: "本文に入れた", skipped: "入れないと決めた" }[p.state],
+      where: p.kind === "replace" ? `書き直し: ${p.original}` : p.anchor === null ? "空の本文に書く" : `足す: 「${p.anchor}」の後`,
+      text: toAiText(p),
+    }));
+}
+
+/** 直す案の、いまの本文での場所 */
+function relocate(lines: readonly string[], p: Proposal): { from: number; to: number } | { after: number } | null {
+  if (p.kind === "insert" && (p.anchor === null || p.anchor === "")) return { after: p.anchor === null ? lines.length : 0 };
+  const want = (p.kind === "replace" ? p.original : p.anchor!).split("\n");
+  const at = (i: number) => i >= 0 && want.every((l, k) => lines[i + k] === l);
+  const i = at(p.line - 1) ? p.line - 1 : lines.findIndex((_, k) => at(k));
+  if (i < 0) return null;
+  return p.kind === "replace" ? { from: i + 1, to: i + want.length } : { after: i + 1 };
+}
+
+/** 提案の道具。断った理由は AI に返して直させる。受け取ったら `studio.result` に置く */
+export async function runPropose(user: OpUser, seen: Seen, s: StudioSession, rawInput: unknown): Promise<{ content: object; isError: boolean }> {
+  const fail = (error: string) => ({ content: { error }, isError: true });
+  const parsed = ProposeInput.safeParse(rawInput);
+  if (!parsed.success) return fail(`入力が正しくありません: ${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join(".")} ${i.message}`).join(" / ")}`);
+  const { edits, reply } = parsed.data;
+
+  const names = wikiTitles(edits.map((e) => e.text));
+  const titles = new Set(names.length ? (await prisma.article.findMany({ where: { title: { in: names } }, select: { title: true } })).map((a) => a.title) : []);
+  const ctx: EditContext = {
+    lines: s.lines,
+    citations: s.citations,
+    isOpened: (id) => seen.opened.has(id),
+    label: (id) => seen.assets.get(id)?.title ?? "(題名なし)",
+    moments: (id) => seen.moments.get(id),
+    titles,
+  };
+
+  const errors: string[] = [];
+  const good: (Omit<Proposal, "n" | "copies" | "state"> & { revises?: number })[] = [];
+  const taken: [number, number][] = [];
+  edits.forEach((e, i) => {
+    const where = `${i + 1} つ目`;
+    let place: { from?: number; to?: number; after?: number } = { from: e.from, to: e.to, after: e.after };
+    if (e.revises !== undefined) {
+      const old = s.previous.findLast((p) => p.n === e.revises);
+      if (!old) return void errors.push(`${where}: ${e.revises} 番の案はありません`);
+      if (old.state === "inserted") return void errors.push(`${where}: ${e.revises} 番はもう本文に入っています。revises を外し、いまの本文の行を from で指定してください`);
+      if (e.from === undefined && e.after === undefined) {
+        const at = relocate(s.lines, old);
+        if (!at) return void errors.push(`${where}: ${e.revises} 番の場所は、本文が変わって見つかりません。from か after で指定してください`);
+        place = at;
+      }
+    }
+    if (place.from !== undefined && place.after !== undefined) return void errors.push(`${where}: from と after はどちらか 1 つにしてください`);
+    const r = checkEdit({ ...place, text: e.text, check: e.check }, ctx);
+    if (!r.ok) return void errors.push(`${where}: ${r.error}`);
+    if (r.value.kind === "replace") {
+      const range: [number, number] = [r.value.line, r.value.line + r.value.original.split("\n").length - 1];
+      if (taken.some(([a, b]) => range[0] <= b && a <= range[1])) return void errors.push(`${where}: 同じ行を 2 つの案で書き直しています`);
+      taken.push(range);
+    }
+    good.push({ ...r.value, ...(e.revises === undefined ? {} : { revises: e.revises }) });
+  });
+  if (errors.length && (s.rejected < MAX_REJECTIONS || good.length === 0)) {
+    s.rejected++;
+    return fail(`まだ出していません。直して、全部をもう一度出してください。${errors.join(" ／ ")}`);
+  }
+
+  // トークの写し。会話で見せたもの全部 (検索の抜粋も) と突き合わせる
+  const texts = good.map((g) => g.text);
+  const copies = await findTalkCopies(user, texts.join("\n\n"), { assetIds: [...seen.assets.keys()], baseline: s.body }).catch((e: unknown) => {
+    console.error("[fitan] トークの写しを確かめられませんでした", e);
+    return null;
+  });
+  if (copies?.length && !s.rewritten) {
+    s.rewritten = true;
+    return fail(
+      `まだ出していません。次の所がトーク (有料のメッセージ) の文とほぼ同じです。何があったかだけを自分の文で書き直し (語尾だけでなく文の組み立てから変える)、全部をもう一度出してください: ${copies.map((c) => c.text.replace(/\s+/g, " ")).join(" ／ ")}`,
+    );
+  }
+
+  let next = s.nextNo;
+  s.result = {
+    reply: reply.trim(),
+    set: {
+      dossierId: s.dossierId,
+      articleId: s.articleId,
+      items: good.map(({ revises, ...g }) => ({ ...g, n: revises ?? next++, copies: copiesOf(g.text, texts, copies), state: "open" as const })),
+    },
+  };
+  return { content: { ok: true }, isError: false };
+}
+
+/** 写しを、それがある案に割り当てる。どの案か決められない写しは全部の案に付ける (止める側に倒す) */
+function copiesOf(text: string, all: readonly string[], copies: TalkCopy[] | null): TalkCopy[] | null {
+  return copies && copies.filter((c) => text.includes(c.text) || !all.some((t) => t.includes(c.text)));
+}

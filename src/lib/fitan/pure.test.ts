@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { MAX_INPUT_BOUND, MAX_MODEL_CALLS, canUseFitan, toAiUser } from "./config";
+import { TIERS, canUseFitan, toAiUser } from "./config";
 import { MONTHLY_LIMIT_USD, RUN_LIMIT_MICRO_USD, callCostMicroUsd, monthlyLimitMicroUsd, worstCallCostMicroUsd } from "./cost";
-import { allowedIntents, intentsOf } from "./intents";
+import { allowedIntents, intentsForWriting, intentsOf, isWriting } from "./intents";
 import { monthKey, nextMonthStart, toBudgetView } from "./ledger";
-import { NOT_YET, SYSTEM_PROMPT, buildTools, buildUserTurn } from "./prompt";
+import { NOT_YET, STUDIO_PROMPT, SYSTEM_PROMPT, buildTools, buildUserTurn } from "./prompt";
 import { hideMarks, parseReply } from "./refs";
 import { toFoundCards, toTurns } from "./service";
 import { emptySeen } from "@/lib/ops/define";
@@ -24,16 +24,22 @@ describe("使える人と、AI に渡してよい上限", () => {
 describe("費用の計算", () => {
   it("公式の単価どおり (端数は切り上げ)", () => {
     // 1 万トークン入力 + 1,000 出力 = $0.001 + $0.0005
-    expect(callCostMicroUsd({ input_tokens: 10_000, output_tokens: 1_000 })).toBe(1_500);
-    expect(callCostMicroUsd({ input_tokens: 0, cache_creation_input_tokens: 10_000, cache_read_input_tokens: 10_000, output_tokens: 0 })).toBe(1_350);
-    expect(callCostMicroUsd({ input_tokens: 1, output_tokens: 0 })).toBe(1);
+    expect(callCostMicroUsd("claude-haiku-5-5", { input_tokens: 10_000, output_tokens: 1_000 })).toBe(1_500);
+    expect(callCostMicroUsd("claude-haiku-5-5", { input_tokens: 0, cache_creation_input_tokens: 10_000, cache_read_input_tokens: 10_000, output_tokens: 0 })).toBe(1_350);
+    expect(callCostMicroUsd("claude-haiku-5-5", { input_tokens: 1, output_tokens: 0 })).toBe(1);
+  });
+  it("Sonnet は長さの割り増しが無く、キャッシュの書き込みは 1.25 倍・読み出しは 20 分の 1", () => {
+    expect(callCostMicroUsd("claude-sonnet-5-6", { input_tokens: 1_000, cache_creation_input_tokens: 10_000, cache_read_input_tokens: 100_000, output_tokens: 1_000 })).toBe(2_000 + 25_000 + 10_000 + 10_000);
   });
   it("入力の合計が 10 万を超えたら 5 倍", () => {
-    expect(callCostMicroUsd({ input_tokens: 100_001, output_tokens: 0 })).toBeGreaterThan(5 * 10_000 - 1);
+    expect(callCostMicroUsd("claude-haiku-5-5", { input_tokens: 100_001, output_tokens: 0 })).toBeGreaterThan(5 * 10_000 - 1);
   });
   it("1 回分の上限は、いちばん高くついたときを超えない", () => {
-    expect(RUN_LIMIT_MICRO_USD).toBe(MAX_MODEL_CALLS * worstCallCostMicroUsd(MAX_INPUT_BOUND));
-    expect(RUN_LIMIT_MICRO_USD).toBeLessThan(150_000);
+    expect(RUN_LIMIT_MICRO_USD.light).toBe(TIERS.light.maxModelCalls * worstCallCostMicroUsd("light", TIERS.light.maxInputBound));
+    expect(RUN_LIMIT_MICRO_USD.light).toBeLessThan(150_000);
+    // 書く頼みは額で切る。いちばん大きい 1 回が、必ず中に収まる
+    expect(worstCallCostMicroUsd("write", TIERS.write.maxInputBound)).toBeLessThan(RUN_LIMIT_MICRO_USD.write);
+    expect(MONTHLY_LIMIT_USD * 1_000_000 / RUN_LIMIT_MICRO_USD.write, "月に 30 回は押さえられる").toBeGreaterThan(30);
   });
   it("月の上限は、環境変数で下げられるが上げられない", () => {
     const usd = (raw?: string) => monthlyLimitMicroUsd(raw) / 1_000_000;
@@ -46,8 +52,8 @@ describe("費用の計算", () => {
   });
   it("1 回分を押さえられなくなったら使い切り", () => {
     const limit = 20_000_000;
-    expect(toBudgetView(limit - RUN_LIMIT_MICRO_USD, limit, "2026-12").exhausted).toBe(false);
-    expect(toBudgetView(limit - RUN_LIMIT_MICRO_USD + 1, limit, "2026-12").exhausted).toBe(true);
+    expect(toBudgetView(limit - RUN_LIMIT_MICRO_USD.light, limit, "2026-12").exhausted).toBe(false);
+    expect(toBudgetView(limit - RUN_LIMIT_MICRO_USD.light + 1, limit, "2026-12").exhausted).toBe(true);
     expect(toBudgetView(16_000_000, limit, "2026-12").percent).toBe(80);
   });
 });
@@ -73,6 +79,23 @@ describe("頼みの言葉", () => {
     expect([...allowedIntents("2025年のほう", prev)]).toEqual(["add"]);
     expect([...allowedIntents("ところでこの日は何の日だったか調べて", prev)]).toEqual([]);
     expect([...allowedIntents("はい", null)]).toEqual([]);
+  });
+});
+
+describe("作業台での頼み", () => {
+  it("本文を書く・直す頼みだけを書くモデルに回す", () => {
+    for (const t of ["この話、ほかにも言ってた？ 足して書いて", "それで書いて", "メモを整えて。足りない所は調べて", "② はもっと短く", "もう少しやわらかく", "3番を直して", "選んだ所を短くして"]) expect(isWriting(t), t).toBe(true);
+    for (const t of ["あの動画で言ってたはず。探して", "これを企画に入れて", "見つけたものを企画に足して", "この日は何があった？", "ブログに何て書いてた？", "直近のブログを探して", "これをクリップして"]) expect(isWriting(t), t).toBe(false);
+  });
+  it("短い返事は前の頼みを引き継ぐ", () => {
+    expect(isWriting("はい", { userText: "この企画で本文を書いて", choices: [] })).toBe(true);
+    expect(isWriting("2つ目", { userText: "動画を探して", choices: [] })).toBe(false);
+  });
+  it("本文の「足して」「消して」では、企画を変えさせない", () => {
+    const of = (t: string) => [...intentsForWriting(t, intentsOf(t))].sort();
+    expect(of("ほかにも言ってた？ 足して書いて")).toEqual([]);
+    expect(of("2 行目は消して")).toEqual([]);
+    expect(of("見つけた動画を企画に入れて、それで書いて")).toEqual(["add"]);
   });
 });
 
@@ -113,7 +136,9 @@ describe("AI に渡す文", () => {
   });
   it("viewer には変更の道具を見せない。道具の定義は毎回同じ", () => {
     expect(buildTools("viewer").map((t) => t.name)).not.toContain("add_to_dossier");
-    expect(buildTools("admin")).toHaveLength(10);
+    expect(buildTools("admin")).toHaveLength(11);
+    expect(buildTools("admin", true).at(-1)?.name).toBe("propose_edits");
+    expect(STUDIO_PROMPT).toContain("トークの文は引用しない");
     expect(JSON.stringify(buildTools("admin"))).toBe(JSON.stringify(buildTools("admin")));
   });
 });

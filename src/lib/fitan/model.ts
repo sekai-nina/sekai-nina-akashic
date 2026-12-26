@@ -1,13 +1,14 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { FITAN_MODEL, MAX_OUTPUT_TOKENS, MODEL_TIMEOUT_MS } from "./config";
+import { MODEL_TIMEOUT_MS, TIERS, type Tier } from "./config";
 import type { CallUsage } from "./cost";
 
 /** AI を 1 回呼ぶ所。テストでは台本どおりに返す偽物に差し替える */
 export interface ModelRequest {
+  tier: Tier;
   system: string;
   tools: Anthropic.Tool[];
   messages: Anthropic.MessageParam[];
-  /** 最後の回は道具を使わせず、答えさせる */
+  /** 道具を使わせず、答えさせる */
   finalAnswer: boolean;
 }
 
@@ -17,7 +18,7 @@ export interface ModelReply {
   usage: CallUsage;
 }
 
-export type CallModel = (req: ModelRequest, opts: { signal: AbortSignal; onText(delta: string): void }) => Promise<ModelReply>;
+export type CallModel = (req: ModelRequest, opts: { signal: AbortSignal; onText(delta: string): void; onToolStart?(tool: string): void }) => Promise<ModelReply>;
 
 /** `charged` = 途中まで動いていて、料金がかかったかもしれない (台帳では最大額で数える) */
 export class ModelCallError extends Error {
@@ -26,27 +27,29 @@ export class ModelCallError extends Error {
   }
 }
 
-export const callClaude: CallModel = async (req, { signal, onText }) => {
+export const callClaude: CallModel = async (req, { signal, onText, onToolStart }) => {
+  const spec = TIERS[req.tier];
   // 自動のやり直しは切る。SDK の中で何回呼んだかが見えず、費用を数え漏らすため
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0, timeout: MODEL_TIMEOUT_MS });
   let started = false;
   try {
     const stream = client.messages.stream(
       {
-        model: FITAN_MODEL,
-        max_tokens: MAX_OUTPUT_TOKENS,
+        model: spec.model,
+        max_tokens: spec.maxOutputTokens,
         system: req.system,
         tools: req.tools,
         tool_choice: { type: req.finalAnswer ? "none" : "auto" },
         messages: req.messages,
         thinking: { type: "adaptive" },
-        output_config: { effort: "low" },
+        output_config: { effort: spec.effort },
         cache_control: { type: "ephemeral" },
       },
       { signal },
     );
-    stream.on("streamEvent", () => {
+    stream.on("streamEvent", (e) => {
       started = true;
+      if (e.type === "content_block_start" && e.content_block.type === "tool_use") onToolStart?.(e.content_block.name);
     });
     stream.on("text", onText);
     const m = await stream.finalMessage();

@@ -1,18 +1,22 @@
 import type Anthropic from "@anthropic-ai/sdk";
-import { MAX_INPUT_BOUND, MAX_MODEL_CALLS, RUN_DEADLINE_MS } from "./config";
+import { RUN_DEADLINE_MS, RUN_WRAP_UP_MS, TIERS, type Tier } from "./config";
 import { callCostMicroUsd, HIDDEN_INPUT_TOKENS, RUN_LIMIT_MICRO_USD, worstCallCostMicroUsd } from "./cost";
 import { ModelCallError, type CallModel, type ModelReply } from "./model";
 import { hideMarks } from "./refs";
-import { isWriteTool, runTool, type ToolSession } from "./tools";
+import { PROPOSE_TOOL } from "./studio";
+import { isWriteTool, PROPOSE_STEP, runTool, type ToolSession } from "./tools";
 
 /**
  * 頼み 1 回分の、AI と道具のやり取り。DB には自分では触らない (道具と呼び出し側が短い処理で触る)。
  * **AI の返事を待つ間、DB の接続は持っていない。**
  */
 export interface AgentInput {
+  tier: Tier;
   system: string;
   tools: Anthropic.Tool[];
   messages: Anthropic.MessageParam[];
+  /** `messages` のトークン数の上限が分かっているとき (続きから) */
+  bound?: number;
   session: ToolSession;
   callModel: CallModel;
   isStopRequested(): Promise<boolean>;
@@ -23,6 +27,7 @@ export interface AgentInput {
   limitMicroUsd?: number;
   pollMs?: number;
   deadlineMs?: number;
+  wrapUpMs?: number;
   retryWaitMs?: number;
 }
 
@@ -37,18 +42,36 @@ export interface AgentResult {
   cachedTokens: number;
   outputTokens: number;
   firstTextMs: number | null;
+  /** 時間か額の上限で止まったとき、続きから始めるためのやり取り */
+  resume: { messages: Anthropic.MessageParam[]; bound: number } | null;
 }
 
-const bytes = (v: unknown) => Buffer.byteLength(typeof v === "string" ? v : JSON.stringify(v), "utf8");
+/**
+ * 送る文のトークン数の上の見積もり。英数字・記号は 1 文字 1 トークン、ほかの文字は 2 と数える
+ * (実際は英語で 4 文字に 1、日本語で 1 文字に 1 前後なので、少なく数えることは無い。絵文字は JS の 1 文字が 2 つ分で 4)
+ */
+export function tokenBound(v: unknown): number {
+  const s = typeof v === "string" ? v : JSON.stringify(v);
+  let n = s.length;
+  for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) > 0x7e) n++;
+  return n;
+}
+
+const WRAP_UP =
+  "(Akashic からの知らせ) この頼みで使える時間か額が残り少ないので、もう調べられません。今ある材料で propose_edits を呼んでください。足りなかったことは reply に書いてください";
+const TOO_LONG = "時間がかかりすぎたので、いったん止めました";
+const TOO_MUCH = "1 回の頼みで使える分を使い切りました";
 
 export async function runAgent(a: AgentInput): Promise<AgentResult> {
   const startedAt = Date.now();
-  const limit = a.limitMicroUsd ?? RUN_LIMIT_MICRO_USD;
+  const spec = TIERS[a.tier];
+  const writing = a.session.studio !== null;
+  const limit = a.limitMicroUsd ?? RUN_LIMIT_MICRO_USD[a.tier];
   const deadline = startedAt + (a.deadlineMs ?? RUN_DEADLINE_MS);
   const messages = [...a.messages];
-  const r: AgentResult = { status: "failed", text: "", error: null, spentMicroUsd: 0, modelCalls: 0, inputTokens: 0, cachedTokens: 0, outputTokens: 0, firstTextMs: null };
+  const r: AgentResult = { status: "failed", text: "", error: null, spentMicroUsd: 0, modelCalls: 0, inputTokens: 0, cachedTokens: 0, outputTokens: 0, firstTextMs: null, resume: null };
   /** 次に送る文のトークン数の上限。実際の数がこれを超えることは無い */
-  let bound = bytes(a.system) + bytes(a.tools) + bytes(messages) + HIDDEN_INPUT_TOKENS;
+  let bound = a.bound ?? tokenBound(a.system) + tokenBound(a.tools) + tokenBound(messages) + HIDDEN_INPUT_TOKENS;
   let retried = false;
 
   const end = (status: AgentResult["status"], error: string | null = null) => {
@@ -56,16 +79,28 @@ export async function runAgent(a: AgentInput): Promise<AgentResult> {
     r.error = error;
     return r;
   };
+  /** 時間か額の上限。作業台なら続きから頼める */
+  const cutOff = (why: string) => {
+    if (writing) r.resume = { messages, bound };
+    return end("failed", writing ? `${why}。「続きから頼む」で、調べた所から続けられます` : `${why}。分けて頼んでください`);
+  };
 
   while (true) {
     if (await a.isStopRequested()) return end("stopped");
-    if (Date.now() >= deadline) return end("failed", "時間がかかりすぎたので止めました。分けて頼んでください");
-    const worst = worstCallCostMicroUsd(bound);
-    if (bound > MAX_INPUT_BOUND || r.modelCalls >= MAX_MODEL_CALLS || r.spentMicroUsd + worst > limit) {
-      return end("failed", "1 回の頼みで使える分を使い切りました。分けて頼んでください");
+    if (Date.now() >= deadline) return cutOff(TOO_LONG);
+    const worst = worstCallCostMicroUsd(a.tier, bound);
+    if (bound > spec.maxInputBound || r.modelCalls >= spec.maxModelCalls || r.spentMicroUsd + worst > limit) return cutOff(TOO_MUCH);
+    // 次の回が残っていない・送れる量が残り少ないときは、今ある材料で終わらせる
+    const nearEnd =
+      r.modelCalls >= spec.maxModelCalls - (writing ? 3 : 1) || r.spentMicroUsd + 2 * worst > limit || bound > spec.maxInputBound * 0.8;
+    // 作業台では道具 (提案) を使わないと出せないので、道具は残したまま、調べるのをやめさせる
+    if (writing && !a.session.closed && r.modelCalls > 0 && (nearEnd || Date.now() - startedAt > (a.wrapUpMs ?? RUN_WRAP_UP_MS))) {
+      a.session.closed = true;
+      const last = messages.at(-1)!;
+      messages[messages.length - 1] = { role: "user", content: [...(last.content as Anthropic.ContentBlockParam[]), { type: "text", text: WRAP_UP }] };
+      bound += tokenBound(WRAP_UP);
     }
-    // 次の回が残っていない・送れる量が残り少ないときは、道具なしで今ある材料から答えさせる
-    const finalAnswer = r.modelCalls === MAX_MODEL_CALLS - 1 || r.spentMicroUsd + 2 * worst > limit || bound > MAX_INPUT_BOUND * 0.8;
+    const finalAnswer = nearEnd && !writing;
 
     let shown = "";
     let raw = "";
@@ -86,9 +121,12 @@ export async function runAgent(a: AgentInput): Promise<AgentResult> {
     }, a.pollMs ?? 3_000);
     try {
       reply = await a.callModel(
-        { system: a.system, tools: a.tools, messages, finalAnswer },
+        { tier: a.tier, system: a.system, tools: a.tools, messages, finalAnswer },
         {
           signal: abort.signal,
+          onToolStart(tool) {
+            if (tool === PROPOSE_TOOL) a.session.onStep(PROPOSE_STEP);
+          },
           onText(delta) {
             raw += delta;
             const visible = hideMarks(raw);
@@ -105,7 +143,7 @@ export async function runAgent(a: AgentInput): Promise<AgentResult> {
       if (err.charged) r.spentMicroUsd += worst;
       r.text = raw;
       if (stopped) return end("stopped");
-      if (Date.now() >= deadline) return end("failed", "時間がかかりすぎたので止めました。分けて頼んでください");
+      if (Date.now() >= deadline) return cutOff(TOO_LONG);
       if (err.retryable && !retried) {
         retried = true;
         await new Promise((res) => setTimeout(res, a.retryWaitMs ?? 1_500));
@@ -118,7 +156,7 @@ export async function runAgent(a: AgentInput): Promise<AgentResult> {
 
     const u = reply.usage;
     const actualInput = u.input_tokens + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
-    r.spentMicroUsd += callCostMicroUsd(u);
+    r.spentMicroUsd += callCostMicroUsd(spec.model, u);
     r.inputTokens += u.input_tokens + (u.cache_creation_input_tokens ?? 0);
     r.cachedTokens += u.cache_read_input_tokens ?? 0;
     r.outputTokens += u.output_tokens;
@@ -135,9 +173,15 @@ export async function runAgent(a: AgentInput): Promise<AgentResult> {
     if (shown) a.onClear();
     const uses = reply.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
     const results = await runTools(a, uses);
+    const proposed = a.session.studio?.result;
+    if (proposed) {
+      // 提案が出たら終わり。「出しました」と言わせるためだけにもう 1 回呼ばない
+      r.text = proposed.reply;
+      return end("done");
+    }
     messages.push({ role: "assistant", content: reply.content as Anthropic.ContentBlockParam[] });
     messages.push({ role: "user", content: results });
-    bound = actualInput + u.output_tokens + bytes(results) + HIDDEN_INPUT_TOKENS;
+    bound = actualInput + u.output_tokens + tokenBound(results) + HIDDEN_INPUT_TOKENS;
   }
 }
 
@@ -147,7 +191,7 @@ async function runTools(a: AgentInput, uses: Anthropic.ToolUseBlock[]): Promise<
     const out = await runTool(a.session, u.name, u.input);
     return { type: "tool_result", tool_use_id: u.id, content: out.content, ...(out.isError ? { is_error: true } : {}) };
   };
-  const reads = new Map(await Promise.all(uses.filter((u) => !isWriteTool(u.name)).map(async (u) => [u.id, await run(u)] as const)));
+  const reads = new Map(await Promise.all(uses.filter((u) => u.name !== PROPOSE_TOOL && !isWriteTool(u.name)).map(async (u) => [u.id, await run(u)] as const)));
   const results: Anthropic.ToolResultBlockParam[] = [];
   for (const u of uses) results.push(reads.get(u.id) ?? (await run(u)));
   return results;

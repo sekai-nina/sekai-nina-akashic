@@ -1,6 +1,9 @@
 import * as z from "zod";
 import type Anthropic from "@anthropic-ai/sdk";
 import { OPS } from "@/lib/ops";
+import { EDITORIAL_RULES, TALK_RULE } from "@/lib/article-workflow/templates/shared";
+import { previousForAi, proposeTool, type StudioSession } from "./studio";
+import type { Seen } from "@/lib/ops/define";
 import type { FoundCard } from "./types";
 
 /**
@@ -10,7 +13,7 @@ import type { FoundCard } from "./types";
 export const NOT_YET: { what: string; where: string }[] = [
   { what: "記事の公開・隠す", where: "記事のページの「公開する」/「隠す」" },
   { what: "記事の push (サイトに送る)", where: "作業台の「記事」タブから push の画面 (/articles/push)" },
-  { what: "記事の本文を書く・直す", where: "その企画の作業台 (/studio) の本文と「出典・AI」" },
+  { what: "記事の本文を書く・直す", where: "その企画の作業台 (/studio)。本文を開いたところで頼めば、ここで書ける" },
   { what: "企画の削除・題名やメモの変更・共有設定", where: "企画の作業台の「素材の整理」" },
   { what: "素材の削除・題名や日付やタグの変更・機密の変更・文字起こし・OCR", where: "その素材のページ" },
   { what: "クリップの削除・企画への振り分け・メモの直し", where: "クリップの画面 (/clips)" },
@@ -48,24 +51,85 @@ ${NOT_YET.map((n) => `- ${n.what} → ${n.where}`).join("\n")}
 - 見つけたものは [[asset:ID]] と書く。動画のその場面なら [[asset:ID@秒]]、企画は [[dossier:ID]]、記事は [[article:shortId]]。画面が題名と「開く」のカードに変えるので、題名・URL・ID を文に書かない。関係の深いものから 6 つまで。印は文の途中に混ぜず、返事の最後に 1 行に 1 つずつ書く
 - 変更したときは、したことを画面が出すので、返事は 1 文でよく、入れた先や作った企画の印も要らない。できなかったことがあれば必ず書く`;
 
+/** 作業台で本文を書く・直す頼みのときに、SYSTEM_PROMPT の後ろに足す */
+export const STUDIO_PROMPT = `# いまは作業台。本文を書く・直すことができる (上の「まだできないこと」のうち、記事の本文だけは別)
+<screen> の studio に、企画の素材の一覧と、保存前の本文 (「行番号| 文」) がある。頼まれたら、自分で素材・Akashic・字幕を調べてから、propose_edits で本文への提案を出す。
+本文は人が直している途中のもの。入れるかどうかは人が 1 つずつ決めるので、返事の文に案を書かず、必ず propose_edits を使う。
+
+## 調べ方
+- まず企画の素材を read_asset で読む。足りないこと・メモにあるのに素材に無いことは、search_assets や search_captions で探す。字幕で当たったら read_captions で前後を読む
+- 読みたい素材が分かっているときは、1 回でまとめて呼ぶ (5 件くらいまで)。関係の薄い素材まで全部は読まない
+- 調べても見つからなければ、無理に埋めず、見つからなかったと reply に書く
+- 本文を書く・直す頼みでなければ、propose_edits を使わずにふつうに答える
+
+## 提案の出し方
+- 1 つの提案は段落 1 つか箇条書き 1 項目。変えなくてよい行は出さない。from〜to は変える行だけにする
+- <selected> があれば、頼みはその部分のこと
+- 走り書きのメモを整えるときは、メモの行を書き直す提案にする。メモの趣旨と順番を守り、メモに無い話題は、頼まれたときだけ別の提案で足す
+- <proposals> は前に出した案。「② を短く」のように頼まれたら、revises に番号を入れて、その案だけを出す。頼まれていない案は出し直さない。「本文に入れた」案は、いまの本文の行を直す
+- 本文が空なら、<article_rules> の形に合わせて、段落・項目ごとに分けて after: 0 で順に出す (12 個まで。多ければ 1 つに 2〜3 項目をまとめてよい)。題名・日付・タグ・関連メディアは書かない
+
+## 出典
+- 事実の文の終わりに、確かめた素材を ^[asset:ID] で付ける。動画の話は、字幕の結果にある時刻で ^[asset:ID@12:34] と付ける。使えるのは read_asset か read_captions か search_captions で中身を見た素材だけ (<opened_before> にあるものは、前に見た素材。中身が要るなら読み直す)
+- 書き直す行に元からある ^[3] は、その事実の文に付けたまま残す
+- 素材で確かめられないことは書かない。人のメモにあって確かめられないことは残し、文の終わりに「（要確認）」と付けて、check に何を確かめればよいかを書く
+- 字幕は自動で作られ、聞き違いがある。固有名詞・数・だれの発言かがあやしいときは check に書く
+
+## 文
+- 常体 (である調)。頼まれたら従う。坂井新奈は「坂井新奈」と書く
+- 装飾の言葉・評価・まとめの一言を足さない。素材にある事実だけを短く書く
+
+${EDITORIAL_RULES}
+
+${TALK_RULE}`;
+
 /** 資料の文がタグを閉じて頼みのふりをしないように */
 function safeJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, "\\u003c");
 }
 
-export function buildUserTurn(input: { text: string; screen: object; page: string; today: string; shownBefore: FoundCard[] }): string {
+export function buildUserTurn(input: {
+  text: string;
+  screen: object;
+  page: string;
+  today: string;
+  shownBefore: FoundCard[];
+  /** 本文を書く頼みのとき */
+  studio?: StudioSession | null;
+  /** 前の頼みで中身を開いた素材 */
+  openedBefore?: Seen;
+}): string {
   const parts = [`<screen>${safeJson({ today: input.today, page: input.page, ...input.screen })}</screen>`];
   if (input.shownBefore.length) {
     parts.push(`<shown_before>${safeJson(input.shownBefore.slice(0, 12).map((f) => ({ type: f.type, id: f.id, title: f.title, meta: f.meta })))}</shown_before>`);
+  }
+  if (input.studio) {
+    const { previous, rules } = input.studio;
+    const opened = [...(input.openedBefore?.opened ?? [])].slice(-30).flatMap((id) => {
+      const a = input.openedBefore!.assets.get(id);
+      return a ? [{ id, title: a.title, meta: a.meta }] : [];
+    });
+    if (opened.length) parts.push(`<opened_before>${safeJson(opened)}</opened_before>`);
+    if (previous.length) parts.push(`<proposals>${safeJson(previousForAi(previous))}</proposals>`);
+    if (rules) parts.push(`<article_rules>記事の形・文体だけ参考にする。出典の付け方・返し方は上の決まりが先\n${rules}</article_rules>`);
   }
   parts.push(`<request>${input.text.replace(/</g, "＜")}</request>`);
   return parts.join("\n");
 }
 
+/** 止まった頼みの続き。そのときから本文が変わっていれば、いまの本文を渡す */
+export function buildResumeNote(oldBody: string, screen: object, body: string): string {
+  return [
+    "(Akashic からの知らせ) 頼んだ人が「続きから」を押しました。時間は取り直したので、必要ならまだ調べられます。ここまでに分かったことを使って、propose_edits で提案を出してください",
+    ...(oldBody === body ? [] : [`本文は、その間に変わりました。行番号はこちらを使ってください。<screen>${safeJson(screen)}</screen>`]),
+  ].join("\n");
+}
+
 /** 道具の定義。順番も中身も毎回同じにする (キャッシュが効くように) */
-export function buildTools(role: string): Anthropic.Tool[] {
-  return OPS.filter((o) => o.risk !== "confirm" && o.roles.includes(role)).map((o) => {
+export function buildTools(role: string, writing = false): Anthropic.Tool[] {
+  const tools = OPS.filter((o) => o.risk !== "confirm" && o.roles.includes(role)).map((o) => {
     const { $schema: _, ...schema } = z.toJSONSchema(o.input, { io: "input" }) as Record<string, unknown>;
     return { name: o.tool, description: o.description, input_schema: schema as Anthropic.Tool.InputSchema, eager_input_streaming: true };
   });
+  return writing ? [...tools, proposeTool()] : tools;
 }

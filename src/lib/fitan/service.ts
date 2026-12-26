@@ -1,18 +1,20 @@
+import type Anthropic from "@anthropic-ai/sdk";
 import { withSession } from "@/lib/db";
 import { recordUsage } from "@/lib/costs/usage";
 import { pageTitleFor } from "@/lib/nav";
 import type { Seen } from "@/lib/ops/define";
 import { toJstDateOnly } from "@/lib/utils";
-import { runAgent, type AgentResult } from "./agent";
-import { FITAN_FEATURE, FITAN_MODEL, toAiUser, type FitanUser } from "./config";
+import { runAgent, tokenBound, type AgentResult } from "./agent";
+import { FITAN_FEATURE, TIERS, toAiUser, type FitanUser, type Tier } from "./config";
 import { RUN_LIMIT_MICRO_USD } from "./cost";
-import { allowedIntents } from "./intents";
+import { allowedIntents, intentsForWriting, isWriting } from "./intents";
 import { readBudget, settleRun } from "./ledger";
 import { callClaude, type CallModel } from "./model";
-import { buildTools, buildUserTurn, SYSTEM_PROMPT } from "./prompt";
+import { isForEditor, latestProposals } from "./proposal";
+import { buildResumeNote, buildTools, buildUserTurn, STUDIO_PROMPT, SYSTEM_PROMPT } from "./prompt";
 import { parseReply, type Ref } from "./refs";
 import { readScreen } from "./screen";
-import { finishRun, isStopRequested, saveSteps, startRun } from "./store";
+import { finishRun, isStopRequested, saveSteps, startRun, type StartedRun } from "./store";
 import type { FoundCard, StreamEvent, Viewing } from "./types";
 import { formatTime } from "@/lib/video/watch";
 
@@ -21,6 +23,10 @@ export interface AskInput {
   text: string;
   viewing: Viewing | null;
   path: string;
+  /** 時間切れで止まった頼みを、続きから */
+  resumeRunId?: string | null;
+  /** 本文を書くモデルを、比べるために軽いほうにする */
+  lightModel?: boolean;
 }
 
 /**
@@ -31,12 +37,31 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
   const aiUser = toAiUser(user);
   const screen = await readScreen(aiUser, input.viewing);
   const page = pageTitleFor(input.path, user.role).title;
-  const started = await startRun(user, { threadId: input.threadId, text: input.text, viewing: screen.label, screen: page });
-  const { threadId, runId, history } = started;
+  const started = await startRun(user, {
+    threadId: input.threadId,
+    text: input.text,
+    viewing: screen.label,
+    screen: page,
+    resumeRunId: screen.studio ? input.resumeRunId : null,
+    tier(history, resume): Tier {
+      if (resume) return resume.tier;
+      const write = input.lightModel ? "write_light" : "write";
+      return screen.studio && isWriting(input.text, previousAsk(history)) ? write : "light";
+    },
+  });
+  const { threadId, runId, history, tier, resume } = started;
+  const writing = tier !== "light";
+  const studio = writing ? screen.studio! : null;
+  if (studio) {
+    studio.nextNo = Math.max(0, ...started.proposals.flatMap((s) => s.items.map((p) => p.n))) + 1;
+    studio.previous = latestProposals(started.proposals.filter((s) => isForEditor(s, studio)));
+  }
+  const openedBefore = { ...started.seen, opened: new Set(started.seen.opened) };
   const seen = mergeInto(started.seen, screen.seen);
 
   async function run(emit: (e: StreamEvent) => void): Promise<void> {
     emit({ t: "start", threadId, runId, viewing: screen.label });
+    const startedAt = Date.now();
     const steps: string[] = [];
     const step = (label: string) => {
       if (steps.at(-1) === label) return;
@@ -46,23 +71,31 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
     };
     step(screen.label ? "見ているものを読んでいます" : "考えています");
 
-    const lastUser = history.findLast((m) => m.role === "user");
     const lastReply = history.at(-1)?.role === "assistant" ? history.at(-1)! : null;
+    const allowed = allowedIntents(input.text, previousAsk(history));
+    const messages: Anthropic.MessageParam[] = resume
+      ? withNote(resume.messages, buildResumeNote(resume.body, screen.data, studio?.body ?? ""))
+      : [
+          ...toTurns(history),
+          { role: "user", content: buildUserTurn({ text: input.text, screen: screen.data, page, today: toJstDateOnly(new Date())!, shownBefore: lastReply?.found ?? [], studio, openedBefore }) },
+        ];
     let result: AgentResult;
     try {
       result = await runAgent({
-        system: SYSTEM_PROMPT,
-        tools: buildTools(user.role),
-        messages: [
-          ...toTurns(history),
-          { role: "user", content: buildUserTurn({ text: input.text, screen: screen.data, page, today: toJstDateOnly(new Date())!, shownBefore: lastReply?.found ?? [] }) },
-        ],
+        tier,
+        system: writing ? `${SYSTEM_PROMPT}\n\n${STUDIO_PROMPT}` : SYSTEM_PROMPT,
+        tools: buildTools(user.role, writing),
+        messages,
+        // 足した知らせの分だけ増やす (前の回の実際の数に基づく)
+        ...(resume ? { bound: resume.bound + tokenBound((messages.at(-1)!.content as Anthropic.ContentBlockParam[]).at(-1)) } : {}),
         session: {
           user: aiUser,
           runId,
           seen,
-          allowed: allowedIntents(input.text, lastUser && lastReply ? { userText: lastUser.text, assistantText: lastReply.text, choices: lastReply.choices } : null),
+          allowed: studio ? intentsForWriting(input.text, allowed) : allowed,
           changed: 0,
+          studio,
+          closed: false,
           onStep: step,
           onOperation: (card) => emit({ t: "op", card }),
         },
@@ -74,30 +107,46 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
     } catch (e) {
       // ここに来るのは DB の失敗など。いくら使ったか分からないので、押さえた額を全部使ったことにする
       console.error("[fitan] run", e);
-      result = { status: "failed", text: "", error: "うまくいきませんでした。もう一度頼んでください", spentMicroUsd: RUN_LIMIT_MICRO_USD, modelCalls: 0, inputTokens: 0, cachedTokens: 0, outputTokens: 0, firstTextMs: null };
+      result = { status: "failed", text: "", error: "うまくいきませんでした。もう一度頼んでください", spentMicroUsd: RUN_LIMIT_MICRO_USD[tier], modelCalls: 0, inputTokens: 0, cachedTokens: 0, outputTokens: 0, firstTextMs: null, resume: null };
     }
 
     const reply = parseReply(result.text);
     const found = toFoundCards(reply.refs, seen);
     const text = reply.text || (result.status === "done" ? (found.length ? "見つかりました" : "") : "");
+    const proposals = studio?.result?.set ?? null;
+    const resumeNext = result.resume && studio ? { ...result.resume, tier, body: studio.body } : null;
     const budget = await withSession(user, async (tx) => {
       await settleRun(tx, runId, result.spentMicroUsd);
-      await finishRun(tx, user, { ...result, runId, threadId, text, found, choices: reply.choices, steps, seen });
+      await finishRun(tx, user, { ...result, runId, threadId, text, found, choices: reply.choices, steps, seen, proposals, resume: resumeNext });
       return readBudget(tx);
     });
-    emit({ t: "done", status: result.status, text, found, choices: reply.choices, error: result.error, budget });
+    emit({ t: "done", status: result.status, text, found, choices: reply.choices, error: result.error, budget, ...(proposals ? { proposals } : {}), ...(resumeNext ? { resumable: true } : {}) });
     if (result.modelCalls > 0) {
       await recordUsage({
-        provider: "anthropic", model: FITAN_MODEL, feature: FITAN_FEATURE,
+        provider: "anthropic", model: TIERS[tier].model, feature: FITAN_FEATURE,
         inputTokens: result.inputTokens, cachedInputTokens: result.cachedTokens, outputTokens: result.outputTokens, requests: result.modelCalls,
       }).catch((e: unknown) => console.error("[fitan] /costs に申告できませんでした", e));
     }
     console.log(
-      `[fitan] run ${runId} ${result.status} calls=${result.modelCalls} in=${result.inputTokens} cached=${result.cachedTokens} out=${result.outputTokens} usd=${(result.spentMicroUsd / 1e6).toFixed(5)} firstTextMs=${result.firstTextMs}`,
+      `[fitan] run ${runId} ${tier} ${result.status} proposals=${proposals?.items.length ?? 0} ms=${Date.now() - startedAt} calls=${result.modelCalls} in=${result.inputTokens} cached=${result.cachedTokens} out=${result.outputTokens} usd=${(result.spentMicroUsd / 1e6).toFixed(5)} firstTextMs=${result.firstTextMs}`,
     );
   }
 
   return { threadId, runId, run };
+}
+
+/** 直前の頼みと、その返事 (途中で落ちた回なら null) */
+function previousAsk(history: StartedRun["history"]) {
+  const lastUser = history.findLast((m) => m.role === "user");
+  const reply = history.at(-1);
+  return lastUser && reply?.role === "assistant" ? { userText: lastUser.text, assistantText: reply.text, choices: reply.choices } : null;
+}
+
+/** 最後の user の文の後ろに知らせを足す。前のやり取りは書き換えない (考えた分の印が使えなくなる) */
+function withNote(messages: Anthropic.MessageParam[], note: string): Anthropic.MessageParam[] {
+  const last = messages.at(-1)!;
+  const content = typeof last.content === "string" ? [{ type: "text" as const, text: last.content }] : last.content;
+  return [...messages.slice(0, -1), { role: "user", content: [...content, { type: "text", text: note }] }];
 }
 
 /** 前のやり取りを、必ず user から始まる交互の並びにする (途中で落ちた回には返事が無い) */
@@ -120,6 +169,7 @@ function mergeInto(a: Seen, b: Seen): Seen {
     // 見ているものを後ろに置く (残す数を絞るときに、新しいほうが残るように)
     for (const [id, v] of b[key] as Map<string, never>) (a[key] as Map<string, never>).set(id, v);
   }
+  for (const id of b.opened) a.opened.add(id);
   return a;
 }
 

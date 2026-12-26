@@ -2,15 +2,17 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Fragment, useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Check, Play, Undo2, X } from "lucide-react";
 import { MAX_USER_TEXT } from "@/lib/fitan/limits";
+import { circled, isForEditor, latestProposals, type Proposal } from "@/lib/fitan/proposal";
 import type { BudgetView, FoundCard, MessageView, OperationCard } from "@/lib/fitan/types";
 import { pageTitleFor } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { fitanActions, useFitan } from "./store";
 import { useElapsed, useFitanChat, type ActiveRun } from "./use-chat";
-import { viewingOf } from "./viewing";
+import { Proposals } from "./proposals";
+import { freshStudio, viewingOf } from "./viewing";
 
 /**
  * ふぃたんのペーン (docs/fitan-pane-design.md)。
@@ -209,27 +211,54 @@ function Conversation({ chat, pathname, selected, role, elapsed }: { chat: Chat;
   /** カードの「企画に入れる」で選んだ 1 件。画面で見ているものより先に使う */
   const [picked, setPicked] = useState<{ id: string; title: string } | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const { studio } = useFitan();
+  /** 本文で選んだ所を渡さない (選び直したら、また渡す) */
+  const [ignored, setIgnored] = useState<string | null>(null);
+  const selectionKey = studio?.selection ? `${studio.selection.from}-${studio.selection.to}` : null;
+  const noSelection = selectionKey !== null && ignored === selectionKey;
   const log = useRef<HTMLDivElement>(null);
   const { messages, operations, run, budget } = chat;
 
-  const now = picked ? { viewing: { kind: "asset" as const, id: picked.id }, label: `「${picked.title}」` } : viewingOf(pathname, selected);
+  const now = picked ? { viewing: { kind: "asset" as const, id: picked.id }, label: `「${picked.title}」` } : viewingOf(pathname, selected, studio && noSelection ? { ...studio, selection: null } : studio);
   const key = `${pathname}|${selected.join()}|${picked?.id ?? ""}`;
   const attached = detached !== key;
+  const writing = attached && now.viewing.kind === "studio";
   const screen = pageTitleFor(pathname, role).title;
 
   // 新しい文が来たら下へ。上を読み返している間は動かさない
   const nearBottom = useRef(true);
   useEffect(() => {
-    if (nearBottom.current) log.current?.scrollTo({ top: log.current.scrollHeight });
-  }, [messages, operations, run]);
+    const el = log.current;
+    if (!el || !nearBottom.current) return;
+    // 提案が出たら、返事の頭から読めるようにする
+    const reply = !run && el.querySelector("[data-new-proposals]");
+    if (reply) el.scrollTop += reply.getBoundingClientRect().top - el.getBoundingClientRect().top - 8;
+    else el.scrollTo({ top: el.scrollHeight });
+  }, [messages.length, operations, run]);
 
-  async function send(value: string) {
+  // この会話の案。同じ番号は、いちばん新しいものだけが生きている
+  const { all, newestRun } = useMemo(() => {
+    const sets = messages.flatMap((m) => (m.proposals ? [{ runId: m.runId, set: m.proposals }] : []));
+    return { all: latestProposals(sets.map((s) => s.set)), newestRun: new Map(sets.flatMap((s) => s.set.items.map((p) => [p.n, s.runId] as const))) };
+  }, [messages]);
+  const dossierId = studio?.dossierId;
+  const articleId = studio?.articleId ?? null;
+  const forEditor = useMemo((): Proposal[] => {
+    if (!dossierId) return [];
+    const ns = new Set(messages.flatMap((m) => (m.proposals && isForEditor(m.proposals, { dossierId, articleId }) ? m.proposals.items.map((p) => p.n) : [])));
+    return all.filter((p) => ns.has(p.n));
+  }, [messages, all, dossierId, articleId]);
+  useEffect(() => fitanActions.setProposals(forEditor), [forEditor]);
+  useEffect(() => () => fitanActions.setProposals([]), []);
+  const openProposal = writing ? forEditor.findLast((p) => p.state === "open") : undefined;
+
+  async function send(value: string, resumeRunId?: string) {
     const t = value.trim();
     if (!t || run || !chat.loaded) return;
     nearBottom.current = true;
     setText("");
     setPicked(null);
-    const ok = await chat.ask({ text: t, viewing: attached ? now.viewing : null, viewingLabel: attached ? now.label : "", screen, path: pathname });
+    const ok = await chat.ask({ text: t, viewing: attached ? freshStudio(now.viewing, studio) : null, viewingLabel: attached ? now.label : "", screen, path: pathname, resumeRunId });
     if (!ok) setText((cur) => cur || t);
   }
 
@@ -238,8 +267,9 @@ function Conversation({ chat, pathname, selected, role, elapsed }: { chat: Chat;
     setText(value);
     requestAnimationFrame(() => {
       const at = value.indexOf("「」");
+      const caret = at >= 0 ? at + 1 : value.length;
       input.current?.focus();
-      if (at >= 0) input.current?.setSelectionRange(at + 1, at + 1);
+      input.current?.setSelectionRange(caret, caret);
     });
   }
 
@@ -267,7 +297,7 @@ function Conversation({ chat, pathname, selected, role, elapsed }: { chat: Chat;
             {m.role === "user" ? (
               <UserMessage message={m} />
             ) : (
-              <>
+              <div className="space-y-3" data-new-proposals={m.proposals && i === messages.length - 1 ? "" : undefined}>
                 <Operations operations={operations.filter((o) => o.runId === m.runId)} undo={chat.undo} />
                 <Reply
                   message={m}
@@ -279,8 +309,18 @@ function Conversation({ chat, pathname, selected, role, elapsed }: { chat: Chat;
                     setDetached(null);
                     fill("これを「」の企画に入れて");
                   }}
+                  onResume={m.runId && writing ? () => void send("続きから頼む", m.runId!) : undefined}
                 />
-              </>
+                {m.proposals && m.runId && (
+                  <Proposals
+                    set={m.proposals}
+                    all={all}
+                    newest={(n) => newestRun.get(n) === m.runId}
+                    onMark={(n, state, applied) => chat.markProposal(m.runId!, n, state, applied)}
+                    onFix={(n) => fill(`${circled(n)} は`)}
+                  />
+                )}
+              </div>
             )}
           </Fragment>
         ))}
@@ -311,7 +351,7 @@ function Conversation({ chat, pathname, selected, role, elapsed }: { chat: Chat;
               <button
                 type="button"
                 aria-label="見ているものを渡さない"
-                onClick={() => (picked ? setPicked(null) : setDetached(key))}
+                onClick={() => (picked ? setPicked(null) : now.viewing.kind === "studio" && now.viewing.selection ? setIgnored(selectionKey) : setDetached(key))}
                 className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-indigo-100"
               >
                 <X size={12} />
@@ -340,7 +380,7 @@ function Conversation({ chat, pathname, selected, role, elapsed }: { chat: Chat;
             maxLength={MAX_USER_TEXT}
             disabled={exhausted}
             aria-label="ふぃたんへの頼み"
-            placeholder={exhausted ? "来月まで頼めません" : attached && now.label ? "「これ」で通じます" : "頼みたいことを書く"}
+            placeholder={exhausted ? "来月まで頼めません" : openProposal ? `例: ${circled(openProposal.n)} はもっと短く` : writing ? "例: ほかにも言ってた？ 足して書いて" : attached && now.label ? "「これ」で通じます" : "頼みたいことを書く"}
             className="max-h-40 min-h-14 flex-1 resize-none rounded-lg border border-slate-300 px-3 py-2 text-base leading-snug focus:border-indigo-500 focus:outline-none disabled:bg-slate-50 md:text-sm"
           />
           <button
@@ -376,6 +416,13 @@ function Ideas({ now, attached, onSend, onFill }: { now: { viewing: { kind: stri
             { label: "これをクリップする", text: "これをクリップして" },
             { label: "これを企画に入れる", text: "これを「」の企画に入れて", fill: true },
           ]
+        : kind === "studio"
+          ? [
+              { label: "この企画の素材で書く", text: "この企画の素材で本文を書いて" },
+              { label: "ほかにも言っていないか探して足す", text: "この話、ほかにも言ってた？ 足して書いて" },
+              { label: "走り書きを整える", text: "本文のメモを整えて。足りない所は調べて" },
+              { label: "選んだ所を短くする", text: "選んだ所を短くして" },
+            ]
         : kind === "dossier"
           ? [
               { label: "この企画に合う素材を探す", text: "この企画に合いそうで、まだ入っていない素材を探して" },
@@ -387,7 +434,11 @@ function Ideas({ now, attached, onSend, onFill }: { now: { viewing: { kind: stri
             ];
   return (
     <div className="space-y-2 pt-2">
-      <p className="text-slate-600">探す・企画に入れる・クリップするを頼めます。変えたことは「元に戻す」で戻せます。</p>
+      <p className="text-slate-600">
+        {kind === "studio"
+          ? "素材を調べて、本文への提案を出します。入れるかは 1 つずつ選べます。保存はしません。"
+          : "探す・企画に入れる・クリップするを頼めます。変えたことは「元に戻す」で戻せます。"}
+      </p>
       <div className="flex flex-col items-start gap-2">
         {ideas.map((i) => (
           <button
@@ -413,7 +464,7 @@ function UserMessage({ message }: { message: MessageView }) {
   );
 }
 
-function Reply({ message, error, last, onChoice, onAdd }: { message: MessageView; error?: string; last: boolean; onChoice: (t: string) => void; onAdd: (c: FoundCard) => void }) {
+function Reply({ message, error, last, onChoice, onAdd, onResume }: { message: MessageView; error?: string; last: boolean; onChoice: (t: string) => void; onAdd: (c: FoundCard) => void; onResume?: () => void }) {
   return (
     <div className="space-y-2">
       {message.text && <p className="whitespace-pre-wrap break-words">{message.text}</p>}
@@ -444,6 +495,11 @@ function Reply({ message, error, last, onChoice, onAdd }: { message: MessageView
         </ul>
       )}
       {error && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">{error}</p>}
+      {last && message.resumable && onResume && (
+        <button type="button" onClick={onResume} className="min-h-10 rounded-lg bg-indigo-600 px-4 text-xs font-bold text-white hover:bg-indigo-700">
+          続きから頼む
+        </button>
+      )}
       {last && !!message.choices?.length && (
         <div className="flex flex-col items-start gap-2">
           {message.choices.map((c) => (

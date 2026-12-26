@@ -17,3 +17,22 @@
     bottom: calc(4.25rem + env(safe-area-inset-bottom));
   }
 }
+
+/*
+ * ふぃたんのペーンを開いて、本文と右の欄が横に並ばない幅になったとき (PC)。
+ * 右の欄を本文の下に積まず、「編集 | プレビュー | 出典・設定」のタブで切り替える
+ */
+.studio-side-tab {
+  display: none;
+}
+@media (min-width: 768px) {
+  @container (max-width: 47.99rem) {
+    html[data-fitan-open] .studio-side-tab {
+      display: inline-flex;
+    }
+    html[data-fitan-open] .studio-editor:not([data-side-tab]) .studio-side,
+    html[data-fitan-open] .studio-editor[data-side-tab] .studio-text {
+      display: none;
+    }
+  }
+}

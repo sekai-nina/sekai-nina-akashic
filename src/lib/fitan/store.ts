@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
+import type Anthropic from "@anthropic-ai/sdk";
 import type { Prisma } from "@prisma/client";
 import { prismaInternal, withSession, type TransactionClient } from "@/lib/db";
 import { emptySeen, OpError, type Seen } from "@/lib/ops/define";
 import { findOp } from "@/lib/ops";
-import { FITAN_MODEL, RUN_LEASE_MS, THREAD_KEEP_DAYS, UNDO_DAYS, toAiUser, type FitanUser } from "./config";
+import { TIERS, RUN_LEASE_MS, THREAD_KEEP_DAYS, UNDO_DAYS, toAiUser, type FitanUser, type Tier } from "./config";
 import { readBudget, reserveRun } from "./ledger";
+import type { ProposalSet, ProposalState } from "./proposal";
 import type { FoundCard, MessageView, OperationCard, RunStatus, RunView, ThreadView } from "./types";
 
 /**
@@ -24,6 +26,19 @@ interface MessageData {
   screen?: string;
   found?: FoundCard[];
   choices?: string[];
+  proposals?: ProposalSet;
+  resumable?: boolean;
+}
+
+/** 時間切れで止まった頼みの続き。使ったら消す */
+export interface Resume {
+  tier: Tier;
+  /** AI とのやり取りをそのまま持つ (考えた分の印は、書き換えると使えなくなる) */
+  messages: Anthropic.MessageParam[];
+  /** 次に送る文のトークン数の上限 */
+  bound: number;
+  /** AI が見ている本文 */
+  body: string;
 }
 
 export type SeenJson = {
@@ -31,6 +46,8 @@ export type SeenJson = {
   dossiers?: [string, string][];
   articles?: [string, string][];
   moments?: [string, [number, string][]][];
+  opened?: string[];
+  resume?: Resume;
 };
 
 const SEEN_KEEP = 200;
@@ -41,6 +58,7 @@ export function seenToJson(seen: Seen): SeenJson {
     dossiers: [...seen.dossiers].slice(-SEEN_KEEP).map(([id, d]) => [id, d.title]),
     articles: [...seen.articles].slice(-SEEN_KEEP).map(([id, a]) => [id, a.title]),
     moments: [...seen.moments].slice(-SEEN_KEEP).map(([id, m]) => [id, [...m]]),
+    opened: [...seen.opened].slice(-SEEN_KEEP),
   };
 }
 
@@ -51,6 +69,7 @@ function mergeSeen(rows: SeenJson[]): Seen {
     for (const [id, title] of j.dossiers ?? []) seen.dossiers.set(id, { title });
     for (const [id, title] of j.articles ?? []) seen.articles.set(id, { title });
     for (const [id, m] of j.moments ?? []) seen.moments.set(id, new Map(m));
+    for (const id of j.opened ?? []) seen.opened.add(id);
   }
   return seen;
 }
@@ -58,28 +77,56 @@ function mergeSeen(rows: SeenJson[]): Seen {
 export interface StartedRun {
   threadId: string;
   runId: string;
+  tier: Tier;
   seen: Seen;
   history: { role: "user" | "assistant"; text: string; found: FoundCard[]; choices: string[] }[];
+  /** この会話で出した案 (古い順) */
+  proposals: ProposalSet[];
+  resume: Resume | null;
+}
+
+export interface StartInput {
+  threadId: string | null;
+  text: string;
+  viewing: string;
+  screen: string;
+  /** この頼みに使うモデルと上限。前のやり取りを見て決める */
+  tier(history: StartedRun["history"], resume: Resume | null): Tier;
+  /** 続きから頼む回 */
+  resumeRunId?: string | null;
 }
 
 /** 上限を確かめて 1 回分を押さえ、会話と頼みを記録する。始められなければ FitanBusyError */
-export async function startRun(user: FitanUser, input: { threadId: string | null; text: string; viewing: string; screen: string }): Promise<StartedRun> {
+export async function startRun(user: FitanUser, input: StartInput): Promise<StartedRun> {
   const runId = randomUUID();
   const classification = toAiUser(user).clearance;
   return withSession(user, async (tx) => {
-    await reserveRun(tx, { runId, userId: user.id });
     await closeCrashedRuns(tx, user.id);
     const existing = input.threadId ? await tx.fitanThread.findFirst({ where: { id: input.threadId, ownerId: user.id }, select: { id: true } }) : null;
     const threadId = existing
       ? (await tx.fitanThread.update({ where: { id: existing.id }, data: { updatedAt: new Date() }, select: { id: true } })).id
       : (await tx.fitanThread.create({ data: { ownerId: user.id, classification }, select: { id: true } })).id;
-    const [messages, runs] = existing
+    const [messages, runs, replies] = existing
       ? await Promise.all([
           tx.fitanMessage.findMany({ where: { threadId }, orderBy: { createdAt: "desc" }, take: MESSAGES_FOR_AI, select: { role: true, text: true, data: true } }),
-          tx.fitanRun.findMany({ where: { threadId }, orderBy: { createdAt: "desc" }, take: 5, select: { seen: true } }),
+          tx.fitanRun.findMany({ where: { threadId }, orderBy: { createdAt: "desc" }, take: 8, select: { id: true, seen: true } }),
+          tx.fitanMessage.findMany({ where: { threadId, role: "assistant" }, orderBy: { createdAt: "desc" }, take: MESSAGES_SHOWN, select: { data: true } }),
         ])
-      : [[], []];
-    await tx.fitanRun.create({ data: { id: runId, threadId, ownerId: user.id, classification, model: FITAN_MODEL } });
+      : [[], [], []];
+    const history = messages.reverse().map((m) => {
+      const data = m.data as MessageData;
+      return { role: m.role === "assistant" ? ("assistant" as const) : ("user" as const), text: m.text, found: data.found ?? [], choices: data.choices ?? [] };
+    });
+    const resume = (input.resumeRunId && (runs.find((r) => r.id === input.resumeRunId)?.seen as SeenJson | undefined)?.resume) || null;
+    // 続きは 1 回だけ使える。別の頼みをしたら要らなくなる
+    for (const r of runs) {
+      const { resume: old, ...rest } = r.seen as SeenJson;
+      if (old) await tx.fitanRun.update({ where: { id: r.id }, data: { seen: rest as Prisma.InputJsonValue } });
+    }
+    const tier = input.tier(history, resume);
+    // 断られたら、このトランザクションごと無かったことになる
+    await reserveRun(tx, { runId, userId: user.id, tier });
+    await tx.fitanRun.create({ data: { id: runId, threadId, ownerId: user.id, classification, model: TIERS[tier].model } });
     await tx.fitanMessage.create({
       data: { threadId, ownerId: user.id, classification, runId, role: "user", text: input.text, data: { viewing: input.viewing, screen: input.screen } },
     });
@@ -87,10 +134,10 @@ export async function startRun(user: FitanUser, input: { threadId: string | null
       threadId,
       runId,
       seen: mergeSeen(runs.reverse().map((r) => r.seen as SeenJson)),
-      history: messages.reverse().map((m) => {
-        const data = m.data as MessageData;
-        return { role: m.role === "assistant" ? ("assistant" as const) : ("user" as const), text: m.text, found: data.found ?? [], choices: data.choices ?? [] };
-      }),
+      tier,
+      history,
+      proposals: replies.reverse().flatMap((m) => (m.data as MessageData).proposals ?? []),
+      resume,
     };
   });
 }
@@ -127,6 +174,8 @@ export interface FinishInput {
   error: string | null;
   steps: string[];
   seen: Seen;
+  proposals: ProposalSet | null;
+  resume: Resume | null;
   firstTextMs: number | null;
   modelCalls: number;
   inputTokens: number;
@@ -139,15 +188,33 @@ export async function finishRun(tx: TransactionClient, user: FitanUser, r: Finis
   await tx.fitanRun.update({
     where: { id: r.runId },
     data: {
-      status: r.status, error: r.error, steps: r.steps, seen: seenToJson(r.seen) as Prisma.InputJsonValue, finishedAt: new Date(),
+      status: r.status, error: r.error, steps: r.steps, seen: { ...seenToJson(r.seen), ...(r.resume ? { resume: r.resume } : {}) } as unknown as Prisma.InputJsonValue, finishedAt: new Date(),
       firstTextMs: r.firstTextMs, modelCalls: r.modelCalls, inputTokens: r.inputTokens, cachedTokens: r.cachedTokens, outputTokens: r.outputTokens,
     },
   });
   await tx.fitanMessage.create({
     data: {
       threadId: r.threadId, ownerId: user.id, classification: toAiUser(user).clearance, runId: r.runId, role: "assistant", text: r.text,
-      data: { found: r.found, choices: r.choices } as unknown as Prisma.InputJsonValue,
+      data: { found: r.found, choices: r.choices, ...(r.proposals ? { proposals: r.proposals } : {}), ...(r.resume ? { resumable: true } : {}) } as unknown as Prisma.InputJsonValue,
     },
+  });
+}
+
+/** 案を入れた・入れない・戻した、を覚える。直せるのは本人の会話だけ。本文には触らない */
+export async function saveProposalState(user: FitanUser, input: { runId: string; n: number; state: ProposalState; applied: string | null }): Promise<boolean> {
+  return withSession(user, async (tx) => {
+    const m = await tx.fitanMessage.findFirst({ where: { runId: input.runId, ownerId: user.id, role: "assistant" }, select: { id: true } });
+    if (!m) return false;
+    // 続けて押したときに、前の印を消さないよう行を握ってから読む
+    await tx.$queryRaw`SELECT id FROM "FitanMessage" WHERE id = ${m.id} FOR UPDATE`;
+    const data = (await tx.fitanMessage.findUniqueOrThrow({ where: { id: m.id }, select: { data: true } })).data as MessageData;
+    const p = data.proposals?.items.find((x) => x.n === input.n);
+    if (!p) return false;
+    p.state = input.state;
+    if (input.state === "inserted" && input.applied) p.applied = input.applied;
+    else delete p.applied;
+    await tx.fitanMessage.update({ where: { id: m.id }, data: { data: data as unknown as Prisma.InputJsonValue } });
+    return true;
   });
 }
 

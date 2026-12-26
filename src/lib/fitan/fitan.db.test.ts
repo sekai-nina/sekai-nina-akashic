@@ -24,6 +24,8 @@ const OWNER = { id: "owner", role: "admin", clearance: "restricted" };
 const MEMBER = { id: "member", role: "member", clearance: "internal" };
 const VIEWER = { id: "viewer", role: "viewer", clearance: "internal" };
 
+const LIGHT = RUN_LIMIT_MICRO_USD.light;
+
 type Use = [tool: string, input: object];
 const usage = { input_tokens: 1_000, output_tokens: 100 };
 const say = (text: string): ModelReply => ({ content: [{ type: "text", text, citations: null }], stopReason: "end_turn", usage });
@@ -318,18 +320,18 @@ describe.skipIf(!ADMIN_URL)("ふぃたんのペーン (ローカル DB)", () => 
   // ------------------------------------------------------------
   describe("費用の上限", () => {
     const people = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, role: "admin", clearance: "internal" }));
-    const start = (u: typeof OWNER) => store.startRun(u, { threadId: null, text: "x", viewing: "", screen: "" });
+    const start = (u: typeof OWNER) => store.startRun(u, { threadId: null, text: "x", viewing: "", screen: "", tier: () => "light" });
 
     it("同時に頼まれても、押さえた合計は上限を超えない", async () => {
       const users = people(12);
       await db.user.createMany({ data: users.map((u) => ({ id: u.id, email: `${u.id}@example.com`, name: u.id, passwordHash: "" })) });
       // 2 回分しか残っていない
-      process.env.FITAN_MONTHLY_LIMIT_USD = String((RUN_LIMIT_MICRO_USD * 2 + 5) / 1_000_000);
+      process.env.FITAN_MONTHLY_LIMIT_USD = String((LIGHT * 2 + 5) / 1_000_000);
       const r = await Promise.allSettled(users.map(start));
       expect(r.filter((x) => x.status === "fulfilled")).toHaveLength(2);
       expect(r.flatMap((x) => (x.status === "rejected" ? [x.reason.code] : [])).every((c) => c === "budget")).toBe(true);
       const sum = await db.fitanLedger.aggregate({ _sum: { reservedMicroUsd: true } });
-      expect(sum._sum.reservedMicroUsd).toBe(RUN_LIMIT_MICRO_USD * 2);
+      expect(sum._sum.reservedMicroUsd).toBe(LIGHT * 2);
       expect(await db.fitanRun.count(), "断った回は何も残らない").toBe(2);
     });
 
@@ -343,7 +345,7 @@ describe.skipIf(!ADMIN_URL)("ふぃたんのペーン (ローカル DB)", () => 
     });
 
     it("途中で落ちた回は、時間が過ぎて次を始められても、押さえた額を使ったものとして数え続ける", async () => {
-      process.env.FITAN_MONTHLY_LIMIT_USD = String((RUN_LIMIT_MICRO_USD * 1.5) / 1_000_000);
+      process.env.FITAN_MONTHLY_LIMIT_USD = String((LIGHT * 1.5) / 1_000_000);
       const crashed = await start(OWNER);
       await db.fitanLedger.updateMany({ data: { leaseUntil: new Date(Date.now() - 1_000) } });
       await db.fitanRun.updateMany({ data: { createdAt: new Date(Date.now() - 3_600_000) } });
@@ -366,7 +368,7 @@ describe.skipIf(!ADMIN_URL)("ふぃたんのペーン (ローカル DB)", () => 
       const cut = await askWith(OWNER, "x", [new model.ModelCallError("切れました", true, false)]);
       const spent = async (runId: string) => (await db.fitanLedger.findUniqueOrThrow({ where: { runId } })).spentMicroUsd;
       expect(cut.done).toMatchObject({ status: "failed", error: "切れました" });
-      expect(await spent(cut.runId)).toBeGreaterThan(worstCallCostMicroUsd(0));
+      expect(await spent(cut.runId)).toBeGreaterThan(worstCallCostMicroUsd("light", 0));
       const busy = new model.ModelCallError("混み合っています", false, true);
       const once = await askWith(OWNER, "x", [busy, say("答え")]);
       expect([once.done.status, await spent(once.runId)]).toEqual(["done", 150]);
@@ -379,7 +381,7 @@ describe.skipIf(!ADMIN_URL)("ふぃたんのペーン (ローカル DB)", () => 
       expect(r.done.status).toBe("failed");
       const run = await db.fitanRun.findUniqueOrThrow({ where: { id: r.runId } });
       expect(run.modelCalls).toBe(8);
-      expect((await db.fitanLedger.findUniqueOrThrow({ where: { runId: r.runId } })).spentMicroUsd).toBeLessThanOrEqual(RUN_LIMIT_MICRO_USD);
+      expect((await db.fitanLedger.findUniqueOrThrow({ where: { runId: r.runId } })).spentMicroUsd).toBeLessThanOrEqual(LIGHT);
     });
   });
 

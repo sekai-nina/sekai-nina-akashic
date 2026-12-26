@@ -3,7 +3,7 @@ import * as z from "zod";
 import { invalidateDossiers } from "@/lib/cache";
 import { deny, requireFitanUser } from "@/lib/fitan/http";
 import { FitanBusyError } from "@/lib/fitan/ledger";
-import { MAX_SELECTED, MAX_USER_TEXT } from "@/lib/fitan/limits";
+import { MAX_BODY_CHARS, MAX_SELECTED, MAX_USER_TEXT } from "@/lib/fitan/limits";
 import { ask } from "@/lib/fitan/service";
 import type { StreamEvent } from "@/lib/fitan/types";
 
@@ -22,8 +22,18 @@ const Body = z.object({
       z.object({ kind: z.literal("article"), id: ID }),
       z.object({ kind: z.literal("entity"), id: ID }),
       z.object({ kind: z.literal("page"), path: z.string().max(300) }),
+      z.object({
+        kind: z.literal("studio"),
+        dossierId: ID,
+        articleId: ID.nullable(),
+        body: z.string().max(MAX_BODY_CHARS),
+        selection: z.object({ from: z.number().int().min(0), to: z.number().int().min(0) }).nullable(),
+        citations: z.array(z.object({ no: z.number().int().min(1).max(10_000), assetId: ID.nullable() })).max(500),
+      }),
     ])
     .nullable(),
+  resumeRunId: ID.nullish(),
+  lightModel: z.boolean().optional(),
 });
 
 /**
@@ -40,7 +50,7 @@ export async function POST(request: Request) {
   try {
     job = await ask(user, body.data);
   } catch (e) {
-    if (e instanceof FitanBusyError) return deny(e.code === "budget" ? 402 : 429, { code: e.code, error: e.message });
+    if (e instanceof FitanBusyError) return deny(e.code.startsWith("budget") ? 402 : 429, { code: e.code, error: e.message });
     throw e;
   }
 

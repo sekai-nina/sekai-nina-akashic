@@ -23,8 +23,10 @@ export interface Seen {
   assets: Map<string, { title: string; meta: string }>;
   dossiers: Map<string, { title: string }>;
   articles: Map<string, { title: string }>;
-  /** 字幕で当たった場所。assetId → 秒 → 再生 URL */
+  /** 字幕にある時刻のうち、見せたもの。assetId → 秒 → 再生 URL */
   moments: Map<string, Map<number, string>>;
+  /** 中身 (本文・字幕) まで開いたもの。**本文の提案の出典にできるのはここにあるものだけ** */
+  opened: Set<string>;
 }
 
 export interface OpContext {
@@ -58,8 +60,8 @@ interface OpBase<S extends z.ZodType> {
   description: string;
   roles: readonly string[];
   input: S;
-  /** 途中経過に出す文 */
-  step: string;
+  /** 途中経過に出す文。何を探しているかまで出す */
+  step: string | ((input: z.output<S>) => string);
 }
 
 export interface ReadOp<S extends z.ZodType = z.ZodType> extends OpBase<S> {
@@ -93,7 +95,7 @@ export function defineOp(op: unknown): unknown {
 }
 
 export function emptySeen(): Seen {
-  return { assets: new Map(), dossiers: new Map(), articles: new Map(), moments: new Map() };
+  return { assets: new Map(), dossiers: new Map(), articles: new Map(), moments: new Map(), opened: new Set() };
 }
 
 export const ID = z.string().min(1).max(64);

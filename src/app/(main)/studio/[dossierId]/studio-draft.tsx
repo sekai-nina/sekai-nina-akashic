@@ -17,6 +17,8 @@ import { formatFootnoteTime, footnoteTimesInBody } from "@/lib/articles/footnote
 import { cn } from "@/lib/utils";
 import { TalkBlockedDraft } from "@/components/talk-copy";
 import type { TalkCopy } from "@/lib/article-workflow/talk-copy";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useFitanStudio } from "@/components/fitan/use-fitan-studio";
 import { useStudio } from "../studio-context";
 import { AiAssistPanel, type AssistAdapter } from "./ai-assist";
 import { studioAssistAction } from "./actions";
@@ -121,6 +123,8 @@ export function StudioDraft({
     setSavedState(value);
   }, []);
   const [reviewed, setReviewed] = useState(false);
+  /** ペーンを開いて狭くなったとき、本文の列に右の欄を出しているか */
+  const [sideTab, setSideTab] = useState(false);
   /** トークの文の写しが残って使わなかった AI の下書き (端末には控えない) */
   const [blocked, setBlocked] = useState<{ body: string; copies: TalkCopy[] } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -326,11 +330,14 @@ export function StudioDraft({
   const assistAdapter: AssistAdapter = {
     getSelection: () => editorRef.current?.getSelection() ?? { from: 0, to: 0, text: "" },
     getBody: () => savedRef.current?.body ?? "",
-    replace: (from, to, text) => {
+    replace: (from, to, text, opts) => {
       if (!editorRef.current) return false;
-      editorRef.current.replaceRange(from, to, text);
+      setSideTab(false);
+      editorRef.current.replaceRange(from, to, text, opts);
+      if (opts?.quiet) studio?.showPane("body");
       return true;
     },
+    mark: (marks) => editorRef.current?.setMarks(marks),
     citations: () => [
       ...sources.map((s) => ({ no: s.sourceNo, assetId: s.assetId })),
       ...(savedRef.current?.extras ?? []).map((e) => ({ no: e.no, assetId: e.assetId })),
@@ -350,6 +357,8 @@ export function StudioDraft({
     },
   };
 
+  useFitanStudio({ dossierId, articleId: null, adapter: assistAdapter, body, busy: pending || !saved });
+
   const saveButton = (
     <button
       type="button"
@@ -363,8 +372,9 @@ export function StudioDraft({
 
   return (
     <div
+      data-side-tab={sideTab ? "" : undefined}
       className={cn(
-        "grid grid-cols-1 items-start gap-6",
+        "studio-editor grid grid-cols-1 items-start gap-6",
         side && "@[48rem]:grid-cols-[minmax(0,1fr)_var(--studio-side,320px)]"
       )}
     >
@@ -376,6 +386,22 @@ export function StudioDraft({
           </p>
           {saveButton}
         </div>
+        {side && (
+          // ペーンを開いて狭くなった作業台だけに出る (studio.css)
+          <div className="studio-side-tab">
+            <Tabs value={sideTab ? "side" : "edit"} onValueChange={(v) => setSideTab(v === "side")}>
+              <TabsList className="h-8">
+                <TabsTrigger type="button" value="edit" className="py-1 text-xs">
+                  編集
+                </TabsTrigger>
+                <TabsTrigger type="button" value="side" className="py-1 text-xs">
+                  出典・設定
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
+        )}
+        <div className="studio-text space-y-3">
         {msg && (
           <p role="status" className="text-xs text-slate-600">
             {msg}
@@ -537,6 +563,7 @@ export function StudioDraft({
             </div>
           </>
         )}
+        </div>
       </div>
       {side && <aside className="studio-side min-w-0 space-y-4">{side}</aside>}
     </div>
