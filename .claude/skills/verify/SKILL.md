@@ -1,0 +1,128 @@
+---
+name: verify
+description: 画面の動作確認の手順。使い捨てのローカル DB と見本データでアプリを立ち上げ、ログインし、PC とスマホ幅の画像を撮って見て、片付けるまで。本番には触らない。「画面を確認して」「動かして見せて」「スクショ撮って」のとき、UI に届く変更を PR に出す前に使う。
+---
+
+# Verify
+
+変えた画面を、自分で開いて、撮って、見る。本番の DB にも、外のサービスにもつながらない。
+
+## 1. 立ち上げる (約 10 秒)
+
+```bash
+pnpm install && pnpm db:generate          # この worktree で初めてのとき・schema を変えたとき
+node .claude/skills/verify/verify.mjs up
+```
+
+1 行目は、迷ったら実行してよい (済んでいれば数秒。「Ignored build scripts」の警告は無視)。
+
+最後に、画面の URL・DB・ログ・画像の置き場所が出る。あとから見るには `status`。ポートは空いている所を自動で選ぶので、ほかの作業とぶつからない。コードを直すと、立てたまま画面に反映される。
+
+`pnpm dev` は使わない。`.env` は本番の DB を指していて、画面での保存が本番に書かれる。
+
+`up` がすること:
+
+- `postgres:17-alpine` を 1 つ立て、本番と同じ表と RLS (`src/test/rls-db.ts`) と見本データを入れる
+- `.env` の仲間と `.env.example` に名前のある変数を全部空にして、ローカルの値だけで `next dev` を動かす
+- ログイン・Claude・GitHub は偽物が答える (`fake.mjs`)。外への通信は止め、`next.log` に「外への通信を止めた」と出す (`registry.npmjs.org` は Next 自身の通信なので無視)
+
+つながっている先は `status` の「DB 127.0.0.1」と「ユーザー: 見本 …」で分かる。画面では、左下の名前が「見本 admin」。
+
+## 2. 撮る
+
+```bash
+node .claude/skills/verify/verify.mjs shot '/search?q=見本' /studio/kikaku_item /gallery
+node .claude/skills/verify/verify.mjs shot --as viewer --only pc /gallery /studio/kikaku_none
+```
+
+ログインは自動。PC (1440×900) とスマホ幅 (390×844) を撮り、1 枚ずつ結果を出す。初めて開く画面は組み立てに数秒かかる。
+
+- `○` でも、**画像を必ず開いて見る**。`△` は、画面のエラー・失敗した通信・見つからない画面・横のはみ出しの理由が付く。権限で別の画面へ移るのが正しいこともあるので、3 章の表と照らす
+- `--as` は `admin` (既定・restricted) / `member` (internal) / `viewer` (public)。権限や機密に関わる変更は、3 人とも見る
+- 撮るのは見えている範囲だけ。下のほうは、次の操作のスクリプトでスクロールして撮る
+
+### 押す・書くところまで見るとき
+
+スクリプトを `status` に出る置き場所 (リポジトリの外) に書き、**別のコマンドで、実際のパスを書いて**動かす。
+
+```js
+// /tmp/akashic-verify/<ID>/try.mjs
+import { open } from "<この worktree の絶対パス>/.claude/skills/verify/browser.mjs";
+const { page, errors, shoot, ask, browser } = await open({ size: "pc", as: "admin" });
+try {
+  await page.goto("/articles/kiji");
+  await ask("この記事を公開して"); // ふぃたんのペーンに頼み、返事が終わるまで待つ
+  console.log(await shoot("publish-card"), errors);
+} finally {
+  await browser.close();
+}
+```
+
+`page` は Playwright の Page。作業台と記事の本文の欄は textarea ではないので、`page.getByRole("textbox", { name: "本文", exact: true })` で探し、`page.keyboard.type()` で打つ。箇条書きの行末で改行すると、次の行の `- ` は自動で入る。
+
+## 3. 見る
+
+どの画面でも: 変えたはずのことが出ているか、文字の折り返し・見切れ・重なり、空の表示や読み込み中のままになっていないか。
+
+| 画面 | パス | 見る点 |
+|---|---|---|
+| 検索 | `/search?q=見本` | admin は 18 件。member には「見本の機密の写真」が出ない |
+| 作業台の一覧 | `/studio` | 企画のカード、上のタブ |
+| 作業台 (記事の前) | `/studio/kikaku_<種類>`。種類は `item` `outing` `quote_blog` `quote_situational` `attribute` `meetgreet` `live` | 種類ごとの案内の行と、灰色の行の値。案内の文が本文に入らない。書くと行が消える (章は `## 見出し` だけで、冒頭と箇条書きは出典 `^[1]` も付けて)。スマホは下のタブ 3 つ |
+| 作業台 (記事あり) | `/studio/kikaku_kiji` | 本文・出典・「公開する」の帯 |
+| 企画の素材の整理 | `/studio/kikaku_outing/materials` | 素材 3 つと場所の候補。企画を新しく作るのは `/dossiers/new` |
+| 記事 | `/articles` `/articles/kiji` | 非公開・未 push の印、出典の番号 |
+| push | `/articles/push` | 送れる 1・非公開 2 (うち未確認 1 は選べない)・衝突 1。admin だけ (ほかの人は `/articles` へ移る) |
+| 辞典 | `/dictionary` `/dictionary/word1` | 候補 1、項目 2 |
+| ギャラリー | `/gallery` | 見本の番号の付いた画像。admin は 14 枚。member には 99 番が出ない |
+| ふぃたんのペーン | どの画面でも `ask()` (admin だけに出る) | 下の表 |
+
+見本データの中身は `seed.ts`。足りない状態は、`seed.ts` に足して `down` → `up`。データの作り直しも同じ。
+
+### ふぃたんのペーン (費用 0 円)
+
+偽の AI が台本どおりに答える。道具・権限・検査・カードは本物のコードが動く。
+
+| 頼む文 | 画面 | 出るもの |
+|---|---|---|
+| 見本の写真を探して | どこでも | 素材のカード 3 枚 |
+| この素材で、この形に書いて | `/studio/kikaku_item` | 本文への提案 2 つ。② は「要確認」 |
+| この記事を公開して | `/articles/kiji` | 公開の確認カード |
+| この記事をサイトから隠して | `/articles/kokoa` | 隠す確認カード |
+| 「ぽわんぽわん」を辞典に入れて | `/dictionary` | 済んだ印と「元に戻す」 |
+
+- **確認カードは、出る所まで。** 「公開して push する」や push 画面の実行ボタンは押さない (偽の GitHub は書き込みを断る)。見てよいのは「やめる」まで
+- ほかの頼み方を試すなら `fake.mjs` の `reply()` に足す。AI の返事の良し悪しは、偽物では分からない
+- 本物の AI は、探す頼みが 1 回 $0.001 前後、本文を書く頼みが 1 回 $0.05 前後 (上限 $0.60)。実測は `docs/fitan-pane-design.md`。本物で試すのは、オーナーの了承を得てから
+- ペーン以外の AI (スケッチ・文字起こし・OCR・今日の発見の下書きなど) は、エラーの表示までしか見られない
+
+## 4. 片付ける
+
+```bash
+node .claude/skills/verify/verify.mjs down
+```
+
+サーバー・DB・見本データ・画面のデータのキャッシュを消す (`.next` の組み立て結果は残る)。`status` が「動いていない」なら完了。撮影のブラウザーは毎回自分で閉じる。画像とログは `/tmp/akashic-verify/<ID>/` に残るので、要るものだけ PR に使う。worktree を消すときは、その前に `down`。**止めるのは `down` だけで行う** (`pkill` や `docker` の一括削除は、ほかの作業を巻き込む)。
+
+`pnpm typecheck` は `down` のあとに回す (dev が作る型で落ちることがある)。
+
+## 本番を見るとき (読むだけ)
+
+見本データで足りないときだけ。`https://akashic.sekai-nina.com` を、オーナーがログイン済みの Chrome で開く。**本番かどうかはアドレスで見分ける** (手元は `localhost`)。
+
+- してよいのは、開く・検索する・タブを切り替える・撮るだけ。保存・公開・push・告知・確認・タグ付け・ふぃたんへの頼みは、どれも本番に書かれるか費用がかかるので押さない
+- ログインが切れていたら、自分で通さずオーナーに頼む
+- 実データの画像は PR に貼らない (リポジトリは公開で、素材には機密がある)
+- 手元のサーバーを本番の DB につながない。CLI から本番を読むときの決まりは CLAUDE.md の「最重要」
+
+## つまずきやすい所
+
+- **`node …/try.mjs` がフックに止められる** (「スクリプトが無い・読めない」): ファイルを作るコマンドと動かすコマンドを分け、パスに変数を使わず、`cd` も並べない。`AKASHIC_GUARD_REVIEWED=1` は付けない
+- **`up` が「この worktree で別の next が動いている」で止まる**: 1 つの worktree で `next dev` は 1 つだけ。自分が始めたものなら止める。分からなければ止めずに聞く
+- **直したのに古い表示のまま**: 件数や一覧は数分キャッシュされる。DB を直接書き換えたときは `down` → `up`
+- **スマホ幅で要素が見つからない**: PC 用とスマホ用の両方が DOM にあることが多い。`.filter({ visible: true })` で絞る
+- **`△` に見覚えのないエラーが出る**: 自分の変更のせいか、`git stash` は使わず (ほかの worktree と共有)、`next.log` と差分で確かめる
+
+## この手順では確かめられないもの
+
+動画の再生と切り抜き (非公開 R2)、Google Drive の画像、地図のタイルとピン、本物の検索の当たり方と速さ (PGroonga の代わりに「語を含むか」だけを見ている)、Discord でのログインと MFA、cron、実際の push・告知ツイート。
