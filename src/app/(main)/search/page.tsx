@@ -6,6 +6,7 @@ import { getCachedEntityList } from "@/lib/cache";
 import { listDossierMembershipForAssets, listEditableDossiers, type AssetDossierMembership } from "@/lib/domain/dossiers";
 import { isNinaAppearance } from "@/lib/nina";
 import { AddToDossier } from "@/components/add-to-dossier";
+import { FitanPick } from "@/components/fitan/pick";
 import { SendToStudio } from "@/components/send-to-studio";
 import { ASSET_KIND_LABELS, formatDate } from "@/lib/utils";
 import { SearchForm } from "./search-form";
@@ -318,6 +319,7 @@ async function SearchResults({
                   </div>
                 </div>
               </Link>
+              <FitanPick id={item.assetId} title={item.assetTitle} className="absolute left-0 top-0" />
               {editableDossiers.length > 0 && (
                 // ホバーで出すのはマウスのある端末だけ。スマホはホバーが無いので常に出す
                 <div className="absolute top-1.5 right-1.5 flex items-center gap-1 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100">
@@ -336,6 +338,7 @@ async function SearchResults({
         <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-100">
           {results.items.map((item, idx) => (
             <div key={`${item.assetId}-${idx}`} className="flex items-start gap-3 px-4 py-3 hover:bg-slate-50 transition-colors">
+              <FitanPick id={item.assetId} title={item.assetTitle} className="-ml-2 -mr-2 mt-2 shrink-0" />
               <Link href={`/assets/${item.assetId}`} className="flex items-start gap-3 flex-1 min-w-0">
                 {/* storageUrl は Drive の閲覧ページ (HTML) の URL なので <img> には使えない。
                     サムネイルが無ければ kind ラベルのプレースホルダを出す（ギャラリー表示と同じ扱い） */}
