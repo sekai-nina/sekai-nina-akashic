@@ -135,7 +135,7 @@ export function Sidebar({ user, clipCount = 0, fitan = false }: SidebarProps) {
       <header
         className={cn(
           "md:hidden fixed top-0 left-0 right-0 z-40 flex h-[calc(3rem+env(safe-area-inset-top))] items-center gap-1 border-b border-slate-200 bg-white pt-[env(safe-area-inset-top)] pl-[max(0.5rem,env(safe-area-inset-left))]",
-          fitan ? "pr-[calc(5.5rem+env(safe-area-inset-right))]" : "pr-[max(1rem,env(safe-area-inset-right))]",
+          fitan ? "pr-[calc(5.75rem+env(safe-area-inset-right))]" : "pr-[max(1rem,env(safe-area-inset-right))]",
         )}
       >
         {nested ? (
