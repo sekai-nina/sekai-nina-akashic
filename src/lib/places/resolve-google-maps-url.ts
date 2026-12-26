@@ -56,8 +56,8 @@ function extractLatLng(url: string): { lat: number; lng: number } | null {
   // Pattern: @{lat},{lng}, (place URLs)
   const m2 = url.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
   if (m2) return { lat: parseFloat(m2[1]), lng: parseFloat(m2[2]) };
-  // Pattern: ?q={lat},{lng}
-  const m3 = url.match(/[?&]q=(-?\d+\.\d+),(-?\d+\.\d+)/);
+  // Pattern: ?q={lat},{lng} / ?api=1&query={lat},{lng} (カンマは %2C のこともある)
+  const m3 = url.match(/[?&](?:q|query)=(-?\d+\.\d+)(?:,|%2C)(?:\+|%20)?(-?\d+\.\d+)(?=[&#]|$)/i);
   if (m3) return { lat: parseFloat(m3[1]), lng: parseFloat(m3[2]) };
   // Pattern: ?ll={lat},{lng}
   const m4 = url.match(/[?&]ll=(-?\d+\.\d+),(-?\d+\.\d+)/);
