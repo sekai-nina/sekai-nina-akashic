@@ -378,9 +378,9 @@ const theme = EditorView.theme({
   ".cm-scroller": {
     fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
     lineHeight: "1.625",
-    minHeight: "var(--editor-min, 60vh)",
   },
-  ".cm-content": { padding: "0.375rem 0.75rem" },
+  // 高さは文字の欄に持たせる (外枠に持たせると、空いた所を押しても書き始められない)
+  ".cm-content": { padding: "0.375rem 0.75rem", minHeight: "var(--editor-min, 60vh)" },
   ".cm-line": { padding: "0" },
   ".cm-wiki-link": { color: "#2563eb", backgroundColor: "#eff6ff", borderRadius: "2px" },
   // 脚注は常に青。`[n]` は Markdown のリンクとしても色が付くので、内側の span ごと揃える

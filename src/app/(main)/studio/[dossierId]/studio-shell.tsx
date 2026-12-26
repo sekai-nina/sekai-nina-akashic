@@ -63,6 +63,7 @@ export function StudioShell({
   }, [toast]);
   const value = useMemo<StudioContextValue>(
     () => ({
+      title: studio.title,
       editor,
       setEditor,
       apiRef,
@@ -87,7 +88,7 @@ export function StudioShell({
       typeChanged,
       setTypeChanged,
     }),
-    [editor, activeNo, assistNotes, fitan, tabRequest, typeChanged]
+    [studio.title, editor, activeNo, assistNotes, fitan, tabRequest, typeChanged]
   );
   const { dossierId, title, articleId } = studio;
   useEffect(() => {
