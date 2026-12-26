@@ -67,6 +67,10 @@ function reply(m) {
   const result = blocks.find((b) => b.type === "tool_result");
   const found = result ? (typeof result.content === "string" ? result.content : JSON.stringify(result.content ?? "")) : "";
   const ask = (text.match(/<request>([\s\S]*?)<\/request>/g) ?? []).at(-1) ?? "";
+  // 道具の結果のあとも、元の頼みと画面の記事を見られるように
+  const all = JSON.stringify(m.messages);
+  const asked = (all.match(/<request>([\s\S]*?)<\/request>/g) ?? []).at(-1) ?? "";
+  const onScreen = all.match(/\\"shortId\\":\\"([^"\\]+)\\"/)?.[1];
 
   if (m.tools?.some((t) => t.name === "propose_edits")) {
     if (!result) return { tools: [["read_asset", { id: "mihonblog1" }]] };
@@ -87,10 +91,19 @@ function reply(m) {
   if (result) {
     if (result.is_error) return { text: `できませんでした。${found.slice(0, 200)}` };
     if (found.includes("cardShown")) return { text: "確認カードを出しました。中身を見て、よければボタンを押してください。" };
+    if (found.includes('"items"') && /出典に/.test(asked)) return { tools: [["add_article_sources", { shortId: onScreen, assetIds: [found.match(/\bmihonphoto\d+\b/)[0]] }]] };
     if (found.includes('"items"')) return { text: `見つかりました。\n${[...new Set(found.match(/\bmihon(?:photo|blog)\d+\b/g) ?? [])].slice(0, 3).map((i) => `[[asset:${i}]]`).join("\n")}` };
+    if (found.includes('"waiting"') && /短く/.test(asked)) {
+      const [t] = JSON.parse(found).waiting;
+      return { tools: [["prepare_tweet_change", { shortId: t.shortId, action: "edit", text: `新しい記事です。\n${t.text.match(/https?:\S+/)[0]}` }]] };
+    }
+    if (found.includes('"waiting"')) return { text: `順番待ちは ${JSON.parse(found).waiting.length} 件です。` };
     return { text: "しました。" };
   }
   const shortId = text.match(/"shortId":"([^"]+)"/)?.[1];
+  if (/告知/.test(ask)) return { tools: [["list_article_tweets", {}]] };
+  if (/確認済み/.test(ask) && shortId) return { tools: [["prepare_article_review", { shortId }]] };
+  if (/出典に/.test(ask) && shortId) return { tools: [["search_assets", { q: "見本の写真" }]] };
   if (/公開/.test(ask) && shortId) return { tools: [["prepare_push", { publish: [shortId] }]] };
   if (/隠/.test(ask) && shortId) return { tools: [["prepare_hide", { shortId }]] };
   if (/辞典に/.test(ask)) return { tools: [["add_dictionary_word", { word: "ぽわんぽわん", meaning: "ふわふわした気持ちのこと。" }]] };

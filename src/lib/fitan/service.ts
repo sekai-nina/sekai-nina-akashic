@@ -8,7 +8,7 @@ import { toJstDateOnly } from "@/lib/utils";
 import { runAgent, tokenBound, type AgentInput, type AgentResult } from "./agent";
 import { canSearchWeb, FITAN_FEATURE, MAX_WEB_SEARCHES, RUN_DEADLINE_MS, TIERS, toAiUser, type FitanUser, type Tier } from "./config";
 import { RUN_LIMIT_MICRO_USD } from "./cost";
-import { aboutPlace, allowedIntents, isAnswer, intentsForWriting, isWriting, namesOperation, webWish } from "./intents";
+import { aboutPlace, allowedIntents, isAbout, isAnswer, intentsForWriting, isWriting, namesOperation, webWish } from "./intents";
 import { readBudget, settleRun } from "./ledger";
 import { callClaude, type CallModel } from "./model";
 import { newDesk } from "./place-card";
@@ -120,12 +120,13 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
           allowed: writing && (studio || !(place || namesOperation(input.text))) ? intentsForWriting(input.text, allowed) : allowed,
           request: input.text,
           said: prev && isAnswer(input.text, prev) ? `${input.text}\n${prev.userText}` : input.text,
-          aboutPlace: place,
+          about: (topic) => (topic === "place" ? place : isAbout(topic, input.text, prev && fromWeb ? { ...prev, assistantText: "" } : prev, input.path)),
           changed: 0,
           cards: 0,
           unsavedArticle: screen.unsavedArticle ?? null,
           editing: [screen.unsavedArticle, input.path.match(EDITING_PATH)?.[1]].filter((id) => !!id) as string[],
           desk,
+          onScreen: input.viewing?.kind === "article" || input.viewing?.kind === "studio" ? [...screen.seen.articles.keys()] : [],
           maps,
           studio,
           web,
@@ -206,7 +207,7 @@ export function namesPlace(text: string, seen: Seen): boolean {
 const EDITING_PATH = /^\/articles\/([\w-]+)\/edit/;
 
 const ASK_TO_PRESS = "確認カードを出しました。中身を見て、よければボタンを押してください。押すまで何も変わりません。";
-const CLAIMS_DONE = /(?:公開|push|プッシュ|反映|更新|変更|削除|登録|追加|非公開に|取り下げ|公開状態に)\s*を?(?:いた)?しました|(?:隠し|消し|送り|出し|下げ|外し|付け|入れ|直し|載せ)ました(?!か)|完了/i;
+const CLAIMS_DONE = /(?:公開|push|プッシュ|反映|更新|変更|削除|登録|追加|確認済みに|非公開に|取り下げ|公開状態に)\s*を?(?:いた)?しました|(?:隠し|取り消し|戻し|消し|送り|出し|下げ|外し|付け|入れ|直し|載せ)ました(?!か)|完了/i;
 
 /** 確認カードを出しただけの回に、もう済んだように書いた返事は出さない (押すまで何も変わっていない) */
 export function honest(text: string): string {

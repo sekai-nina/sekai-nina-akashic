@@ -91,14 +91,20 @@ export const COVERAGE: Record<string, FileCoverage> = {
 
   // --- 記事 ---
   "app/(main)/articles/actions.ts": {
-    op: { setSiteVisibilityAction: "article.hide" },
-    undo: "addAssetToArticleAction addWebSourceToArticleAction removeArticleSourceAction ensureArticleDossierAction",
-    confirm: "removeUnreferencedSourcesAction applyArticleSourceAction",
+    op: {
+      setSiteVisibilityAction: "article.hide",
+      addAssetToArticleAction: "article.addSources",
+      removeArticleSourceAction: "article.removeSources",
+      removeUnreferencedSourcesAction: "article.removeSources",
+    },
+    undo: "addWebSourceToArticleAction ensureArticleDossierAction",
+    // 反映済みにする = サイトに出すと決める操作。本文を見ながら人がする
+    never: "applyArticleSourceAction",
   },
-  // updateArticleAction は「確認済み」の印と公開の設定も変えられる
+  // updateArticleAction は公開の設定と本文も変えられるので渡さない。「確認済み」の印だけは article.review (確認カード) に分けて渡している
   "app/(main)/articles/[shortId]/edit/actions.ts": { read: "previewArticleAction getSourceContentAction getArticlePeekAction", never: "updateArticleAction" },
   "app/(main)/articles/push/actions.ts": { op: { pushArticlesAction: "article.push" } },
-  "app/(main)/articles/tweets/actions.ts": { confirm: "updateTweetTextAction cancelTweetAction requeueTweetAction" },
+  "app/(main)/articles/tweets/actions.ts": { op: { updateTweetTextAction: "tweet.change", cancelTweetAction: "tweet.change", requeueTweetAction: "tweet.change" } },
 
   // --- サイトに出るもの ---
   "app/(main)/dictionary/actions.ts": {

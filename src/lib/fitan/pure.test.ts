@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { TIERS, canUseFitan, toAiUser } from "./config";
 import { MONTHLY_LIMIT_USD, RUN_LIMIT_MICRO_USD, callCostMicroUsd, monthlyLimitMicroUsd, worstCallCostMicroUsd } from "./cost";
-import { aboutPlace, allowedIntents, intentsForWriting, intentsOf, isWriting, webWish } from "./intents";
+import { aboutPlace, allowedIntents, isAbout, intentsForWriting, intentsOf, isWriting, webWish } from "./intents";
 import { monthKey, nextMonthStart, toBudgetView } from "./ledger";
 import { NOT_YET, STUDIO_PROMPT, SYSTEM_PROMPT, buildTools, buildUserTurn } from "./prompt";
 import { hideMarks, parseReply, shortUrl } from "./refs";
@@ -113,6 +113,28 @@ describe("頼みの言葉", () => {
     // 聞いているだけ・似た語
     for (const t of ["いつ公開された動画？", "公開中の記事は何本？", "昨日送ってきたトークはどれ？", "あの写真を見つけて", "気をつけてって言ってたのいつ？", "この言葉の意味は？", "ブログに何て書いてた？", "これ何て書いてある？"]) expect(i(t), t).toEqual([]);
   });
+  it("何の話かを、頼んだ人の文か画面で確かめる", () => {
+    const at = "/search";
+    for (const t of ["記事の出典に足して", "この記事から外して", "出典を 2 つ外して"]) expect(isAbout("source", t, null, at), t).toBe(true);
+    for (const t of ["この写真を記事の企画に入れて", "オムライスのソースの写真を企画に入れて", "この写真を企画から外して"]) expect(isAbout("source", t, null, at), t).toBe(false);
+    expect([isAbout("tweet", "この告知を取り消して", null, at), isAbout("tweet", "これを取り消して", null, "/articles/tweets"), isAbout("tweet", "この写真を企画から外して", null, at)]).toEqual([true, true, false]);
+    const prev = { userText: "この写真を足して", assistantText: "「ココアの記事」の出典に足しますか？", choices: [] };
+    expect([isAbout("source", "はい", prev, at), isAbout("source", "別の写真を企画に足して", prev, at)]).toEqual([true, false]);
+  });
+  it("確認済み・告知・出典", () => {
+    for (const t of ["この記事を確認済みにして", "読んだから確認済みにしておいて"]) expect(i(t), t).toEqual(["review"]);
+    expect(i("この告知ツイートをもっと短くして")).toEqual(["edit"]);
+    expect(i("この告知ツイートを取り消して")).toEqual(["cancel", "remove"]);
+    // 前からの「取り消して」= 外す も通る
+    expect(i("さっきのタグを取り消して")).toContain("remove");
+    expect(i("告知の文を「新しい記事です」にして")).toEqual(["edit"]);
+    expect(i("告知を順番待ちに戻して")).toEqual(["cancel"]);
+    expect(i("この素材を記事の出典に足して")).toEqual(["add"]);
+    expect(i("この出典を外して")).toEqual(["remove"]);
+    // 公開を頼まれただけ・聞いているだけ・しないで
+    for (const t of ["確認済みの記事はどれ？", "未確認の記事を見せて", "まだ確認済みにしないで", "告知は取り消さないで", "告知は取り消ししないで", "告知は止めないで", "この記事は確認済みになってる？", "確認済みにした記事はどれ？", "確認済みにしてある記事を見せて", "このブログ読んだよ", "もう一度出典を見せて", "企画のメモも見て、候補をリストにして", "髪を短くしたのはいつ？", "告知ツイートの順番待ちを見せて"]) expect(i(t), t).toEqual([]);
+    expect(i("この記事を公開して")).toEqual(["publish"]);
+  });
   it("聖地", () => {
     for (const t of ["江ノ島の水族館を聖地に登録して", "この店を聖地にして", "この場所を聖地マップに足して"]) expect(i(t), t).toContain("add");
     expect(i("この聖地をこの記事につないで")).toEqual(["tag"]);
@@ -149,6 +171,8 @@ describe("作業台での頼み", () => {
     for (const t of ["この記事を公開して push して", "これを push して", "この記事を隠して", "「ぽわ」を辞典に足して", "この写真に冬のタグを付けて"]) expect(isWriting(t), t).toBe(false);
     for (const t of ["この記事に出てくる店を聖地に登録して", "この記事に載ってる場所を登録して"]) expect(isWriting(t), t).toBe(false);
     for (const t of ["この聖地を企画につないで", "この聖地の住所を直して", "とびっちょの聖地を消して"]) expect(isWriting(t), t).toBe(false);
+    for (const t of ["この記事を確認済みにして", "告知ツイートの文を短く書き直して", "告知を取り消して", "この素材を記事の出典に足して", "使っていない出典を外して"]) expect(isWriting(t), t).toBe(false);
+    for (const t of ["この文に出典を付けて", "告知ツイートの話を本文に足して", "ツイートの内容も足して", "このツイートを引用して書いて", "ライブの告知の話も足して", "出典にある話を足して", "出典から時系列を足して"]) expect(isWriting(t), t).toBe(true);
     expect(isWriting("2番目", { userText: "この店を聖地に登録して", choices: [], picking: true })).toBe(false);
     for (const t of ["会員登録の話も足して", "チャンネル登録を呼びかけた話を足して", "聖地への行き方を足して", "聖地にある看板の話を足して", "辞典の意味を記事に載せて", "記事にある公開日を直して", "聖地に行った話も足して", "この聖地の話を足して書いて", "聖地についても足して"]) expect(isWriting(t), t).toBe(true);
     for (const t of ["本文を直してから公開して", "辞典の説明を本文に足して", "公開できるように文章を整えて"]) expect(isWriting(t), t).toBe(true);
@@ -185,7 +209,7 @@ describe("返事の印", () => {
 
 describe("確認カードを出しただけの回の返事", () => {
   it("済んだように書いた返事は出さない", () => {
-    for (const t of ["公開しました！", "2 本を push しました。", "サイトから隠しました。", "確認カードを出し、辞典から消しました。", "完了です", ""]) expect(honest(t), t).toContain("押すまで何も変わりません");
+    for (const t of ["公開しました！", "2 本を push しました。", "サイトから隠しました。", "確認カードを出し、辞典から消しました。", "完了です", "確認済みにしました。", "告知を取り消しました。", ""]) expect(honest(t), t).toContain("押すまで何も変わりません");
   });
   it("カードを出したと書いた返事はそのまま", () => {
     for (const t of ["確認カードを出しました。中身を見て、よければボタンを押してください。", "確認のカードを画面に表示しました。衝突している 1 本は送れません。"]) expect(honest(t), t).toBe(t);
@@ -233,7 +257,10 @@ describe("AI に渡す文", () => {
     expect(aboutPlace(prev.choices[0], prev)).toBe(true);
   });
   it("まだできないことと場所の案内が入っている", () => {
-    expect(NOT_YET.some((n) => n.what.includes("確認済み")) && NOT_YET.some((n) => n.what.includes("削除")) && NOT_YET.some((n) => n.what.includes("告知ツイート"))).toBe(true);
+    const what = NOT_YET.map((n) => n.what).join("\n");
+    for (const w of ["反映済み", "ミーグリ", "ライブ", "進み具合", "レポ", "曲", "口コミ", "収集日", "顔の確認", "利用者"]) expect(what, w).toContain(w);
+    // もう頼めるようになったもの
+    for (const w of ["確認済み", "告知ツイート"]) expect(what, w).not.toContain(w);
     for (const n of NOT_YET) expect(SYSTEM_PROMPT).toContain(n.where);
     // 聖地は登録できる。できないのは公開範囲とつながりを外すことだけ
     expect(NOT_YET.filter((n) => /場所|聖地/.test(n.what)).map((n) => n.what).join()).toMatch(/公開範囲.*外す/);
@@ -242,7 +269,7 @@ describe("AI に渡す文", () => {
     expect(buildTools("viewer").map((t) => t.name)).not.toContain("add_to_dossier");
     expect(buildTools("viewer").map((t) => t.name).filter((n) => /push|hide|dictionary|tags/.test(n))).toEqual([]);
     expect(buildTools("member").map((t) => t.name).filter((n) => /push|hide/.test(n))).toEqual([]);
-    expect(buildTools("admin")).toHaveLength(28);
+    expect(buildTools("admin")).toHaveLength(33);
     // 本文を書くときは、公開・辞典・タグ・聖地の道具を渡さない
     expect(buildTools("admin", true)).toHaveLength(14);
     expect(buildTools("admin", true).at(-1)?.name).toBe("propose_edits");

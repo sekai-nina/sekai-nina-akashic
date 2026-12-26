@@ -4,7 +4,7 @@ import { OPS } from "@/lib/ops";
 import { NeedsConfirm, OpError, type CardDraft, type MapUse, type OpContext, type OpUser, type Seen, type UndoableOp } from "@/lib/ops/define";
 import { cardExpiry, draftOf, insertCard, OP_SELECT, recorder, toOperationCard, type CardOp, type SavedCard } from "./cards";
 import { MAX_CARDS_PER_RUN, MAX_CHANGES_PER_RUN, MAX_TOOL_RESULT_CHARS } from "./config";
-import type { Intent } from "./intents";
+import { topicLabel, type Intent, type Topic } from "./intents";
 import { deskCard, type DeskSession } from "./place-card";
 import { PROPOSE_TOOL, runPropose, SWITCH_TOOL, type StudioSession } from "./studio";
 import type { OperationCard } from "./types";
@@ -28,8 +28,8 @@ export interface ToolSession {
   request: string;
   /** 短い返事なら、受けている前の頼みの文も足したもの */
   said: string;
-  /** 聖地・場所のことを頼まれている */
-  aboutPlace: boolean;
+  /** その話 (聖地・告知など) を頼まれているか */
+  about(topic: Topic): boolean;
   /** ここまでに変えた件数 */
   changed: number;
   /** ここまでに出した確認カードの数 */
@@ -40,6 +40,8 @@ export interface ToolSession {
   editing: readonly string[];
   /** 作業台から頼まれたとき (本文でも操作でも) */
   desk: DeskSession | null;
+  /** 画面で開いている記事 (shortId) */
+  onScreen: readonly string[];
   /** 地図の検索 */
   maps: MapUse;
   /** 作業台で本文を書く頼みのときだけ */
@@ -93,8 +95,9 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
   if (op.risk !== "read" && !op.intents.some((i) => s.allowed.has(i))) {
     return fail(`「${op.label}」は頼まれていません。頼んだ人の文に無い変更はできません。必要なら、返事で聞いてください`);
   }
-  if (op.risk !== "read" && op.aboutPlace && !s.aboutPlace) {
-    return fail(`「${op.label}」は頼まれていません。聖地のことを頼まれたのか分からなければ、返事で「聖地に〜しますか？」と聞いてください`);
+  if (op.risk !== "read" && op.about && !s.about(op.about)) {
+    const topic = topicLabel(op.about);
+    return fail(`「${op.label}」は頼まれていません。${topic}のことを頼まれたのか分からなければ、「${topic}」と書いて返事で聞いてください`);
   }
   s.onStep(typeof op.step === "string" ? op.step : op.step(parsed.data));
   try {
@@ -109,7 +112,7 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
   }
 }
 
-const context = (s: ToolSession): OpContext => ({ user: s.user, seen: s.seen, request: s.request, said: s.said, confirmed: false, maps: s.maps, editing: s.editing, desk: s.desk });
+const context = (s: ToolSession): OpContext => ({ user: s.user, seen: s.seen, request: s.request, said: s.said, confirmed: false, maps: s.maps, editing: s.editing, desk: s.desk, onScreen: s.onScreen });
 
 /** 確認カードを出す。**ここでは何も変えない** */
 async function showCard(s: ToolSession, op: CardOp, input: unknown): Promise<unknown> {

@@ -16,15 +16,15 @@ import { assertSeen, CardStale, defineOp, OpError, type CardDraft, type CardResu
  * `runSiteVisibility`) も push の画面と同じもの。押したときは、カードに出した中身 (blob SHA) のときだけ送る。
  */
 const ADMIN = ["admin"] as const;
-const SHORT_ID = z.string().regex(/^[0-9A-Za-z_]{1,20}$/);
+export const SHORT_ID = z.string().regex(/^[0-9A-Za-z_]{1,20}$/);
 const PRESS_NOTE = "外に出ると「元に戻す」はできません。";
 
 const SELECT = {
-  shortId: true, title: true, path: true, body: true, draft: true, dirty: true, unlisted: true, needsReview: true, dossierId: true,
+  shortId: true, title: true, path: true, body: true, draft: true, dirty: true, unlisted: true, needsReview: true, dossierId: true, updatedAt: true,
   tweet: { select: { status: true, lastError: true } },
 } as const;
 
-async function loadArticles(ids: readonly string[]) {
+export async function loadArticles(ids: readonly string[]) {
   const rows = await prisma.article.findMany({ where: { shortId: { in: [...ids] } }, select: SELECT });
   const byId = new Map(rows.map((a) => [a.shortId, a]));
   const missing = ids.filter((id) => !byId.has(id));
@@ -32,7 +32,12 @@ async function loadArticles(ids: readonly string[]) {
   return ids.map((id) => byId.get(id)!);
 }
 type Row = Awaited<ReturnType<typeof loadArticles>>[number];
-const titleOf = (a: { title: string; path: string }) => a.title || a.path;
+export const titleOf = (a: { title: string; path: string }) => a.title || a.path;
+
+/** 編集中の記事は、あとの保存とぶつかるので外から変えない */
+export function assertNotEditing(ctx: OpContext, shortId: string) {
+  if (ctx.editing.includes(shortId)) throw new OpError("この記事はいま編集中です。先に保存して編集画面を閉じてから、頼んでもらってください");
+}
 
 /** GitHub と突き合わせる。つながらないときは、直せる失敗として返す */
 async function plan(draftAs: ReadonlyMap<string, boolean>): Promise<PushPlan> {
@@ -69,19 +74,19 @@ async function talkCopies(ctx: OpContext, a: Row): Promise<{ sources: number; co
 }
 
 /** 確かめたことの行。多い記事を一度に確かめるときは 4 本ずつ */
-async function checkedRows(ctx: OpContext, articles: readonly Row[]): Promise<CardRow[]> {
+export async function checkedRows(ctx: OpContext, articles: readonly Row[], head = "確認済みの記事・"): Promise<CardRow[]> {
   const results: Awaited<ReturnType<typeof talkCopies>>[] = [];
   for (let i = 0; i < articles.length; i += 4) results.push(...(await Promise.all(articles.slice(i, i + 4).map((a) => talkCopies(ctx, a)))));
   const many = articles.length > 1;
   const sources = results.reduce((n, r) => n + r.sources, 0);
   const clean = results.every((r) => r.copies?.length === 0);
-  const rows: CardRow[] = [{ label: "確かめたこと", lines: [`確認済みの記事・出典 ${sources} 件${clean ? "・トークの写しなし" : ""}`] }];
+  const rows: CardRow[] = [{ label: "確かめたこと", lines: [`${head}出典 ${sources} 件${clean ? "・トークの写しなし" : ""}`] }];
   const warn = articles.flatMap((a, i) => {
     const { copies } = results[i];
     if (copies?.length === 0) return [];
-    const head = many ? `${titleOf(a)}: ` : "";
-    if (!copies) return [`${head}確かめられませんでした`];
-    return [`${head}トークの文とほぼ同じ所が ${copies.length} か所`, ...copies.slice(0, 3).map((c) => `「${c.length > 40 ? `${c.slice(0, 40)}…` : c}」`)];
+    const name = many ? `${titleOf(a)}: ` : "";
+    if (!copies) return [`${name}確かめられませんでした`];
+    return [`${name}トークの文とほぼ同じ所が ${copies.length} か所`, ...copies.slice(0, 3).map((c) => `「${c.length > 40 ? `${c.slice(0, 40)}…` : c}」`)];
   });
   if (warn.length) rows.push({ label: "トークの写し", lines: warn, warn: true });
   return rows;

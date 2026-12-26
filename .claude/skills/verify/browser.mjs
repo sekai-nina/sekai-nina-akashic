@@ -58,7 +58,11 @@ export async function open({ size = "pc", as = "admin" } = {}) {
     };
     const ask = async (text) => {
       const input = page.getByLabel("ふぃたんへの頼み");
-      if (!(await input.isVisible())) await page.getByRole("button", { name: /ふぃたんに頼む/ }).filter({ visible: true }).first().click();
+      const opener = page.getByRole("button", { name: /ふぃたんに頼む/ }).filter({ visible: true });
+      // 前に開いたペーンは、画面を移ると少し遅れてひとりでに開く。開くかボタンが出るまで待ってから決める
+      await input.or(opener).filter({ visible: true }).first().waitFor();
+      await page.waitForTimeout(500);
+      if (!(await input.isVisible())) await opener.first().click();
       await input.waitFor();
       // 作業台では、本文がペーンにつながるまで待つ (先に送ると、本文を書く頼みにならない)
       if (/^\/studio\/[^/]+$/.test(new URL(page.url()).pathname)) await page.getByText("この企画と本文").first().waitFor();

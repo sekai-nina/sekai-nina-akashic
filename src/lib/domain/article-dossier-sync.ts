@@ -247,6 +247,28 @@ export async function afterArticleSourcesAdded(
   }
 }
 
+/**
+ * 足した出典を「元に戻す」で消したあとに、`afterArticleSourcesAdded` が写したアイテムだけを片付ける。
+ * 写したもの = 足した時刻以降の、作った人が空で手を付けていない行。前から企画にあった素材と、
+ * 同じ企画のどれかの記事がまだ出典にしている素材は残す。「使わない」の印は付けない
+ */
+export async function afterArticleSourcesUndone(articleId: string, assetIds: string[], since: Date): Promise<void> {
+  try {
+    const article = await prismaInternal.article.findUnique({ where: { id: articleId }, select: { dossierId: true } });
+    if (!article?.dossierId || !assetIds.length) return;
+    const used = await prismaInternal.articleSource.findMany({
+      where: { assetId: { in: assetIds }, article: { dossierId: article.dossierId } },
+      select: { assetId: true },
+    });
+    const keep = new Set(used.map((u) => u.assetId));
+    await prismaInternal.dossierItem.deleteMany({
+      where: { dossierId: article.dossierId, assetId: { in: assetIds.filter((id) => !keep.has(id)) }, createdAt: { gte: since }, createdById: null, note: "", excerpt: "" },
+    });
+  } catch (e) {
+    console.error(`記事 ${articleId} の出典を戻したあと、企画から片付けられませんでした:`, e);
+  }
+}
+
 export async function afterArticleSourcesRemoved(articleId: string, removed: RemovedSource[]): Promise<void> {
   try {
     await removeArticleSourcesFromDossier(prismaInternal, articleId, removed);
