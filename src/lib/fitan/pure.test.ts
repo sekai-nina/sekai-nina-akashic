@@ -7,6 +7,7 @@ import { NOT_YET, STUDIO_PROMPT, SYSTEM_PROMPT, buildTools, buildUserTurn } from
 import { hideMarks, parseReply, shortUrl } from "./refs";
 import { honest, toFoundCards, toTurns, withWebPages } from "./service";
 import { emptySeen } from "@/lib/ops/define";
+import { cleanPlaceName } from "@/lib/ops/places";
 
 // DB には触らない (CI には接続先が無い)
 vi.mock("@/lib/db", () => ({}));
@@ -204,6 +205,24 @@ describe("AI に渡す文", () => {
     expect(turns.map((t) => t.role)).toEqual(["user", "assistant", "user", "assistant", "user", "assistant"]);
     expect(turns.every((t) => t.content.length > 0)).toBe(true);
   });
+  it("作業台での頼みを、操作と本文に分ける", () => {
+    const operating = [
+      "じゃあこの記事にその聖地を追加", "登録して記事に追加して", "さっき登録した聖地を入れて", "この場所も載せて", "その聖地を記事に追加して", "スカイアリーナを聖地にして記事に入れて",
+      "地図のカードを記事に入れて", "聖地を足して", "場所を追加して", "この企画に聖地をつないで", "この聖地を記事に載せて", "聖地の登録お願い", "押上のスカイアリーナを登録して記事に追加して",
+      "さっきの場所を記事に入れて", "この記事に場所を追加", "聖地も記事に入れといて", "聖地の名前をスカイアリーナに直して", "場所入れられるようになったと思う。", "場所も追加してほしいな。聖地として。",
+      "この動画を企画に追加して", "この写真も入れておいて", "見つけた素材を企画に入れて", "さっきのブログを素材に足して", "素材に追加して", "さっきの動画を企画から外して", "さっきのブログを素材に入れて",
+      "この場面をクリップして", "この素材をクリップに追加して", "この素材に餃子のタグを付けて", "さっきの写真に大田美月を付けて", "タグを追加して", "この動画に人を付けて",
+      "チーズボールを辞典に登録して", "辞典に足して", "辞典の意味を直して", "この言葉を辞典に入れて",
+      "この記事を公開して", "記事をサイトに出して", "pushして", "この記事を隠して", "記事を反映して", "まだ送っていない記事を送って", "チーズボールの動画を探して",
+    ];
+    for (const t of operating) expect(isWriting(t), t).toBe(false);
+    const writing = [
+      "この話も足して", "聖地への行き方を足して", "聖地に行った話も足して", "聖地に行った話を記事に追加して", "場所の説明を足して", "記事に店の話を追加して", "チーズボールの話を記事に入れて", "どこに行ったか書いて",
+      "場所も追記してほしいな。聖地として。何の施設かをネットで調べて本文に1文書いて", "店の名前を足して", "この場所の説明を短くして", "もう少しやわらかく", "行った場所の感想も入れて", "聖地のところをもっと詳しく",
+      "場所も追加してほしいな。聖地として。\nスカイアリーナってところでやってた。あと一応、そのクリスマスマーケットへのリンクもあったほうがいいかもね。絵本をモチーフにしているということも一言あってもいいかもしれない。",
+    ];
+    for (const t of writing) expect(isWriting(t), t).toBe(true);
+  });
   it("本文と聖地を一緒に頼まれたら、押すと登録の頼みになるボタンを出す", () => {
     expect(isWriting("場所も追記してほしいな。聖地として。ここでやったことも足して")).toBe(true);
     expect(STUDIO_PROMPT).toContain("[[choice:江ノ島の〇〇を聖地に登録して]]");
@@ -225,9 +244,29 @@ describe("AI に渡す文", () => {
     expect(buildTools("member").map((t) => t.name).filter((n) => /push|hide/.test(n))).toEqual([]);
     expect(buildTools("admin")).toHaveLength(28);
     // 本文を書くときは、公開・辞典・タグ・聖地の道具を渡さない
-    expect(buildTools("admin", true)).toHaveLength(13);
+    expect(buildTools("admin", true)).toHaveLength(14);
     expect(buildTools("admin", true).at(-1)?.name).toBe("propose_edits");
     expect(STUDIO_PROMPT).toContain("トークの文は引用しない");
     expect(JSON.stringify(buildTools("admin"))).toBe(JSON.stringify(buildTools("admin")));
   });
+});
+
+it("地図の名前から、住所と同じ番地だけを落とす", () => {
+  const at = "〒131-0045 東京都墨田区押上１丁目１−２ 東京スカイツリータウン 4F スカイアリーナ";
+  for (const [name, address, want] of [
+    ["押上１丁目１−２ スカイアリーナ", at, "スカイアリーナ"],
+    ["押上1丁目1-2 4F, スカイアリーナ", "東京都墨田区押上1丁目1-2", "スカイアリーナ"],
+    ["スカイアリーナ 押上１丁目１−２", at, "スカイアリーナ"],
+    ["押上１丁目１−２", at, "押上１丁目１−２"],
+    ["109シネマズ 港北", "神奈川県横浜市都筑区茅ケ崎中央１−１", "109シネマズ 港北"],
+    ["カフェ 3-4", "東京都港区１−１", "カフェ 3-4"],
+    ["セイコーマート 稚内３丁目店", "北海道稚内市中央２丁目", "セイコーマート 稚内３丁目店"],
+    ["新江ノ島水族館", "", "新江ノ島水族館"],
+    ["見本大学 3号館", "東京都見本区１−１ 見本大学 3号館", "見本大学 3号館"],
+  ]) expect(cleanPlaceName(name, address)).toBe(want);
+});
+
+it("聖地の言葉があっても、本文を直す頼みは書く回のまま", () => {
+  for (const t of ["2番目と3番目の場所を入れ替えて", "この場所を入れた文に直して"]) expect(isWriting(t), t).toBe(true);
+  for (const t of ["この聖地を入れたい", "この場所も入れて"]) expect(isWriting(t), t).toBe(false);
 });

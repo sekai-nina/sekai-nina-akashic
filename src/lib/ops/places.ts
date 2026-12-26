@@ -149,7 +149,7 @@ async function loadRegistered(user: OpUser) {
   return {
     match(spot: Pick<SeenSpot, "lat" | "lng" | "url">, names: readonly string[], except?: string): Match {
       const keys = names.map(key).filter(Boolean);
-      const rows = all.filter((p) => p.id !== except).map((p) => ({ p, km: distanceKm(spot.lat, spot.lng, p.latitude, p.longitude), names: [p.entity.canonicalName, ...aliasesOf(p)].map(key).filter(Boolean) }));
+      const rows = all.filter((p) => p.id !== except).map((p) => ({ p, km: distanceKm(spot.lat, spot.lng, p.latitude, p.longitude), names: [p.entity.canonicalName, cleanPlaceName(p.entity.canonicalName, p.address), ...aliasesOf(p)].map(key).filter(Boolean) }));
       const same = rows.find(
         ({ p, km, names: have }) =>
           (km <= SAME_NAME_KM && have.some((n) => keys.includes(n))) ||
@@ -206,6 +206,45 @@ async function assertGivenUrl(ctx: Pick<OpContext, "user" | "seen" | "said">, ur
   if (!texts.some((t) => hasUrl(t ?? "", url))) throw new OpError("その URL は、頼んだ人の文にも、開いた素材・記事にもありません。query で場所の名前を探してください");
 }
 
+const ADDRESS_PART = /丁目|番地|\d\s*[番号](?![館店棟街])|\d\s*[-‐‑–—−ー]\s*\d/;
+const FLOOR = /^(?:B?\d+F|(?:地下)?\d+階)$/i;
+
+/**
+ * 地図の名前に番地が混じっていることがある (「押上１丁目１−２ スカイアリーナ」)。住所にもある番地の部分だけを、前後から落とす。
+ * 住所に無い数字は店の名前かもしれないので残す
+ */
+export function cleanPlaceName(name: string, address: string | null): string {
+  const parts = name.trim().split(/[\s、,]+/);
+  const where = key(address ?? "");
+  const isAddress = (x: string) => ADDRESS_PART.test(x.normalize("NFKC")) && where.includes(key(x));
+  const isFloor = (x: string) => FLOOR.test(x.normalize("NFKC"));
+  let from = 0;
+  let to = parts.length;
+  while (from < to && (isAddress(parts[from]) || (from > 0 && isFloor(parts[from])))) from++;
+  while (to > from && isAddress(parts[to - 1])) to--;
+  if (from === 0 && to === parts.length) return name.trim();
+  const rest = parts.slice(from, to).join(" ");
+  return rest.length >= 2 ? rest : name.trim();
+}
+
+/** 片方の住所がもう片方の続きか。「1−1」と「1−12」は別の番地 */
+function sameAddress(a: string, b: string): boolean {
+  const [short, long] = [key(a), key(b)].sort((x, y) => x.length - y.length);
+  const at = short ? long.indexOf(short) : -1;
+  return at >= 0 && !(/\d$/.test(short) && /^\d/.test(long.slice(at + short.length)));
+}
+
+/** 同じ建物の同じ名前が、住所の細かさだけ違って 2 つ以上返ることがある。細かいほうを 1 つ残す */
+function mergeSame(spots: FoundSpot[]): FoundSpot[] {
+  const out: FoundSpot[] = [];
+  for (const s of spots) {
+    const i = out.findIndex((o) => key(o.name) === key(s.name) && distanceKm(o.lat, o.lng, s.lat, s.lng) <= 0.1 && sameAddress(o.address, s.address));
+    if (i < 0) out.push(s);
+    else if (key(s.address).length > key(out[i].address).length) out[i] = s;
+  }
+  return out;
+}
+
 type FoundSpot = Omit<SeenSpot, "rivals" | "offered" | "registered">;
 
 async function spotFromUrl(ctx: Pick<OpContext, "user" | "seen" | "said" | "maps">, url: string): Promise<FoundSpot[]> {
@@ -229,12 +268,13 @@ async function spotFromUrl(ctx: Pick<OpContext, "user" | "seen" | "said" | "maps
     r.name && ctx.maps.left > 0 ? searchMap(ctx, r.name, { limit: 3, near: { lat: r.lat, lng: r.lng } }).catch(() => []) : [],
   ]);
   const hit = hits.find((h) => distanceKm(h.lat, h.lng, r.lat, r.lng) <= 0.1 && (key(h.name).includes(key(r.name)) || key(r.name).includes(key(h.name))));
-  return [{ name: r.name || "名前の無い地点", address: hit?.address || preview?.address || "", lat: r.lat, lng: r.lng, url: r.googleMapsUrl, query: null }];
+  const address = hit?.address || preview?.address || "";
+  return [{ name: r.name ? cleanPlaceName(r.name, address) : "名前の無い地点", address, lat: r.lat, lng: r.lng, url: r.googleMapsUrl, query: null }];
 }
 
 async function fromSearch(ctx: Pick<OpContext, "maps">, query: string): Promise<FoundSpot[]> {
   const hits = await searchMap(ctx, query, { limit: MAP_RESULTS });
-  return hits.map((h) => ({ name: h.name.trim(), address: h.address, lat: h.lat, lng: h.lng, url: h.googleMapsUrl || `https://www.google.com/maps/search/?api=1&query=${h.lat},${h.lng}`, query }));
+  return mergeSame(hits.map((h) => ({ name: cleanPlaceName(h.name, h.address), address: h.address, lat: h.lat, lng: h.lng, url: h.googleMapsUrl || `https://www.google.com/maps/search/?api=1&query=${h.lat},${h.lng}`, query })));
 }
 
 export const searchMapOp = defineOp({
@@ -391,7 +431,23 @@ const REGISTER = z.object({
   dossierId: ID.optional().describe("つなぐよう頼まれた企画"),
   webIds: z.array(ID).max(5).optional().describe("場所の根拠にしたネットのページ"),
 });
-type Register = z.output<typeof REGISTER> & { spot?: SeenSpot; evidence?: Evidence };
+type Register = z.output<typeof REGISTER> & {
+  spot?: SeenSpot;
+  evidence?: Evidence;
+  /** 本文が保存前なので、開いている企画・記事にはつながなかった */
+  saveFirst?: boolean;
+};
+
+/** 作業台での登録は、断られなければ開いている企画にもつなぐ。本文が保存前なら、登録だけにする */
+function deskTarget(ctx: OpContext, i: Register): Pick<Register, "articleId" | "dossierId" | "saveFirst"> {
+  const { desk } = ctx;
+  const given = { articleId: i.articleId, dossierId: i.dossierId };
+  if (!desk) return given;
+  const onDesk = i.dossierId === desk.dossierId || (!!desk.article && i.articleId === desk.article.shortId);
+  if (!onDesk && (i.dossierId || i.articleId || /登録だけ|つな(?:が|げ)な|(?:企画|記事)に?[はも]?(?:入れ|いれ|足さ|加え|載せ|追加し)な/.test(ctx.said))) return given;
+  if (desk.article && ctx.editing.includes(desk.article.shortId)) return { articleId: undefined, dossierId: undefined, saveFirst: true };
+  return onDesk ? given : { articleId: undefined, dossierId: desk.dossierId };
+}
 
 function getSpot(ctx: OpContext, id: string): SeenSpot {
   const s = ctx.seen.spots.get(id);
@@ -447,6 +503,7 @@ export const registerPlaceOp = defineOp({
     const [area] = await Promise.all([areaFor(ctx, i.area, spot), assertNoCopy(ctx, "説明", i.description)]);
     return {
       ...i,
+      ...deskTarget(ctx, i),
       area: area ?? undefined,
       spot,
       evidence: {
@@ -522,6 +579,7 @@ export const registerPlaceOp = defineOp({
     return {
       ok: true, placeId: done.place.id, name, address: spot.address, area: i.area ?? null, onSite: false,
       ...(done.waiting.length ? { notLinked: done.waiting, note: "公開中の記事が絡むので、まだつないでいない。つなぐところまで頼まれていれば、続けて link_place を使うと確認カードが出る" } : {}),
+      ...(i.saveFirst ? { note: "本文に保存していない変更があるので、記事と企画にはまだつないでいない。本文を保存してから [[choice:さっき登録した聖地を記事に追加して]] を押すよう伝える" } : {}),
     };
   },
   async undo(tx, _user, saved) {
@@ -655,6 +713,7 @@ async function articlesTouched(tx: TransactionClient, t: Targets, placeId?: stri
 /** 開いている記事の画面は古い聖地の一覧を持ったままなので、あとの保存で消してしまう */
 function assertNotEditing(ctx: OpContext, shortIds: readonly string[]) {
   if (shortIds.some((id) => ctx.editing.includes(id))) {
+    if (ctx.desk) throw new OpError("本文に保存していない変更があるので、まだつなげません。本文を保存してから、もう一度頼むよう伝え、同じ頼みを [[choice:〜して]] で付けてください");
     throw new OpError("その記事は、いま画面で直している途中です。本文を保存して編集画面を閉じてから頼み直すか、編集画面の「聖地」の欄で足すよう伝えてください");
   }
 }

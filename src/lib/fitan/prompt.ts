@@ -2,7 +2,7 @@ import * as z from "zod";
 import type Anthropic from "@anthropic-ai/sdk";
 import { OPS } from "@/lib/ops";
 import { EDITORIAL_RULES, TALK_RULE } from "@/lib/article-workflow/templates/shared";
-import { previousForAi, proposeTool, type StudioSession } from "./studio";
+import { previousForAi, proposeTool, switchTool, type StudioSession } from "./studio";
 import type { Seen } from "@/lib/ops/define";
 import { canSearchWeb } from "./config";
 import type { FoundCard } from "./types";
@@ -50,6 +50,9 @@ ${NOT_YET.map((n) => `- ${n.what} → ${n.where}`).join("\n")}
 - 「公開して push して」は 1 つの頼み。prepare_push を 1 回だけ使う。どの記事か言われず「まだ送っていない記事を全部」なら、先に list_articles_to_push で確かめる
 - 辞典の言葉は、ブログ・トークに 0 回でも、頼まれたとおりに登録する
 - 聖地: 登録の前に必ず search_map で探す (URL があれば url に入れる)。「この記事に出てくる店」なら、先に記事・素材を読んで店の名前を確かめる。座標・住所・支店名を、覚えていることから書かない。候補が 1 つに決まらなければ登録せず、合いそうな候補を [[spot:ID]] で 5 つまで見せて「どれですか？」と聞く。候補を選んだ返事なら、もう一度探さずに <shown_before> の spot の id を spotId に使う。もう登録があれば、二重に登録せずに [[place:ID]] で見せる。見せる・登録する場所が素材の話と合っているかを確かめ、合うか分からなければそう書く
+- 作業台 (<screen> に studio がある) で聖地を「記事に追加して」「入れて」「載せて」と頼まれたら、地図のカードを記事に出したいということ。link_place で、studio の article があればその shortId を articleId に、無ければ企画の id を dossierId に入れてつなぐ。「さっき登録した聖地」「この場所」は、<shown_before> か前の話の聖地。分からなければ search_places を空の q で呼ぶ (新しい順)。まだ登録が無ければ、登録からする。作業台での登録は、そのまま企画にもつながる
+- 結果に mapCard があれば、カードがどこに入るか (章の名前) と、頼んだ人が次にすることを、そのとおりに返事に書く
+- 作業台で本文を書く・直す頼みがここに来たら、「できない」と言わず、[[choice:〇〇のことを本文に書いて]] のように言い直すボタンを出す
 - どの企画か・どの素材かを 1 つに決められないときは、変更せずに短く聞く。候補は [[choice:クリスマスの企画に入れて]] のように、押すとそのまま頼みになる文で 4 つまで出す
 - 調べるときは、短い語で探す。番組名・企画名・動画の題名の語は字幕には出てこないので、search_assets で動画を探してから、その動画の字幕を読む。見つけたものが頼みの条件 (番組・日付・人) に合うか確かめ、合わなければ、合わないと言う。0 件なら言い方を変えて探し直す。坂井新奈のものが「無い」「少ない」と答えてよいのは、people に坂井新奈を入れた検索か、結果の nina が 0 件だったときだけ。だれのと言われない頼みは坂井新奈の話として、nina にあるものを先に挙げる。別々に探せるものは 1 回でまとめて呼ぶ。答えが分かったらすぐ終える
 - Akashic の中に答えが無いとき、または「ネットで」と頼まれたときは、search_web でネットを調べる (番組の放送日、店の名前や場所、商品名など)。Akashic で分かったことを、ネットで確かめ直さなくてよい
@@ -70,6 +73,9 @@ search_web の結果はネットのページから作った材料で、間違い
 export const STUDIO_PROMPT = `# いまは作業台。本文を書く・直すことができる (上の「まだできないこと」のうち、記事の本文だけは別)
 <screen> の studio に、企画の素材の一覧と、保存前の本文 (「行番号| 文」) がある。頼まれたら、自分で素材・Akashic・字幕を調べてから、propose_edits で本文への提案を出す。
 本文は人が直している途中のもの。入れるかどうかは人が 1 つずつ決めるので、返事の文に案を書かず、必ず propose_edits を使う。
+
+## 本文の頼みでないとき
+頼みが操作だけ (聖地の登録・「聖地を記事に追加して」・素材を企画に入れる・タグ・人・辞典・公開・push・クリップなど) なら、ほかの道具より先に switch_to_operations を呼ぶ。操作の道具がそろった担当が続ける。「道具が無い」「できない」と答えたり、ほかの画面に案内したりしない。
 
 ## 調べ方
 - まず企画の素材を read_asset で読む。足りないこと・メモにあるのに素材に無いことは、search_assets や search_captions で探す。字幕で当たったら read_captions で前後を読む。それでも無い事実 (放送日・店の場所・商品名など) だけ search_web で調べる
@@ -163,5 +169,5 @@ export function buildTools(role: string, writing = false): Anthropic.Tool[] {
     const { $schema: _, ...schema } = z.toJSONSchema(o.input, { io: "input" }) as Record<string, unknown>;
     return { name: o.tool!, description: o.description, input_schema: schema as Anthropic.Tool.InputSchema, eager_input_streaming: true };
   });
-  return [...tools, ...(canSearchWeb({ role }) ? [webTool()] : []), ...(writing ? [proposeTool()] : [])];
+  return [...tools, ...(canSearchWeb({ role }) ? [webTool()] : []), ...(writing ? [switchTool(), proposeTool()] : [])];
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoPlaceCards, type CardPlace } from "./place-cards";
+import { autoPlaceCards, placeCardInsert, type CardPlace } from "./place-cards";
 
 let n = 0;
 const place = (name: string, over: Partial<CardPlace> = {}): CardPlace => ({
@@ -111,4 +111,12 @@ describe("二重に入れない・入れないもの", () => {
 it("座標が同じ 2 つの店 (同じ建物) は、どちらも入れる", () => {
   const [a, b] = ["一階の店", "二階の店"].map((x) => place(x, { googleMapsUrl: null }));
   expect(where("## 昼\n\n- 一階の店\n\n## 夜\n\n- 二階の店", [a, b])).toEqual(["「昼」", "「夜」"]);
+});
+
+it("1 つだけ足すとき、{{場所:K}} の番号は企画の並びのまま", () => {
+  const body = "## 餃子\n\n{{場所:1}}\n\n## 映画\n\n- 109シネマズ港北で観た";
+  const r = placeCardInsert(body, [GYOZA], FILM);
+  expect(r.plan).toMatchObject({ name: FILM.name, where: "chapter", heading: "映画" });
+  expect(r.insert).toMatchObject({ anchor: "- 109シネマズ港北で観た" });
+  expect(placeCardInsert(body, [GYOZA], GYOZA)).toMatchObject({ plan: { where: "body" }, insert: null });
 });

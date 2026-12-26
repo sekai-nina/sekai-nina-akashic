@@ -71,6 +71,13 @@ export interface SeenPage {
   quotes: string[];
 }
 
+/** 開いている作業台 */
+export interface Desk {
+  dossierId: string;
+  /** null = 記事がまだ無い */
+  article: { shortId: string; published: boolean } | null;
+}
+
 export interface OpContext {
   user: OpUser;
   seen: Seen;
@@ -83,6 +90,8 @@ export interface OpContext {
   maps: MapUse;
   /** 画面で本文を直している途中の記事 (shortId)。外から変えると、あとの保存で消えたり消したりするので触らない */
   editing: readonly string[];
+  /** 作業台から頼まれたとき */
+  desk: Desk | null;
 }
 
 /** AI に渡して直させてよい失敗 (文言は画面にも出しうる) */

@@ -296,6 +296,37 @@ export function autoPlaceCards(
   places: CardPlace[],
   skip: readonly string[] = [],
 ): { body: string; plan: PlaceCardPlan[] } {
+  const { lines, inserts, plan } = planPlaceCards(body, places, skip);
+  return { body: insertBlocks(lines, inserts), plan };
+}
+
+/**
+ * いまの本文に、1 つの場所のカードを足すならどこか。置き場所の決め方は `autoPlaceCards` と同じ。
+ * `insert` は足す文と直前の行 (0 = 先頭)。足さないとき (もうある・地図を開けない) は null
+ */
+export function placeCardInsert(
+  body: string,
+  places: CardPlace[],
+  target: CardPlace,
+): { plan: PlaceCardPlan; insert: { line: number; anchor: string | null; text: string } | null } {
+  // `{{場所:K}}` の番号がずれないよう、並びは変えない。ほかの場所は、名前の取り違えを防ぐためだけに見る
+  const known = places.findIndex((p) => p === target || p.name === target.name);
+  const all = known < 0 ? [...places, target] : places;
+  const { lines, inserts, plan: plans } = planPlaceCards(body, all, all.flatMap((p) => (p.name === target.name ? [] : [p.name])));
+  const plan = plans[known < 0 ? places.length : known];
+  const at = [...inserts][0];
+  if (!at) return { plan, insert: null };
+  let line = at[0];
+  while (line > 0 && lines[line - 1].trim() === "") line--;
+  const anchor = body.trim() === "" ? null : line === 0 ? "" : lines[line - 1];
+  return { plan, insert: { line, anchor, text: at[1].join("\n\n") } };
+}
+
+function planPlaceCards(
+  body: string,
+  places: CardPlace[],
+  skip: readonly string[],
+): { lines: string[]; inserts: Map<number, string[]>; plan: PlaceCardPlan[] } {
   const text = stripRelatedMedia(body.replace(/\r\n?/g, "\n"));
   const expanded = expandPlaceCards(text, places);
   const lines = expanded.split("\n");
@@ -354,5 +385,5 @@ export function autoPlaceCards(
     const at = chapter?.end ?? tailAt;
     inserts.set(at, [...(inserts.get(at) ?? []), ...(chapter ? [] : [`## ${PLACE_CHAPTER}`]), ...own]);
   }
-  return { body: insertBlocks(lines, inserts), plan };
+  return { lines, inserts, plan };
 }
