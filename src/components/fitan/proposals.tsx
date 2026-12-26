@@ -84,7 +84,7 @@ function Card({ p, all, here, onMark, onFix }: { p: Proposal; all: readonly Prop
       const spot = find(text);
       if (!spot) return setError("この行が変わりました。まだ入れていません");
       if (!editor!.adapter().replace(spot.from, spot.to, spot.text, { quiet: true })) return setError("いまは本文に入れられません。保存が終わってから押してください");
-      onMark(p.n, "inserted", text);
+      onMark(p.n, "inserted", p.kind === "replace" && !atCursor ? spot.text : text);
     } catch {
       setError("つながりませんでした。まだ入れていません。もう一度押してください");
     } finally {

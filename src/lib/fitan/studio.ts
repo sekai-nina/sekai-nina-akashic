@@ -28,7 +28,8 @@ export interface StudioSession {
   body: string;
   lines: string[];
   citations: Map<number, string | null>;
-  /** テンプレートの形。言葉だけの直しでは渡さない (service.ts が外す) */
+  template: ArticleTemplate | null;
+  /** テンプレートの形。要る頼みのときだけ `loadShape` で入れる (service.ts) */
   rules: string | null;
   /** この会話で、この本文にこれまでに出した案 */
   previous: Proposal[];
@@ -88,10 +89,9 @@ export async function readStudio(user: OpUser, v: StudioViewing, seen: Seen): Pr
   );
   if (!d || !canEditDossier(user, d)) return null;
   const template: ArticleTemplate | null = d.articleTemplate ?? (d.meetGreet ? "meetgreet" : d.live ? "live" : null);
-  const def = template ? getTemplate(template) : null;
   const lines = bodyLines(v.body);
   const wanted = [...new Set(v.citations.flatMap((c) => c.assetId ?? []))];
-  const [dossier, article, assets, rules] = await Promise.all([
+  const [dossier, article, assets] = await Promise.all([
     readDossier.run({ user, seen }, { id: d.id }),
     v.articleId ? prisma.article.findUnique({ where: { id: v.articleId }, select: { shortId: true, title: true, dossierId: true, draft: true, body: true } }) : null,
     wanted.length
@@ -99,7 +99,6 @@ export async function readStudio(user: OpUser, v: StudioViewing, seen: Seen): Pr
           tx.asset.findMany({ where: { id: { in: wanted }, classification: { in: accessibleClassifications(user.clearance) } }, select: { id: true, title: true, kind: true, canonicalDate: true } }),
         )
       : [],
-    def ? (def.needsAi ? getArticlePromptRules(def.key) : Promise.resolve(null)).then((custom) => shapeText(def, custom)) : null,
   ]);
   for (const a of assets) noteAsset(seen, a);
   const visible = new Set(assets.map((a) => a.id));
@@ -119,9 +118,15 @@ export async function readStudio(user: OpUser, v: StudioViewing, seen: Seen): Pr
         citations: [...citations].map(([no, assetId]) => ({ mark: `^[${no}]`, assetId, title: assetId ? seen.assets.get(assetId)?.title : "(渡せない出典・アセットでない出典)" })),
       },
     },
-    session: { dossierId: d.id, articleId: v.articleId, body: v.body, lines, citations, rules, previous: [], nextNo: 1, rejected: 0, rewritten: false, result: null },
+    session: { dossierId: d.id, articleId: v.articleId, body: v.body, lines, citations, template, rules: null, previous: [], nextNo: 1, rejected: 0, rewritten: false, result: null },
     ...(mine && mine.body.trim() !== v.body.trim() ? { unsavedArticle: mine.shortId } : {}),
   };
+}
+
+/** テンプレートの形。オーナーが設定画面で直していれば、それを使う */
+export async function loadShape(template: ArticleTemplate | null): Promise<string | null> {
+  const def = template && getTemplate(template);
+  return def ? shapeText(def, def.needsAi ? await getArticlePromptRules(def.key) : null) : null;
 }
 
 /** `12| 文`。長い本文は、選んだ所 (無ければ終わり) のまわりだけ */

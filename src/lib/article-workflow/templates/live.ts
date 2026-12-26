@@ -243,7 +243,7 @@ export function renderLiveArticle(input: LiveRenderInput): RenderedLiveArticle {
 const SHAPE = `## ライブの記事の形 (上から順)
 
 1. サムネイル (機械)
-2. 冒頭の文: 「2025年9月20日〜11月21日、(ライブの名前)が開催された。坂井新奈は8公演に参加した。」の 2 文
+2. 冒頭の文: 「2025年9月20日〜11月21日、(ライブの名前)が開催された。坂井新奈は8公演に参加した。」の 2 文 (公演が未設定なら 1 文目だけ)
 3. \`## 公演\`: ライブの補足の文と、\`${LIVE_PERFORMANCES_START}\` から \`${LIVE_PERFORMANCES_END}\` までの表・共通披露曲 (機械。公演を直すたびに作り直すので、間に書いた文は消える)
 4. \`${QUOTES_HEADING}\`: 本人のブログの引用ブロックと、その下の \`*引用: …*\` の行 (機械)
 5. \`${LIVE_REPORTS_LAYOUT.heading}\`: X の投稿の埋め込み (機械)
