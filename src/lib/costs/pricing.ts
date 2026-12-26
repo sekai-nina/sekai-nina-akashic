@@ -63,6 +63,8 @@ export const PRICING: Record<LlmProvider, Record<string, ModelPricing>> = {
   anthropic: {
     // 5.5 世代のキャッシュ読み出しは $0.20/MTok (Opus は 1/20、Sonnet は 1/10)
     "claude-opus-5-5": anthropic(4, 20, 0.2),
+    // Sonnet 5.6 の読み出しは入力の 0.05 倍 (2026-12-27 に公式の料金表で確認)
+    "claude-sonnet-5-6": anthropic(2, 10, 0.1),
     "claude-sonnet-5-5": anthropic(2, 10, 0.2),
     "claude-haiku-5-5": anthropic(0.1, 0.5),
     "claude-opus-5": anthropic(5, 25),

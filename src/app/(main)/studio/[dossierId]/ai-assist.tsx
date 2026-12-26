@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { Check, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
 import { addAssetToArticleAction } from "@/app/(main)/articles/actions";
 import { applyArticleNumbers } from "@/lib/article-workflow/assist";
 import { formatFootnoteTime } from "@/lib/articles/footnotes";
 import type { AssistResult } from "@/lib/domain/article-assist";
 import { TalkCopyAlert, TalkCopyText } from "@/components/talk-copy";
+import { useFitanStudio } from "@/components/fitan/use-fitan-studio";
+import type { EditorMark } from "@/app/(main)/articles/[shortId]/edit/markdown-editor";
 import { useStudio } from "../studio-context";
 import { studioAssistAction } from "./actions";
 import { pickMaterialSource, type MaterialSourceRef } from "./material-source";
@@ -19,7 +21,10 @@ export interface AssistAdapter {
   getSelection(): { from: number; to: number; text: string };
   getBody(): string;
   /** from〜to を置き換える。できなければ false */
-  replace(from: number, to: number, text: string): boolean;
+  /** `quiet` = 入れた所を見せるだけで、選んだり入力欄に移ったりしない (ふぃたんのペーンから。スマホでキーボードを出さない) */
+  replace(from: number, to: number, text: string, opts?: { quiet?: boolean }): boolean;
+  /** ふぃたんの案の場所をエディタに出す */
+  mark?(marks: EditorMark[]): void;
   /** 本文の番号が指すアセット (AI に渡すと、同じ素材の番号に直して読ませる) */
   citations(): { no: number; assetId: string | null }[];
   /** 案で使った素材 → 本文の番号 (出典が無ければ作る)。できなかったものは入れない */
@@ -29,7 +34,7 @@ export interface AssistAdapter {
 
 type Ok = Extract<AssistResult, { ok: true }>;
 /** 案で使った素材。見返しメモなら時刻の抜粋 (`[12:34] 字幕の文`) と時刻つきの URL が付く */
-type AssistSourceUse = Ok["sources"][number];
+type AssistSourceUse = Pick<Ok["sources"][number], "no" | "assetId" | "label" | "at" | "url">;
 
 interface Session {
   /** 頼んだときの範囲と中身 (入れるときに本文が変わっていないかを見る) */
@@ -364,19 +369,21 @@ export function StudioAiAssist({
   const studio = useStudio();
   const editor = studio?.editor ?? null;
   const api = () => studio?.apiRef.current ?? null;
+  /** ここで作った出典。続けて入れても、一覧が描き直される前に同じ素材の出典を 2 つ作らない */
+  const made = useRef(new Map<string, string>());
+  useEffect(() => made.current.clear(), [sources]);
   const adapter: AssistAdapter = {
     getSelection: () => api()?.getSelection() ?? { from: 0, to: 0, text: "" },
     getBody: () => editor?.body ?? "",
-    replace: (from, to, text) => {
-      const ok = api()?.replaceRange(from, to, text) ?? false;
+    replace: (from, to, text, opts) => {
+      const ok = api()?.replaceRange(from, to, text, opts) ?? false;
       if (ok) studio?.showPane("body");
       return ok;
     },
+    mark: (marks) => api()?.setMarks(marks),
     citations: () => sources.flatMap((s) => (s.sourceNo != null ? [{ no: s.sourceNo, assetId: s.assetId }] : [])),
     async resolve(used) {
       const map = new Map<number, number | string>();
-      /** この回で作った出典 (同じ動画のメモが 2 つあっても出典は 1 つ) */
-      const made = new Map<string, string>();
       for (const u of used) {
         if (!u.assetId) continue;
         if (u.at != null) {
@@ -386,9 +393,9 @@ export function StudioAiAssist({
           if (no == null) {
             const id =
               source?.id ??
-              made.get(u.assetId) ??
+              made.current.get(u.assetId) ??
               (await addAssetToArticleAction(articleId, u.assetId, { label: u.label, url: u.url ?? undefined })).id;
-            made.set(u.assetId, id);
+            made.current.set(u.assetId, id);
             no = api()?.sourceNoFor(id) ?? null;
           }
           if (no != null) map.set(u.no, `${no}@${formatFootnoteTime(u.at)}`);
@@ -399,19 +406,22 @@ export function StudioAiAssist({
           map.set(u.no, source.sourceNo);
           continue;
         }
-        const id = source?.id ?? (await addAssetToArticleAction(articleId, u.assetId, { label: u.label })).id;
+        const id = source?.id ?? made.current.get(u.assetId) ?? (await addAssetToArticleAction(articleId, u.assetId, { label: u.label })).id;
+        made.current.set(u.assetId, id);
         const no = api()?.sourceNoFor(id);
         if (no != null) map.set(u.no, no);
       }
       return map;
     },
   };
+  const busy = !editor || editor.saving || editor.merging;
+  useFitanStudio({ dossierId, articleId, adapter, body: editor?.body ?? "", busy });
   return (
     <AiAssistPanel
       dossierId={dossierId}
       articleTitle={articleTitle}
       adapter={adapter}
-      disabled={!editor || editor.saving || editor.merging}
+      disabled={busy}
       {...(action ? { action } : {})}
     />
   );

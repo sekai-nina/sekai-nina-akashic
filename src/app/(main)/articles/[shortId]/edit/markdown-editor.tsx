@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
-import { Compartment, EditorState, StateEffect, Transaction } from "@codemirror/state";
+import { Compartment, EditorState, RangeSet, StateEffect, StateField, Transaction } from "@codemirror/state";
 import {
   Decoration,
   EditorView,
@@ -41,7 +41,17 @@ export interface MarkdownEditorHandle {
   /** 今の選択範囲 (空なら from === to)。エディタから外れても最後の選択が残る */
   getSelection: () => { from: number; to: number; text: string };
   /** from〜to を text に置き換え、置き換えた範囲を選んで見せる (作業台の「AI に頼む」) */
-  replaceRange: (from: number, to: number, text: string) => void;
+  replaceRange: (from: number, to: number, text: string, opts?: { quiet?: boolean }) => void;
+  /** 行に印と短い名前を出す (ふぃたんの案の場所)。前の印は消す */
+  setMarks: (marks: EditorMark[]) => void;
+}
+
+export interface EditorMark {
+  from: number;
+  to: number;
+  label: string;
+  /** replace: from〜to の行を囲む / insert: from の行の下に線を引く */
+  kind: "replace" | "insert";
 }
 
 /**
@@ -110,6 +120,7 @@ export function MarkdownEditor({
           markdown({ base: markdownLanguage, extensions: [{ remove: ["Superscript", "Subscript"] }] }),
           syntaxHighlighting(highlightStyle),
           articleMarks(() => knownRef.current),
+          proposalMarks,
           autocompletion({
             override: [(ctx) => wikiLinkSource(ctx, candidatesRef.current)],
             icons: false,
@@ -167,15 +178,20 @@ export function MarkdownEditor({
       const { from, to } = view.state.selection.main;
       return { from, to, text: view.state.sliceDoc(from, to) };
     },
-    replaceRange(from: number, to: number, text: string) {
+    setMarks(marks: EditorMark[]) {
+      const view = viewRef.current;
+      if (view && (marks.length || view.state.field(proposalMarks).size)) view.dispatch({ effects: setProposalMarks.of(marks) });
+    },
+    replaceRange(from: number, to: number, text: string, opts?: { quiet?: boolean }) {
       const view = viewRef.current;
       if (!view) return;
       const len = view.state.doc.length;
       const a = Math.max(0, Math.min(from, len));
       const b = Math.max(a, Math.min(to, len));
-      view.dispatch({ changes: { from: a, to: b, insert: text }, selection: { anchor: a, head: a + text.length }, scrollIntoView: true, userEvent: "input" });
+      const end = a + text.length;
+      view.dispatch({ changes: { from: a, to: b, insert: text }, selection: { anchor: opts?.quiet ? end : a, head: end }, scrollIntoView: true, userEvent: "input" });
       touched.current = true;
-      requestAnimationFrame(() => view.focus());
+      if (!opts?.quiet) requestAnimationFrame(() => view.focus());
     },
     insertAt(pos: number, text: string) {
       const view = viewRef.current;
@@ -292,6 +308,36 @@ const danglingFootnoteMark = Decoration.mark({
   attributes: { title: "この番号の出典がありません" },
 });
 
+/** ふぃたんの案の場所。文を直している間も、行についていく */
+const setProposalMarks = StateEffect.define<EditorMark[]>();
+const proposalMarks = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(marks, tr) {
+    const set = tr.effects.find((e) => e.is(setProposalMarks));
+    if (!set) return marks.map(tr.changes);
+    const { doc } = tr.state;
+    // 1 行に書き直しと足す案が両方あることがあるので、行ごとにまとめる
+    const lines = new Map<number, { kinds: Set<string>; labels: string[] }>();
+    for (const m of set.value) {
+      const first = doc.lineAt(Math.min(m.from, doc.length)).number;
+      const last = m.kind === "insert" ? first : doc.lineAt(Math.min(m.to, doc.length)).number;
+      for (let n = first; n <= last; n++) {
+        const line = lines.get(n) ?? { kinds: new Set(), labels: [] };
+        line.kinds.add(`cm-proposal-${m.kind}`);
+        if (n === first) line.labels.push(m.label);
+        lines.set(n, line);
+      }
+    }
+    return RangeSet.of(
+      [...lines].map(([n, l]) =>
+        Decoration.line({ class: `cm-proposal ${[...l.kinds].join(" ")}`, ...(l.labels.length ? { attributes: { "data-proposal": l.labels.join(" ／ ") } } : {}) }).range(doc.line(n).from),
+      ),
+      true,
+    );
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
 const highlightStyle = HighlightStyle.define([
   { tag: tags.heading1, fontWeight: "700", fontSize: "1.25em", color: "#0f172a" },
   { tag: tags.heading2, fontWeight: "700", fontSize: "1.15em", color: "#0f172a" },
@@ -322,6 +368,20 @@ const theme = EditorView.theme({
   ".cm-footnote-dangling, .cm-footnote-dangling *": {
     color: "#dc2626 !important",
     textDecoration: "underline wavy #dc2626",
+  },
+  // ふぃたんの案: 書き直す行は左の線と薄い地、足す所は行の下の点線
+  ".cm-proposal-replace": { backgroundColor: "#eef2ff", boxShadow: "inset 3px 0 0 #6366f1" },
+  ".cm-proposal-insert": { borderBottom: "2px dashed #818cf8" },
+  ".cm-proposal[data-proposal]::after": {
+    content: "attr(data-proposal)",
+    marginLeft: "0.5rem",
+    padding: "0 0.375rem",
+    borderRadius: "0.25rem",
+    backgroundColor: "#e0e7ff",
+    color: "#3730a3",
+    fontFamily: "system-ui, sans-serif",
+    fontSize: "0.6875rem",
+    whiteSpace: "nowrap",
   },
   ".cm-tooltip.cm-tooltip-autocomplete > ul": { fontFamily: "inherit", maxHeight: "16rem" },
   ".cm-tooltip.cm-tooltip-autocomplete > ul > li": { padding: "0.25rem 0.5rem" },

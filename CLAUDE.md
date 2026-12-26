@@ -86,7 +86,7 @@ ARTICLES_DIR=<sekai-nina-public のパス> pnpm test              # 実記事 33
 - **動画の時刻つきの脚注は `^[n@27:39]`** (出典は動画 1 本につき 1 行・時刻は本文が持つ)。本文の `^[n]` を読む・付け替える所は `src/lib/articles/footnotes.ts` の `footnoteRe` / `renumberFootnotes` を使い、時刻を落とさない。公開サイトが対応するまで push は `^[n]` に戻して書く (`ARTICLE_FOOTNOTE_TIMES=1` で時刻ごと) → `docs/article-footnote-times.md`
 - **push の出力に影響する書き込みは `Article.dirty = true` を立てる。** `dirty` は「DB の出力 ≠ GitHub」の意味で、`/articles/push` はこれと `draft` を見る
 - **非公開 (`draft: true`) の記事は公開リポジトリに送らない** (2026-12-22 オーナー確定)。まとめて送る push・記事 1 本の push API とも飛ばし (`PUSHABLE_WHERE`)、送るのは「公開する」/「隠す」(`setArticleSiteVisibility`) を押したときと、push 画面の「非公開」の欄でチェックを入れたとき (公開にしてから一緒に送る。`pushArticlesPublishing`) だけ。作業台から作る記事は非公開で作る。前から公開リポジトリに載っていた非公開の記事 17 本は、2026-12-22 にファイルだけ消した (DB の記事は非公開で残す)
-- **記事の文を AI に書かせる経路は `generateWithoutTalkCopies` (`src/lib/article-workflow/talk-guard.ts`) を通し、写しが残った案は入れさせない。** トーク (有料) の文は引用しない決まり。検査は `findTalkCopies` (`src/lib/domain/talk-copy.ts`)。人が書いた本文は止めない → `docs/article-studio-design.md` の「トークの文を写さない」
+- **記事の文を AI に書かせる経路は `generateWithoutTalkCopies` (`src/lib/article-workflow/talk-guard.ts`) を通し、写しが残った案は入れさせない。** トーク (有料) の文は引用しない決まり。検査は `findTalkCopies` (`src/lib/domain/talk-copy.ts`)。ふぃたんのペーンの提案は `src/lib/fitan/studio.ts` が同じ検査を通す。人が書いた本文は止めない → `docs/article-studio-design.md` の「トークの文を写さない」
 - **Server Action や書き込む API を足したら `src/lib/ops/coverage.ts` に分け方を書く** (ふぃたんに頼める操作か・渡さない理由)。無いと `coverage.test.ts` が落ちる → `docs/fitan-pane-design.md`
 - **`Article.githubSha` は取り込みが埋める git blob SHA。** push の衝突検出に使う。`pnpm cli:import-articles --apply` は checkout が origin/main と一致しないと止まる（pull し忘れで DB が巻き戻るのを防ぐ）
 - GitHub への書き込みは `ARTICLES_GITHUB_TOKEN`（fine-grained PAT）。`src/lib/github/` は素の `fetch`。1 push = 1 コミット
@@ -243,7 +243,7 @@ src/
 | `docs/tiktok-design.md` | TikTok 監視（`/admin/tiktok`・tiktok-watch bot・台帳 API・Discord 通知）設計書 |
 | `docs/article-tweets-design.md` | 新しい記事の告知ツイート（`/articles/tweets`・3 時間おきのキュー・OAuth 1.0a・`pnpm cli:x-authorize`）設計書 |
 | `docs/article-studio-design.md` | 記事の作業台（`/studio`・素材 / 本文 / 出典・AI の 3 枚・スマホの下タブ・AI の案をエディタに差し込む・段階分け）設計書 |
-| `docs/fitan-pane-design.md` | どの画面でも開けるふぃたんのペーン（見ているものを渡す・操作を 3 つに分ける・権限・記録・上限）設計書。段階 1 (探す・企画に入れる・クリップ。admin だけ) を実装済み。公開などの確認カードは案 |
+| `docs/fitan-pane-design.md` | どの画面でも開けるふぃたんのペーン（見ているものを渡す・操作を 3 つに分ける・権限・記録・上限）設計書。段階 1 (探す・企画に入れる・クリップ) と段階 2 (作業台で調べて本文への提案を出す) を実装済み。admin だけ。公開などの確認カードは案 |
 | `docs/nina-dictionary-design.md` | 坂井新奈辞典（`/dictionary`・週 1 回の候補出し・毎日の数え直し・API はトークの文を返さない）設計書 |
 | `docs/costs-design.md` | LLM コスト管理（`/costs`・利用量の自己申告・プロバイダ取り込み・残クレジット判定）設計書 |
 | `docs/security.md` / `docs/security-admin.md` | 非エンジニア / 管理者向け |

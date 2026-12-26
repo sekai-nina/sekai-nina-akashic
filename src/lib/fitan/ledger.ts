@@ -1,6 +1,6 @@
 import { prismaInternal, type TransactionClient } from "@/lib/db";
 import { toJstDateOnly } from "@/lib/utils";
-import { MAX_ACTIVE_PER_USER, MAX_ACTIVE_TOTAL, RUN_LEASE_MS } from "./config";
+import { MAX_ACTIVE_PER_USER, MAX_ACTIVE_TOTAL, RUN_LEASE_MS, type Tier } from "./config";
 import { RUN_LIMIT_MICRO_USD, monthlyLimitMicroUsd } from "./cost";
 import type { BudgetView } from "./types";
 
@@ -13,7 +13,7 @@ import type { BudgetView } from "./types";
  */
 
 export class FitanBusyError extends Error {
-  constructor(readonly code: "busy" | "crowded" | "budget", message: string) {
+  constructor(readonly code: "busy" | "crowded" | "budget" | "budget_write", message: string) {
     super(message);
   }
 }
@@ -34,7 +34,7 @@ export function toBudgetView(usedMicroUsd: number, limitMicroUsd: number, month:
     percent: limitMicroUsd <= 0 ? 100 : Math.min(100, Math.floor((usedMicroUsd / limitMicroUsd) * 100)),
     usedUsd: usedMicroUsd / 1_000_000,
     limitUsd: limitMicroUsd / 1_000_000,
-    exhausted: usedMicroUsd + RUN_LIMIT_MICRO_USD > limitMicroUsd,
+    exhausted: usedMicroUsd + RUN_LIMIT_MICRO_USD.light > limitMicroUsd,
     resetsOn: nextMonthStart(month),
   };
 }
@@ -63,7 +63,7 @@ export function readBudgetInternal(now: Date = new Date()): Promise<BudgetView> 
  * 1 回分を押さえる。`withSession` の中で、FitanRun を作るのと同じトランザクションで呼ぶ。
  * 全体で 1 つの lock を取ってから数えるので、同時に来ても 2 件が同じ残りを見ることはない。
  */
-export async function reserveRun(tx: TransactionClient, input: { runId: string; userId: string; now?: Date }): Promise<void> {
+export async function reserveRun(tx: TransactionClient, input: { runId: string; userId: string; tier: Tier; now?: Date }): Promise<void> {
   const now = input.now ?? new Date();
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('fitan-ledger'))`;
   const active = await tx.fitanLedger.findMany({ where: { settledAt: null, leaseUntil: { gt: now } }, select: { userId: true } });
@@ -74,11 +74,14 @@ export async function reserveRun(tx: TransactionClient, input: { runId: string; 
     throw new FitanBusyError("crowded", "ほかの人の頼みで混んでいます。少し待ってからもう一度頼んでください");
   }
   const month = monthKey(now);
-  if ((await usedInMonth(tx, month)) + RUN_LIMIT_MICRO_USD > monthlyLimitMicroUsd()) {
-    throw new FitanBusyError("budget", "今月の分を使い切りました");
+  const left = monthlyLimitMicroUsd() - (await usedInMonth(tx, month));
+  const reserve = RUN_LIMIT_MICRO_USD[input.tier];
+  if (reserve > left) {
+    if (RUN_LIMIT_MICRO_USD.light > left) throw new FitanBusyError("budget", "今月の分を使い切りました");
+    throw new FitanBusyError("budget_write", "今月の残りが少ないので、本文を書く・直す頼みは受けられません。探す・企画に入れるは、まだ頼めます");
   }
   await tx.fitanLedger.create({
-    data: { runId: input.runId, userId: input.userId, month, reservedMicroUsd: RUN_LIMIT_MICRO_USD, leaseUntil: new Date(now.getTime() + RUN_LEASE_MS) },
+    data: { runId: input.runId, userId: input.userId, month, reservedMicroUsd: reserve, leaseUntil: new Date(now.getTime() + RUN_LEASE_MS) },
   });
 }
 

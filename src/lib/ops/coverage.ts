@@ -151,6 +151,7 @@ export const COVERAGE: Record<string, FileCoverage> = {
 
   // --- ふぃたんのペーン自身。「元に戻す」は人だけが押す ---
   "app/api/fitan/chat/route.ts": { never: "POST" },
+  "app/api/fitan/proposal/route.ts": { never: "POST" },
   "app/api/fitan/stop/route.ts": { never: "POST" },
   "app/api/fitan/undo/route.ts": { never: "POST" },
 

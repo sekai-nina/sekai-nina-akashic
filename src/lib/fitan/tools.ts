@@ -6,6 +6,7 @@ import { OpError, type OpUser, type Seen, type UndoableOp } from "@/lib/ops/defi
 import { MAX_CHANGES_PER_RUN, MAX_TOOL_RESULT_CHARS } from "./config";
 import type { Intent } from "./intents";
 import { toOperationCard } from "./store";
+import { PROPOSE_TOOL, runPropose, type StudioSession } from "./studio";
 import type { OperationCard } from "./types";
 
 /**
@@ -23,6 +24,10 @@ export interface ToolSession {
   allowed: ReadonlySet<Intent>;
   /** ここまでに変えた件数 */
   changed: number;
+  /** 作業台で本文を書く頼みのときだけ */
+  studio: StudioSession | null;
+  /** 残りが少ないので、もう新しく調べさせない */
+  closed: boolean;
   onStep(label: string): void;
   onOperation(card: OperationCard): void;
 }
@@ -38,10 +43,22 @@ export function isWriteTool(tool: string): boolean {
   return OPS.find((o) => o.tool === tool)?.risk !== "read";
 }
 
+/** 書きはじめたときに出す文 (書き終わるまで道具は動かないので、先に出す) */
+export const PROPOSE_STEP = "本文への提案を書いています";
+
 export async function runTool(s: ToolSession, tool: string, rawInput: unknown): Promise<ToolOutcome> {
+  if (tool === PROPOSE_TOOL && s.studio) {
+    s.onStep("出典とトークの写しを確かめています");
+    const r = await runPropose(s.user, s.seen, s.studio, rawInput).catch((e: unknown) => {
+      console.error("[fitan] 提案を受け取れませんでした", e);
+      return { content: { error: "うまくいきませんでした" }, isError: true };
+    });
+    return { content: JSON.stringify(r.content), isError: r.isError };
+  }
   const op = OPS.find((o) => o.tool === tool);
   if (!op) return fail("その道具はありません");
   if (op.risk === "confirm") return fail("まだできません");
+  if (s.closed && op.risk === "read") return fail("もう調べられません。今ある材料で書いてください");
   if (!op.roles.includes(s.user.role)) return fail("この操作をする権限がありません");
   const parsed = op.input.safeParse(rawInput);
   if (!parsed.success) return fail(`入力が正しくありません: ${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join(".")} ${i.message}`).join(" / ")}`);
@@ -49,7 +66,7 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown): 
   if (op.risk === "undoable" && !op.intents.some((i) => s.allowed.has(i))) {
     return fail(`「${op.label}」は頼まれていません。頼んだ人の文に無い変更はできません。必要なら、返事で聞いてください`);
   }
-  s.onStep(op.step);
+  s.onStep(typeof op.step === "string" ? op.step : op.step(parsed.data));
   try {
     const result = op.risk === "read" ? await op.run({ user: s.user, seen: s.seen }, parsed.data) : await runWrite(s, op, parsed.data);
     return { content: JSON.stringify(result).slice(0, MAX_TOOL_RESULT_CHARS), isError: false };

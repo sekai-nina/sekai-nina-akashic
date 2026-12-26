@@ -203,7 +203,7 @@ export function ArticleEditor({
   // 記事ごとに 1 つ。保存済みの本文と同じになったら消す。開いたときに残っていれば「戻す」を出す
   const draftKey = studio ? `akashic:studio-draft:${shortId}` : null;
   /** 開いたときに見つかった控え。null = 無い / まだ確かめていない */
-  const [draftOffer, setDraftOffer] = useState<{ body: string; at: number } | null>(null);
+  const [draftOffer, setDraftOffer] = useState<{ body: string; at: number; numbered: NumberedSource[] } | null>(null);
   /** 控えを確かめ終えたか。確かめる前に書くと、戻す前の控えを今の本文で消してしまう */
   const [draftChecked, setDraftChecked] = useState(false);
   useEffect(() => {
@@ -212,7 +212,7 @@ export function ArticleEditor({
       const raw = window.localStorage.getItem(draftKey);
       const parsed = raw ? JSON.parse(raw) : null;
       if (typeof parsed?.body === "string" && parsed.body !== initial.body) {
-        setDraftOffer({ body: parsed.body, at: typeof parsed.at === "number" ? parsed.at : 0 });
+        setDraftOffer({ body: parsed.body, at: typeof parsed.at === "number" ? parsed.at : 0, numbered: Array.isArray(parsed.numbered) ? parsed.numbered : [] });
       } else if (raw) {
         window.localStorage.removeItem(draftKey);
       }
@@ -227,14 +227,14 @@ export function ArticleEditor({
     const t = window.setTimeout(() => {
       try {
         if (values.body === initial.body) window.localStorage.removeItem(draftKey);
-        else window.localStorage.setItem(draftKey, JSON.stringify({ body: values.body, at: Date.now() }));
+        else window.localStorage.setItem(draftKey, JSON.stringify({ body: values.body, at: Date.now(), numbered: numberedRef.current }));
       } catch {
         // 容量超過などは控えを諦める (保存はできる)
       }
     }, 500);
     return () => window.clearTimeout(t);
     // state / mergeError: 保存に失敗したら控えを書き直す (送信時に消しているため)
-  }, [draftKey, draftChecked, draftOffer, values.body, initial.body, state, mergeError]);
+  }, [draftKey, draftChecked, draftOffer, values.body, numberedSources, initial.body, state, mergeError]);
 
   // --- 作業台: 素材・AI の欄へ状態と操作を渡す ---
   const latest = useRef({ changed, numberSource, values, merge });
@@ -261,11 +261,14 @@ export function ArticleEditor({
       getSelection() {
         return editorRef.current?.getSelection() ?? { from: 0, to: 0, text: "" };
       },
-      replaceRange(from, to, text) {
+      replaceRange(from, to, text, opts) {
         if (latest.current.merge || !editorRef.current) return false;
         setTab("edit");
-        editorRef.current.replaceRange(from, to, text);
+        editorRef.current.replaceRange(from, to, text, opts);
         return true;
+      },
+      setMarks(marks) {
+        editorRef.current?.setMarks(marks);
       },
       numberSource(id) {
         latest.current.numberSource(id);
@@ -348,7 +351,7 @@ export function ArticleEditor({
   }, [changed]);
 
   // --- プレビュー ---
-  const [tab, setTab] = useState<"edit" | "preview">("edit");
+  const [tab, setTab] = useState<"edit" | "preview" | "side">("edit");
   const [preview, setPreview] = useState<ArticlePreview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [isPreviewing, startPreview] = useTransition();
@@ -415,6 +418,7 @@ export function ArticleEditor({
     <form
       action={formAction}
       onSubmit={onSubmit}
+      data-side-tab={tab === "side" ? "" : undefined}
       className={cn(
         "grid grid-cols-1 gap-6 items-start",
         studio
@@ -477,6 +481,11 @@ export function ArticleEditor({
               type="button"
               onClick={() => {
                 set("body", draftOffer.body);
+                // 本文の ^[n] が宛先を失わないよう、未反映の出典に付けた番号も戻す (その間に番号が埋まったものは戻さない)
+                const taken = new Set(sources.map((x) => x.sourceNo));
+                setNumberedSources(
+                  draftOffer.numbered.filter((n) => !taken.has(n.sourceNo) && sources.some((x) => x.id === n.id && x.sourceNo == null)),
+                );
                 setDraftOffer(null);
               }}
               className="px-2 py-0.5 rounded border border-amber-300 bg-white hover:bg-amber-100"
@@ -493,7 +502,7 @@ export function ArticleEditor({
           </div>
         )}
         <div className="flex items-center justify-between gap-2 mb-2">
-          <Tabs value={tab} onValueChange={(v) => (v === "preview" ? showPreview() : setTab("edit"))}>
+          <Tabs value={tab} onValueChange={(v) => (v === "preview" ? showPreview() : setTab(v === "side" ? "side" : "edit"))}>
             <TabsList className="h-8">
               {/* form の中なので type="button" を明示する (既定の submit だと保存が走る) */}
               <TabsTrigger type="button" value="edit" className="text-xs py-1">
@@ -503,6 +512,12 @@ export function ArticleEditor({
                 {isPreviewing ? <Loader2 size={12} className="animate-spin mr-1" /> : null}
                 プレビュー
               </TabsTrigger>
+              {/* ペーンを開いて狭くなった作業台だけに出る (studio.css) */}
+              {studio && (
+                <TabsTrigger type="button" value="side" className="studio-side-tab text-xs py-1">
+                  出典・設定
+                </TabsTrigger>
+              )}
             </TabsList>
           </Tabs>
           <span className="text-xs text-slate-400 whitespace-nowrap">
@@ -513,7 +528,7 @@ export function ArticleEditor({
 
         {/* 送信はこの hidden input が持つ (エディタはタブに依らずマウントしたまま) */}
         <input type="hidden" name="body" value={values.body} />
-        {studio?.aboveBody && <div className={cn(tab !== "edit" && "hidden")}>{studio.aboveBody}</div>}
+        {studio?.aboveBody && <div className={cn("studio-text", tab === "preview" && "hidden")}>{studio.aboveBody}</div>}
         <MarkdownEditor
           value={values.body}
           onChange={(v) => set("body", v)}
@@ -525,7 +540,7 @@ export function ArticleEditor({
             ...numberedSources.map((x) => x.sourceNo),
             ...(merge?.newSourceNos ?? []),
           ]}
-          className={cn(tab !== "edit" && "hidden")}
+          className={cn("studio-text", tab === "preview" && "hidden")}
           ref={editorRef}
           onCursorFootnote={studio ? (no) => studioCtx?.setActiveNo(no) : undefined}
         />

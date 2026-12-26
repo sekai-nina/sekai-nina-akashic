@@ -1,5 +1,5 @@
 import type { Op } from "./define";
-import { listDossiers, readArticle, readAsset, readDossier, searchAssets, searchCaptions } from "./read";
+import { listDossiers, readArticle, readAsset, readCaptions, readDossier, searchAssets, searchCaptions } from "./read";
 import { addAssetsOp, createClipOp, createDossierOp, removeAssetsOp } from "./write";
 
 /**
@@ -9,6 +9,7 @@ import { addAssetsOp, createClipOp, createDossierOp, removeAssetsOp } from "./wr
 export const OPS: readonly Op[] = [
   searchAssets,
   searchCaptions,
+  readCaptions,
   readAsset,
   listDossiers,
   readDossier,

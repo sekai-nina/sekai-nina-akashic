@@ -1,0 +1,390 @@
+import type { TalkCopy } from "@/lib/article-workflow/talk-copy";
+import { footnoteRe, formatFootnoteTime, parseFootnoteTime } from "@/lib/articles/footnotes";
+
+/**
+ * 作業台の本文への提案 (docs/fitan-pane-design.md の 2「作業台」・11)。画面とサーバーで共有する純粋関数。
+ *
+ * 本文に入れるのは人で、ここは「何を・どこに」を決めるだけ。脚注の番号は 2 種類ある:
+ * - `^[E3]` … 書き直す行に元からあった番号。そのまま残す
+ * - `^[1]` … `sources` の番号。入れるときに画面が記事の番号に直す (`AssistAdapter.resolve`。出典が無ければ作る)
+ */
+export interface ProposalSource {
+  no: number;
+  assetId: string;
+  label: string;
+  /** 動画の時刻 (秒)。字幕にある時刻だけ */
+  at?: number;
+  /** その時刻から見る URL */
+  url?: string | null;
+}
+
+export type ProposalState = "open" | "inserted" | "skipped";
+
+export interface Proposal {
+  n: number;
+  kind: "replace" | "insert";
+  /** 頼んだときの行 (1 始まり)。insert はこの行の後 (0 = 先頭) */
+  line: number;
+  /** replace: 書き直す行の、頼んだときの中身 */
+  original: string;
+  /** insert: 直前の行の、頼んだときの中身。"" = 本文の先頭、null = 本文が空だった */
+  anchor: string | null;
+  text: string;
+  sources: ProposalSource[];
+  /** 人に確かめてほしいこと */
+  check: string | null;
+  /** 残ったトークの写し。null は確かめられなかった。空でなければ本文に入れられない */
+  copies: TalkCopy[] | null;
+  state: ProposalState;
+  /** 本文に入れた文 (番号を直した後)。元に戻すときと、続けて入れる場所を決めるのに使う */
+  applied?: string;
+}
+
+export interface ProposalSet {
+  dossierId: string;
+  /** null = 記事がまだ無いとき */
+  articleId: string | null;
+  items: Proposal[];
+}
+
+export const MAX_PROPOSALS = 12;
+export const MAX_PROPOSAL_CHARS = 1_500;
+
+/** 本文に入れてよいか (写しが残った・確かめられなかった案は入れられない) */
+export const isInsertable = (p: Proposal) => p.copies !== null && p.copies.length === 0;
+
+/** 同じ番号の案は、後から出したものが前のものに代わる。番号の順に返す */
+export function latestProposals(sets: readonly ProposalSet[]): Proposal[] {
+  return [...new Map(sets.flatMap((s) => s.items.map((p) => [p.n, p] as const))).values()].sort((a, b) => a.n - b.n);
+}
+
+/** いま開いている本文に出してよい案か (企画が同じで、記事がまだ無いときの案か、その記事の案) */
+export const isForEditor = (set: Pick<ProposalSet, "dossierId" | "articleId">, editor: { dossierId: string; articleId: string | null }) =>
+  set.dossierId === editor.dossierId && (set.articleId === null || set.articleId === editor.articleId);
+
+// ------------------------------------------------------------
+// AI の書いた案を確かめる
+// ------------------------------------------------------------
+
+export interface EditInput {
+  /** replace: from〜to 行を書き直す / insert: after 行の後に足す */
+  from?: number;
+  to?: number;
+  after?: number;
+  text: string;
+  check?: string;
+}
+
+export interface EditContext {
+  lines: readonly string[];
+  /** 本文の番号 → アセット (アセットでない出典・渡せない出典は null) */
+  citations: ReadonlyMap<number, string | null>;
+  /** この会話で中身を開いたか */
+  isOpened(assetId: string): boolean;
+  label(assetId: string): string;
+  /** 字幕にある時刻 (秒) と、その時刻から見る URL */
+  moments(assetId: string): ReadonlyMap<number, string> | undefined;
+  /** 実在する記事の題名 */
+  titles: ReadonlySet<string>;
+}
+
+/** `^[3]` `^[3@12:34]` `^[asset:ID]` `^[asset:ID@12:34]` (秒だけの @754 も受ける) */
+const AI_MARK = /\^\[(?:(\d+)|asset:([A-Za-z0-9_-]{1,64}))(?:@([\d:]+))?\]/g;
+const WIKILINK = /\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g;
+/** 機械が組む行 (表・埋め込み・場所のカード・画像) */
+const MACHINE = /^\s*(?:\||<|\{\{|!\[)/;
+const BULLET = /^\s*(?:[-*+]|\d+\.)\s/;
+/** 字幕の行の始まりから、この秒数までのずれは寄せる */
+const SNAP_SEC = 5;
+
+export const isBlank = (s: string) => s.trim() === "";
+export const bodyLines = (body: string) => (isBlank(body) ? [] : body.replace(/\r\n?/g, "\n").split("\n"));
+
+type Checked = { ok: true; value: Omit<Proposal, "n" | "copies" | "state"> } | { ok: false; error: string };
+
+export function checkEdit(e: EditInput, ctx: EditContext): Checked {
+  const bad = (error: string): Checked => ({ ok: false, error });
+  const total = ctx.lines.length;
+  const replacing = e.from !== undefined;
+  let line: number;
+  let original = "";
+  let anchor: string | null = null;
+
+  if (replacing) {
+    const from = e.from!;
+    const to = e.to ?? from;
+    if (from < 1 || to < from || to > total) return bad(`${from}〜${to} 行目はありません (本文は ${total} 行)`);
+    const target = ctx.lines.slice(from - 1, to);
+    if (target.some((l) => MACHINE.test(l))) return bad(`${from}〜${to} 行目には機械が作る表や埋め込みがあるので書き直せません`);
+    if (target.every(isBlank)) return bad(`${from} 行目は空の行です。足すなら after を使ってください`);
+    line = from;
+    original = target.join("\n");
+  } else {
+    line = e.after ?? total;
+    if (line < 0 || line > total) return bad(`${line} 行目はありません (本文は ${total} 行)`);
+    if (total > 0) {
+      if (MACHINE.test(ctx.lines[line - 1] ?? "") && MACHINE.test(ctx.lines[line] ?? "")) return bad("機械が作る表や埋め込みの途中には足せません");
+      while (line > 0 && isBlank(ctx.lines[line - 1])) line--;
+      anchor = line === 0 ? "" : ctx.lines[line - 1];
+    }
+  }
+
+  const raw = e.text.replace(/\r\n?/g, "\n").replace(/[ \t]+$/gm, "").replace(/^\n+|\n+$/g, "");
+  if (!raw) return bad("text が空です");
+  if (raw.length > MAX_PROPOSAL_CHARS) return bad(`1 つの提案は ${MAX_PROPOSAL_CHARS} 字までです。段落ごとに分けてください`);
+  const known = `${original}\n${ctx.lines.join("\n")}`;
+  if (raw.split("\n").some((l) => MACHINE.test(l) && !original.includes(l.trim()))) return bad("表・HTML・画像・{{…}} は書けません");
+  for (const url of raw.match(/https?:\/\/[^\s)\]」]+/g) ?? []) if (!known.includes(url)) return bad("本文に無い URL は書けません");
+
+  const kept = new Set([...original.matchAll(footnoteRe())].map((m) => m[0]));
+  const sources: ProposalSource[] = [];
+  const errors: string[] = [];
+  const cite = (assetId: string, at: string | undefined, mark: string): string => {
+    if (!ctx.isOpened(assetId)) {
+      errors.push(`${mark} の素材は、この会話でまだ中身を開いていません。先に read_asset か read_captions で読むか、出典から外してください`);
+      return "";
+    }
+    let sec: number | undefined;
+    let url: string | null = null;
+    if (at !== undefined) {
+      const want = /^\d+$/.test(at) ? Number(at) : parseFootnoteTime(at);
+      const near = want === null ? undefined : nearestMoment(ctx.moments(assetId), want);
+      if (!near) {
+        errors.push(`${mark} の時刻は字幕にありません。search_captions か read_captions の結果にある時刻だけを使ってください`);
+        return "";
+      }
+      [sec, url] = near;
+    }
+    const same = sources.find((s) => s.assetId === assetId && s.at === sec);
+    if (same) return `^[${same.no}]`;
+    const no = sources.length + 1;
+    sources.push({ no, assetId, label: ctx.label(assetId), ...(sec === undefined ? {} : { at: sec, url }) });
+    return `^[${no}]`;
+  };
+  let text = raw.replace(AI_MARK, (mark, num: string | undefined, assetId: string | undefined, at: string | undefined) => {
+    if (assetId) return cite(assetId, at, mark);
+    if (kept.has(mark)) return mark.replace("^[", "^[E");
+    const target = ctx.citations.get(Number(num));
+    if (!target) {
+      errors.push(`${mark} は使えません。書き直す行に元からあるもの以外は、中身を開いた素材を ^[asset:ID] で書いてください`);
+      return "";
+    }
+    return cite(target, at, mark);
+  });
+  if (errors.length) return bad([...new Set(errors)].join(" / "));
+  if (/\^\[(?!E?\d+(?:@[\d:]+)?\])/.test(text)) return bad("脚注の書き方が違います。^[asset:ID] か ^[asset:ID@12:34] で書いてください");
+  text = text.replace(WIKILINK, (whole, title: string, label: string | undefined) =>
+    known.includes(whole) || ctx.titles.has(title.trim()) ? whole : label?.trim() || title.trim(),
+  );
+
+  const marked = markUnsourced(text, original);
+  const check = e.check?.trim().slice(0, 200) || (marked.added ? "出典の無い文があります。素材で確かめてください" : null);
+  return { ok: true, value: { kind: replacing ? "replace" : "insert", line, original, anchor, text: marked.text, sources, check } };
+}
+
+/** 本文にある `[[記事]]` の宛先 (題名が実在するかを確かめるため) */
+export function wikiTitles(texts: readonly string[]): string[] {
+  return [...new Set(texts.flatMap((t) => [...t.matchAll(WIKILINK)].map((m) => m[1].trim())))].slice(0, 50);
+}
+
+function nearestMoment(moments: ReadonlyMap<number, string> | undefined, want: number): [number, string] | undefined {
+  let best: [number, string] | undefined;
+  for (const m of moments ?? []) {
+    const d = Math.abs(m[0] - want);
+    if (d <= SNAP_SEC && (!best || d < Math.abs(best[0] - want))) best = m;
+  }
+  return best;
+}
+
+const ANY_MARK = /\^\[E?\d+(?:@[\d:]+)?\]/g;
+const NEEDS_CHECK = "（要確認）";
+
+/**
+ * 出典の付いていない文に「（要確認）」を付ける。AI が付け忘れても、出典の無い事実がそのまま本文に入らないように。
+ * 脚注は行の中の、それより前の文をまとめて受ける (`A した。B した^[1]` は 1 つでよい)。脚注の後ろに続く文は別に要る。
+ * 見出し・元からそのままの行・下に項目がぶら下がる見出しの項目・どこかに出典のある引用は除く
+ */
+export function markUnsourced(text: string, original: string): { text: string; added: boolean } {
+  const before = new Set(original.replace(footnoteRe(), (m) => m.replace("^[", "^[E")).split("\n").map((l) => l.trim()));
+  const lines = text.split("\n");
+  let added = false;
+  const out = lines.map((l, i) => {
+    const t = l.trim();
+    if (!t || /^#{1,6}\s/.test(t) || /^[-*_]{3,}$/.test(t) || before.has(t) || t.includes("要確認")) return l;
+    const next = lines[i + 1] ?? "";
+    if (BULLET.test(l) && indent(next) > indent(l) && BULLET.test(next) && !/[。！？]/.test(t)) return l;
+    if (t.startsWith(">")) {
+      let a = i;
+      let b = i;
+      while (a > 0 && !isBlank(lines[a - 1])) a--;
+      while (b + 1 < lines.length && !isBlank(lines[b + 1])) b++;
+      const block = lines.slice(a, b + 1).join("\n");
+      if (block.match(ANY_MARK) || i !== b) return l;
+    } else {
+      const marks = [...l.matchAll(ANY_MARK)];
+      const tail = marks.length ? l.slice(marks.at(-1)!.index + marks.at(-1)![0].length) : l;
+      if (marks.length && tail.replace(/[\s。、．，.!！?？)）」』*]/g, "").length < 6) return l;
+    }
+    added = true;
+    return `${l}${NEEDS_CHECK}`;
+  });
+  return { text: out.join("\n"), added };
+}
+
+const indent = (l: string) => l.length - l.trimStart().length;
+
+/** 前に出した案を、AI の書き方 (`^[3]` / `^[asset:ID@12:34]`) に戻す */
+export function toAiText(p: Pick<Proposal, "text" | "sources">): string {
+  return p.text.replace(/\^\[(E?)(\d+)(@[\d:]+)?\]/g, (_, e: string, n: string, at: string | undefined) => {
+    if (e) return `^[${n}${at ?? ""}]`;
+    const s = p.sources.find((x) => x.no === Number(n));
+    return s ? `^[asset:${s.assetId}${s.at === undefined ? "" : `@${formatFootnoteTime(s.at)}`}]` : "";
+  });
+}
+
+// ------------------------------------------------------------
+// 本文のどこに入れるか
+// ------------------------------------------------------------
+
+export interface Spot {
+  from: number;
+  to: number;
+  text: string;
+}
+
+interface Lines {
+  lines: string[];
+  start: number[];
+}
+
+function index(body: string): Lines {
+  const lines = body.split("\n");
+  const start: number[] = [];
+  let at = 0;
+  for (const l of lines) {
+    start.push(at);
+    at += l.length + 1;
+  }
+  return { lines, start };
+}
+
+const endOf = (b: Lines, i: number) => b.start[i] + b.lines[i].length;
+
+/** かたまりが行のまま残っている所。元の行にあればそこ、動いていて 1 か所だけならそこ。無い・決められなければ -1 */
+function findBlock(b: Lines, block: string, hint: number): number {
+  const want = block.split("\n");
+  const at = (i: number) => i >= 0 && want.every((l, k) => b.lines[i + k] === l);
+  if (at(hint)) return hint;
+  const found = b.lines.flatMap((_, i) => (at(i) ? [i] : []));
+  return found.length === 1 ? found[0] : -1;
+}
+
+/**
+ * 案を入れる場所。頼んだあとでその行が変わっていたら null (勝手に入れない)。
+ * `applied` は番号を直した後の文、`siblings` は同じ会話のほかの案
+ */
+export function placeProposal(body: string, p: Proposal, applied: string, siblings: readonly Proposal[] = []): Spot | null {
+  const b = index(body);
+  if (p.kind === "replace") {
+    const i = findBlock(b, p.original, p.line - 1);
+    if (i < 0) return null;
+    return { from: b.start[i], to: endOf(b, i + p.original.split("\n").length - 1), text: applied };
+  }
+
+  const inserted = siblings.filter((s) => s !== p && s.state === "inserted" && s.applied);
+  /** 入れた案の最後の行 */
+  const lastLineOf = (s: Proposal) => {
+    const i = findBlock(b, s.applied!, -1);
+    return i < 0 ? -1 : i + s.applied!.split("\n").length - 1;
+  };
+  let base: number;
+  if (p.anchor === null) {
+    let rest = body;
+    for (const s of inserted) rest = rest.replace(s.applied!, () => "");
+    if (!isBlank(rest)) return null;
+    if (isBlank(body)) return { from: 0, to: body.length, text: applied };
+    base = -1;
+  } else if (p.anchor === "") base = -1;
+  else {
+    base = findBlock(b, p.anchor, p.line - 1);
+    if (base < 0) {
+      // 直前の行を、ほかの案で書き直していた
+      const over = inserted.find((s) => s.kind === "replace" && s.line + s.original.split("\n").length - 1 === p.line);
+      base = over ? lastLineOf(over) : -1;
+      if (base < 0) return null;
+    }
+  }
+  // 同じ場所に足す案は、番号の順に並べる
+  for (const s of inserted) if (s.kind === "insert" && (p.anchor === null || (s.line === p.line && s.anchor === p.anchor)) && s.n < p.n) base = Math.max(base, lastLineOf(s));
+
+  const first = applied.split("\n")[0];
+  const last = applied.split("\n").at(-1)!;
+  const gap = (above: string, below: string) => (BULLET.test(above) && BULLET.test(below) ? "\n" : "\n\n");
+  if (base < 0) return { from: 0, to: 0, text: isBlank(body) ? applied : `${applied}${gap(last, b.lines[0])}` };
+  const at = endOf(b, base);
+  const below = b.lines[base + 1];
+  return { from: at, to: at, text: `${gap(b.lines[base], first)}${applied}${below === undefined || isBlank(below) || gap(last, below) === "\n" ? "" : "\n"}` };
+}
+
+/** 入れた案を戻す場所。本文のその部分が変わっていたら null */
+export function unplaceProposal(body: string, p: Proposal): Spot | null {
+  if (!p.applied) return null;
+  const b = index(body);
+  const i = findBlock(b, p.applied, -1);
+  if (i < 0) return null;
+  const j = i + p.applied.split("\n").length - 1;
+  if (p.kind === "replace") return { from: b.start[i], to: endOf(b, j), text: p.original };
+  // 前の空行ごと消す
+  let from = b.start[i];
+  let to = endOf(b, j);
+  if (i > 0) from = endOf(b, i - (i > 1 && isBlank(b.lines[i - 1]) ? 2 : 1));
+  else while (to < body.length && body[to] === "\n") to++;
+  return { from, to, text: "" };
+}
+
+/** 「2 行目を書き直す」 */
+export function whereLabel(p: Proposal, total: number): string {
+  if (p.kind === "replace") {
+    const to = p.line + p.original.split("\n").length - 1;
+    return `${p.line === to ? p.line : `${p.line}〜${to}`} 行目を書き直す`;
+  }
+  if (p.anchor === null) return "本文に書く";
+  if (p.line === 0) return "先頭に足す";
+  return p.line >= total ? "最後に足す" : `${p.line} 行目の後に足す`;
+}
+
+/** 選んだ部分が、本文の何行目から何行目か */
+export function selectedLines(v: { body: string; selection: { from: number; to: number } | null }): { from: number; to: number; text: string } | null {
+  if (!v.selection || v.selection.to <= v.selection.from) return null;
+  const text = v.body.slice(v.selection.from, v.selection.to);
+  if (isBlank(text)) return null;
+  const lineAt = (pos: number) => v.body.slice(0, pos).split("\n").length;
+  const lead = text.length - text.trimStart().length;
+  return { from: lineAt(v.selection.from + lead), to: lineAt(v.selection.to - (text.length - text.trimEnd().length)), text: text.trim().slice(0, 2_000) };
+}
+
+/** ① ② … (㊿ を超えたら数字) */
+export function circled(n: number): string {
+  if (n >= 1 && n <= 20) return String.fromCodePoint(0x2460 + n - 1);
+  if (n >= 21 && n <= 35) return String.fromCodePoint(0x3251 + n - 21);
+  if (n >= 36 && n <= 50) return String.fromCodePoint(0x32b1 + n - 36);
+  return `(${n})`;
+}
+
+/** まだ決めていない案の、いまの本文での場所 (エディタに印を出す)。足す案は、直前の行 */
+export function proposalSpots(body: string, all: readonly Proposal[]): { n: number; kind: Proposal["kind"]; from: number; to: number }[] {
+  return all.flatMap((p) => {
+    if (p.state !== "open" || !isInsertable(p)) return [];
+    const spot = placeProposal(body, p, p.text, all);
+    return spot ? [{ n: p.n, kind: p.kind, from: spot.from, to: spot.to }] : [];
+  });
+}
+
+/** 行の変わった案を、カーソルのある行の後に入れるとき */
+export function placeAtCursor(body: string, pos: number, text: string): Spot {
+  if (isBlank(body)) return { from: 0, to: body.length, text };
+  const b = index(body);
+  const i = b.start.findLastIndex((s) => s <= pos);
+  const below = b.lines[i + 1];
+  return { from: endOf(b, i), to: endOf(b, i), text: `${isBlank(b.lines[i]) ? "" : "\n\n"}${text}${below === undefined || isBlank(below) ? "" : "\n"}` };
+}
