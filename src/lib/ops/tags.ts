@@ -7,6 +7,7 @@ import { NINA_ENTITY_ID } from "@/lib/nina";
 import { runLater } from "@/lib/run-later";
 import { normalizeText } from "@/lib/utils";
 import { assertSeen, defineOp, OpError, titleLines, type CardDraft, type OpContext } from "./define";
+import { namesTitle } from "./picked";
 import { ASSET_IDS, audit, visibleAssets, WRITERS } from "./write";
 
 /**
@@ -23,6 +24,13 @@ const count = (i: Input) => i.assetIds.length * i.names.length;
 const TYPE_LABEL = { tag: "タグ", person: "人" } as const;
 const quoted = (names: readonly string[]) => names.map((n) => `「${n}」`).join("");
 const key = (s: string) => normalizeText(s).replace(/\s+/g, "");
+
+/** タグは、頼んだ人が言った名前だけ。前の話や素材の文から取ったタグを付けない */
+function assertNamed(ctx: OpContext, i: Input) {
+  if (ctx.confirmed || i.type !== "tag" || /(?:その|この|さっきの|同じ|前の|上の)タグ/.test(ctx.said)) return;
+  const unsaid = i.names.filter((n) => !namesTitle(ctx.said, n, 2));
+  if (unsaid.length) throw new OpError(`頼んだ人が言っていないタグです: ${unsaid.join("、")}。どのタグか聞いてください`);
+}
 
 /** 名前 → 今あるエンティティ。空白・全角半角の違いと別名も同じとみなす (別のタグを増やさない) */
 async function findEntities(tx: TransactionClient, i: Input): Promise<Map<string, Entity>> {
@@ -93,6 +101,10 @@ export const addTagsOp = defineOp({
     "names は頼んだ人が言った名前だけ (自分で考えたタグを足さない)。無いタグは新しく作る。人は登録済みの名前だけ。",
   input: INPUT,
   count,
+  async resolve(ctx, i) {
+    assertNamed(ctx, i);
+    return i;
+  },
   bulk: (ctx, i) => bulkCard(ctx, i, true),
   async run(ctx, i) {
     assertSeen(ctx, "assets", i.assetIds);
@@ -169,6 +181,10 @@ export const removeTagsOp = defineOp({
   description: "素材からタグ (type: tag) か人 (type: person) を外す。頼んだ人が「タグを外して」と言ったときだけ使う。企画から素材を外すのは remove_from_dossier。",
   input: INPUT,
   count,
+  async resolve(ctx, i) {
+    assertNamed(ctx, i);
+    return i;
+  },
   bulk: (ctx, i) => bulkCard(ctx, i, false),
   async run(ctx, i) {
     assertSeen(ctx, "assets", i.assetIds);

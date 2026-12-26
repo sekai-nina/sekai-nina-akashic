@@ -3,6 +3,7 @@ import { withSession } from "@/lib/db";
 import { recordUsage } from "@/lib/costs/usage";
 import { pageTitleFor } from "@/lib/nav";
 import { TITLED_KINDS, type MapUse, type Seen, type SeenPage } from "@/lib/ops/define";
+import type { Pointed } from "@/lib/ops/picked";
 import { MAX_MAP_SEARCHES, spotAsk } from "@/lib/ops/places";
 import { toJstDateOnly } from "@/lib/utils";
 import { runAgent, tokenBound, type AgentInput, type AgentResult } from "./agent";
@@ -101,6 +102,15 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
     const shown: OperationStatus[] = [];
     const maps: MapUse = { left: MAX_MAP_SEARCHES, used: 0, open: [] };
     const place = input.viewing?.kind === "place" || aboutPlace(input.text, prev && fromWeb ? { ...prev, assistantText: "" } : prev) || namesPlace(input.text, seen);
+    const viewed = input.viewing?.kind;
+    const pointed: Pointed = {
+      assets: new Set(viewed === "asset" || viewed === "assets" || viewed === "clips" ? screen.seen.assets.keys() : []),
+      listed: new Set(screen.seen.assets.keys()),
+      dossiers: new Set(screen.seen.dossiers.keys()),
+      articles: new Set(screen.seen.articles.keys()),
+      shown: new Map((lastReply?.found ?? []).flatMap((f) => (f.type === "asset" ? [[f.id, seen.assets.get(f.id)] as const] : []))),
+      searched: false,
+    };
     /** 使った分。操作の回に渡したら 2 つになる */
     const used: { tier: Tier; result: AgentResult }[] = [];
     const runAs = async (tier: Tier, studio: StudioSession | null, messages: Anthropic.MessageParam[], limits: Pick<AgentInput, "limitMicroUsd" | "deadlineMs"> = {}) => {
@@ -127,6 +137,7 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
           editing: [screen.unsavedArticle, input.path.match(EDITING_PATH)?.[1]].filter((id) => !!id) as string[],
           desk,
           onScreen: input.viewing?.kind === "article" || input.viewing?.kind === "studio" ? [...screen.seen.articles.keys()] : [],
+          pointed,
           maps,
           studio,
           web,

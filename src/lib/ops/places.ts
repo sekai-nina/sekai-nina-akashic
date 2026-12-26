@@ -13,8 +13,9 @@ import { PlacesSearchError, searchGooglePlaces } from "@/lib/places/search-googl
 import { normalizeText, PLACE_KIND_LABELS } from "@/lib/utils";
 import { assertNoCopy } from "./copy";
 import { assertSeen, CardStale, defineOp, ID, NeedsConfirm, OpError, titleLines, type CardDraft, type CardResult, type CardRow, type OpContext, type OpUser, type Seen, type SeenSpot, type WriteContext } from "./define";
+import { mentions, placeNames, pointsAsset, pointsTarget } from "./picked";
 import { backupLater } from "./tags";
-import { ASSET_IDS, assertStillEditable, audit, editableDossier, visibleAssets, WRITERS } from "./write";
+import { ASSET_IDS, assertDossierAsked, assertStillEditable, audit, editableDossier, visibleAssets, WRITERS } from "./write";
 
 /**
  * 聖地マップ (docs/fitan-pane-design.md の 14)。
@@ -434,6 +435,8 @@ const REGISTER = z.object({
 type Register = z.output<typeof REGISTER> & {
   spot?: SeenSpot;
   evidence?: Evidence;
+  /** 根拠と確かめられず、つながなかったもの */
+  dropped?: string[];
   /** 本文が保存前なので、開いている企画・記事にはつながなかった */
   saveFirst?: boolean;
 };
@@ -472,6 +475,27 @@ function placeRows(name: string, spot: SeenSpot, i: Register): CardRow[] {
   ];
 }
 
+/** 素材・記事のうち、頼んだ人が指したか、中身にその場所の名前が出るもの。会話で見せただけのものは入らない */
+async function verified(ctx: OpContext, names: readonly string[], assetIds: readonly string[], articleId?: string) {
+  const open = assetIds.filter((id) => !pointsAsset(ctx.pointed, ctx.said, id, ctx.seen.assets.get(id)!.title));
+  const toArticle = !articleId || (/記事/.test(ctx.said) && pointsTarget(ctx.pointed, ctx.said, "articles", articleId, ctx.seen.articles.get(articleId)!.title));
+  const found = open.length || !toArticle
+    ? await withSession(ctx.user, async (tx) => {
+        const [assets, article] = await Promise.all([
+          open.length
+            ? tx.asset.findMany({ where: { id: { in: open } }, select: { id: true, title: true, description: true, texts: { select: { content: true } }, videoCaption: { select: { text: true } } } })
+            : [],
+          toArticle ? null : tx.article.findUnique({ where: { shortId: articleId }, select: { title: true, body: true } }),
+        ]);
+        return {
+          assets: new Set(assets.filter((a) => [a.title, a.description, a.videoCaption?.text, ...a.texts.map((t) => t.content)].some((t) => !!t && mentions(t, names))).map((a) => a.id)),
+          article: !!article && mentions(`${article.title}\n${article.body}`, names),
+        };
+      })
+    : { assets: new Set<string>(), article: false };
+  return { assetIds: assetIds.filter((id) => !open.includes(id) || found.assets.has(id)), article: toArticle || found.article };
+}
+
 export const registerPlaceOp = defineOp({
   name: "place.create",
   tool: "register_place",
@@ -484,7 +508,7 @@ export const registerPlaceOp = defineOp({
   step: "聖地に登録しています",
   description:
     "search_map で見つけた場所を聖地マップに登録する。頼んだ人が「登録して」「聖地にして」と言ったときだけ使う。座標と住所は spotId から自動で入る。" +
-    "場所の根拠にした素材・記事・ネットのページを必ず assetIds・articleId・webIds に入れる (根拠が頼んだ人の言葉だけなら省く)。素材と、まだ公開していない記事には、つなぐところまでする。" +
+    "assetIds・articleId・webIds には、その場所の話だと分かる素材・記事・ネットのページだけを入れる。前の話で見せただけのものは入れない。根拠が頼んだ人の言葉だけなら省く。素材と、まだ公開していない記事には、つなぐところまでする。" +
     `kind は分かるときだけ: ${KIND_NOTE}。description は、そこで何をしたかを素材か頼んだ人の言葉をもとに 1 文で。分からなければ省く。`,
   input: REGISTER,
   count: (i) => Math.max(1, i.assetIds?.length ?? 0),
@@ -500,16 +524,36 @@ export const registerPlaceOp = defineOp({
     });
     if (!i.name && spot.name === "名前の無い地点") throw new OpError("その URL からは名前が分かりませんでした。何という名前で登録するか聞いてください");
     assertGivenName(ctx, i.name, spot);
-    const [area] = await Promise.all([areaFor(ctx, i.area, spot), assertNoCopy(ctx, "説明", i.description)]);
-    return {
+    const names = placeNames(i.name ?? spot.name, spot.query).concat(placeNames(spot.name));
+    const [area, , ok] = await Promise.all([areaFor(ctx, i.area, spot), assertNoCopy(ctx, "説明", i.description), verified(ctx, names, i.assetIds ?? [], i.articleId)]);
+    const known = pages.filter((_, n) => {
+      const p = ctx.seen.web.get(i.webIds![n])!;
+      return mentions([p.title, ...p.quotes].join("\n"), names);
+    });
+    const articleId = ok.article ? i.articleId : undefined;
+    const askedDossier = !i.dossierId || (/企画/.test(ctx.said) && pointsTarget(ctx.pointed, ctx.said, "dossiers", i.dossierId, ctx.seen.dossiers.get(i.dossierId)!.title));
+    const dropped = [
+      ...(i.assetIds ?? []).filter((id) => !ok.assetIds.includes(id)).map((id) => `素材「${ctx.seen.assets.get(id)!.title}」`),
+      ...(i.articleId && !articleId ? [`記事「${ctx.seen.articles.get(i.articleId)!.title}」`] : []),
+    ];
+    const kept: Register = {
       ...i,
-      ...deskTarget(ctx, i),
+      assetIds: ok.assetIds.length ? ok.assetIds : undefined,
+      articleId,
+      dossierId: askedDossier || i.dossierId === ctx.desk?.dossierId ? i.dossierId : undefined,
+      // 説明も、確かめられなかった素材から書いたものかもしれない
+      description: dropped.length && !ok.assetIds.length && !articleId ? undefined : i.description,
+    };
+    return {
+      ...kept,
+      ...deskTarget(ctx, kept),
+      dropped,
       area: area ?? undefined,
       spot,
       evidence: {
-        assets: (i.assetIds ?? []).map((id) => ctx.seen.assets.get(id)!.title),
-        articles: i.articleId ? [ctx.seen.articles.get(i.articleId)!.title] : [],
-        pages,
+        assets: ok.assetIds.map((id) => ctx.seen.assets.get(id)!.title),
+        articles: articleId ? [ctx.seen.articles.get(articleId)!.title] : [],
+        pages: known,
       },
     };
   },
@@ -578,6 +622,7 @@ export const registerPlaceOp = defineOp({
     backupLater(i.assetIds ?? []);
     return {
       ok: true, placeId: done.place.id, name, address: spot.address, area: i.area ?? null, onSite: false,
+      ...(i.dropped?.length ? { notEvidence: i.dropped, evidenceNote: "この場所の話だと確かめられなかったので、つないでいない。根拠にしたと書かない" } : {}),
       ...(done.waiting.length ? { notLinked: done.waiting, note: "公開中の記事が絡むので、まだつないでいない。つなぐところまで頼まれていれば、続けて link_place を使うと確認カードが出る" } : {}),
       ...(i.saveFirst ? { note: "本文に保存していない変更があるので、記事と企画にはまだつないでいない。本文を保存してから [[choice:さっき登録した聖地を記事に追加して]] を押すよう伝える" } : {}),
     };
@@ -604,7 +649,7 @@ export const registerPlaceOp = defineOp({
   },
 });
 
-const orAsked = (lines: string[]) => (lines.length ? lines : ["頼んだ人の指定"]);
+const orAsked = (lines: string[]) => (lines.length ? lines : ["なし（頼んだ人の言葉だけで登録）"]);
 
 /** 根拠と、つないだもの。同じなら 1 行にまとめる */
 function evidenceSummary(evidence: string[], linked: string[]): string[] {
@@ -816,7 +861,14 @@ export const linkPlaceOp = defineOp({
     assertSeen(ctx, "articles", i.articleId ? [i.articleId] : []);
     assertSeen(ctx, "dossiers", i.dossierId ? [i.dossierId] : []);
     await assertNoCopy(ctx, "理由", i.likelyReason);
-    return i;
+    if (i.articleId && !pointsTarget(ctx.pointed, ctx.said, "articles", i.articleId, ctx.seen.articles.get(i.articleId)!.title)) throw new OpError("頼んだ人が言っていない記事です。記事の題名を書いて、どれか聞いてください");
+    if (i.dossierId) assertDossierAsked(ctx, i.dossierId);
+    if (!i.assetIds) return i;
+    const p = await withSession(ctx.user, (tx) => findPlace(ctx, tx, i.placeId));
+    const ok = await verified(ctx, [p.entity.canonicalName, cleanPlaceName(p.entity.canonicalName, p.address), ...aliasesOf(p)].flatMap((n) => placeNames(n)), i.assetIds);
+    if (ok.assetIds.length) return { ...i, assetIds: ok.assetIds };
+    if (!i.articleId && !i.dossierId) throw new OpError("頼んだ人が指した素材でも、この場所の名前が出てくる素材でもないので、つなげません。どの素材につなぐか聞いてください");
+    return { ...i, assetIds: undefined };
   },
   async bulk(ctx, i): Promise<CardDraft> {
     return withSession(ctx.user, async (tx) => {

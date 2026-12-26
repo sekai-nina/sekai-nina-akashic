@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import type { TransactionClient } from "@/lib/db";
+import { nothingPointed } from "@/lib/ops/picked";
 import { emptySeen, OpError, type CardDraft, type CardResult, type Change, type ConfirmOp, type OpContext, type UndoableOp, type WriteContext } from "@/lib/ops/define";
 import { CARD_TTL_MS, UNDO_DAYS, type FitanUser, toAiUser } from "./config";
 import type { OperationCard, OperationStatus } from "./types";
@@ -28,7 +29,7 @@ export const cardExpiry = () => new Date(Date.now() + CARD_TTL_MS).toISOString()
 
 /** カードを作り直す・実行するときの文脈。見せた ID かどうかは、AI がカードを作ったときに確かめてある */
 export function confirmedContext(user: FitanUser, request: string): OpContext {
-  return { user: toAiUser(user), seen: emptySeen(), request, said: request, confirmed: true, maps: { left: 0, used: 0, open: [] }, editing: [], desk: null, onScreen: [] };
+  return { user: toAiUser(user), seen: emptySeen(), request, said: request, confirmed: true, maps: { left: 0, used: 0, open: [] }, editing: [], desk: null, onScreen: [], pointed: nothingPointed() };
 }
 
 /** 今の中身からカードを作る。何も変えない */

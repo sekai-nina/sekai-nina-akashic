@@ -342,6 +342,94 @@ describe.skipIf(!ADMIN_URL)("聖地 (ローカル DB)", () => {
     });
   });
 
+  describe("前の話のものを勝手に使わない", () => {
+    const linked = () => db.assetEntity.findMany({ orderBy: { assetId: "asc" }, select: { assetId: true } }).then((r) => r.map((x) => x.assetId));
+    beforeEach(async () => {
+      await db.asset.create({ data: { id: "gyoza", kind: "text", title: "坂井新奈ブログ「いろいろと」", classification: "internal" } });
+      await db.assetText.create({ data: { assetId: "gyoza", textType: "body", content: "先輩と餃子を食べに行きました" } });
+    });
+    /** 餃子のブログを探して見せた会話 */
+    const gyoza = async (viewing: Viewing | null = null) =>
+      (await askWith("坂井新奈の餃子のブログを探して", [[["read_asset", { id: "gyoza" }]], say("ありました\n[[asset:gyoza]]")], { viewing })).threadId;
+
+    it("餃子のブログを探したあとに水族館を登録しても、根拠にもつなぐ先にもしない", async () => {
+      const threadId = await gyoza();
+      const r = await askWith("新江ノ島水族館を聖地に登録して", [find("新江ノ島水族館"), register({ assetIds: ["gyoza"], description: "餃子を食べた場所。" }), say("登録しました")], { threadId });
+      expect(r.errors).toEqual([false, false]);
+      expect(await linked()).toEqual([]);
+      expect(r.cards[0].summary).toContain("根拠: なし");
+      expect(r.cards[0].summary).not.toContain("いろいろと");
+      expect(r.bodies[1]).toContain("確かめられなかった");
+      expect((await places())[0].entity.description).toBe("");
+    });
+
+    it("作業台で「登録して記事に追加して」でも同じ。企画にはつながる", async () => {
+      await db.dossier.create({ data: { id: "trip2", ownerId: "owner", title: "水族館の企画" } });
+      await db.dossierItem.create({ data: { dossierId: "trip2", kind: "asset_ref", assetId: "gyoza", caption: "いろいろと" } });
+      const viewing: Viewing = { kind: "studio", dossierId: "trip2", articleId: null, body: "水族館に行った\n", selection: null, citations: [] };
+      const threadId = await gyoza(viewing);
+      const r = await askWith("新江ノ島水族館を登録して記事に追加して", [find("新江ノ島水族館"), register({ assetIds: ["gyoza"] }), say("x")], { threadId, viewing });
+      expect(r.errors).toEqual([false, false]);
+      expect(await linked()).toEqual([]);
+      expect(await db.dossierPlaceCandidate.count({ where: { dossierId: "trip2" } })).toBe(1);
+    });
+
+    it("中身にその場所の名前が出る素材だけを、根拠としてつなぐ (字幕も見る)", async () => {
+      await db.asset.create({ data: { id: "movie", kind: "video", title: "おでかけ", classification: "internal", videoCaption: { create: { source: "youtube_auto", text: "今日は新江ノ島 水族館に来ました" } } } });
+      const r = await askWith("新江ノ島水族館を調べて聖地に登録して", [[["read_asset", { id: "blog" }], ["read_asset", { id: "gyoza" }], ["read_asset", { id: "movie" }]], find("新江ノ島水族館"), register({ assetIds: ["blog", "gyoza", "movie"] }), say("x")]);
+      expect(await linked()).toEqual(["blog", "movie"]);
+      expect(r.cards[0].summary).toContain("素材「江ノ島のブログ」、素材「おでかけ」");
+    });
+
+    it("はっきり頼まれたら、名前が出ない素材にもつなぐ", async () => {
+      const threadId = await gyoza();
+      await askWith("新江ノ島水族館を聖地に登録して、この素材につないで", [find("新江ノ島水族館"), register({ assetIds: ["gyoza"] }), say("x")], { threadId });
+      expect(await linked()).toEqual(["gyoza"]);
+    });
+
+    it("登録済みの聖地をつなぐときも、頼まれていない素材は外す。素材だけなら断る", async () => {
+      await addPlace("aqua", "新江ノ島水族館", 35.3096, 139.4799);
+      const threadId = await gyoza();
+      const go = (text: string, more: object) => askWith(text, [[["search_places", { q: "" }], ["list_dossiers", {}]], [["link_place", { placeId: "aqua", ...more }]], say("x")], { threadId });
+      const a = await go("新江ノ島水族館の聖地を江ノ島の企画につないで", { assetIds: ["gyoza"], dossierId: "mine" });
+      expect(a.errors).toEqual([false, false, false]);
+      expect(await linked()).toEqual([]);
+      expect(await db.dossierPlaceCandidate.count()).toBe(1);
+      expect((await go("新江ノ島水族館の聖地をつないで", { assetIds: ["gyoza"] })).bodies[2]).toContain("どの素材につなぐか");
+      expect((await go("その聖地をこのブログにつないで", { assetIds: ["gyoza"] })).errors).toEqual([false, false, false]);
+      expect(await linked()).toEqual(["gyoza"]);
+    });
+
+    it("開いている企画と違う企画・記事は、名指しされたときだけ", async () => {
+      await db.dossier.create({ data: { id: "xmas", ownerId: "owner", title: "クリスマスの企画" } });
+      await addPlace("aqua", "新江ノ島水族館", 35.3096, 139.4799);
+      const go = (text: string, tool: string, input: object) => askWith(text, [[["list_dossiers", {}], ["search_places", { q: "" }], ["read_asset", { id: "gyoza" }], ["read_article", { shortId: "live1" }]], [[tool, input]], say("x")], { viewing: { kind: "dossier", id: "mine" } });
+      expect((await go("餃子のブログをこの企画に入れて", "add_to_dossier", { dossierId: "xmas", assetIds: ["gyoza"] })).bodies[4]).toContain("言っていない企画");
+      expect((await go("この聖地を企画につないで", "link_place", { placeId: "aqua", dossierId: "xmas" })).bodies[4]).toContain("言っていない企画");
+      expect((await go("餃子のブログをクリスマスの企画に入れて", "add_to_dossier", { dossierId: "xmas", assetIds: ["gyoza"] })).errors.at(-1)).toBe(false);
+    });
+
+    it("新しく探して見つからなかったら、前の話の素材を代わりに入れない。指されたら入れる", async () => {
+      const threadId = await gyoza();
+      const add: Use[] = [["add_to_dossier", { dossierId: "mine", assetIds: ["gyoza"] }]];
+      const search: Use[] = [["search_captions", { q: "黒板" }]];
+      const r = await askWith("黒板の動画を 1 本探して江ノ島の企画に入れて", [search, add, say("見つかりませんでした")], { threadId });
+      expect(r.errors).toEqual([false, true]);
+      expect(await db.dossierItem.count()).toBe(0);
+      const ok = await askWith("さっきのブログを江ノ島の企画に入れて", [search, add, say("x")], { threadId: await gyoza() });
+      expect(ok.errors).toEqual([false, false]);
+    });
+
+    it("「企画を作って」だけなら、前の話の素材を入れない。言われていないタグは付けない", async () => {
+      const threadId = await gyoza();
+      const r = await askWith("水族館の新しい企画を作って", [[["create_dossier", { title: "水族館", assetIds: ["gyoza"] }]], say("x")], { threadId });
+      expect(r.errors).toEqual([false]);
+      expect(await db.dossierItem.count()).toBe(0);
+      const tag = await askWith("このブログに餃子のタグを付けて", [[["add_tags", { assetIds: ["gyoza"], names: ["水族館"] }]], [["add_tags", { assetIds: ["gyoza"], names: ["餃子"] }]], say("x")], { viewing: asset("gyoza") });
+      expect(tag.errors).toEqual([true, false]);
+    });
+  });
+
   describe("記事・企画とつなぐ", () => {
     it("非公開の記事なら、登録と一緒につなぐ。元に戻すと、送っていない変更の印も戻る", async () => {
       const r = await askWith("この記事に出てくる水族館を聖地に登録して", [find("新江ノ島水族館"), register({ articleId: "draft1" }), say("x")], { viewing: article("draft1") });

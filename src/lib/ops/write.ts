@@ -7,7 +7,8 @@ import { ClipInputError } from "@/lib/clips/errors";
 import { createClip, createMessageClip } from "@/lib/domain/clips";
 import { nextSortOrder } from "@/lib/domain/dossiers";
 import { locateExcerpt } from "@/lib/meetgreet/excerpt";
-import { assertSeen, defineOp, ID, NeedsConfirm, OpError, titleLines, type CardDraft, type OpUser, type WriteContext } from "./define";
+import { isLeftover, pointsBack, pointsTarget } from "./picked";
+import { assertSeen, defineOp, ID, NeedsConfirm, OpError, titleLines, type CardDraft, type OpContext, type OpUser, type WriteContext } from "./define";
 import { dossierWhere } from "./read";
 
 /**
@@ -87,6 +88,13 @@ function bulkCard(title: string, button: string, dossier: string, assets: readon
   };
 }
 
+/** 画面に企画が開いているのに、頼んだ人が言っていない別の企画を変えようとしたら断る */
+export function assertDossierAsked(ctx: OpContext, id: string) {
+  const title = ctx.seen.dossiers.get(id)?.title ?? "";
+  if (ctx.confirmed || pointsTarget(ctx.pointed, ctx.said, "dossiers", id, title)) return;
+  throw new OpError("頼んだ人が言っていない企画です。いま開いている企画でなければ、企画の題名を書いてどれか聞いてください");
+}
+
 /** ふぃたんが作った企画を、作ったときのままなら消してよい。`itemIds` は一緒に入れた行。企画の行を握る */
 export async function assertUntouchedDossier(tx: TransactionClient, user: OpUser, id: string, title: string, itemIds: readonly string[]) {
   await lockDossier(tx, id);
@@ -122,6 +130,15 @@ export const createDossierOp = defineOp({
     "似た題名の企画が無いか、先に list_dossiers で確かめる。",
   input: z.object({ title: z.string().trim().min(1).max(80), assetIds: ASSET_IDS.optional() }),
   count: (i) => Math.max(1, i.assetIds?.length ?? 0),
+  async resolve(ctx, i) {
+    // 「新しい企画を作って」だけなら、前の話で見せた素材は入れない
+    const asked = /入れ|いれて|足し|たして|追加|加え|まとめ/.test(ctx.said);
+    const assetIds = i.assetIds?.filter((id) => {
+      const a = ctx.seen.assets.get(id);
+      return !a || asked || !isLeftover(ctx.pointed, id, a) || pointsBack(ctx.said, a.title);
+    });
+    return { ...i, assetIds: assetIds?.length ? assetIds : undefined };
+  },
   async bulk(ctx, i) {
     const ids = i.assetIds ?? [];
     assertSeen(ctx, "assets", ids);
@@ -184,6 +201,10 @@ export const addAssetsOp = defineOp({
     "どの企画か 1 つに決められないときは、入れずに候補を出して聞く。",
   input: z.object({ dossierId: ID, assetIds: ASSET_IDS }),
   count: (i) => i.assetIds.length,
+  async resolve(ctx, i) {
+    assertDossierAsked(ctx, i.dossierId);
+    return i;
+  },
   async bulk(ctx, i) {
     assertSeen(ctx, "assets", i.assetIds);
     return withSession(ctx.user, async (tx) => {
@@ -231,6 +252,10 @@ export const removeAssetsOp = defineOp({
     "企画から素材を外す (素材そのものは消えない)。頼んだ人が「外して」と言ったときだけ使う。同じ素材の抜粋が複数入っていれば、まとめて外れる。",
   input: z.object({ dossierId: ID, assetIds: ASSET_IDS }),
   count: (i) => i.assetIds.length,
+  async resolve(ctx, i) {
+    assertDossierAsked(ctx, i.dossierId);
+    return i;
+  },
   async bulk(ctx, i) {
     assertSeen(ctx, "assets", i.assetIds);
     return withSession(ctx.user, async (tx) => {
