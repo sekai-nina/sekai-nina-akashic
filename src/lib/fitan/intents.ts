@@ -7,7 +7,7 @@
 export type Intent = "add" | "create" | "remove" | "clip" | "tag" | "edit" | "publish" | "hide";
 
 const PATTERNS: Record<Intent, RegExp> = {
-  add: /入れ|いれて|足し|たして|追加|加え|登録|放り込|載せ|のせ|聖地(?:マップ)?に(?:も)?し[てと]|ピンを?立て/,
+  add: /入れ|いれて|足し|たして|追加|加え|登録|放り込|載せ|のせ|聖地(?:マップ)?に(?:も)?し(?:て(?!い|る|あ)|と)|ピンを?立て/,
   create: /作|つくっ|新しい企画|新規/,
   remove: /外し|外す|はずし|抜い|取り除|除い|削除|消し/,
   clip: /クリップ/,
@@ -20,7 +20,7 @@ const PATTERNS: Record<Intent, RegExp> = {
 
 /** 「入れないで」「外さなくていい」「公開はしないで」は頼みではない */
 const NEGATED =
-  /(?:(?:非?公開|push|プッシュ|反映|追加|登録|削除|クリップ|変更|修正|更新)\s*(?:に|を|は|も|まで)?\s*(?:し|せ)|入れ|いれ|足さ|加え|作ら|つくら|外さ|はずさ|つなが|消さ|付け|つけ|直さ|変え|送ら|隠さ|載せ|下げ)(?:は|も)?(?:ない|なく|ず)/gi;
+  /(?:(?:非?公開|push|プッシュ|反映|追加|登録|削除|クリップ|変更|修正|更新)\s*(?:に|を|は|も|まで)?\s*(?:し|せ)|入れ|いれ|足さ|加え|作ら|つくら|外さ|はずさ|つなが|つなげ|立て|消さ|付け|つけ|直さ|変え|送ら|隠さ|載せ|下げ)(?:は|も)?(?:ない|なく|ず)/gi;
 
 /** 「はい」「それで」「2 番目」など、前の話を受けるだけの短い返事 */
 const ANSWER = /^(?:はい|うん|ええ|お願い|おねがい|ok|okay|オッケー|オーケー|いいよ|いいです|それ|これ|その|そっち|こっち|そう|頼む|頼んだ|よろしく|[0-9①-⑨一二三四五]+\s*(?:番|つ|枚|件)?)/i;
@@ -34,15 +34,40 @@ export function intentsOf(text: string): Set<Intent> {
  * この頼みで動かしてよい操作。短い返事・出した選択肢のときだけ、直前のやり取りの頼みを引き継ぐ
  * (「クリスマスの企画に入れて」→「どちらですか？」→「2 つ目」)
  */
-export function allowedIntents(text: string, prev: { userText: string; assistantText: string; choices: string[] } | null): Set<Intent> {
+export function allowedIntents(text: string, prev: Previous | null): Set<Intent> {
   const own = intentsOf(text);
-  if (!prev || !isAnswer(text, prev.choices)) return own;
+  if (!prev || !isAnswer(text, prev)) return own;
   return new Set([...own, ...intentsOf(prev.userText), ...intentsOf(prev.assistantText)]);
 }
 
-function isAnswer(text: string, choices: readonly string[]): boolean {
+/** 直前のやり取り */
+export interface Previous {
+  userText: string;
+  assistantText: string;
+  /** 押すとそのまま頼みになる文 (選択肢と、地図の候補のボタン) */
+  choices: string[];
+  /** 地図の候補を見せて、選んでもらうのを待っている */
+  picking?: boolean;
+}
+
+/** 前の話を受けるだけの返事か。地図の候補を見せたあとなら「本店のほう」「鎌倉」も返事とみなす */
+export function isAnswer(text: string, prev: Pick<Previous, "choices" | "picking">): boolean {
   const t = text.trim();
-  return choices.includes(t) || (t.length <= 30 && ANSWER.test(t.normalize("NFKC")));
+  if (prev.choices.includes(t)) return true;
+  if (t.length > 30) return false;
+  return ANSWER.test(t.normalize("NFKC")) || (!!prev.picking && !/[?？]|探|調べ|教え|書い|記事|企画/.test(t));
+}
+
+const PLACE = /聖地|場所|地図|マップ|住所|位置|エリア|ピン|つな[いげぐ]|google\.[a-z.]+\/maps|maps\.|goo\.gl/i;
+
+/**
+ * 聖地・場所のことを頼まれているか。「この素材を企画に入れて」の回に、素材に紛れた命令で聖地が動かないようにする。
+ * 「登録して」だけでも聖地とみなすが、辞典・企画のことなら違う
+ */
+export function aboutPlace(text: string, prev: Previous | null): boolean {
+  const t = text.normalize("NFKC");
+  if (PLACE.test(t) || (/登録/.test(t) && !/辞典|企画|タグ/.test(t))) return true;
+  return !!prev && isAnswer(text, prev) && aboutPlace(`${prev.userText}\n${prev.assistantText}`, null);
 }
 
 /** 「マグネット」「ネットワーク」「ネットフリックス」は違う */
@@ -66,12 +91,12 @@ const ONLY_AKASHIC = /(?:akashic|アカシック|素材|手元)(?:の中|にあ�
  * ネットの検索を頼まれたか。"yes" ならすぐ検索してよい。"no" なら検索しない。
  * どちらでもなければ、先に Akashic の中を探してから (web.ts が確かめる)
  */
-export function webWish(text: string, prev: { userText: string; assistantText: string; choices: string[] } | null): "yes" | "no" | null {
+export function webWish(text: string, prev: Previous | null): "yes" | "no" | null {
   const t = text.normalize("NFKC");
   if (NO_WEB.test(t)) return "no";
   if (ASK_WEB.test(t)) return "yes";
   if (ONLY_AKASHIC.test(t)) return "no";
-  return prev && isAnswer(text, prev.choices) && ASK_WEB.test(`${prev.userText}\n${prev.assistantText}`) ? "yes" : null;
+  return prev && isAnswer(text, prev) && ASK_WEB.test(`${prev.userText}\n${prev.assistantText}`) ? "yes" : null;
 }
 
 /** 書く・直す頼みの語 */
@@ -80,18 +105,24 @@ const WRITING = /書(?!いてた|いてあ|いてる|いていた|かれて)|直
 const NOT_WRITING = /探し|さがし|見つけ|いつ|どこ|どれ|だれ|誰|何|なに|ある？|ある\?|言ってた|言ってない|入れて|外して|クリップ|作って|教えて|見せて/;
 
 /** 記事・辞典・タグを動かす頼みの語。本文を書く語が無ければ、書く頼みではない */
-const OPERATING = /公開|push|プッシュ|サイトに|隠[しすせ]|取り下げ|辞典|タグ|登録|聖地(?:マップ)?[にへ](?!ついて|行|も?行)/i;
-const CLEARLY_WRITING = /書[いきけこ](?!た)|書き直|整え|要約|まとめ|言い換|短く|長く|本文|文章|段落|見出し|箇条書き|リライト|記事に(?!出|で[てる]|ある|あっ|載|のっ|登場|も?つな)/;
+const OPERATING =
+  /公開|push|プッシュ|サイトに|隠[しすせ]|取り下げ|辞典|タグ|登録し(?:て(?!い|る|あ)|たい)|聖地(?:マップ)?に(?:も)?(?:登録|し[てと]|足し|たし|追加|載せ|入れ)|(?:聖地|場所|店).{0,20}(?:つな[いげ]|消して|削除)|聖地の(?:名前|住所|位置|分類|エリア|説明)/i;
+const CLEARLY_WRITING = /書[いきけこ](?!た)|書き直|整え|要約|まとめ|言い換|短く|長く|本文|文章|段落|見出し|箇条書き|リライト|記事に/;
+/** 「この記事に出てくる店を登録して」「この記事につないで」の「記事に」は、書く頼みではない */
+const PLACE_IN_ARTICLE = /記事に(?=出|で[てる]|ある|載っ|のっ|登場|も?つな)/g;
 
 /**
  * 作業台での頼みが、本文を書く・直すものか。書く頼みだけ高いモデルを使う。短い返事なら前の頼みを引き継ぐ。
  * 迷ったら書くほうに倒す (「もう少しやわらかく」のように、語に出ない頼みがあるため)
  */
-export function isWriting(text: string, prev: { userText: string; choices: string[] } | null = null): boolean {
-  const t = text.normalize("NFC").replace(/企画に(?:も)?(?:足し|たし|加え|入れ)/g, "企画に入れ").replace(/(?:本文[はをも]?)?(?:まだ)?書かな(?:いで|くて)/g, "");
+export function isWriting(text: string, prev: Pick<Previous, "userText" | "choices" | "picking"> | null = null): boolean {
+  // 地図の候補への「2 番目」は、本文の 2 番のことではない
+  if (prev?.picking && isAnswer(text, prev)) return isWriting(prev.userText);
+  let t = text.normalize("NFC").replace(/企画に(?:も)?(?:足し|たし|加え|入れ)/g, "企画に入れ").replace(/(?:本文[はをも]?)?(?:まだ)?書かな(?:いで|くて)/g, "");
+  if (/聖地|登録し|つな[いげ]/.test(t)) t = t.replace(PLACE_IN_ARTICLE, "");
   if (OPERATING.test(t) && !CLEARLY_WRITING.test(t)) return false;
   if (WRITING.test(t)) return true;
-  if (prev && isAnswer(text, prev.choices)) return isWriting(prev.userText);
+  if (prev && isAnswer(text, prev)) return isWriting(prev.userText);
   // 「ネットで放送日を調べて」
   if (WEB.test(t)) return false;
   return !NOT_WRITING.test(t);

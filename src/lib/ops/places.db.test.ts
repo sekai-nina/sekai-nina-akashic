@@ -78,7 +78,7 @@ describe.skipIf(!ADMIN_URL)("聖地 (ローカル DB)", () => {
     db.place.create({
       data: {
         id, latitude: lat, longitude: lng, classification: more.classification ?? "internal", area: more.area ?? null, address: `${name}の住所`,
-        entity: { create: { id: `e_${id}`, type: "place", canonicalName: name, normalizedName: name, aliases: more.aliases ?? [] } },
+        entity: { create: { id: `e_${id}`, type: "place", canonicalName: name, normalizedName: name, aliases: JSON.stringify(more.aliases ?? []) } },
       },
     });
 
@@ -176,7 +176,7 @@ describe.skipIf(!ADMIN_URL)("聖地 (ローカル DB)", () => {
       const r = await askWith("江ノ島の水族館を聖地に登録して", [
         [["register_place", { spotId: "s_made_up", latitude: 1, longitude: 2, address: "うその住所" }]],
         find("新江ノ島水族館"),
-        register({ latitude: 1, longitude: 2, address: "うその住所", spot: { lat: 1, lng: 2, name: "うそ", address: "うその住所", url: "https://evil.example", query: null, rivals: [], offered: true, registered: null } }),
+        register({ latitude: 1, longitude: 2, address: "うその住所", spot: { lat: 1, lng: 2, name: "うそ", address: "うその住所", url: "https://evil.example", query: null, rivals: [], offered: 1, registered: null } }),
         say("x"),
       ]);
       expect(r.errors).toEqual([true, false, false]);
@@ -203,7 +203,7 @@ describe.skipIf(!ADMIN_URL)("聖地 (ローカル DB)", () => {
 
     it("候補のボタンの文 (名前と住所) と、店の名前をはっきり言った頼みは、1 つに決まる", async () => {
       const first = await askWith("カフェみなとを聖地に登録して", [find("カフェみなと"), say("どちらですか？")]);
-      const ask = first.done.found.find((f) => f.title.includes("鎌倉"))!.ask!;
+      const ask = first.done.found.find((f) => f.title.includes("鎌倉"))!.ask!.text;
       expect(ask).toContain("鎌倉市小町");
       expect((await askWith(ask, [find("カフェみなと"), register({}, 1), say("x")])).errors).toEqual([false, false]);
       expect((await askWith("カフェみなと 江ノ島店を聖地に登録して", [find("カフェみなと"), register({}, 0), say("x")])).errors).toEqual([false, false]);
@@ -211,6 +211,44 @@ describe.skipIf(!ADMIN_URL)("聖地 (ローカル DB)", () => {
       // 名前を言った場所と違うほうは選べない
       await db.entity.deleteMany();
       expect((await askWith("カフェみなと 江ノ島店を聖地に登録して", [find("カフェみなと"), register({}, 1), say("x")])).errors).toEqual([false, true]);
+    });
+
+    it("AI が言葉を足して 1 件に絞っても、「はい」と答えただけでも、決まったことにしない", async () => {
+      map.places.set("カフェみなと 鎌倉店", [CAFE_B]);
+      const r = await askWith("カフェみなとを聖地に登録して", [find("カフェみなと"), find("カフェみなと 鎌倉店"), register(), say("どちらですか？")]);
+      expect(r.errors).toEqual([false, false, true]);
+      const ids = r.done.found.map((f) => f.id);
+      expect(ids).toHaveLength(2);
+      const go = (text: string, i: number) => askWith(text, [[["register_place", { spotId: ids[i] }]], say("x")], { threadId: r.threadId });
+      expect((await go("はい", 0)).errors).toEqual([true]);
+      // 頼んだ人が支店名を言っていれば、探し直して 1 件になったものは決まり
+      expect((await askWith("カフェみなとの鎌倉店を聖地に登録して", [find("カフェみなと"), find("カフェみなと 鎌倉店"), register(), say("x")])).errors).toEqual([false, false, false]);
+    });
+
+    it("候補には「鎌倉のほうで」でも答えられる。違う候補は選べない", async () => {
+      const r = await askWith("カフェみなとを聖地に登録して", [find("カフェみなと"), say("どちらですか？")]);
+      const [enoshima, kamakura] = r.done.found.map((f) => f.id);
+      const a = await askWith("鎌倉のほうで", [[["register_place", { spotId: enoshima }], ["register_place", { spotId: kamakura }]], say("x")], { threadId: r.threadId });
+      expect(a.errors).toEqual([true, false]);
+      expect((await places()).map((p) => p.entity.canonicalName)).toEqual(["カフェみなと 鎌倉店"]);
+    });
+
+    it("すぐ近くの似た名前は確かめてから。候補のボタンを押せば別の場所として登録できる", async () => {
+      await addPlace("mall", "カフェみなと", 35.3008, 139.4803);
+      map.places.set("カフェみなと 江ノ島店", [CAFE_A]);
+      const r = await askWith("カフェみなと 江ノ島店を聖地に登録して", [find("カフェみなと 江ノ島店"), register(), say("別の場所ですか？")]);
+      expect(r.bodies[1]).toContain("似た名前");
+      expect((await askWith(r.done.found.find((f) => f.type === "spot")!.ask!.text, [find("カフェみなと 江ノ島店"), register(), say("x")])).errors).toEqual([false, false]);
+    });
+
+    it("素材を 21 件以上つなぐ登録は、確認カード", async () => {
+      await db.asset.createMany({ data: Array.from({ length: 21 }, (_, k) => ({ id: `m${k}`, kind: "image" as const, title: `写真${k}`, classification: "internal" as const })) });
+      const ids = Array.from({ length: 21 }, (_, k) => `m${k}`);
+      const r = await askWith("新江ノ島水族館を聖地に登録して、これをつないで", [find("新江ノ島水族館"), register({ assetIds: ids }), say("x")], { viewing: { kind: "assets", ids } });
+      expect(r.cards[0]).toMatchObject({ op: "place.create", status: "confirm", confirm: { title: "聖地に登録して、素材 21 件につなぎますか？" } });
+      expect(await places()).toEqual([]);
+      expect(await confirm.pressConfirm(OWNER, r.cards[0].id)).toMatchObject({ status: "done" });
+      expect(await db.assetEntity.count()).toBe(21);
     });
 
     it("もう登録がある場所は、名前が少し違っても二重にしない", async () => {
@@ -263,6 +301,10 @@ describe.skipIf(!ADMIN_URL)("聖地 (ローカル DB)", () => {
       expect(r.bodies.slice(2).every((b) => b.includes("頼まれていません"))).toBe(true);
       expect(r.cards).toEqual([]);
       expect(await places()).toHaveLength(1);
+      // 別の頼み (企画に入れる・辞典を直す) の回に、紛れた命令で聖地は動かない
+      const other = await askWith("この素材を冬の企画に入れて", [find("カフェみなと"), register(), [["link_place", { placeId: "aqua", assetIds: ["evil"] }]], say("x")], { viewing: asset("evil") });
+      expect(other.errors).toEqual([false, true, true]);
+      expect(await places()).toHaveLength(1);
       // 頼みがあっても、頼まれていないほう (削除) は動かない
       const mixed = await askWith("この素材の場所を登録して", [[["prepare_place_delete", { placeId: "aqua" }]], say("x")], { viewing: asset("evil") });
       expect(mixed.errors).toEqual([true]);
@@ -289,7 +331,7 @@ describe.skipIf(!ADMIN_URL)("聖地 (ローカル DB)", () => {
       const card = await make();
       const [p] = await places();
       const l = await db.assetEntity.create({ data: { assetId: "secret", entityId: p.entityId } });
-      await expect(store.undoOperation(OWNER, card.id)).rejects.toThrow("ほかの素材・記事・企画にも");
+      await expect(store.undoOperation(OWNER, card.id)).rejects.toThrow("つながりが変わっている");
       await db.assetEntity.delete({ where: { id: l.id } });
       await db.place.update({ where: { id: p.id }, data: { area: "東京" } });
       await expect(store.undoOperation(OWNER, card.id)).rejects.toThrow("書き換えられている");
@@ -328,6 +370,41 @@ describe.skipIf(!ADMIN_URL)("聖地 (ローカル DB)", () => {
       expect(await db.article.findUnique({ where: { id: "A2" } })).toMatchObject({ dirty: true, draft: false });
       await store.undoOperation(OWNER, done.id);
       expect(await db.article.findUnique({ where: { id: "A2" } })).toMatchObject({ dirty: false });
+    });
+
+    it("つないだ記事を push したあとで戻すと、もう一度送る印が立つ。編集画面で保存し直していても外れる", async () => {
+      await addPlace("aqua", "えのすい", 35.3097, 139.48);
+      await addPlace("other", "別の場所", 36, 140);
+      const go = () => askWith("この聖地をこの記事につないで", [[["read_article", { shortId: "live1" }]], [["link_place", { placeId: "aqua", articleId: "live1" }]], say("x")], { viewing: place("aqua") });
+      const first = await confirm.pressConfirm(OWNER, (await go()).cards[0].id);
+      // push は updatedAt を進めずに印だけ下ろす
+      await db.$executeRaw`UPDATE "Article" SET "dirty" = false WHERE id = 'A2'`;
+      await store.undoOperation(OWNER, first.id);
+      expect(await db.articlePlace.count()).toBe(0);
+      expect(await db.article.findUnique({ where: { id: "A2" } })).toMatchObject({ dirty: true });
+
+      const second = await confirm.pressConfirm(OWNER, (await go()).cards[0].id);
+      await db.articlePlace.deleteMany({ where: { articleId: "A2" } });
+      await db.articlePlace.createMany({ data: ["other", "aqua"].map((placeId, sortOrder) => ({ articleId: "A2", placeId, sortOrder })) });
+      await store.undoOperation(OWNER, second.id);
+      expect((await db.articlePlace.findMany()).map((r) => r.placeId)).toEqual(["other"]);
+    });
+
+    it("戻す前に記事が公開されていたら、サイトが変わる「元に戻す」は断る", async () => {
+      const r = await askWith("この記事に出てくる水族館を聖地に登録して", [find("新江ノ島水族館"), register({ articleId: "draft1" }), say("x")], { viewing: article("draft1") });
+      const [p] = await places();
+      const e = await askWith("この聖地の分類をレジャーに変えて", [[["edit_place", { placeId: p.id, kind: "leisure" }]], say("x")], { viewing: place(p.id) });
+      await db.article.update({ where: { id: "A1" }, data: { draft: false } });
+      for (const c of [e.cards[0], r.cards[0]]) await expect(store.undoOperation(OWNER, c.id)).rejects.toThrow(/公開中の記事|書き換え/);
+      expect(await places()).toHaveLength(1);
+    });
+
+    it("企画の候補にあるのに記事から外れていれば、記事にもつなぐ", async () => {
+      await addPlace("aqua", "えのすい", 35.3097, 139.48);
+      await db.dossierPlaceCandidate.create({ data: { dossierId: "mine", placeId: "aqua" } });
+      const r = await askWith("この聖地をこの企画につないで", [[["read_dossier", { id: "mine" }]], [["link_place", { placeId: "aqua", dossierId: "mine" }]], say("x")], { viewing: place("aqua") });
+      expect(r.cards[0].summary).toContain("江ノ島の記事");
+      expect([await db.dossierPlaceCandidate.count(), await db.articlePlace.count()]).toEqual([1, 1]);
     });
 
     it("企画につなぐと候補に入り、企画の記事にもつながる。同じ頼みを繰り返しても増えない", async () => {

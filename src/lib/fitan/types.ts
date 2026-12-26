@@ -42,8 +42,8 @@ export interface FoundCard {
   href: string;
   /** 動画のその時刻から見る */
   play?: { label: string; href: string };
-  /** 地図の候補を選ぶボタンで送る文。もう登録があるものには無い */
-  ask?: string;
+  /** 地図の候補を選ぶボタン。`text` がそのまま頼みになる */
+  ask?: { label: string; text: string };
 }
 
 /**

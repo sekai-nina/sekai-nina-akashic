@@ -3,7 +3,7 @@ import * as z from "zod";
 import { PlaceCertainty, Prisma, type PlaceKind } from "@prisma/client";
 import { prismaInternal, withClearance, withSession, type TransactionClient } from "@/lib/db";
 import { isPublishablePlace } from "@/lib/articles/frontmatter";
-import { linkPlaceToArticles } from "@/lib/domain/article-places";
+import { linkPlaceToArticles, linkPlaceToDossierArticles } from "@/lib/domain/article-places";
 import { insertPlaceCandidate } from "@/lib/domain/dossiers";
 import { applyPlaceUpdate, articlesOfPlace, insertPlace, listAreaHints, removePlace } from "@/lib/domain/places";
 import { distanceKm, nearestArea } from "@/lib/places/area-hints";
@@ -35,7 +35,7 @@ const MAP_RESULTS = 6;
 const LIST_LIMIT = 20;
 /** 同じ名前で、これより近ければ同じ場所とみなす */
 const SAME_NAME_KM = 1;
-/** 名前の片方がもう片方を含み、これより近ければ同じ場所とみなす */
+/** 名前の片方がもう片方を含み、これより近ければ、同じ場所かもしれないので確かめる */
 const SAME_SPOT_KM = 0.03;
 const NEAR_KM = 0.05;
 
@@ -123,9 +123,18 @@ export const searchPlacesOp = defineOp({
 // 地図で探す
 // ------------------------------------------------------------
 
-type Match = { kind: "same"; place: PlaceRow } | { kind: "hidden" } | { kind: "samename"; place: PlaceRow } | null;
+type Match = { kind: "same" | "samename" | "similar"; place: PlaceRow } | { kind: "hidden" } | null;
 
-const aliasesOf = (p: PlaceRow) => (Array.isArray(p.entity.aliases) ? p.entity.aliases.filter((a): a is string => typeof a === "string") : []);
+/** 別名。API・画面から作った聖地では、JSON の文字列として入っている */
+function aliasesOf(p: PlaceRow): string[] {
+  let raw: unknown = p.entity.aliases;
+  try {
+    if (typeof raw === "string") raw = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  return Array.isArray(raw) ? raw.filter((a): a is string => typeof a === "string") : [];
+}
 
 /**
  * もう登録がある場所か。**機密が上の聖地も含めて全部見る** (見えないものと二重にしないため)。
@@ -144,14 +153,15 @@ async function loadRegistered(user: OpUser) {
       const same = rows.find(
         ({ p, km, names: have }) =>
           (km <= SAME_NAME_KM && have.some((n) => keys.includes(n))) ||
-          (km <= SAME_SPOT_KM && have.some((n) => keys.some((k) => n.includes(k) || k.includes(n)))) ||
           (!!p.googleMapsUrl && p.googleMapsUrl === spot.url),
       );
       const samename = rows.find(({ p }) => names.some((n) => p.entity.canonicalName === n));
-      const hit = same ?? samename;
+      // 「とびっちょ」と「とびっちょ 本店」は同じ店かもしれないが、建物とその中の店のこともある
+      const similar = rows.find(({ p, km, names: have }) => mine.has(p.id) && km <= SAME_SPOT_KM && have.some((n) => keys.some((k) => n.includes(k) || k.includes(n))));
+      const hit = same ?? samename ?? similar;
       if (!hit) return null;
       if (!mine.has(hit.p.id)) return { kind: "hidden" };
-      return { kind: same ? "same" : "samename", place: hit.p };
+      return { kind: same ? "same" : samename ? "samename" : "similar", place: hit.p };
     },
     near: (spot: Pick<SeenSpot, "lat" | "lng">) => all.filter((p) => mine.has(p.id) && distanceKm(spot.lat, spot.lng, p.latitude, p.longitude) <= NEAR_KM).map((p) => p.entity.canonicalName),
   };
@@ -171,23 +181,33 @@ async function searchMap(ctx: Pick<OpContext, "maps">, q: string, options: Param
   }
 }
 
+/** 文の中にその URL があるか。途中で切った URL (座標がずれる) は認めない */
+export function hasUrl(text: string, url: string): boolean {
+  for (let at = text.indexOf(url); at >= 0; at = text.indexOf(url, at + 1)) {
+    if (!/^(?:[\w%/=&@!~#+-]|[.,:;?][\w%/=&@!~#+-])/.test(text.slice(at + url.length))) return true;
+  }
+  return false;
+}
+
 /** URL は、頼んだ人の文か、この会話で中身を開いた素材・記事にあるものだけ (AI が作った URL を使わせない) */
-async function assertGivenUrl(ctx: Pick<OpContext, "user" | "seen" | "request">, url: string) {
-  if (ctx.request.includes(url)) return;
-  const has = { contains: url };
-  const found = await withSession(ctx.user, async (tx) => {
-    const [asset, article] = await Promise.all([
-      tx.asset.count({ where: { id: { in: [...ctx.seen.opened] }, OR: [{ description: has }, { texts: { some: { content: has } } }, { sourceRecords: { some: { url } } }] } }),
-      tx.article.count({ where: { shortId: { in: [...ctx.seen.articles.keys()] }, body: has } }),
+async function assertGivenUrl(ctx: Pick<OpContext, "user" | "seen" | "said">, url: string) {
+  if (hasUrl(ctx.said, url)) return;
+  const opened = { in: [...ctx.seen.opened] };
+  const texts = await withSession(ctx.user, async (tx) => {
+    const [assets, bodies, sources, articles] = await Promise.all([
+      tx.asset.findMany({ where: { id: opened }, select: { description: true } }),
+      tx.assetText.findMany({ where: { assetId: opened, content: { contains: url } }, take: 20, select: { content: true } }),
+      tx.sourceRecord.findMany({ where: { assetId: opened, url }, take: 1, select: { url: true } }),
+      tx.article.findMany({ where: { shortId: { in: [...ctx.seen.articles.keys()] }, body: { contains: url } }, take: 20, select: { body: true } }),
     ]);
-    return asset + article;
+    return [...assets.map((a) => a.description), ...bodies.map((b) => b.content), ...sources.map((x) => x.url), ...articles.map((a) => a.body)];
   });
-  if (!found) throw new OpError("その URL は、頼んだ人の文にも、開いた素材・記事にもありません。query で場所の名前を探してください");
+  if (!texts.some((t) => hasUrl(t ?? "", url))) throw new OpError("その URL は、頼んだ人の文にも、開いた素材・記事にもありません。query で場所の名前を探してください");
 }
 
 type FoundSpot = Omit<SeenSpot, "rivals" | "offered" | "registered">;
 
-async function spotFromUrl(ctx: Pick<OpContext, "user" | "seen" | "request" | "maps">, url: string): Promise<FoundSpot[]> {
+async function spotFromUrl(ctx: Pick<OpContext, "user" | "seen" | "said" | "maps">, url: string): Promise<FoundSpot[]> {
   await assertGivenUrl(ctx, url);
   const r = await resolveGoogleMapsUrl(url);
   if (!r.ok) {
@@ -221,7 +241,8 @@ export const searchMapOp = defineOp({
   tool: "search_map",
   label: "地図で場所を探す",
   risk: "read",
-  roles: WRITERS,
+  // 探す言葉が外に出て料金もかかるので、ネット検索と同じく、ペーンをほかの人に開いても admin だけのまま
+  roles: ["admin"],
   notWhileWriting: true,
   step: (i) => (i.url ? "Google マップの URL を確かめています" : `地図で「${(i.query ?? "").slice(0, 20)}」を探しています`),
   description:
@@ -234,38 +255,97 @@ export const searchMapOp = defineOp({
     const [found, registered] = await Promise.all([i.url ? spotFromUrl(ctx, i.url) : fromSearch(ctx, i.query!), loadRegistered(ctx.user)]);
     const byId = new Map(found.map((s) => [spotId(s), s]));
     const ids = [...byId.keys()];
+    const earlier = refinedFrom(ctx, found);
+    const rivals = [...new Set([...ids, ...earlier])];
     const items = ids.map((id) => {
       const s = byId.get(id)!;
       const m = registered.match(s, [s.name]);
       if (m && m.kind !== "hidden") note(ctx.seen, m.place);
+      const next: SeenSpot = { ...s, rivals: rivals.filter((x) => x !== id), offered: ctx.seen.spots.get(id)?.offered ?? 0, registered: m?.kind === "same" ? m.place.id : null };
       ctx.seen.spots.delete(id);
-      ctx.seen.spots.set(id, { ...s, rivals: ids.filter((x) => x !== id), offered: false, registered: m?.kind === "same" ? m.place.id : null });
+      ctx.seen.spots.set(id, next);
       return {
         spotId: id, name: s.name, address: s.address || "(住所は取れなかった)",
         ...(m?.kind === "same" ? { registered: { placeId: m.place.id, name: m.place.entity.canonicalName } } : {}),
         ...(registered.near(s).length ? { registeredNearby: registered.near(s).slice(0, 5) } : {}),
       };
     });
-    ctx.maps.open = ids.length > 1 ? ids : [];
+    if (rivals.length > 1) ctx.maps.open = [...new Set([...ctx.maps.open, ...ids])];
     return {
       items,
-      ...(ids.length > 1 ? { note: "候補が複数ある。どれか 1 つに決まる手がかりが頼みの文に無ければ、登録せずに、合いそうな候補を [[spot:ID]] で見せて選んでもらう" } : {}),
+      ...(ids.length && rivals.length > 1 ? { note: "候補が複数ある。どれか 1 つに決まる手がかりが頼みの文に無ければ、登録せずに、合いそうな候補を [[spot:ID]] で見せて選んでもらう" } : {}),
       ...(ids.length === 0 ? { note: "見つからない。言い方を変えて探し直すか、Google マップの URL を貼ってもらう" } : {}),
     };
   },
 });
 
-/** 1 つに決まっている場所か。同じ検索で出たほかの候補と取り違えていないかを、頼んだ人の文だけを見て決める */
-function assertDecided(ctx: OpContext, id: string, s: SeenSpot) {
-  if (s.offered || s.rivals.length === 0) return;
+/**
+ * 前の検索で割れた候補を、言葉を足して探し直しただけなら、その候補も残す。
+ * AI が推測の支店名を足して 1 件に絞っても、決まったことにはしない
+ */
+function refinedFrom(ctx: Pick<OpContext, "seen" | "maps">, found: FoundSpot[]): string[] {
+  const open = ctx.maps.open.flatMap((id) => {
+    const s = ctx.seen.spots.get(id);
+    return s ? [{ id, s }] : [];
+  });
+  const groups = Map.groupBy(open, ({ s }) => s.query);
+  return [...groups].flatMap(([query, group]) => {
+    const shared = (query ?? "").split(/\s+/).map(key).filter((w) => w.length >= 2 && group.every(({ s }) => key(s.name).includes(w)));
+    const again = found.some((f) => group.some(({ id }) => id === spotId(f)) || shared.some((w) => key(f.name).includes(w)));
+    return again ? group.map(({ id }) => id) : [];
+  });
+}
+
+/** 決まった場所と、一緒に出ていた候補を、返事に付ける候補から外す */
+function settle(ctx: OpContext, id: string, s: SeenSpot) {
+  ctx.maps.open = ctx.maps.open.filter((x) => x !== id && !s.rivals.includes(x));
+}
+
+const ORDINALS = ["一", "二", "三", "四", "五", "六"];
+/** 「2 つ目」「二番」「最初の」。言っていなければ null */
+function ordinalIn(text: string): number | null {
+  const t = text.normalize("NFKC").trim();
+  if (/最初|いちばん上|一番上/.test(t)) return 1;
+  const m = t.match(/([1-6一二三四五六])\s*(?:番|つ目|つめ|件目|個目|こめ|枚目)/) ?? t.match(/^([1-6])(?:で|の|が|を|$)/);
+  return m ? (ORDINALS.indexOf(m[1]) + 1 || Number(m[1])) : null;
+}
+
+const pairs = (s: string) => new Set(Array.from({ length: Math.max(0, s.length - 1) }, (_, i) => s.slice(i, i + 2)));
+
+/** 見せた候補のうち、返事がこれを指しているか。「はい」「お願い」だけでは選んだことにならない */
+function picked(ctx: OpContext, s: SeenSpot, others: SeenSpot[]): boolean {
+  const shown = others.filter((o) => o.offered);
+  if (!shown.length) return true;
+  const n = ordinalIn(ctx.request);
+  if (n !== null) return n === s.offered;
+  const textOf = (x: SeenSpot) => pairs(key(`${x.name}/${x.address}`));
   const asked = key(ctx.request);
-  if (s.address && asked.includes(key(s.address))) return;
+  /** その候補にだけある言葉が、返事に入っている */
+  const points = (x: SeenSpot) => {
+    const rest = new Set([s, ...shown].filter((o) => o !== x).flatMap((o) => [...textOf(o)]));
+    return [...textOf(x)].some((w) => !rest.has(w) && asked.includes(w));
+  };
+  return points(s) && !shown.some(points);
+}
+
+/** 1 つに決まっている場所か。候補が割れたら、頼んだ人の文だけを見て決める */
+function assertDecided(ctx: OpContext, id: string, s: SeenSpot) {
+  if (s.rivals.length === 0) return;
+  const asked = key(ctx.request);
+  const others = s.rivals.flatMap((r) => ctx.seen.spots.get(r) ?? []);
+  if (s.offered && picked(ctx, s, others)) return;
+  if (namedExactly(ctx, s)) return;
+  // 「とびっちょの本店を登録して」: 探した言葉がすべて頼みの文にあり、それで 1 件に絞れた
+  const words = (s.query ?? "").split(/\s+/).map(key).filter(Boolean);
+  if (words.length && words.every((w) => asked.includes(w)) && !others.some((o) => o.query === s.query)) return;
   const mine = key(s.name);
-  const others = s.rivals.flatMap((r) => ctx.seen.spots.get(r) ?? []).map((r) => key(r.name));
-  if (mine.length >= 2 && asked.includes(mine) && !others.some((o) => o.includes(mine) || asked.includes(o))) return;
-  ctx.maps.open = [id, ...s.rivals];
+  if (mine.length >= 2 && asked.includes(mine) && !others.some((o) => key(o.name).includes(mine) || asked.includes(key(o.name)))) return;
+  ctx.maps.open = [...new Set([...ctx.maps.open, id, ...s.rivals])];
   throw new OpError(`候補が ${s.rivals.length + 1} 件あり、どれかを頼んだ人が決めていません。登録せずに、合いそうな候補を [[spot:ID]] で見せて選んでもらってください`);
 }
+
+/** 頼みの文に、その場所の住所がそのままある (候補のボタンを押した) */
+const namedExactly = (ctx: OpContext, s: SeenSpot) => !!s.address && key(ctx.request).includes(key(s.address));
 
 // ------------------------------------------------------------
 // 登録
@@ -284,7 +364,7 @@ interface Evidence {
 
 /** 名前は、頼んだ人が言ったものだけ (言われなければ地図の名前) */
 function assertGivenName(ctx: OpContext, name: string | undefined, spot?: SeenSpot) {
-  if (!name || (spot && key(name) === key(spot.name)) || key(ctx.request).includes(key(name))) return;
+  if (!name || (spot && key(name) === key(spot.name)) || key(ctx.said).includes(key(name))) return;
   throw new OpError("name に使えるのは、頼んだ人が言った名前だけです。言われていなければ name を省き、地図の名前で登録してください");
 }
 
@@ -294,7 +374,7 @@ async function areaFor(ctx: OpContext, area: string | undefined, spot: SeenSpot 
   const hints = await listAreaHints(ctx.user.clearance);
   const known = area && hints.find((h) => key(h.area) === key(area));
   if (known) return known.area;
-  if (area && key(ctx.request).includes(key(area))) return area;
+  if (area && key(ctx.said).includes(key(area))) return area;
   if (!spot) throw new OpError(`エリア「${area}」はまだありません。今あるのは ${hints.slice(0, 30).map((h) => h.area).join("、")}`);
   return nearestArea(hints, spot.lat, spot.lng);
 }
@@ -340,6 +420,7 @@ export const registerPlaceOp = defineOp({
   tool: "register_place",
   label: "聖地に登録する",
   risk: "undoable",
+  aboutPlace: true,
   roles: WRITERS,
   intents: ["add", "create"],
   notWhileWriting: true,
@@ -349,7 +430,7 @@ export const registerPlaceOp = defineOp({
     "場所の根拠にした素材・記事・ネットのページを必ず assetIds・articleId・webIds に入れる (根拠が頼んだ人の言葉だけなら省く)。素材と、まだ公開していない記事には、つなぐところまでする。" +
     `kind は分かるときだけ: ${KIND_NOTE}。description は、そこで何をしたかを素材か頼んだ人の言葉をもとに 1 文で。分からなければ省く。`,
   input: REGISTER,
-  count: () => 1,
+  count: (i) => Math.max(1, i.assetIds?.length ?? 0),
   async resolve(ctx, i: Register) {
     const spot = getSpot(ctx, i.spotId);
     assertSeen(ctx, "assets", i.assetIds ?? []);
@@ -374,12 +455,21 @@ export const registerPlaceOp = defineOp({
       },
     };
   },
-  async bulk(_ctx, i: Register): Promise<CardDraft> {
+  async bulk(ctx, i: Register): Promise<CardDraft> {
     const name = i.name ?? i.spot!.name;
+    const [assets, dossier] = await withSession(ctx.user, async (tx) => [
+      i.assetIds?.length ? await visibleAssets(tx, i.assetIds) : [],
+      i.dossierId ? await editableDossier(tx, ctx.user, i.dossierId) : null,
+    ] as const);
     return {
-      title: "聖地をもう 1 つ登録しますか？",
+      title: assets.length > 1 ? `聖地に登録して、素材 ${assets.length} 件につなぎますか？` : "聖地に登録しますか？",
       button: "登録する",
-      rows: [...placeRows(name, i.spot!, i), { label: "根拠", lines: orAsked(evidenceLines(i.evidence!)) }],
+      rows: [
+        ...placeRows(name, i.spot!, i),
+        ...(assets.length ? [{ label: "素材", lines: titleLines(assets.map((a) => a.title || "(題名なし)")) }] : []),
+        ...(dossier ? [{ label: "企画", lines: [dossier.title] }] : []),
+        { label: "根拠", lines: titleLines(orAsked(evidenceLines(i.evidence!)), 5) },
+      ],
       note: "登録しただけでは、サイトには出ません。押したあとも「元に戻す」で戻せます。",
       href: "/places",
       state: {},
@@ -388,7 +478,7 @@ export const registerPlaceOp = defineOp({
   async run(ctx, i: Register) {
     const spot = i.spot!;
     const name = i.name ?? spot.name;
-    assertRegistrable((await loadRegistered(ctx.user)).match(spot, [name, spot.name]));
+    assertRegistrable(ctx, (await loadRegistered(ctx.user)).match(spot, [name, spot.name]), i.spotId, spot);
     const done = await guardUnique(() =>
       withSession(ctx.user, async (tx) => {
         const existed = await tx.entity.findUnique({ where: { type_canonicalName: { type: "place", canonicalName: name } }, select: { id: true, description: true } });
@@ -402,6 +492,7 @@ export const registerPlaceOp = defineOp({
         const linkable: Targets = { assetIds: targets.assetIds, articleId: live.article.length ? undefined : i.articleId, dossierId: live.dossier.length ? undefined : i.dossierId };
         assertNotEditing(ctx, await articlesTouched(tx, linkable));
         const links = await link(tx, ctx, place, linkable);
+        if (links.changed > ctx.limit) throw new NeedsConfirm();
         const saved = await tx.place.findUniqueOrThrow({ where: { id: place.id }, select: PLACE });
         const waiting = [...new Set([...live.article, ...live.dossier])];
         await ctx.record(tx, {
@@ -410,11 +501,11 @@ export const registerPlaceOp = defineOp({
             `住所: ${spot.address || "取れませんでした。聖地の画面で入れてください"}`,
             `分類: ${i.kind ? PLACE_KIND_LABELS[i.kind] : "未設定"} ・ エリア: ${i.area ?? "未設定"}`,
             `場所の取り方: ${sourceLine(spot)}`,
-            ...evidenceSummary(evidenceLines(i.evidence!), links.lines),
+            ...evidenceSummary(titleLines(evidenceLines(i.evidence!), 5), links.lines),
             "まだサイトには出ません。公開中の記事につなぐと出ます",
           ].join("\n"),
           href: href(place.id),
-          count: 1,
+          count: Math.max(1, links.changed),
           before: { entity: existed },
           after: { place: saved, links: links.saved },
         });
@@ -423,7 +514,7 @@ export const registerPlaceOp = defineOp({
         return { place: saved, waiting };
       }),
     );
-    ctx.maps.open = [];
+    settle(ctx, i.spotId, spot);
     const s = ctx.seen.spots.get(i.spotId);
     if (s) s.registered = done.place.id;
     backupLater(i.assetIds ?? []);
@@ -439,12 +530,10 @@ export const registerPlaceOp = defineOp({
     const now = await tx.place.findUnique({ where: { id: place.id }, select: PLACE });
     if (!now) throw new OpError("この聖地はもうありません");
     if (!samePlace(now, place)) throw new OpError("登録したあとで聖地が書き換えられているので戻せません。消すときは聖地の画面から消してください");
-    // 見えない機密の素材・ほかの人の企画につながっていないかも数える
-    const total = await linkCounts(place);
-    if (total.assets > links.assets.length || total.articles > links.articlePlaces.length || total.candidates > (links.candidate ? 1 : 0)) {
-      throw new OpError("登録したあとで、ほかの素材・記事・企画にもつながっているので戻せません");
-    }
-    await unlink(tx, links);
+    if ((await publishedArticles(tx, now)).length) throw new OpError("登録したあとで公開中の記事に載ったので、ここからは戻せません。消すときは「この聖地を消して」と頼むと、確認カードが出ます");
+    // 見えない機密の素材・ほかの人の企画につながっていないかも見る。どこにつながっているかは言わない
+    if (await linkedElsewhere(place, links)) throw new OpError(`登録したあとでつながりが変わっているので、ここからは戻せません。${ON_SCREEN}`);
+    await unlink(tx, place.id, links);
     if (entity) {
       // 前からあった名前だけの項目は残す
       await tx.place.delete({ where: { id: place.id } });
@@ -464,15 +553,17 @@ function evidenceSummary(evidence: string[], linked: string[]): string[] {
   return [`根拠: ${orAsked(evidence).join("、")}`, ...(linked.length ? [`つないだもの: ${linked.join("、")}`] : [])];
 }
 
-function assertRegistrable(m: Match) {
+function assertRegistrable(ctx: OpContext, m: Match, id: string | undefined, spot: SeenSpot | undefined) {
   if (!m) return;
   if (m.kind === "hidden") throw new OpError(`この場所は、ここからは登録できません。${ON_SCREEN}`);
   const p = m.place;
-  throw new OpError(
-    m.kind === "same"
-      ? `もう登録があります: 「${p.entity.canonicalName}」（${metaOf(p)}、placeId: ${p.id}）。二重に登録せず、そう伝えてください。素材や記事につなぐ頼みなら link_place を使います`
-      : `同じ名前の別の場所が登録されています: 「${p.entity.canonicalName}」（${metaOf(p)}）。支店名などを付けた名前で登録するか聞いてください`,
-  );
+  const it = `「${p.entity.canonicalName}」（${metaOf(p)}、placeId: ${p.id}）`;
+  if (m.kind === "same") throw new OpError(`もう登録があります: ${it}。二重に登録せず、そう伝えてください。素材や記事につなぐ頼みなら link_place を使います`);
+  if (m.kind === "samename") throw new OpError(`同じ名前の別の場所が登録されています: ${it}。支店名などを付けた名前で登録するか聞いてください`);
+  // 似た名前がすぐ近くにあるだけなら、頼んだ人が候補を見て選んだときは別の場所として扱う
+  if (ctx.confirmed || !spot || namedExactly(ctx, spot)) return;
+  if (id) ctx.maps.open = [...new Set([...ctx.maps.open, id])];
+  throw new OpError(`すぐ近くに、似た名前の聖地が登録されています: ${it}。同じ場所なら登録は要りません。[[place:${p.id}]] と [[spot:ID]] を見せて、別の場所として登録するか聞いてください`);
 }
 
 /** 同じ名前の登録が、ほぼ同時にあった */
@@ -480,7 +571,7 @@ async function guardUnique<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (e) {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw new OpError(`同じ名前の聖地があるので、ここからは登録・変更できません。${ON_SCREEN}`);
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw new OpError(`この名前では、ここからは登録・変更できません。${ON_SCREEN}`);
     throw e;
   }
 }
@@ -504,6 +595,16 @@ async function linkCounts(p: { id: string; entityId: string }) {
   return { assets, articles, candidates };
 }
 
+/** この登録でつないだもの以外に、つながりがあるか (見えないものも含む) */
+async function linkedElsewhere(p: { id: string; entityId: string }, l: SavedLinks): Promise<boolean> {
+  const [assets, articles, candidates] = await Promise.all([
+    prismaInternal.assetEntity.count({ where: { entityId: p.entityId, id: { notIn: l.assets.map((a) => a.id) } } }),
+    prismaInternal.articlePlace.count({ where: { placeId: p.id, articleId: { notIn: l.visits.map((v) => v.articleId) } } }),
+    prismaInternal.dossierPlaceCandidate.count({ where: { placeId: p.id, id: { notIn: l.candidate ? [l.candidate.id] : [] } } }),
+  ]);
+  return assets + articles + candidates > 0;
+}
+
 // ------------------------------------------------------------
 // 素材・記事・企画とつなぐ
 // ------------------------------------------------------------
@@ -517,11 +618,17 @@ interface Targets {
 
 interface SavedLinks {
   assets: { id: string; assetId: string }[];
-  articlePlaces: { id: string; certaintyNote: string }[];
+  /** 記事との対。行の ID は、編集画面で保存すると変わるので使わない */
+  visits: { articleId: string; certainty: PlaceCertainty; certaintyNote: string }[];
   candidate: { id: string; updatedAt: string } | null;
   /** つなぐ前の「送っていない変更」の印。ほかの変更が無ければ、戻すときにここまで戻す */
-  articles: { id: string; dirty: boolean; editedAt: string | null; after: string }[];
+  articles: { id: string; dirty: boolean; editedAt: string | null; after: ArticleMark }[];
 }
+
+/** 記事の印。push は `updatedAt` を進めずに `dirty` だけを下ろすので、3 つとも比べる */
+type ArticleMark = { updatedAt: string; dirty: boolean; editedAt: string | null };
+const markOf = (a: { updatedAt: Date; dirty: boolean; editedAt: Date | null }): ArticleMark => ({ updatedAt: a.updatedAt.toISOString(), dirty: a.dirty, editedAt: a.editedAt?.toISOString() ?? null });
+const MARK = { id: true, updatedAt: true, dirty: true, editedAt: true } as const;
 
 const ARTICLE = { id: true, shortId: true, title: true, draft: true, dirty: true, editedAt: true, updatedAt: true } as const;
 
@@ -530,8 +637,8 @@ async function liveTargets(tx: TransactionClient, user: OpUser, t: Targets, plac
   if (t.dossierId) await editableDossier(tx, user, t.dossierId);
   const where = { draft: false, ...(placeId ? { places: { none: { placeId } } } : {}) };
   const [article, dossier] = await Promise.all([
-    t.articleId ? tx.article.findMany({ where: { ...where, shortId: t.articleId }, select: { title: true } }) : [],
-    t.dossierId ? tx.article.findMany({ where: { ...where, dossierId: t.dossierId }, select: { title: true } }) : [],
+    t.articleId ? tx.article.findMany({ where: { ...where, shortId: t.articleId }, orderBy: { shortId: "asc" }, select: { title: true } }) : [],
+    t.dossierId ? tx.article.findMany({ where: { ...where, dossierId: t.dossierId }, orderBy: { shortId: "asc" }, select: { title: true } }) : [],
   ]);
   return { article: article.map((a) => a.title), dossier: dossier.map((a) => a.title) };
 }
@@ -540,7 +647,7 @@ async function liveTargets(tx: TransactionClient, user: OpUser, t: Targets, plac
 async function articlesTouched(tx: TransactionClient, t: Targets, placeId?: string): Promise<string[]> {
   const or = [...(t.articleId ? [{ shortId: t.articleId }] : []), ...(t.dossierId ? [{ dossierId: t.dossierId }] : [])];
   if (!or.length) return [];
-  const rows = await tx.article.findMany({ where: { OR: or, ...(placeId ? { places: { none: { placeId } } } : {}) }, select: { shortId: true } });
+  const rows = await tx.article.findMany({ where: { OR: or, ...(placeId ? { places: { none: { placeId } } } : {}) }, orderBy: { shortId: "asc" }, select: { shortId: true } });
   return rows.map((r) => r.shortId);
 }
 
@@ -567,17 +674,19 @@ async function link(tx: TransactionClient, ctx: WriteContext, place: { id: strin
   if (t.articleId) await linkPlaceToArticles(tx, [t.articleId], visit);
   const isCandidate = dossier && (await tx.dossierPlaceCandidate.count({ where: { dossierId: dossier.id, placeId: place.id } })) > 0;
   const { placeId: _, ...certainty } = visit;
+  // もう候補にあっても、企画の記事にまだつながっていなければつなぐ
+  if (dossier && isCandidate) await linkPlaceToDossierArticles(tx, dossier.id, place.id);
   const added = dossier && !isCandidate ? (await insertPlaceCandidate(tx, dossier.id, { placeId: place.id, ...certainty })).candidate : null;
 
   const [articlePlaces, after] = await Promise.all([
-    tx.articlePlace.findMany({ where: { placeId: place.id, article: { shortId: { in: shortIds } } }, select: { id: true, certaintyNote: true, article: { select: { title: true } } } }),
-    tx.article.findMany({ where: { shortId: { in: shortIds } }, select: { id: true, updatedAt: true } }),
+    tx.articlePlace.findMany({ where: { placeId: place.id, article: { shortId: { in: shortIds } } }, select: { articleId: true, certainty: true, certaintyNote: true, article: { select: { title: true } } } }),
+    tx.article.findMany({ where: { shortId: { in: shortIds } }, select: MARK }),
   ]);
-  const touched = new Map(after.map((a) => [a.id, a.updatedAt.toISOString()]));
+  const touched = new Map(after.map((a) => [a.id, markOf(a)]));
   return {
     saved: {
       assets: links,
-      articlePlaces: articlePlaces.map(({ id, certaintyNote }) => ({ id, certaintyNote })),
+      visits: articlePlaces.map(({ articleId, certainty, certaintyNote }) => ({ articleId, certainty, certaintyNote })),
       candidate: added && { id: added.id, updatedAt: added.updatedAt.toISOString() },
       articles: before.map((a) => ({ id: a.id, dirty: a.dirty, editedAt: a.editedAt?.toISOString() ?? null, after: touched.get(a.id)! })),
     },
@@ -591,24 +700,27 @@ async function link(tx: TransactionClient, ctx: WriteContext, place: { id: strin
 }
 
 /** つないだ分だけを外す。人があとで書き換えていたら断る */
-async function unlink(tx: TransactionClient, l: SavedLinks) {
-  const [assets, places, candidate, articles] = await Promise.all([
+async function unlink(tx: TransactionClient, placeId: string, l: SavedLinks) {
+  const [assets, visits, candidate, articles] = await Promise.all([
     tx.assetEntity.findMany({ where: { id: { in: l.assets.map((a) => a.id) } }, select: { id: true, roleLabel: true } }),
-    tx.articlePlace.findMany({ where: { id: { in: l.articlePlaces.map((a) => a.id) } }, select: { id: true, certaintyNote: true } }),
+    tx.articlePlace.findMany({ where: { placeId, articleId: { in: l.visits.map((v) => v.articleId) } }, select: { id: true, articleId: true, certainty: true, certaintyNote: true } }),
     l.candidate ? tx.dossierPlaceCandidate.findUnique({ where: { id: l.candidate.id }, select: { id: true, updatedAt: true } }) : null,
-    tx.article.findMany({ where: { id: { in: l.articles.map((a) => a.id) } }, select: { id: true, updatedAt: true } }),
+    tx.article.findMany({ where: { id: { in: l.articles.map((a) => a.id) } }, select: MARK }),
   ]);
   const changed =
     assets.some((a) => a.roleLabel !== null) ||
-    places.some((p) => p.certaintyNote !== l.articlePlaces.find((x) => x.id === p.id)!.certaintyNote) ||
+    visits.some((v) => l.visits.every((x) => x.articleId !== v.articleId || x.certainty !== v.certainty || x.certaintyNote !== v.certaintyNote)) ||
     (candidate && candidate.updatedAt.toISOString() !== l.candidate!.updatedAt);
   if (changed) throw new OpError("つないだあとで、つながりの中身が書き換えられているので戻せません");
   await tx.assetEntity.deleteMany({ where: { id: { in: assets.map((a) => a.id) } } });
-  await tx.articlePlace.deleteMany({ where: { id: { in: places.map((p) => p.id) } } });
+  await tx.articlePlace.deleteMany({ where: { id: { in: visits.map((v) => v.id) } } });
   if (candidate) await tx.dossierPlaceCandidate.delete({ where: { id: candidate.id } });
-  for (const a of articles) {
+  // つないだあと push も編集もしていない記事だけ、前の印に戻す。push 済みなら、外したことをもう一度送る必要がある
+  const linked = new Set(visits.map((v) => v.articleId));
+  for (const a of articles.filter((x) => linked.has(x.id))) {
     const was = l.articles.find((x) => x.id === a.id)!;
-    const untouched = a.updatedAt.toISOString() === was.after;
+    const now = markOf(a);
+    const untouched = now.updatedAt === was.after.updatedAt && now.dirty === was.after.dirty && now.editedAt === was.after.editedAt;
     await tx.article.update({ where: { id: a.id }, data: untouched ? { dirty: was.dirty, editedAt: was.editedAt ? new Date(was.editedAt) : null } : { dirty: true, editedAt: new Date() } });
   }
 }
@@ -629,6 +741,7 @@ export const linkPlaceOp = defineOp({
   tool: "link_place",
   label: "聖地を素材・記事・企画につなぐ",
   risk: "undoable",
+  aboutPlace: true,
   roles: WRITERS,
   intents: ["add", "tag"],
   notWhileWriting: true,
@@ -655,7 +768,7 @@ export const linkPlaceOp = defineOp({
       const [assets, already, drafts, dossier, isCandidate] = await Promise.all([
         t.assetIds.length ? visibleAssets(tx, t.assetIds) : [],
         tx.assetEntity.findMany({ where: { entityId: p.entityId, assetId: { in: t.assetIds } }, select: { assetId: true } }),
-        tx.article.findMany({ where: { shortId: { in: touched }, draft: true }, select: { title: true } }),
+        tx.article.findMany({ where: { shortId: { in: touched }, draft: true }, orderBy: { shortId: "asc" }, select: { title: true } }),
         t.dossierId ? editableDossier(tx, ctx.user, t.dossierId) : null,
         t.dossierId ? tx.dossierPlaceCandidate.count({ where: { dossierId: t.dossierId, placeId: p.id } }) : 0,
       ]);
@@ -712,7 +825,7 @@ export const linkPlaceOp = defineOp({
       const c = await tx.dossierPlaceCandidate.findUnique({ where: { id: links.candidate.id }, select: { dossierId: true } });
       if (c) await assertStillEditable(tx, user, c.dossierId);
     }
-    await unlink(tx, links);
+    await unlink(tx, placeId, links);
     backupLater(links.assets.map((l) => l.assetId));
   },
 });
@@ -766,6 +879,7 @@ export const editPlaceOp = defineOp({
   tool: "edit_place",
   label: "聖地を直す",
   risk: "undoable",
+  aboutPlace: true,
   roles: WRITERS,
   intents: ["edit"],
   notWhileWriting: true,
@@ -808,7 +922,9 @@ export const editPlaceOp = defineOp({
         const live = await publishedArticles(tx, p);
         const change = edited(p, i);
         const to = change.after;
-        if (registered) assertRegistrable(registered.match({ lat: to.latitude, lng: to.longitude, url: i.spot?.url ?? "" }, [to.canonicalName], p.id));
+        if (registered) assertRegistrable(ctx, registered.match({ lat: to.latitude, lng: to.longitude, url: i.spot?.url ?? "" }, [to.canonicalName], p.id), i.spotId, i.spot);
+        // 名前は記事にも書き出すので、直すと記事の保存とぶつかる
+        if (i.name) assertNotEditing(ctx, (await tx.article.findMany({ where: articlesOfPlace(p.id), select: { shortId: true } })).map((a) => a.shortId));
         if (live.length && !ctx.confirmed) throw new NeedsConfirm();
         await lockPlace(tx, p.id);
         await applyPlaceUpdate(tx, p.id, to);
@@ -819,8 +935,9 @@ export const editPlaceOp = defineOp({
           href: href(p.id),
           count: 1,
           before: { place: p },
-          after: { place: after },
+          after: { place: after, onSite: live.length > 0 },
         });
+        if (i.spot) settle(ctx, i.spotId!, i.spot);
         await audit(tx, ctx, "place.update", "Place", p.id, { before: change.before, after: to });
         note(ctx.seen, after);
         return { ok: true, id: p.id, changed: rows.map((r) => `${r.label}: ${r.lines.join(" ")}`), onSite: live.length > 0 };
@@ -829,11 +946,12 @@ export const editPlaceOp = defineOp({
   },
   async undo(tx, _user, saved) {
     const { place: before } = saved.before as { place: PlaceRow };
-    const { place: after } = saved.after as { place: PlaceRow };
+    const { place: after, onSite } = saved.after as { place: PlaceRow; onSite: boolean };
     await lockPlace(tx, after.id);
     const now = await tx.place.findUnique({ where: { id: after.id }, select: PLACE });
     if (!now) throw new OpError("この聖地はもうありません");
     if (!samePlace(now, after)) throw new OpError("直したあとで、聖地がまた書き換えられているので戻せません");
+    if (!onSite && (await publishedArticles(tx, now)).length) throw new OpError("直したあとで公開中の記事に載ったので、ここからは戻せません。もう一度直すよう頼むと、確認カードが出ます");
     await guardUnique(() => applyPlaceUpdate(tx, after.id, fieldsOf(before)));
   },
 });
@@ -847,6 +965,7 @@ export const deletePlaceOp = defineOp({
   tool: "prepare_place_delete",
   label: "聖地を消す",
   risk: "confirm",
+  aboutPlace: true,
   roles: WRITERS,
   intents: ["remove"],
   notWhileWriting: true,
@@ -896,7 +1015,8 @@ export const deletePlaceOp = defineOp({
   },
 });
 
-/** 返事に付ける地図の候補。押すと、住所つきで頼み直す文になる (サーバーは住所で 1 つに決める) */
-export function spotAsk(s: SeenSpot): string {
-  return `「${s.name}」${s.address ? `（${s.address}）` : ""}を聖地に登録して`;
+/** 地図の候補のボタン。押すと、名前と住所で選んだことになる (サーバーは住所で 1 つに決める) */
+export function spotAsk(s: SeenSpot, registering: boolean): { label: string; text: string } {
+  const it = `「${s.name}」${s.address ? `（${s.address}）` : ""}`;
+  return registering ? { label: "ここを登録する", text: `${it}を聖地に登録して` } : { label: "ここを選ぶ", text: `${it}にして` };
 }

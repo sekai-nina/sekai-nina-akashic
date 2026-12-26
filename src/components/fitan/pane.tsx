@@ -632,8 +632,8 @@ function Spots({ spots, onPick }: { spots: FoundCard[]; onPick?: (t: string) => 
             <p className="break-words text-xs text-slate-600">{s.meta || "住所は取れませんでした"}</p>
             <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold">
               {s.ask && onPick && (
-                <button type="button" onClick={() => onPick(s.ask!)} className="min-h-10 rounded-lg bg-emerald-700 px-3 text-white hover:bg-emerald-800">
-                  ここを登録する
+                <button type="button" onClick={() => onPick(s.ask!.text)} className="min-h-10 rounded-lg bg-emerald-700 px-3 text-white hover:bg-emerald-800">
+                  {s.ask.label}
                 </button>
               )}
               <a href={s.href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-1 text-emerald-900 hover:underline">

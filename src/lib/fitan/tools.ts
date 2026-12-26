@@ -25,6 +25,10 @@ export interface ToolSession {
   allowed: ReadonlySet<Intent>;
   /** 頼んだ人の文 */
   request: string;
+  /** 短い返事なら、受けている前の頼みの文も足したもの */
+  said: string;
+  /** 聖地・場所のことを頼まれている */
+  aboutPlace: boolean;
   /** ここまでに変えた件数 */
   changed: number;
   /** ここまでに出した確認カードの数 */
@@ -83,6 +87,9 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
   if (op.risk !== "read" && !op.intents.some((i) => s.allowed.has(i))) {
     return fail(`「${op.label}」は頼まれていません。頼んだ人の文に無い変更はできません。必要なら、返事で聞いてください`);
   }
+  if (op.risk !== "read" && op.aboutPlace && !s.aboutPlace) {
+    return fail(`「${op.label}」は頼まれていません。聖地のことを頼まれたのか分からなければ、返事で「聖地に〜しますか？」と聞いてください`);
+  }
   s.onStep(typeof op.step === "string" ? op.step : op.step(parsed.data));
   try {
     const input = op.resolve ? await op.resolve(context(s), parsed.data) : parsed.data;
@@ -95,7 +102,7 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
   }
 }
 
-const context = (s: ToolSession): OpContext => ({ user: s.user, seen: s.seen, request: s.request, confirmed: false, maps: s.maps, editing: s.editing });
+const context = (s: ToolSession): OpContext => ({ user: s.user, seen: s.seen, request: s.request, said: s.said, confirmed: false, maps: s.maps, editing: s.editing });
 
 /** 確認カードを出す。**ここでは何も変えない** */
 async function showCard(s: ToolSession, op: CardOp, input: unknown): Promise<unknown> {

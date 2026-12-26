@@ -8,7 +8,7 @@ import { toJstDateOnly } from "@/lib/utils";
 import { runAgent, tokenBound, type AgentResult } from "./agent";
 import { canSearchWeb, FITAN_FEATURE, MAX_WEB_SEARCHES, TIERS, toAiUser, type FitanUser, type Tier } from "./config";
 import { RUN_LIMIT_MICRO_USD } from "./cost";
-import { allowedIntents, intentsForWriting, isWriting, webWish } from "./intents";
+import { aboutPlace, allowedIntents, isAnswer, intentsForWriting, isWriting, webWish } from "./intents";
 import { readBudget, settleRun } from "./ledger";
 import { callClaude, type CallModel } from "./model";
 import { isForEditor, latestProposals, type ProposalSet } from "./proposal";
@@ -80,6 +80,8 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
     const prev = previousAsk(history);
     // ネットのページの文が AI の返事に混ざった会話では、変えてよい操作を AI の返事から引き継がない (頼んだ人の文だけを見る)
     const allowed = allowedIntents(input.text, prev && fromWeb ? { ...prev, assistantText: "" } : prev);
+    // 登録でなく、聖地を直す・つなぐ頼みで候補が割れたときは、選ぶだけのボタンにする
+    const registering = !allowed.has("edit") || allowed.has("add");
     const before = (resume?.messages ?? []).flatMap((m) => (typeof m.content === "string" ? [] : m.content.flatMap((b) => (b.type === "tool_use" ? [b.name] : []))));
     const web = !canSearchWeb(user) ? null : newWebSession(deps.searchWeb ?? searchWeb, MAX_WEB_SEARCHES[tier], webWish(resume ? (prev?.userText ?? history.findLast((m) => m.role === "user")?.text ?? "") : input.text, prev), before);
     const messages: Anthropic.MessageParam[] = resume
@@ -105,6 +107,8 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
           seen,
           allowed: studio ? intentsForWriting(input.text, allowed) : allowed,
           request: input.text,
+          said: prev && isAnswer(input.text, prev) ? `${input.text}\n${prev.userText}` : input.text,
+          aboutPlace: input.viewing?.kind === "place" || aboutPlace(input.text, prev && fromWeb ? { ...prev, assistantText: "" } : prev),
           changed: 0,
           cards: 0,
           unsavedArticle: screen.unsavedArticle ?? null,
@@ -132,9 +136,9 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
 
     const reply = parseReply(result.text);
     const proposals = studio?.result?.set ?? null;
-    const found = withWebPages(withSpots(toFoundCards(reply.refs, seen), maps.open, seen), web?.found ?? [], seen, proposals);
+    const found = withWebPages(withSpots(toFoundCards(reply.refs, seen, registering), maps.open, seen, registering), web?.found ?? [], seen, proposals);
     // 画面に出した候補は、次の頼みで「2 つ目」のように選べる
-    for (const f of found) if (f.type === "spot") seen.spots.get(f.id)!.offered = true;
+    found.filter((f) => f.type === "spot").forEach((f, i) => (seen.spots.get(f.id)!.offered = i + 1));
     const onlyCards = shown.length > 0 && shown.every((s) => s === "confirm");
     const text = (onlyCards ? honest(reply.text) : reply.text) || (result.status === "done" ? (found.length ? "見つかりました" : "") : "");
     const resumeNext = result.resume && studio ? { ...result.resume, tier, body: studio.body } : null;
@@ -181,7 +185,14 @@ export function honest(text: string): string {
 function previousAsk(history: StartedRun["history"]) {
   const lastUser = history.findLast((m) => m.role === "user");
   const reply = history.at(-1);
-  return lastUser && reply?.role === "assistant" ? { userText: lastUser.text, assistantText: reply.text, choices: reply.choices } : null;
+  return lastUser && reply?.role === "assistant"
+    ? {
+        userText: lastUser.text,
+        assistantText: reply.text,
+        choices: [...reply.choices, ...reply.found.flatMap((f) => f.ask?.text ?? [])],
+        picking: reply.found.some((f) => f.type === "spot"),
+      }
+    : null;
 }
 
 /** 最後の user の文の後ろに知らせを足す。前のやり取りは書き換えない (考えた分の印が使えなくなる) */
@@ -220,18 +231,25 @@ function mergeInto(a: Seen, b: Seen): Seen {
 
 const webCard = (id: string, p: SeenPage): FoundCard => ({ type: "web", id, title: p.title, meta: new URL(p.url).host, href: p.url });
 const MAX_WEB_CARDS = 4;
-const MAX_SPOT_CARDS = 5;
+const MAX_SPOT_CARDS = 6;
 
-function spotCard(id: string, seen: Seen): FoundCard[] {
+const placeCard = (id: string, seen: Seen): FoundCard[] => {
+  const p = seen.places.get(id);
+  return p ? [{ type: "place", id, title: p.title, meta: p.meta, href: `/places/${id}` }] : [];
+};
+
+/** 地図の候補。もう登録があれば、登録済みの聖地のカードにする */
+function spotCard(id: string, seen: Seen, registering: boolean): FoundCard[] {
   const s = seen.spots.get(id);
   if (!s) return [];
-  return [{ type: "spot", id, title: s.name, meta: s.registered ? `もう登録があります ・ ${s.address}` : s.address, href: s.url, ...(s.registered ? {} : { ask: spotAsk(s) }) }];
+  if (s.registered) return placeCard(s.registered, seen);
+  return [{ type: "spot", id, title: s.name, meta: s.address, href: s.url, ask: spotAsk(s, registering) }];
 }
 
 /** 候補が 1 つに決まらなかったのに、AI が候補を見せなかったら、地図の結果を添える */
-export function withSpots(found: FoundCard[], open: readonly string[], seen: Seen): FoundCard[] {
+export function withSpots(found: FoundCard[], open: readonly string[], seen: Seen, registering = true): FoundCard[] {
   if (!open.length || found.some((f) => f.type === "spot")) return found;
-  return [...found, ...open.slice(0, MAX_SPOT_CARDS).flatMap((id) => spotCard(id, seen))];
+  return [...found, ...open.slice(0, MAX_SPOT_CARDS).flatMap((id) => spotCard(id, seen, registering))];
 }
 
 /** ネットで調べたのに、AI が返事にも案にもページを付けなかったら、見つけたページを添える */
@@ -241,7 +259,7 @@ export function withWebPages(found: FoundCard[], pages: readonly string[], seen:
 }
 
 /** 返事の印をカードにする。サーバーが見せていない ID は捨てる */
-export function toFoundCards(refs: Ref[], seen: Seen): FoundCard[] {
+export function toFoundCards(refs: Ref[], seen: Seen, registering = true): FoundCard[] {
   return refs.flatMap((r): FoundCard[] => {
     if (r.type === "dossier") {
       const d = seen.dossiers.get(r.id);
@@ -255,11 +273,8 @@ export function toFoundCards(refs: Ref[], seen: Seen): FoundCard[] {
       const page = seen.web.get(r.id);
       return page ? [webCard(r.id, page)] : [];
     }
-    if (r.type === "place") {
-      const p = seen.places.get(r.id);
-      return p ? [{ type: "place", id: r.id, title: p.title, meta: p.meta, href: `/places/${r.id}` }] : [];
-    }
-    if (r.type === "spot") return spotCard(r.id, seen);
+    if (r.type === "place") return placeCard(r.id, seen);
+    if (r.type === "spot") return spotCard(r.id, seen, registering);
     const a = seen.assets.get(r.id);
     if (!a) return [];
     const url = r.sec === null ? undefined : seen.moments.get(r.id)?.get(r.sec);

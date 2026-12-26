@@ -50,8 +50,8 @@ export interface SeenSpot {
   query: string | null;
   /** 一緒に見つかったほかの候補。空なら 1 つに決まっている */
   rivals: string[];
-  /** 候補として画面に出した (次の頼みで選んでもらえる) */
-  offered: boolean;
+  /** 候補として画面に出した順番 (1 から)。0 = まだ見せていない */
+  offered: number;
   /** もう登録がある聖地の ID */
   registered: string | null;
 }
@@ -76,6 +76,8 @@ export interface OpContext {
   seen: Seen;
   /** 頼んだ人の文 (AI の文ではない)。トークの写しの検査で、人が自分で書いた文を数えないのに使う */
   request: string;
+  /** `request` に、短い返事 (「2 つ目」) が受けている前の頼みの文を足したもの。名前・エリア・URL を頼んだ人が言ったかを見る */
+  said: string;
   /** 人が確認カードを押した (または、カードの中身を作り直している)。見せたものかどうかは、カードを作るときに確かめてある */
   confirmed: boolean;
   maps: MapUse;
@@ -161,6 +163,8 @@ interface OpBase<S extends z.ZodType> {
   step: string | ((input: z.output<S>) => string);
   /** 作業台で本文を書く頼みのときは渡さない (道具を増やすと費用が増え、選び違える) */
   notWhileWriting?: boolean;
+  /** 聖地の操作。頼みの文が聖地・場所のことだと分かるときだけ動かす (`aboutPlace`) */
+  aboutPlace?: boolean;
   /**
    * AI の入力を、サーバーが持っている値に置き換える (場所の座標など)。返したものがそのまま実行・確認カードに渡る。
    * ここで足した欄は道具の定義に無いので、AI からは渡せない
@@ -170,7 +174,7 @@ interface OpBase<S extends z.ZodType> {
 
 export interface ReadOp<S extends z.ZodType = z.ZodType> extends OpBase<S> {
   risk: "read";
-  run(ctx: Pick<OpContext, "user" | "seen" | "request" | "maps">, input: z.output<S>): Promise<unknown>;
+  run(ctx: Pick<OpContext, "user" | "seen" | "request" | "said" | "maps">, input: z.output<S>): Promise<unknown>;
 }
 
 export interface UndoableOp<S extends z.ZodType = z.ZodType> extends OpBase<S> {
