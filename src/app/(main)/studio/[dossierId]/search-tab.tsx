@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { Check, FolderPlus, Loader2, Play, Plus, Search, X } from "lucide-react";
 import { addAssetToDossierAction } from "@/app/(main)/dossiers/actions";
+import { FoldingMaterial, ZoomImage } from "@/components/material-preview";
 import { ASSET_KIND_LABELS } from "@/lib/utils";
 import { pickMaterialSource, type MaterialSourceRef } from "./material-source";
 import { studioSearchAction, type StudioSearchFilters, type StudioSearchItem } from "./actions";
@@ -177,8 +178,9 @@ export function SearchTab({
             <li key={item.assetId} className="rounded-lg border border-slate-200 bg-white p-2 text-xs">
               <div className="flex gap-2">
                 {item.thumbnailUrl && (
-                  // eslint-disable-next-line @next/next/no-img-element -- R2 / Drive のサムネイル。最適化の中継を通さない
-                  <img src={item.thumbnailUrl} alt="" loading="lazy" className="h-12 w-12 shrink-0 rounded object-cover bg-slate-100" />
+                  <div className="shrink-0">
+                    <ZoomImage src={item.thumbnailUrl} fullSrc={item.fullImageUrl} alt={item.title} className="h-20 w-20 bg-slate-100 object-cover object-center" />
+                  </div>
                 )}
                 <div className="min-w-0 flex-1">
                   <div className="text-[10px] text-slate-400">
@@ -190,7 +192,8 @@ export function SearchTab({
                   </Link>
                 </div>
               </div>
-              {item.snippet && <p className="mt-1 text-slate-500 line-clamp-3 whitespace-pre-wrap">{item.snippet}</p>}
+              {item.reason && <p className="mt-1 break-all text-[11px] text-slate-500">{item.reason}</p>}
+              <FoldingMaterial assetId={item.assetId} preview={item.preview} excerpt={item.excerpt} excerptLabel="見つかった所" bare dense />
               {item.watchable && onWatch && (
                 <button
                   type="button"

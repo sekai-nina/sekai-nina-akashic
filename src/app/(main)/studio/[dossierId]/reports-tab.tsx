@@ -10,6 +10,7 @@ import { MEETGREET_REPORTS_LAYOUT } from "@/lib/meetgreet/article";
 import { LIVE_REPORTS_LAYOUT } from "@/lib/article-workflow/templates/live";
 import { listReportEmbeds, setReportFeatured, SITE_FEATURED_REPORTS_LIMIT } from "@/lib/meetgreet/featured-reports";
 import { hasTweetEmbed, type SectionSpec } from "@/lib/articles/section-insert";
+import { FoldingMaterial, ImageStrip } from "@/components/material-preview";
 import { cn, formatDate } from "@/lib/utils";
 import { useStudio } from "../studio-context";
 import { studioReportsAction, type StudioReports, type StudioReportTweet } from "./actions";
@@ -205,15 +206,8 @@ export function ReportsTab({
                     </a>
                   </span>
                 </div>
-                <p className="mt-0.5 whitespace-pre-line text-[11px] text-slate-700 line-clamp-6">{t.text}</p>
-                {t.media.some((m) => m.imageUrl) && (
-                  <div className="mt-1 flex gap-1 overflow-x-auto">
-                    {t.media.filter((m) => m.imageUrl).map((m) => (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img key={m.id} src={m.imageUrl!} alt="" loading="lazy" className="h-14 w-14 shrink-0 rounded object-cover bg-slate-100" />
-                    ))}
-                  </div>
-                )}
+                <FoldingMaterial text={t.text} />
+                <ImageStrip images={t.media.flatMap((m) => m.imageUrl ?? [])} alt={`${t.author} の写真`} />
                 <div className="mt-1.5 flex flex-wrap items-center gap-1">
                   <button
                     type="button"
