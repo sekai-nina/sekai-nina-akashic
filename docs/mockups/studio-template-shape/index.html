@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>本文にテンプレートの形を出す 画面案</title>
+<style>
+:root{--ink:#0f172a;--sub:#475569;--mute:#64748b;--line:#e2e8f0;--soft:#f8fafc;--ind:#4f46e5;--ind-d:#3730a3;--ind-bg:#eef2ff;--ind-l:#c7d2fe;--ok:#047857;--ok-bg:#ecfdf5;--warn:#92400e;--warn-bg:#fffbeb;--warn-l:#fde68a}
+*{box-sizing:border-box}html,body{margin:0}
+body{font:14px/1.6 system-ui,-apple-system,"Hiragino Sans",sans-serif;color:var(--ink);background:#fff}
+button,textarea,select{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0;padding:0}
+button:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--ind);outline-offset:1px}
+p,h1,h2,ul{margin:0;padding:0}ul{list-style:none}
+#demo{background:#1e293b;color:#e2e8f0;padding:8px 14px;font-size:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#demo button{border:1px solid #475569;border-radius:6px;padding:3px 9px}#demo button.on{background:#fff;color:#0f172a}
+.shot #demo{display:none}
+.app{display:grid;grid-template-columns:210px minmax(0,1fr) 340px;grid-template-rows:auto 1fr;min-height:860px}
+.col{padding:18px 16px;min-width:0}.left{border-right:1px solid var(--line)}
+.head{grid-column:1/3;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line)}
+.head h1{font-size:16px}
+.pane{grid-column:3;grid-row:1/3;border-left:1px solid var(--line);display:flex;flex-direction:column;background:#fff}
+.pick{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px;color:var(--sub)}
+.pick select{height:34px;border:1px solid #cbd5e1;border-radius:7px;padding:0 8px;background:#fff}
+.tabs{display:flex;gap:12px;border-bottom:1px solid var(--line);font-size:12px;color:var(--mute);margin-bottom:6px}
+.tabs span{padding:3px 0 7px}.tabs .on{color:var(--ind-d);font-weight:600;border-bottom:2px solid var(--ind);margin-bottom:-1px}
+.mat{padding:9px 0;border-bottom:1px solid #f1f5f9;font-size:12.5px;line-height:1.45}
+.no{font-family:ui-monospace,Menlo,monospace;color:var(--ind-d);font-size:11.5px}
+.lk{color:var(--ind);font-weight:600;font-size:12.5px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:0 13px;border-radius:7px;font-size:13px;font-weight:600;white-space:nowrap}
+.dark{background:var(--ink);color:#fff}.ind{background:var(--ind);color:#fff}.bd{border:1px solid #cbd5e1;background:#fff;color:#334155}
+.btn[disabled]{background:#e2e8f0;color:#64748b}
+.bar{display:flex;gap:10px;align-items:center;border-radius:8px;padding:8px 12px;font-size:12.5px;margin-bottom:10px;border:1px solid var(--warn-l);background:var(--warn-bg);color:var(--warn)}
+.bar p{flex:1}.bar.gray{background:#f1f5f9;border-color:var(--line);color:#334155}.bar.ok{background:var(--ok-bg);border-color:#a7f3d0;color:var(--ok)}
+.ask{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:10px;font-size:12.5px;color:var(--sub)}
+.ed{border:1px solid #cbd5e1;border-radius:8px}
+.ed .tool{display:flex;gap:14px;border-bottom:1px solid var(--line);background:var(--soft);border-radius:8px 8px 0 0;padding:7px 14px;font-size:12px;color:var(--mute)}
+.ed .tool b{color:var(--ind-d)}
+.txt{padding:10px 0 14px;font-size:14.5px;line-height:1.8}
+.ln{padding:1px 16px;overflow-wrap:anywhere;white-space:pre-wrap}
+.ln.h{font-weight:700;margin-top:10px}.ln.q{color:#334155;padding-left:24px}.ln.memo{background:#fefce8}.ln.new{background:var(--ok-bg)}
+.ln sup{font:11px/1 ui-monospace,Menlo,monospace;color:var(--ind)}
+/* 薄い案内 */
+.g{display:flex;gap:10px;align-items:flex-start;margin:6px 10px;padding:7px 10px;border:1px dashed #cbd5e1;border-radius:7px;color:var(--mute);font-size:13px;line-height:1.55}
+.g .b{flex:1;min-width:0;text-align:left}.g b{color:var(--sub);font-weight:600}.g .ex{display:block;font-size:12.5px}
+.g .x{color:var(--mute);font-size:12px;white-space:nowrap;min-height:24px}
+.g.m{border-style:solid;border-color:var(--line);background:var(--soft)}
+.g .st{font-size:12px;white-space:nowrap}.g .st.no{color:var(--warn);font-family:inherit}.g .st.yes{color:var(--ok)}
+.cur{display:inline-block;width:2px;height:1.1em;background:var(--ind);vertical-align:-2px}
+.foot{padding:6px 16px 0;font-size:12px;color:var(--mute)}
+.phead{display:flex;gap:8px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);font-weight:600}
+.av{width:26px;height:26px;border-radius:50%;background:#fbcfe8;color:#831843;display:grid;place-items:center;font-size:13px}
+.log{flex:1;padding:12px 14px;display:grid;gap:10px;align-content:start;font-size:13px}
+.me{justify-self:end;max-width:90%;background:var(--ind-bg);border-radius:12px 12px 3px 12px;padding:8px 11px}
+.pr{border:1px solid #cbd5e1;border-radius:9px;padding:9px 11px;overflow-wrap:anywhere}.pr.in{background:var(--ok-bg);border-color:#a7f3d0}
+.pr small{color:var(--mute);display:block}.pr .a{display:flex;gap:12px;align-items:center;margin-top:7px}
+.in{white-space:normal}
+.box{border-top:1px solid var(--line);padding:12px 14px;display:flex;gap:8px;align-items:flex-end}
+.box div{flex:1;border:1px solid #cbd5e1;border-radius:7px;padding:7px 10px;min-height:56px;font-size:13px}
+.box .ph{color:var(--mute)}
+.stabs{display:none}
+.sp .app{display:block;min-height:0;padding-bottom:58px}
+.sp .left,.sp .pane{display:none}.sp .col{padding:12px}.sp .head{padding:10px 12px}
+.sp .stabs{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);font-size:12px;text-align:center}
+.sp .stabs span{padding:14px 0;color:var(--mute)}.sp .stabs .on{color:var(--ind-d);font-weight:600}
+.sp.p-pane .main,.sp.p-pane .head{display:none}.sp.p-pane .pane{display:flex;border:0;min-height:calc(100vh - 58px)}
+.sp .btn{min-height:42px}.sp .g .x{min-height:36px;padding:0 4px}
+</style>
+</head>
+<body>
+<div id="demo"></div>
+<div id="app"></div>
+<script>
+const q=new URLSearchParams(location.search);
+const S={t:q.get("t")||"item",s:q.get("s")||"empty",pane:q.get("pane")==="1"};
+if(q.has("shot"))document.documentElement.classList.add("shot");
+// 形の行: k=lead 冒頭 / list 箇条書き / head 章 / quote 引用 / tail 結び / m 機械 ; opt=無くてもよい
+const T={
+ item:{n:"物",title:"赤い服を着たカンガルーのぬいぐるみ",mats:["坂井新奈ブログ「氷の溶ける音」"],
+  g:[["m","冒頭の画像","「サムネ」にした画像","なし","画像・リンクを開く"],["lead","冒頭の文","例: 坂井新奈が先輩からもらった、赤い服を着たカンガルーのぬいぐるみ。2025年6月29日のブログでの言及をもとにまとめる。"],["list","事実の箇条書き","例: もらった・買ったいきさつ → 使い方と本人の感想 → その後"],["m","購入リンク","","なし","画像・リンクを開く"],["m","関連メディア","使用・言及しているトークとブログ画像","保存で入る"]],
+  memo:["カンガルーのぬいぐるみ","富田鈴花さんのオーストラリア土産","すごくかわいい、大切にするって"],
+  done:[["","坂井新奈が富田鈴花からもらった、赤い服を着たカンガルーのぬいぐるみ^[1]。2025年6月29日のブログでの言及をもとにまとめる。"],["","- 坂井新奈は、富田鈴花からオーストラリア土産としてもらった^[1]"],["","\t- 「とっても可愛い」と述べ、「大切にします」と綴っている^[1]"]]},
+ outing:{n:"おでかけ",title:"映画ちいかわを金村美玖と観た",mats:["金村美玖ブログ「18thミーグリ受付スタートしてるよ〜！」","坂井新奈ブログ「おたがいに」"],
+  g:[["lead","冒頭の文","例: 2026年8月、坂井新奈は先輩の石塚瑶季に餃子を食べに連れて行ってもらった。本記事では坂井新奈のブログでの言及をもとにまとめる。"],["head","章: 場所・したことごと","例: きっかけ / 映画 / 上映後。1 つだけでもよい"],["list","その章の箇条書き","例: 二人で映画を観に行った"],["m","場所のカード","","場所 0 件","場所を開く"],["m","関連メディア","坂井新奈が写っているもの・そのほか","保存で入る"]],
+  memo:["金村さんとちいかわの映画","誘ってもらった","隣に美玖さんいるのが不思議","終わったあと2時間くらいしゃべった"],
+  done:[["","2026年7月頃、坂井新奈は金村美玖に誘われて『映画ちいかわ 人魚の島のひみつ』を一緒に観に行った^[1]^[2]。本記事では二人のブログでの言及をもとにまとめる。"],["h","## きっかけ"],["","- 金村美玖は坂井新奈がちいかわ好きであることを知っていて、映画に誘った^[1]"],["h","## 映画"],["","- 坂井新奈は、隣に金村美玖がいることを「なんて不思議なんだ〜」という気持ちになったと記している^[2]"],["h","## 上映後"],["","- 映画が終わったあと、二人で2時間ほどちいかわについて語った^[1]"]]},
+ attribute:{n:"スナップ",title:"髪質",mats:["B.L.T. SUMMER CANDY 2026 p.070"],
+  g:[["lead","冒頭の文","例: 坂井新奈は癖っ毛である。／ 坂井新奈の父についてまとめる。",1],["list","事実の箇条書き","1 行に 1 つ。1 行だけでもよい"]],
+  memo:["癖っ毛","ひなたフェスで前髪対策したい"],
+  done:[["","坂井新奈は癖っ毛である^[1]。"],["","- 『B.L.T. SUMMER CANDY 2026』のインタビューで、癖っ毛なのでひなたフェスで前髪対策を考えないといけないと語っている^[1]"]]},
+ situational:{n:"言葉（状況つき）",title:"え？ちいかわ？",mats:["大野愛実ブログ「日々、大野愛実」"],
+  g:[["lead","どんな言葉か","例: 食事中のリアクションに対して坂井新奈が放ったツッコミ。同期の大野愛実のブログで紹介された。"],["lead","そのときの状況","いつ・どこで・だれと・何が起きて言ったか"],["quote","発言そのもの","> の後に、原文のまま"],["tail","まわりの反応","例: 大野愛実は 2 人の様子を〜と綴っている。",1]],
+  memo:["ご飯のとき、すごく驚いてる2人にツッコんだ","え？ちいかわ？","愛実ちゃんのブログ"],
+  done:[["","食事中のリアクションに対して坂井新奈が放ったツッコミ。同期の大野愛実のブログで紹介された^[1]。"],["","2025年9月頃、リハーサル終わりに4人で食事に行った際、料理に大きく反応した高井俐香と佐藤優羽に、坂井新奈はこうツッコんだ^[1]。"],["q","> え？ちいかわ？(迫真)"],["","大野愛実は「あの坂井大先生をツッコませるほどの大ボケ」と綴っている^[1]。"]]},
+ quote:{n:"言葉（ブログ・記事の名言）",title:"ブログ「TrickorPanda？」",auto:1,mats:["坂井新奈ブログ「TrickorPanda？」"],
+  g:[["m","冒頭の文","坂井新奈ブログでの名言を紹介する。","作ると入る"],["m","引用","抜粋 1 つが、引用 1 つになる","抜粋 0 件","抜粋を開く"]],
+  memo:["人として素敵になりたい、のところ"],
+  done:[["","坂井新奈ブログでの名言を紹介する。"],["q","> 人として素敵になりたいです"]]},
+ meetgreet:{n:"ミーグリ",title:"2026年11月8日 オンラインミーグリ",auto:1,mats:["坂井新奈ブログ「大事にして来た」"],
+  g:[["m","サムネイル","スケッチ","まだ","スケッチを開く"],["m","冒頭の文","2026年11月8日、オンラインミート＆グリートが開催された。坂井新奈が参加し、後日のブログやTalkでその様子を振り返っている。","作ると入る"],["lead","その日のことを足す","例: ペアの相手・コーデ・出来事を 1〜2 文",1],["m","本人の感想（ブログより）","","抜粋 0 件","感想を開く"],["m","ファンによるミーグリレポ","","採用 9 件"],["m","関連メディア","","素材 5 件"]],
+  memo:["ひなのさんとペアだった"],
+  done:[["","2026年11月8日、オンラインミート＆グリートが開催された。坂井新奈が参加し、後日のブログやTalkでその様子を振り返っている。"],["","この日は上村ひなのとのペアレーンだった^[1]。"],["h","## 本人の感想（ブログより）"],["q","> いつも楽しいです！"],["h","## ファンによるミーグリレポ"],["h","## 関連メディア"]]},
+ live:{n:"ライブ",title:"7回目のひな誕祭",auto:1,mats:["坂井新奈ブログ「楽しかった時間」"],
+  g:[["m","サムネイル","スケッチ","まだ","スケッチを開く"],["m","冒頭の文","2026年4月4日〜4月5日、7回目のひな誕祭が開催された。坂井新奈は2公演に参加した。","作ると入る"],["lead","ライブのことを足す","例: 初めて披露した曲・出来事を 1〜2 文",1],["m","公演の表","日付・会場・追加曲・センター曲","2 公演"],["m","本人の感想（ブログより）","","抜粋 0 件","感想を開く"],["m","ファンによるライブレポ","","採用 0 件","レポを開く"],["m","関連メディア","","素材 1 件"]],
+  memo:["終わってさみしいって"],
+  done:[["","2026年4月4日〜4月5日、7回目のひな誕祭が開催された。坂井新奈は2公演に参加した。"],["","坂井新奈はブログで、終わってしまったことが少し寂しいと記している^[1]。"],["h","## 公演"],["","| 日付 | 会場 |  （表は機械が作る）"],["h","## 本人の感想（ブログより）"],["h","## 関連メディア"]]},
+};
+const STEPS=[["pick","選ぶ前"],["empty","形が見える"],["press","行を押した"],["memo","メモを書いた"],["ask","ふぃたんの案"],["done","埋まった"],["plan","素材が無い"],["change","種類を変えた"],["check","保存の前"]];
+const esc=s=>s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const mark=s=>esc(s).replace(/\^\[(\d+)\]/g,"<sup>[$1]</sup>");
+const ln=([c,x],e="")=>`<div class="ln ${c} ${e}">${mark(x)}</div>`;
+let hid=new Set();
+const guide=(g,i)=>{const [k,n,ex]=g;if(hid.has(i))return"";
+ if(k==="m")return `<div class="g m"><span class="b"><b>${n}</b>${ex?`<span class="ex">${ex}</span>`:""}</span><span class="st ${/^(なし|まだ|.*[^\d]0 件)$/.test(g[3])?"no":"yes"}">${g[3]}</span>${g[4]?`<button class="lk">${g[4]}</button>`:""}</div>`;
+ return `<div class="g"><button class="b" data-press="${i}"><b>${n}</b>${g[3]?"（無くてもよい）":""}<span class="ex">${ex}</span></button><button class="x" data-hide="${i}">使わない</button></div>`};
+function body(d){const s=S.s,gs=d.g.map(guide);
+ const mine=gs.filter((_,i)=>d.g[i][0]!=="m").join(""),all=gs.join("");
+ if(s==="pick")return `<div class="ln" style="color:#64748b">種類を選ぶと、ここにその記事の形が出ます。先に書き始めても構いません。</div>`;
+ if(s==="empty"||s==="plan")return all;
+ if(s==="press"){const i=d.g.findIndex(g=>g[0]!=="m");if(i<0)return all;const h=d.g.findIndex(g=>g[0]==="head");
+  return gs.map((x,j)=>j===i?ln(["",d.done[d.auto?1:0][1].slice(0,16)]).replace("</div>",'<span class="cur"></span></div>'):j===h?ln(["h","## "])+`<div class="foot">見出しの名前を書く（例: きっかけ）</div>`:x).join("")}
+ if(s==="memo"||s==="ask")return `${d.memo.map(m=>ln(["",m],"memo")).join("")}<div class="foot">書いたメモ。まだこの形にはなっていません</div>${all}`;
+ if(s==="change")return `${d.memo.map(m=>ln(["",m])).join("")}<div class="foot">書いてあった本文はそのまま</div>${all}`;
+ if(s==="check")return d.done.map(x=>ln(x)).join("")+(S.t==="outing"?ln(["h","## 帰り道"]):"")+gs.filter((_,i)=>d.g[i][0]==="m"&&!d.auto).join("");
+ return d.done.map(x=>ln(x,"new")).join("")+(d.auto?"":gs.filter((_,i)=>d.g[i][0]==="m").join(""))}
+function askText(d){return S.s==="plan"?`「${d.title}」の話を探して`:["memo","ask"].includes(S.s)?"メモをこの形に整えて":S.s==="change"?"本文をこの形に直して":["press","check"].includes(S.s)?"残りをこの形で書いて":d.auto?"書き足せることを探して":"この素材で、この形に書いて"}
+function pane(d){const open=d.done.filter(x=>!(d.auto&&x[0]==="h"));
+ const log=S.s==="ask"||S.s==="done"?`<p class="me">メモをこの形に整えて</p><p>ブログを読んで、${d.n}の形に整えました。</p>${(d.auto?[d.done[1]]:open).slice(0,4).map((x,i)=>`<div class="pr ${S.s==="done"?"in":""}"><small>${"①②③④"[i]} 本文への案</small>${mark(x[1])}<div class="a">${S.s==="done"?'<span style="color:#047857;font-weight:600">本文に入れました</span>':'<button class="btn dark">本文に入れる</button><button class="lk">ここを直して</button>'}</div></div>`).join("")}`
+  :`<p style="color:#64748b">いまの企画・本文・形を見ています。</p>`;
+ return `<div class="phead"><span class="av">ふ</span>ふぃたん</div><div class="log">${log}</div><div class="box"><div class="${S.s==="ask"||S.s==="done"?"ph":""}">${S.s==="ask"||S.s==="done"?"例: ② はもっと短く":askText(d)}</div><button class="btn ind">頼む</button></div>`}
+function render(){const d=T[S.t],sp=innerWidth<700;document.body.className=(sp?"sp":"")+(S.pane?" p-pane":"");
+ const left=d.g.filter((g,i)=>g[0]!=="m"&&!hid.has(i)).length,made=["done","check"].includes(S.s);
+ const top=S.s==="check"&&S.t==="outing"?`<div class="bar"><p><b>「帰り道」は見出しだけで、中身がありません。</b></p><button class="btn bd">見出しを消す</button><button class="btn dark">このまま保存</button></div>`
+  :S.s==="change"?`<div class="bar gray"><p><b>形を「${d.n}」に変えました。</b>本文は変えていません。</p><button class="btn bd">元の種類に戻す</button></div>`
+  :d.auto&&!made?`<div class="bar gray"><p>灰色の行は、記事を作るときに Akashic が入れます。</p><button class="btn dark">この素材で記事を作る</button></div>`
+  :`<div class="bar"><p>まだ保存していません</p><button class="btn dark" ${["pick","empty","plan"].includes(S.s)?"disabled":""}>保存</button></div>`;
+ app.innerHTML=`<div class="app"><header class="head"><h1>${d.title}</h1><label class="pick">記事の種類 <select id="sel">${S.s==="pick"?"<option>選んでください</option>":""}${Object.entries(T).map(([k,v])=>`<option value="${k}" ${k===S.t&&S.s!=="pick"?"selected":""}>${v.n}</option>`).join("")}</select></label></header>
+ <aside class="col left"><div class="tabs"><span class="on">素材 ${S.s==="plan"?0:d.mats.length}</span><span>検索</span><span>クリップ</span></div>${S.s==="plan"?'<p style="font-size:12.5px;color:#64748b">まだ素材がありません</p>':d.mats.map((m,i)=>`<div class="mat">${m}<br><span class="no">^[${i+1}]</span> <button class="lk">挿入</button></div>`).join("")}</aside>
+ <main class="col main">${top}${S.s==="pick"||made?"":`<div class="ask"><button class="btn ind" id="ask">ふぃたんに頼む</button><span>「${askText(d)}」</span></div>`}
+ <div class="ed"><div class="tool"><b>編集</b><span>プレビュー</span></div><div class="txt">${body(d)}</div></div>
+ ${["pick"].includes(S.s)?"":`<p class="foot">点線と灰色の行は案内です。本文には入らず、公開もされません。${hid.size?`<button class="lk" id="back">使わない ${hid.size} 行を戻す</button>`:""}</p>`}</main>
+ <aside class="pane">${pane(d)}</aside></div><nav class="stabs"><span>素材</span><span class="${S.pane?"":"on"}">本文</span><span>出典・AI</span><span class="${S.pane?"on":""}">ふぃたん</span></nav>`;
+ demo.innerHTML=Object.entries(T).map(([k,v])=>`<button data-t="${k}" class="${k===S.t?"on":""}">${v.n}</button>`).join("")+"<span>｜</span>"+STEPS.map(([k,n])=>`<button data-s="${k}" class="${k===S.s?"on":""}">${n}</button>`).join("")}
+document.addEventListener("click",e=>{const b=e.target.closest("button,span");if(!b)return;const D=b.dataset;
+ if(D.t){S.t=D.t;hid=new Set()}else if(D.s)S.s=D.s;else if(D.hide)hid.add(+D.hide);else if(D.press)S.s="press";else if(b.id==="back")hid=new Set();else if(b.id==="ask"){S.s="ask";S.pane=innerWidth<700}
+ else if(b.closest(".stabs"))S.pane=b.textContent==="ふぃたん";else if(b.textContent==="本文に入れる"){S.s="done"}else return;render()});
+document.addEventListener("change",e=>{if(e.target.id==="sel"){S.t=e.target.value;S.s=S.s==="memo"?"change":"empty";hid=new Set();render()}});
+if(q.get("hide"))hid=new Set(q.get("hide").split(",").map(Number));
+addEventListener("resize",render);render();
+</script>
+</body>
+</html>
