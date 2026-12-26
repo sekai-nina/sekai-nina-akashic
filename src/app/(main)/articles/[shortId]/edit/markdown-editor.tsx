@@ -381,7 +381,7 @@ const theme = EditorView.theme({
     color: "#3730a3",
     fontFamily: "system-ui, sans-serif",
     fontSize: "0.6875rem",
-    whiteSpace: "nowrap",
+    whiteSpace: "normal",
   },
   ".cm-tooltip.cm-tooltip-autocomplete > ul": { fontFamily: "inherit", maxHeight: "16rem" },
   ".cm-tooltip.cm-tooltip-autocomplete > ul > li": { padding: "0.25rem 0.5rem" },

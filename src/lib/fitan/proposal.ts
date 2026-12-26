@@ -371,13 +371,18 @@ export function circled(n: number): string {
   return `(${n})`;
 }
 
-/** まだ決めていない案の、いまの本文での場所 (エディタに印を出す)。足す案は、直前の行 */
-export function proposalSpots(body: string, all: readonly Proposal[]): { n: number; kind: Proposal["kind"]; from: number; to: number }[] {
-  return all.flatMap((p) => {
-    if (p.state !== "open" || !isInsertable(p)) return [];
+/** まだ決めていない案の、いまの本文での場所 (エディタに印を出す)。足す案は、直前の行。同じ所に出る案は 1 つにまとめる */
+export function proposalSpots(body: string, all: readonly Proposal[]): { label: string; kind: Proposal["kind"]; from: number; to: number }[] {
+  const spots: { ns: number[]; kind: Proposal["kind"]; from: number; to: number }[] = [];
+  for (const p of all) {
+    if (p.state !== "open" || !isInsertable(p)) continue;
     const spot = placeProposal(body, p, p.text, all);
-    return spot ? [{ n: p.n, kind: p.kind, from: spot.from, to: spot.to }] : [];
-  });
+    if (!spot) continue;
+    const same = spots.find((s) => s.kind === p.kind && s.from === spot.from && s.to === spot.to);
+    if (same) same.ns.push(p.n);
+    else spots.push({ ns: [p.n], kind: p.kind, from: spot.from, to: spot.to });
+  }
+  return spots.map(({ ns, ...s }) => ({ ...s, label: `${ns.map(circled).join("")} ${s.kind === "replace" ? "書き直しの案" : "ここに足す案"}` }));
 }
 
 /** 行の変わった案を、カーソルのある行の後に入れるとき */
