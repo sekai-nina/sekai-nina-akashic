@@ -43,6 +43,8 @@ import {
   unwrapFence,
   type FreshMaterial,
 } from "@/lib/article-workflow/merge";
+import type { TalkCopy } from "@/lib/article-workflow/talk-copy";
+import { talkTextsOf } from "./talk-copy";
 import { buildMaterialsText } from "@/lib/article-workflow/materials";
 import { normalizeAiBody } from "@/lib/article-workflow/templates/shared";
 import {
@@ -1133,6 +1135,8 @@ export interface MergeProposal {
   newSources: { sourceNo: number; label: string; material: string; existing?: boolean }[];
   /** AI を使わずに手で書く (`manual`) ときは null */
   ai: ArticleAiStatus | null;
+  /** AI が足した所のうち、言い直してもトークの文とほぼ同じだった所。あれば画面は差し込ませない */
+  talkCopies: TalkCopy[];
   /** 新しいクリップが画像・動画だけで、機械で足した行だけの案 (AI は呼んでいない) */
   mechanicalOnly: boolean;
   /** 「今後足さない」にしているもの (戻せるように見せる) */
@@ -1287,6 +1291,7 @@ export async function proposeMerge(
           mechanicalLines: [],
           newSources: [],
           ai: null,
+          talkCopies: [],
           mechanicalOnly: true,
           excluded,
         },
@@ -1316,7 +1321,12 @@ export async function proposeMerge(
   const markNos = new Set([...newNos, ...fresh.map((f) => f.sourceNo)]);
   const renumbered = renumberMaterials(materials.text, plan.renumber, markNos);
   const materialByNo = new Map(renumbered.sections.map((s) => [s.no, s.text]));
-  const proposal = (body: string, changedLines: number[], ai: ArticleAiStatus | null): MergeProposal => ({
+  const proposal = (
+    body: string,
+    changedLines: number[],
+    ai: ArticleAiStatus | null,
+    talkCopies: TalkCopy[] = []
+  ): MergeProposal => ({
     body,
     digest: mergeDigest(plan, fresh),
     changedLines,
@@ -1335,6 +1345,7 @@ export async function proposeMerge(
       fresh.map((f) => ({ sourceNo: f.sourceNo, label: f.label, material: materialByNo.get(f.sourceNo) ?? "", existing: true }))
     ),
     ai,
+    talkCopies,
     mechanicalOnly: writeSources.length === 0 && fresh.length === 0,
     excluded,
   });
@@ -1357,7 +1368,12 @@ export async function proposeMerge(
 
   let generated;
   try {
-    generated = await generateMergeDraft(user, dossierId, template, prompt);
+    generated = await generateMergeDraft(user, dossierId, template, prompt, {
+      assetIds: input.assets.map((a) => a.id),
+      talks: talkTextsOf(input.assets),
+      // 足す前の本文は人のもので、AI には書き換えさせない。AI が足した所だけを見る
+      baseline: plan.body,
+    });
   } catch (e) {
     if (e instanceof ArticleAiError) return { ok: false, error: e.message };
     throw e;
@@ -1367,7 +1383,7 @@ export async function proposeMerge(
   const body = template.key === "outing" ? expandPlaceCards(normalized, input.places) : normalized;
   const check = checkMerge(plan.body, body);
   if (!check.ok) return { ok: false, error: check.reason };
-  return { ok: true, proposal: proposal(body, check.changedLines, generated.ai) };
+  return { ok: true, proposal: proposal(body, check.changedLines, generated.ai, generated.talkCopies) };
 }
 
 export type SaveMergeResult =

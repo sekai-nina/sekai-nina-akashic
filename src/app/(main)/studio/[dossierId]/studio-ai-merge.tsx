@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { ArrowLeftToLine, PenLine, Sparkles } from "lucide-react";
 import type { MergeProposal } from "@/lib/domain/article-generate";
 import { proposeMergeAction, restoreDossierExclusionsAction } from "@/app/(main)/dossiers/[id]/article/actions";
+import { TalkCopyAlert, TalkCopyText } from "@/components/talk-copy";
 import { useStudio } from "../studio-context";
 
 /**
@@ -38,6 +39,11 @@ export function StudioAiMerge({ dossierId, articleId }: { dossierId: string; art
       }
       setProposal(res.proposal);
       setExcluded(res.proposal.excluded);
+      if (res.proposal.talkCopies.length > 0) {
+        // 差し込めない理由は案の下に出す
+        setMsg(null);
+        return;
+      }
       setMsg(
         manual
           ? "「エディタに差し込む」で本文を開き、素材を見ながら書き足してください。使う素材は ^[n] で付けます"
@@ -51,7 +57,7 @@ export function StudioAiMerge({ dossierId, articleId }: { dossierId: string; art
   }
 
   function insert() {
-    if (!proposal) return;
+    if (!proposal || proposal.talkCopies.length > 0) return;
     const ok = studio?.apiRef.current?.startMerge({
       body: proposal.body,
       digest: proposal.digest,
@@ -82,6 +88,10 @@ export function StudioAiMerge({ dossierId, articleId }: { dossierId: string; art
     });
   }
 
+  // 足す行は 1 行ずつ出すので、行をまたぐ重なりは行ごとに分けて印を付ける
+  const lineCopies = (proposal?.talkCopies ?? []).flatMap((c) =>
+    c.text.split("\n").flatMap((t) => (t.trim().length >= 4 ? [{ ...c, text: t }] : []))
+  );
   const lines = proposal ? proposal.body.split("\n") : [];
   const added = proposal ? proposal.changedLines.map((i) => lines[i]).filter((l) => l && l.trim()) : [];
 
@@ -129,7 +139,7 @@ export function StudioAiMerge({ dossierId, articleId }: { dossierId: string; art
               <div className="max-h-48 overflow-auto rounded-md border border-emerald-200 bg-emerald-50 p-2 font-mono text-[11px] leading-relaxed text-emerald-900 space-y-1">
                 {added.map((l, i) => (
                   <div key={i} className="whitespace-pre-wrap break-all">
-                    + {l}
+                    + <TalkCopyText text={l} copies={lineCopies} />
                   </div>
                 ))}
               </div>
@@ -147,10 +157,13 @@ export function StudioAiMerge({ dossierId, articleId }: { dossierId: string; art
               </div>
             </details>
           )}
+          {proposal.talkCopies.length > 0 && (
+            <TalkCopyAlert count={proposal.talkCopies.length} next="もう一度 AI に組み込ませるか、「手で書く」で書いてください" />
+          )}
           <button
             type="button"
             onClick={insert}
-            disabled={pending || blocked}
+            disabled={pending || blocked || proposal.talkCopies.length > 0}
             className="inline-flex items-center gap-1 h-8 px-3 rounded-md bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
           >
             <ArrowLeftToLine size={12} /> エディタに差し込む

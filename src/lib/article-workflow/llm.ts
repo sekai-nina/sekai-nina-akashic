@@ -56,11 +56,16 @@ export interface GeneratedDraft {
  * 下書きを 1 回生成する。失敗は `ArticleAiError` (文言は画面に出してよいものだけ。
  * API の生のエラーはキーの一部を含むことがあるのでログにだけ残す)
  */
-export async function generateArticleDraft(prompt: AiPrompt, model: string = ARTICLE_AI_MODEL): Promise<GeneratedDraft> {
+export async function generateArticleDraft(
+  prompt: AiPrompt,
+  model: string = ARTICLE_AI_MODEL,
+  /** 2 回目の呼び出し (言い直し) が画面の制限時間を超えないように縮める */
+  options: { timeoutMs?: number; maxRetries?: number } = {}
+): Promise<GeneratedDraft> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) throw new ArticleAiError("ANTHROPIC_API_KEY が未設定です");
 
-  const client = new Anthropic({ apiKey, timeout: TIMEOUT_MS, maxRetries: 1 });
+  const client = new Anthropic({ apiKey, timeout: Math.min(options.timeoutMs ?? TIMEOUT_MS, TIMEOUT_MS), maxRetries: options.maxRetries ?? 1 });
   let response;
   try {
     response = await client.messages.parse({

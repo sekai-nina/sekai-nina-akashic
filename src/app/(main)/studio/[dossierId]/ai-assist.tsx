@@ -6,6 +6,7 @@ import { addAssetToArticleAction } from "@/app/(main)/articles/actions";
 import { applyArticleNumbers } from "@/lib/article-workflow/assist";
 import { formatFootnoteTime } from "@/lib/articles/footnotes";
 import type { AssistResult } from "@/lib/domain/article-assist";
+import { TalkCopyAlert, TalkCopyText } from "@/components/talk-copy";
 import { useStudio } from "../studio-context";
 import { studioAssistAction } from "./actions";
 import { pickMaterialSource, type MaterialSourceRef } from "./material-source";
@@ -134,7 +135,8 @@ export function AiAssistPanel({
 
   function apply() {
     const s = session;
-    if (!s?.proposal) return;
+    // トークの文の写しが残った案は入れない (人が自分で書いた本文は止めない)
+    if (!s?.proposal || s.proposal.talkCopies.length > 0) return;
     const proposal = s.proposal;
     setError(null);
     startTransition(async () => {
@@ -217,7 +219,14 @@ export function AiAssistPanel({
               {proposal.costUsd != null ? ` · 約 $${proposal.costUsd.toFixed(3)}` : ""}
             </span>
           </div>
-          <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-slate-800">{proposal.text}</pre>
+          <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-slate-800">
+            <TalkCopyText text={proposal.text} copies={proposal.talkCopies} />
+          </pre>
+          {proposal.talkCopies.length > 0 && (
+            <div className="mt-1.5">
+              <TalkCopyAlert count={proposal.talkCopies.length} next="下の欄に指示を書いて「この指示で直す」で直させてください" />
+            </div>
+          )}
           {proposal.sources.length > 0 && (
             <ul className="mt-1.5 space-y-0.5 border-t border-slate-100 pt-1.5 text-[11px] text-slate-500">
               {proposal.sources.map((s) => (
@@ -232,7 +241,7 @@ export function AiAssistPanel({
             <button
               type="button"
               onClick={apply}
-              disabled={pending || disabled}
+              disabled={pending || disabled || proposal.talkCopies.length > 0}
               className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-slate-900 text-xs text-white hover:bg-slate-800 disabled:opacity-50"
             >
               <Check className="h-3 w-3" />

@@ -36,6 +36,7 @@ describe("buildAssistPrompt", () => {
   it("選んだ部分だけなら本文全体を文脈として渡し、指示が無ければその旨を書く", () => {
     const p = buildAssistPrompt(base);
     expect(p.system).toHaveLength(2);
+    expect(p.system[1]).toContain("トークの文は引用しない。何があったかだけを自分の文で書く。");
     expect(p.user).toContain("## 本文全体 (文脈。ここは書き直さない)");
     expect(p.user).toContain("## 整える部分 (人のメモ)\n\nメモ: 焼肉たべた");
     expect(p.user).toContain("(指示なし。メモを記事の文に整える)");

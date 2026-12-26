@@ -15,6 +15,8 @@ import {
 } from "@/lib/article-workflow/extra-sources";
 import { formatFootnoteTime, footnoteTimesInBody } from "@/lib/articles/footnotes";
 import { cn } from "@/lib/utils";
+import { TalkBlockedDraft } from "@/components/talk-copy";
+import type { TalkCopy } from "@/lib/article-workflow/talk-copy";
 import { useStudio } from "../studio-context";
 import { AiAssistPanel, type AssistAdapter } from "./ai-assist";
 import { studioAssistAction } from "./actions";
@@ -119,6 +121,8 @@ export function StudioDraft({
     setSavedState(value);
   }, []);
   const [reviewed, setReviewed] = useState(false);
+  /** トークの文の写しが残って使わなかった AI の下書き (端末には控えない) */
+  const [blocked, setBlocked] = useState<{ body: string; copies: TalkCopy[] } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const editorRef = useRef<MarkdownEditorHandle>(null);
   /** 端末の本文を戻した / 出典を読んだ (控えるのはこの後だけ) */
@@ -209,6 +213,7 @@ export function StudioDraft({
   function draftWithAi() {
     const s = savedRef.current;
     if (s && s.body.trim() && !window.confirm("いまの本文を AI の下書きに置き換えますか？")) return;
+    setBlocked(null);
     setMsg("AI が下書きを書いています…（1〜2 分かかります）");
     startTransition(async () => {
       const res = await actions.preview(dossierId, false).catch(fail);
@@ -219,8 +224,12 @@ export function StudioDraft({
       const p = res.preview;
       const fromAi = p.ai?.status === "generated" && !!p.aiDraft;
       if (!fromAi) {
-        setSaved((cur) => (cur ? { ...cur, preview: { ...p, ai: p.ai, aiDraft: cur.preview.aiDraft } } : cur));
-        setMsg(`AI が使えませんでした（${p.ai?.reason ?? "理由不明"}）。本文は手で書くか「AI に頼む」で頼んでください`);
+        const talkBlocked = p.ai?.talkBlocked ?? null;
+        const ai = p.ai && { ...p.ai, talkBlocked: null };
+        setBlocked(talkBlocked);
+        setSaved((cur) => (cur ? { ...cur, preview: { ...p, ai, aiDraft: cur.preview.aiDraft } } : cur));
+        if (talkBlocked) setMsg("AI の下書きは本文に入れていません");
+        else setMsg(`AI が使えませんでした（${p.ai?.reason ?? "理由不明"}）。本文は手で書くか「AI に頼む」で頼んでください`);
         return;
       }
       setSaved({ v: 2, preview: p, body: p.aiDraft?.body ?? "", fromAi: true, extras: [] });
@@ -372,6 +381,7 @@ export function StudioDraft({
             {msg}
           </p>
         )}
+        {blocked && <TalkBlockedDraft blocked={blocked} />}
         {saved?.sourcesLoaded === false && (
           <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
             <p className="min-w-0 flex-1">

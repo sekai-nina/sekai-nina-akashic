@@ -27,14 +27,16 @@ import {
   ARTICLE_AI_FEATURE,
   ARTICLE_MERGE_AI_MODEL,
   ArticleAiError,
-  generateArticleDraft,
   isArticleAiConfigured,
 } from "@/lib/article-workflow/llm";
+import { generateWithoutTalkCopies } from "@/lib/article-workflow/talk-guard";
+import { TALK_COPY_MESSAGE, type TalkCopy } from "@/lib/article-workflow/talk-copy";
 import { recordUsage } from "@/lib/costs/usage";
 import { listArticleTags } from "./articles";
 import { WorkflowInputError, type ActingUser } from "./article-workflow";
 import { getArticlePromptRules } from "./article-prompt-setting";
 import { logAudit } from "./audit";
+import { findTalkCopies, talkTextsOf, type TalkCopyScope } from "./talk-copy";
 import {
   EXTERNAL_AI_OK,
   linkUrl,
@@ -348,7 +350,7 @@ function aiStatus(
   status: ArticleAiStatus["status"],
   over: Partial<ArticleAiStatus> & { included: number; truncated: number }
 ): ArticleAiStatus {
-  return { status, model: null, reason: null, usage: null, costUsd: null, ...over };
+  return { status, model: null, reason: null, usage: null, costUsd: null, talkBlocked: null, ...over };
 }
 
 /** 下書きを用意する: 渡されたものを使う / Claude に書かせる / 使えなければ null */
@@ -392,7 +394,14 @@ async function draftForTemplate(
 
   let generated;
   try {
-    generated = await generateArticleDraft(prompt);
+    generated = await generateWithoutTalkCopies(prompt, undefined, (draft) =>
+      findTalkCopies(user, draft.title ? `${draft.title}\n${draft.body}` : draft.body, {
+        assetIds: input.assets.map((a) => a.id),
+        talks: talkTextsOf(input.assets),
+        // 企画の題は人が付けたもの。AI がそのまま題に使っても写しにしない
+        baseline: input.dossier.title,
+      })
+    );
   } catch (e) {
     if (e instanceof ArticleAiError) {
       return { draft: null, ai: aiStatus("unavailable", { ...counts, reason: e.message }) };
@@ -411,7 +420,7 @@ async function draftForTemplate(
       inputTokens: generated.usage.inputTokens,
       cachedInputTokens: generated.usage.cachedInputTokens,
       outputTokens: generated.usage.outputTokens,
-      requests: 1,
+      requests: generated.requests,
     });
     costUsd = recorded.costUsd;
   } catch (e) {
@@ -423,10 +432,31 @@ async function draftForTemplate(
       action: "dossier.article.ai",
       targetType: "Dossier",
       targetId: input.dossier.id,
-      metadata: { template: template.key, model: generated.model, ...generated.usage, costUsd, ...counts },
+      metadata: { template: template.key, model: generated.model, ...generated.usage, costUsd, ...counts, requests: generated.requests, talkCopies: generated.copies?.length ?? null },
     });
   } catch (e) {
     console.error("[dossier-article] logAudit failed", e);
+  }
+  // トークの文の写しが残った案は使わせない。下書きを返さないので、保存しても骨組みにしかならない (REST も同じ)
+  if (!generated.copies || generated.copies.length > 0) {
+    return {
+      draft: null,
+      ai: aiStatus("unavailable", {
+        ...counts,
+        model: generated.model,
+        usage: generated.usage,
+        costUsd,
+        reason: generated.copies
+          ? `言い直させても${TALK_COPY_MESSAGE.replace("です", "")}所が ${generated.copies.length} か所残りました`
+          : "トークの文の写しが無いかを確かめられませんでした",
+        talkBlocked: generated.copies
+          ? {
+              body: generated.draft.title ? `${generated.draft.title}\n${generated.draft.body}` : generated.draft.body,
+              copies: generated.copies,
+            }
+          : null,
+      }),
+    };
   }
   return {
     draft: generated.draft,
@@ -458,11 +488,15 @@ export async function generateMergeDraft(
   user: ActingUser,
   dossierId: string,
   template: ArticleTemplateDef,
-  prompt: AiPrompt
-): Promise<{ body: string; ai: ArticleAiStatus }> {
+  prompt: AiPrompt,
+  /** 写しを探す相手 (企画の素材) と、足す前の本文 */
+  talk: TalkCopyScope
+): Promise<{ body: string; ai: ArticleAiStatus; talkCopies: TalkCopy[] }> {
   const counts = { included: prompt.included, truncated: prompt.truncated };
   if (!isArticleAiConfigured()) throw new ArticleAiError("ANTHROPIC_API_KEY が未設定です");
-  const generated = await generateArticleDraft(prompt, ARTICLE_MERGE_AI_MODEL);
+  const generated = await generateWithoutTalkCopies(prompt, ARTICLE_MERGE_AI_MODEL, (draft) =>
+    findTalkCopies(user, draft.body, talk)
+  );
   let costUsd: number | null = null;
   try {
     const recorded = await recordUsage({
@@ -472,7 +506,7 @@ export async function generateMergeDraft(
       inputTokens: generated.usage.inputTokens,
       cachedInputTokens: generated.usage.cachedInputTokens,
       outputTokens: generated.usage.outputTokens,
-      requests: 1,
+      requests: generated.requests,
     });
     costUsd = recorded.costUsd;
   } catch (e) {
@@ -484,12 +518,14 @@ export async function generateMergeDraft(
       action: "dossier.article.ai_merge",
       targetType: "Dossier",
       targetId: dossierId,
-      metadata: { template: template.key, model: generated.model, ...generated.usage, costUsd, ...counts },
+      metadata: { template: template.key, model: generated.model, ...generated.usage, costUsd, ...counts, requests: generated.requests, talkCopies: generated.copies?.length ?? null },
     });
   } catch (e) {
     console.error("[dossier-article] logAudit failed", e);
   }
+  if (!generated.copies) throw new ArticleAiError("トークの文の写しが無いかを確かめられませんでした。もう一度試してください");
   return {
+    talkCopies: generated.copies,
     body: generated.draft.body,
     ai: aiStatus("generated", { ...counts, model: generated.model, usage: generated.usage, costUsd }),
   };

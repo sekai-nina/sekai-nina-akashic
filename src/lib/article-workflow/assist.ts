@@ -16,7 +16,7 @@
  * - 返ってきた素材の番号は、呼び出し側 (画面) がアセットから記事の番号に直す (出典が無ければ作る)
  */
 
-import { EDITORIAL_RULES } from "./templates/shared";
+import { EDITORIAL_RULES, TALK_RULE } from "./templates/shared";
 
 /** AI に渡す本文 (前後の文脈) の上限文字数 */
 export const MAX_CONTEXT_CHARS = 8_000;
@@ -118,7 +118,7 @@ export function buildAssistPrompt(input: AssistPromptInput): { system: string[];
     input.instruction.trim() || "(指示なし。メモを記事の文に整える)",
     ""
   );
-  const system = [ASSIST_RULES, EDITORIAL_RULES];
+  const system = [ASSIST_RULES, `${EDITORIAL_RULES}\n\n${TALK_RULE}`];
   if (write && input.templateRules?.trim()) {
     system.push(
       `## 参考: このテンプレートの書き方 (記事の形・文体だけ参考にする。tags・title・date の指示は無視してよい)\n\n${input.templateRules}`
