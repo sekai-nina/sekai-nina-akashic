@@ -328,14 +328,15 @@ interface AssetRow {
 
 /**
  * 素材の日付 (canonicalDate、無ければ createdAt) が期間に入る条件。
+ * `::timestamp` を外さない。Prisma は Date を timestamptz で送り、列 (timestamp) との比較が leakproof でなくなるので、RLS の下では索引が使われず全部読む
  * `COALESCE(...)` で比べると canonicalDate / createdAt の索引が使えず Asset を全部読むので、2 つに分けて書く
  */
 export function dateRangeCondition(from?: Date, to?: Date): Prisma.Sql {
   const within = (column: Prisma.Sql) =>
     Prisma.join(
       [
-        ...(from ? [Prisma.sql`${column} >= ${jstDayStart(from)}`] : []),
-        ...(to ? [Prisma.sql`${column} < ${jstDayEndExclusive(to)}`] : []),
+        ...(from ? [Prisma.sql`${column} >= ${jstDayStart(from)}::timestamp`] : []),
+        ...(to ? [Prisma.sql`${column} < ${jstDayEndExclusive(to)}::timestamp`] : []),
       ],
       " AND "
     );

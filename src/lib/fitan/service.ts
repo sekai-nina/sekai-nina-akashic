@@ -25,10 +25,6 @@ export interface AskInput {
   path: string;
   /** 時間切れで止まった頼みを、続きから */
   resumeRunId?: string | null;
-  /** 本文を書くモデルを、比べるために軽いほうにする */
-  lightModel?: boolean;
-  /** 時間切れの続け方を本番で確かめるときだけ、締め切りを早める (延ばせない)。確かめたら消す */
-  deadlineMs?: number;
 }
 
 /**
@@ -47,8 +43,7 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
     resumeRunId: screen.studio ? input.resumeRunId : null,
     tier(history, resume): Tier {
       if (resume) return resume.tier;
-      const write = input.lightModel ? "write_light" : "write";
-      return screen.studio && isWriting(input.text, previousAsk(history)) ? write : "light";
+      return screen.studio && isWriting(input.text, previousAsk(history)) ? "write" : "light";
     },
   });
   const { threadId, runId, history, tier, resume } = started;
@@ -102,7 +97,6 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
           onOperation: (card) => emit({ t: "op", card }),
         },
         callModel: deps.callModel ?? callClaude,
-        deadlineMs: input.deadlineMs,
         isStopRequested: () => isStopRequested(user, runId),
         onText: (delta) => emit({ t: "text", delta }),
         onClear: () => emit({ t: "clear" }),

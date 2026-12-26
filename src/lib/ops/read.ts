@@ -81,11 +81,11 @@ async function listNewest(
   if (!from || !to) throw new OpError("日付は YYYY-MM-DD で書いてください");
   return withSession(user, async (tx) => {
     await tx.$executeRaw`SELECT set_config('statement_timeout', ${String(SEARCH_TIMEOUT_MS)}, true)`;
-    // 題名を '' とつなぐのは、PGroonga の索引でなく日付の索引を使わせるため
+    // 題名を '' とつなぐのは、PGroonga の索引でなく日付の索引を使わせるため。`::timestamp` が無いと、RLS の下で日付の索引が使われない (dateRangeCondition と同じ)
     return tx.$queryRaw<{ id: string; title: string; kind: AssetKind; canonicalDate: Date | null; messageBodyPreview: string | null }[]>`
       SELECT a."id", a."title", a."kind", a."canonicalDate", a."messageBodyPreview"
       FROM "Asset" a
-      WHERE a."canonicalDate" >= ${jstDayStart(from)} AND a."canonicalDate" < ${jstDayEndExclusive(to)}
+      WHERE a."canonicalDate" >= ${jstDayStart(from)}::timestamp AND a."canonicalDate" < ${jstDayEndExclusive(to)}::timestamp
         ${q.nina ? Prisma.sql`AND (a."title" || '') LIKE '%坂井新奈%'` : Prisma.empty}
         ${q.words.length ? Prisma.sql`AND (a."title" || '') LIKE ANY (${q.words.map((w) => `%${w}%`)})` : Prisma.empty}
         ${q.kinds.length ? Prisma.sql`AND a."kind"::text = ANY (${q.kinds})` : Prisma.empty}

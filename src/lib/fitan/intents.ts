@@ -49,7 +49,7 @@ const NOT_WRITING = /探し|さがし|見つけ|いつ|どこ|どれ|だれ|誰|
  * 迷ったら書くほうに倒す (「もう少しやわらかく」のように、語に出ない頼みがあるため)
  */
 export function isWriting(text: string, prev: { userText: string; choices: string[] } | null = null): boolean {
-  const t = text.normalize("NFC").replace(/企画に(?:も)?(?:足し|たし|加え|入れ)/g, "企画に入れ");
+  const t = text.normalize("NFC").replace(/企画に(?:も)?(?:足し|たし|加え|入れ)/g, "企画に入れ").replace(/(?:本文[はをも]?)?(?:まだ)?書かな(?:いで|くて)/g, "");
   if (WRITING.test(t)) return true;
   if (prev && isAnswer(text, prev.choices)) return isWriting(prev.userText);
   return !NOT_WRITING.test(t);

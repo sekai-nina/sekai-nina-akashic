@@ -7,9 +7,8 @@ import { MAX_EXTERNAL_AI_CLEARANCE } from "@/lib/meetgreet/config";
  *
  * - `light` … 短い操作と調べもの
  * - `write` … 作業台で本文を書く・直す
- * - `write_light` … 同じ仕事を軽いモデルで。質と額を比べるときだけ、頼む側が指定する (画面には出さない)
  */
-export type Tier = "light" | "write" | "write_light";
+export type Tier = "light" | "write";
 
 export interface TierSpec {
   model: FitanModel;
@@ -28,7 +27,6 @@ export const TIERS: Record<Tier, TierSpec> = {
   // Haiku は 10 万トークンを超えると単価が 5 倍になるので、必ずその手前で止める
   light: { model: "claude-haiku-5-5", effort: "low", maxModelCalls: 8, maxOutputTokens: 3_000, maxInputBound: 98_000 },
   write: { model: "claude-sonnet-5-6", effort: "medium", maxModelCalls: 14, maxOutputTokens: 10_000, maxInputBound: 150_000 },
-  write_light: { model: "claude-haiku-5-5", effort: "medium", maxModelCalls: 14, maxOutputTokens: 10_000, maxInputBound: 98_000 },
 };
 
 /** `/costs` の内訳に出る機能名 */

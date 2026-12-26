@@ -55,7 +55,6 @@ export function worstCallCostMicroUsd(tier: Tier, inputBound: number): number {
 export const RUN_LIMIT_MICRO_USD: Record<Tier, number> = {
   light: TIERS.light.maxModelCalls * worstCallCostMicroUsd("light", TIERS.light.maxInputBound),
   write: 600_000,
-  write_light: TIERS.write_light.maxModelCalls * worstCallCostMicroUsd("write_light", TIERS.write_light.maxInputBound),
 };
 
 export const MONTHLY_LIMIT_USD = 20;
