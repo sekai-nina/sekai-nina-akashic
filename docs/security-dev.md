@@ -298,6 +298,7 @@ pending の `ArticleSource` を作る経路は 3 つ: 画面の「記事に追�
 - push 後は `githubSha` を新しい blob SHA に、`lastPushedAt` を今にする。`dirty = false`（と `editedAt = null`）は **組み立てた時点から `updatedAt` が変わっていない行だけ** に落とす（commit 中に編集された記事は dirty のまま残す）。更新は素の SQL 1 文（`UPDATE … FROM (VALUES …)`）で、`@updatedAt` は動かさない = push は編集ではない
 - DB の更新は commit の **後** にまとめる。commit が失敗したら DB は何も変わらない。commit 成功後に DB 更新が失敗した場合は例外にせず `dbError` で返し、画面はコミット URL と一緒に見せる。次回は `githubSha`（古い）≠ tree で衝突扱いになり二重には書かない（再取り込みで解消）
 - 表示用の計画（`previewArticlePush`）は実行時に使い回さず、`pushDirtyArticles` が commit 直前に組み立て直す
+- トーク（有料）と同じ文がある記事は、`pushDirtyArticles` が commit 直前に止める（`TalkStopError`。何も送らない）。通すのは、人が見て「それでも出す」を選んだ記事と本文の印（`allowed`）があるときだけ → `docs/article-studio-design.md`
 - push は `AuditLog` に `article.push` として残す（コミット SHA と件数）
 
 ### 取り込み側のガード（`pnpm cli:import-articles`）

@@ -224,7 +224,7 @@ export function useFitanChat() {
 
   /** 確認カードのボタン。返ってきたカードで置き換える (続けて出したカードは後ろに足す) */
   const actOnCard = useCallback(
-    async (operationId: string, action: CardAction): Promise<string | null> => {
+    async (operationId: string, action: CardAction, allowed: string[] = []): Promise<string | null> => {
       const put = (card: OperationCard) =>
         setOperations((o) => {
           const from = o.find((x) => x.id === operationId);
@@ -232,7 +232,7 @@ export function useFitanChat() {
           return o.some((x) => x.id === card.id) ? o.map((x) => (x.id === card.id ? next : x)) : [...o, next];
         });
       try {
-        const res = await fetch("/api/fitan/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ operationId, action }) });
+        const res = await fetch("/api/fitan/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ operationId, action, allowed }) });
         if (!res.ok) return (await readError(res)).error;
         const { card } = (await res.json()) as { card: OperationCard };
         put(card);

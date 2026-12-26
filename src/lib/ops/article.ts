@@ -4,7 +4,7 @@ import { PUSH_CONFLICT_LABELS, type PushPlan } from "@/lib/articles/push";
 import { planArticlesAs, previewArticlePush, PushChangedError, type ExpectedPush, type PushedArticleItem } from "@/lib/domain/articles";
 import { runPush, runSiteVisibility, type PushRunState } from "@/lib/domain/article-push-run";
 import { willTweet } from "@/lib/domain/article-tweets";
-import { findTalkCopies } from "@/lib/domain/talk-copy";
+import { findTalkStops, TalkCheckFailedError, type TalkStop } from "@/lib/domain/article-talk-stop";
 import { GithubApiError } from "@/lib/github/client";
 import { ARTICLE_REVIEW_LABELS } from "@/lib/utils";
 import { assertSeen, CardStale, defineOp, OpError, type CardDraft, type CardResult, type CardRow, type OpContext } from "./define";
@@ -55,40 +55,29 @@ function problemOf(p: PushPlan, shortId: string): string | null {
   return p.blocked.some((i) => i.article.shortId === shortId) ? "公開以外の出典があります" : null;
 }
 
-const shaOf = (p: PushPlan): ExpectedPush => Object.fromEntries([...p.ok, ...p.unchanged].map((i) => [i.article.shortId, i.article.blobSha]));
-
-/** 記事の出典と企画にあるトークと、本文が同じ所の数。確かめられなければ null。画面では人の文を止めないので、ここでも知らせるだけ */
-async function talkCopies(ctx: OpContext, a: Row): Promise<{ sources: number; copies: string[] | null }> {
-  const [sources, items] = await withSession(ctx.user, (tx) =>
-    Promise.all([
-      tx.articleSource.findMany({ where: { article: { shortId: a.shortId } }, select: { assetId: true, status: true } }),
-      a.dossierId ? tx.dossierItem.findMany({ where: { dossierId: a.dossierId, assetId: { not: null } }, select: { assetId: true } }) : [],
-    ]),
-  );
-  const assetIds = [...sources, ...items].flatMap((x) => x.assetId ?? []);
-  const copies = await findTalkCopies(ctx.user, a.body, { assetIds }).catch((e: unknown) => {
-    console.error("[fitan] 公開前にトークの写しを確かめられませんでした", e instanceof Error ? e.message : e);
-    return null;
-  });
-  return { sources: sources.filter((s) => s.status !== "pending").length, copies: copies && copies.map((c) => c.text.replace(/\s+/g, " ")) };
+/** トークと同じ文がある記事。push のときに止めるものと同じ判定 */
+async function talkStops(articles: readonly Row[]): Promise<TalkStop[] | null> {
+  try {
+    return await findTalkStops(articles);
+  } catch (e) {
+    if (e instanceof TalkCheckFailedError) return null;
+    throw e;
+  }
 }
 
-/** 確かめたことの行。多い記事を一度に確かめるときは 4 本ずつ */
-export async function checkedRows(ctx: OpContext, articles: readonly Row[], head = "確認済みの記事・"): Promise<CardRow[]> {
-  const results: Awaited<ReturnType<typeof talkCopies>>[] = [];
-  for (let i = 0; i < articles.length; i += 4) results.push(...(await Promise.all(articles.slice(i, i + 4).map((a) => talkCopies(ctx, a)))));
-  const many = articles.length > 1;
-  const sources = results.reduce((n, r) => n + r.sources, 0);
-  const clean = results.every((r) => r.copies?.length === 0);
-  const rows: CardRow[] = [{ label: "確かめたこと", lines: [`${head}出典 ${sources} 件${clean ? "・トークの写しなし" : ""}`] }];
-  const warn = articles.flatMap((a, i) => {
-    const { copies } = results[i];
-    if (copies?.length === 0) return [];
-    const name = many ? `${titleOf(a)}: ` : "";
-    if (!copies) return [`${name}確かめられませんでした`];
-    return [`${name}トークの文とほぼ同じ所が ${copies.length} か所`, ...copies.slice(0, 3).map((c) => `「${c.length > 40 ? `${c.slice(0, 40)}…` : c}」`)];
-  });
-  if (warn.length) rows.push({ label: "トークの写し", lines: warn, warn: true });
+const shaOf = (p: PushPlan): ExpectedPush => Object.fromEntries([...p.ok, ...p.unchanged].map((i) => [i.article.shortId, i.article.blobSha]));
+
+/** 確かめたことの行。`stops` を渡さなければ、トークの写しもここで確かめて知らせる */
+export async function checkedRows(ctx: OpContext, articles: readonly Row[], head = "確認済みの記事・", known?: TalkStop[]): Promise<CardRow[]> {
+  const [sources, stops] = await Promise.all([
+    withSession(ctx.user, (tx) => tx.articleSource.count({ where: { article: { shortId: { in: articles.map((a) => a.shortId) } }, status: { not: "pending" } } })),
+    known ?? talkStops(articles),
+  ]);
+  const rows: CardRow[] = [{ label: "確かめたこと", lines: [`${head}出典 ${sources} 件${stops?.length === 0 ? "・トークの写しなし" : ""}`] }];
+  if (!stops) rows.push({ label: "トークの写し", lines: ["確かめられませんでした"], warn: true });
+  else if (stops.length && !known) {
+    rows.push({ label: "トークの写し", lines: stops.flatMap((s) => [`トークの文とほぼ同じ所が ${s.copies.length} か所`, ...s.copies.slice(0, 3).map((c) => `「${c.length > 40 ? `${c.slice(0, 40)}…` : c}」`)]), warn: true });
+  }
   return rows;
 }
 
@@ -137,6 +126,8 @@ interface PushState {
   update: string[];
   expect: ExpectedPush;
   tweet: string[];
+  /** 「それでも出す」の印 (shortId → mark)。押す人が選んだ記事の分だけ使う */
+  marks: Record<string, string>;
 }
 
 export const pushArticlesOp = defineOp({
@@ -184,11 +175,15 @@ export const pushArticlesOp = defineOp({
       a.draft ? (isNew.has(a.shortId) ? "publish" : "republish") : isNew.has(a.shortId) ? "first" : same.has(a.shortId) ? "unchanged" : "update";
     const tweet = sending.filter((a) => !same.has(a.shortId) && willTweet(a));
     const keep = new Set(sending.map((a) => a.shortId));
+    // 内容が同じ記事は何も送らないので見ない (push のときの検査と同じ)
+    const stops = await talkStops(sending.filter((a) => !same.has(a.shortId)));
+    if (!stops) throw new OpError("トークと同じ文が無いかを確かめられなかったので、確認を出せません。もう一度頼んでもらってください");
     const state: PushState = {
       publish: sending.filter((a) => a.draft).map((a) => a.shortId),
       update: sending.filter((a) => !a.draft).map((a) => a.shortId),
       expect: Object.fromEntries(Object.entries(shaOf(p)).filter(([id]) => keep.has(id))),
       tweet: tweet.map((a) => a.shortId),
+      marks: Object.fromEntries(stops.map((x) => [x.shortId, x.mark])),
     };
 
     const one = sending.length === 1 ? sending[0] : null;
@@ -212,7 +207,8 @@ export const pushArticlesOp = defineOp({
             ? [`${isNew.has(one.shortId) ? "はじめての公開なので、" : ""}X の告知ツイートの順番待ちに入ります`]
             : [`${tweet.length} 本が X の告知ツイートの順番待ちに入ります`, ...tweet.map((a) => `・${titleOf(a)}`)],
     });
-    rows.push(...(await checkedRows(ctx, sending)));
+    rows.push(...(await checkedRows(ctx, sending, undefined, stops)));
+    if (stops.length) rows.push({ label: "トークと同じ文", lines: [one ? "この記事にあります。直すか、それでも出すかを選んでください" : `${stops.length} 本にあります。選ばなければ、その記事を外して送ります`], warn: true });
 
     const publishes = state.publish.length > 0;
     return {
@@ -222,14 +218,20 @@ export const pushArticlesOp = defineOp({
       note: PRESS_NOTE,
       href: one ? `/articles/${one.shortId}` : "/articles/push",
       state,
+      ...(stops.length ? { stops: stops.map(({ shortId, title, copies }) => ({ shortId, title, copies })) } : {}),
       articles: sending.map((a) => a.shortId),
     };
   },
-  async execute(ctx, _i, draft): Promise<CardResult> {
-    const s = draft.state as PushState;
+  async execute(ctx, _i, draft, allowed): Promise<CardResult> {
+    const all = draft.state as PushState;
+    // 「直す」のままの記事は外して送る
+    const left = (draft.stops ?? []).filter((x) => !allowed.includes(x.shortId));
+    const send = (ids: string[]) => ids.filter((id) => !left.some((x) => x.shortId === id));
+    const pickSent = (r: Readonly<Record<string, string>>) => Object.fromEntries(send(Object.keys(r)).map((id) => [id, r[id]]));
+    const s = { publish: send(all.publish), update: send(all.update), tweet: send(all.tweet), expect: pickSent(all.expect), marks: pickSent(all.marks) };
     const actor = { id: ctx.user.id };
     const single = s.publish.length === 1 && s.update.length === 0;
-    const r = await sendOrStale(() => (single ? runSiteVisibility(actor, s.publish[0], false, s.expect) : runPush(actor, null, s.update, s.publish, s.expect)));
+    const r = await sendOrStale(() => (single ? runSiteVisibility(actor, s.publish[0], false, s.expect, s.marks) : runPush(actor, null, s.update, s.publish, s.expect, s.marks)));
     const outcome: Record<PushedArticleItem["outcome"], string> = { published: "公開しました", new: single ? "公開しました" : "サイトに初めて出しました", updated: single ? "公開に戻しました" : "更新しました", unchanged: "同じ内容だったので、未 push の印だけ外しました" };
     const queued = await prisma.articleTweet.findMany({ where: { status: "queued", article: { shortId: { in: s.tweet } } }, select: { article: { select: { title: true, path: true } } } });
     const one = r.items.length === 1 ? r.items[0] : null;
@@ -237,6 +239,7 @@ export const pushArticlesOp = defineOp({
       title: one ? (s.publish.length ? "公開しました" : one.outcome === "unchanged" ? "未 push の印を外しました" : "push しました") : `${r.items.length} 本を push しました`,
       rows: [
         ...(one ? [{ label: "記事", lines: [one.title] }] : r.items.map((i, n) => ({ label: n === 0 ? "記事" : "", lines: [`${i.title}（${outcome[i.outcome]}）`] }))),
+        ...(left.length ? [{ label: "送らなかった記事", lines: [...left.map((x) => x.title), "トークと同じ文を直してから、もう一度頼んでください"], warn: true }] : []),
         ...(r.commit ? [{ label: "サイト", lines: ["数分で出ます"] }] : []),
         {
           label: "告知",
@@ -246,7 +249,10 @@ export const pushArticlesOp = defineOp({
         ...(r.dbError ? [{ label: "注意", lines: [`GitHub には載りましたが、Akashic の印を直せませんでした: ${r.dbError}`], warn: true }] : []),
       ],
       note: "外に出たので「元に戻す」はありません。隠すときも、確認が出ます。",
-      links: queued.length ? [{ label: "告知を見る", href: "/articles/tweets" }] : [],
+      links: [
+        ...(queued.length ? [{ label: "告知を見る", href: "/articles/tweets" }] : []),
+        ...left.slice(0, 3).map((x) => ({ label: `「${x.title.length > 12 ? `${x.title.slice(0, 12)}…` : x.title}」を直す`, href: `/articles/${x.shortId}/edit` })),
+      ],
       ...(one && one.outcome !== "unchanged" ? { follow: { label: "サイトから隠す", op: "article.hide", input: { shortId: one.shortId } } } : {}),
       href: one ? `/articles/${one.shortId}` : "/articles",
     };
@@ -306,6 +312,8 @@ export const hideArticleOp = defineOp({
 async function sendOrStale(run: () => Promise<PushRunState>) {
   try {
     const r = await run();
+    // 印を付けたのに止まった = 見せたあとで、本文か同じ文が変わった
+    if (!r.ok && r.stops) throw new CardStale();
     if (!r.ok) throw new OpError(r.error);
     return r.result;
   } catch (e) {

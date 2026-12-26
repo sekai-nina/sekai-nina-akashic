@@ -13,6 +13,7 @@ import {
   removeUnreferencedArticleSources,
 } from "@/lib/domain/articles";
 import { runSiteVisibility } from "@/lib/domain/article-push-run";
+import { parseTalkAllowed, type TalkAllowed, type TalkStop } from "@/lib/domain/article-talk-stop";
 import { invalidateDossiers } from "@/lib/cache";
 import { toTextType } from "@/lib/utils";
 
@@ -185,15 +186,17 @@ export async function ensureArticleDossierAction(
   }
 }
 
-export type SiteVisibilityState = { ok: true; message: string } | { ok: false; error: string } | null;
+export type SiteVisibilityState = { ok: true; message: string } | { ok: false; error: string; stops?: TalkStop[] } | null;
 
 /**
  * 記事をサイトから隠す / サイトに公開する (#327)。その 1 本だけをすぐ push する。
- * **admin のみ** (push と同じ。公開リポジトリへの書き込み)
+ * **admin のみ** (push と同じ。公開リポジトリへの書き込み)。
+ * トークと同じ文があれば何もせずに `stops` を返す。`talkAllowed` は「それでも出す」を選んだ印
  */
-export async function setSiteVisibilityAction(shortId: string, hidden: boolean): Promise<SiteVisibilityState> {
+export async function setSiteVisibilityAction(shortId: string, hidden: boolean, talkAllowed: TalkAllowed = {}): Promise<SiteVisibilityState> {
   const user = await requireRole(["admin"]);
-  const r = await runSiteVisibility({ id: user.id }, shortId, hidden);
+  const r = await runSiteVisibility({ id: user.id }, shortId, hidden, undefined, parseTalkAllowed(talkAllowed));
+  if (!r.ok && r.stops) return r;
   revalidatePath("/articles", "layout");
   revalidatePath("/studio", "layout");
   if (!r.ok) return r;

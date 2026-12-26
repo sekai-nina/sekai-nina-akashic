@@ -33,6 +33,9 @@ export type RenderedArticle =
       markdown: string;
       /** `markdown` の git blob SHA。tree との一致判定と push 後の `githubSha` に使う */
       blobSha: string;
+      /** 組み立てた本文と公開・非公開。送る直前に、トークと同じ文が無いかを見る */
+      body: string;
+      draft: boolean;
     })
   | (RenderedArticleBase & {
       ok: false;

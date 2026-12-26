@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { setSiteVisibilityAction, type SiteVisibilityState } from "../actions";
+import { TalkStopChoices } from "@/components/talk-stop";
 import { ARTICLE_REVIEW_LABELS, ARTICLE_VISIBILITY_LABELS } from "@/lib/utils";
 
 /**
@@ -29,6 +30,7 @@ export function SiteVisibility({
 }) {
   const [confirming, setConfirming] = useState(false);
   const [state, setState] = useState<SiteVisibilityState>(null);
+  const [allowed, setAllowed] = useState<string[]>([]);
   const [isPending, startTransition] = useTransition();
 
   const L = ARTICLE_VISIBILITY_LABELS;
@@ -37,10 +39,14 @@ export function SiteVisibility({
   const action = hide ? L.hide : pushed ? L.publish : L.publishNow;
   const blocked = !hide && needsReview;
 
+  // トークと同じ文があって止まっている。「それでも出す」を選ぶまで送れない
+  const stops = (state && !state.ok && state.stops) || [];
+
   const run = () =>
     startTransition(async () => {
-      const r = await setSiteVisibilityAction(shortId, hide);
+      const r = await setSiteVisibilityAction(shortId, hide, Object.fromEntries(stops.filter((s) => allowed.includes(s.shortId)).map((s) => [s.shortId, s.mark])));
       setState(r);
+      setAllowed([]);
       setConfirming(false);
     });
 
@@ -49,12 +55,13 @@ export function SiteVisibility({
       <div className="flex items-center gap-2 flex-wrap">
         {draft ? <EyeOff size={14} className="text-slate-400" /> : <Eye size={14} className="text-slate-400" />}
         <span className="text-slate-700">{status}</span>
-        {canPush && !confirming && (
+        {canPush && !confirming && stops.length === 0 && (
           <button
             type="button"
             disabled={isPending || blocked}
             onClick={() => {
               setState(null);
+              setAllowed([]);
               setConfirming(true);
             }}
             title={blocked ? `${ARTICLE_REVIEW_LABELS.needsReview}の記事は公開できません。編集画面で${ARTICLE_REVIEW_LABELS.markReviewed}を付けてください` : undefined}
@@ -99,7 +106,34 @@ export function SiteVisibility({
           </div>
         </div>
       )}
-      {state && <p className={`text-xs ${state.ok ? "text-emerald-700" : "text-red-700"}`}>{state.ok ? state.message : state.error}</p>}
+      {stops.length > 0 && (
+        <div role="alert" className="space-y-2">
+          <p className="text-xs font-semibold text-amber-900">まだ公開していません。直すか、それでも出すかを選んでください</p>
+          <TalkStopChoices stops={stops} allowed={allowed} onChange={setAllowed} disabled={isPending} />
+          <div className="flex gap-2">
+            {allowed.length > 0 && (
+              <button
+                type="button"
+                onClick={run}
+                disabled={isPending}
+                className="inline-flex items-center gap-1 px-3 py-1 min-h-11 rounded bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
+              >
+                {isPending && <Loader2 size={12} className="animate-spin" />}
+                {isPending ? "push 中…" : `それでも${action}（push する）`}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setState(null)}
+              disabled={isPending}
+              className="px-3 py-1 min-h-11 rounded border border-slate-300 text-xs text-slate-600 hover:bg-white"
+            >
+              やめる
+            </button>
+          </div>
+        </div>
+      )}
+      {state && stops.length === 0 && <p className={`text-xs ${state.ok ? "text-emerald-700" : "text-red-700"}`}>{state.ok ? state.message : state.error}</p>}
     </div>
   );
 }

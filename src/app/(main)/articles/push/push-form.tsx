@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Loader2, UploadCloud } from "lucide-react";
 import { pushArticlesAction } from "./actions";
 import type { PushRunState } from "@/lib/domain/article-push-run";
+import type { TalkStop } from "@/lib/domain/article-talk-stop";
+import { TalkStopChoices } from "@/components/talk-stop";
 import type { PushedArticleItem } from "@/lib/domain/articles";
 import { ARTICLE_REVIEW_LABELS } from "@/lib/utils";
 
@@ -61,6 +63,9 @@ const titleOf = (a: PushableArticle) => a.title || a.path;
  * (push 済みの記事が一覧から消える)。結果は state に残して表示し続ける。
  * 件名と選択は成功したときだけ消す (422 で「もう一度」となったときに選び直させない)。
  *
+ * 選んだ記事にトークと同じ文があると、サーバーは 1 本も送らずに `stops` を返す。同じ文を見せ、その記事だけを
+ * 外して送るか (初め)、「それでも出す」を選んで一緒に送るかを決めてから、もう一度押してもらう。
+ *
  * 非公開の記事 (`drafts`) は別の欄に並べ、初めはチェックを外しておく。チェックを入れた記事は
  * 公開にしてから一緒に push する。「すべて選ぶ」は公開中の記事だけを選ぶ (非公開は 1 本ずつ選ばせる)
  */
@@ -80,6 +85,10 @@ export function PushForm({
   const [subject, setSubject] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [state, setState] = useState<PushRunState | null>(null);
+  const [stops, setStops] = useState<TalkStop[]>([]);
+  const [allowed, setAllowed] = useState<string[]>([]);
+  /** 前の push で「直す」にして外した記事の題 */
+  const [leftOut, setLeftOut] = useState<string[]>([]);
   const [isPending, startTransition] = useTransition();
 
   // ページが作り直されて消えた記事は選択から外す
@@ -90,35 +99,54 @@ export function PushForm({
   const nothingToDo = count === 0 && unchangedShortIds.length === 0;
   const allChecked = selectable.length > 0 && chosen.length === selectable.length;
 
+  // 止まった記事のうち「直す」のままのもの。外して送る
+  const left = stops.filter((s) => !allowed.includes(s.shortId));
+  const sendCount = count - left.length;
+
   const effectOf = (a: PushableArticle, draft: boolean): PlannedEffect => (draft ? "publish" : a.isNew ? "first" : "update");
   const planned = [
     ...chosenDrafts.map((a) => ({ a, effect: effectOf(a, true) })),
     ...chosen.map((a) => ({ a, effect: effectOf(a, false) })),
-  ];
+  ].filter((p) => !left.some((s) => s.shortId === p.a.shortId));
   const firstTime = planned.filter((p) => p.effect !== "update");
   const updates = planned.filter((p) => p.effect === "update");
 
-  const toggle = (id: string) =>
+  /** 選び直したら、止まった記事の選択も初めからにする */
+  const select = (change: (next: Set<string>) => void) => {
     setSelected((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      change(next);
       return next;
     });
+    setStops([]);
+    setAllowed([]);
+  };
+  const toggle = (id: string) => select((next) => void (next.delete(id) || next.add(id)));
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (nothingToDo || isPending) return;
+    if (nothingToDo || isPending || (stops.length > 0 && sendCount === 0)) return;
+    const send = (list: PushableArticle[]) => list.map((a) => a.shortId).filter((id) => !left.some((s) => s.shortId === id));
     startTransition(async () => {
       const r = await pushArticlesAction(
         subject,
-        [...chosen.map((a) => a.shortId), ...unchangedShortIds],
-        chosenDrafts.map((a) => a.shortId),
+        [...send(chosen), ...unchangedShortIds],
+        send(chosenDrafts),
+        Object.fromEntries(stops.filter((s) => allowed.includes(s.shortId)).map((s) => [s.shortId, s.mark])),
       );
+      if (!r.ok && r.stops) {
+        // 外した記事はそのまま残し、新しく止まった記事 (見せたあとで本文が変わった記事も) を足して、もう一度選んでもらう
+        const again = r.stops;
+        setStops([...stops.filter((s) => !again.some((n) => n.shortId === s.shortId)), ...again]);
+        setAllowed(allowed.filter((id) => !again.some((n) => n.shortId === id)));
+        setState(null);
+        return;
+      }
       setState(r);
       if (r.ok) {
+        setLeftOut(left.map((s) => s.title));
         setSubject("");
-        setSelected(new Set());
+        select((next) => next.clear());
       }
     });
   }
@@ -184,10 +212,10 @@ export function PushForm({
           className="w-full border border-slate-300 rounded px-3 py-1.5 text-sm mb-3 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-50"
         />
 
-        {count > 0 && (
+        {sendCount > 0 && (
           <div className="mb-3 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm leading-relaxed text-slate-700">
             <p>
-              <span className="font-semibold">push する（{count} 本）:</span> {titles(planned, false)}
+              <span className="font-semibold">push する（{sendCount} 本）:</span> {titles(planned, false)}
             </p>
             {firstTime.length > 0 && (
               <p>
@@ -202,15 +230,30 @@ export function PushForm({
           </div>
         )}
 
+        {stops.length > 0 && (
+          <div role="alert" className="mb-3 space-y-2">
+            <p className="text-sm font-semibold text-amber-900">
+              まだ送っていません。トークと同じ文がある記事が {stops.length} 本あります。「直す」の記事は外して送ります
+            </p>
+            <TalkStopChoices stops={stops} allowed={allowed} onChange={setAllowed} disabled={isPending} />
+          </div>
+        )}
+
         <div className="flex items-center gap-3 flex-wrap">
           <button
             type="submit"
-            disabled={nothingToDo || isPending}
+            disabled={nothingToDo || isPending || (stops.length > 0 && sendCount === 0)}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
           >
             {isPending ? <Loader2 size={14} className="animate-spin" /> : <UploadCloud size={14} />}
             {isPending
               ? "push 中…"
+              : stops.length > 0
+                ? sendCount === 0
+                  ? "送る記事がありません"
+                  : left.length > 0
+                    ? `${left.length} 本を外して、${sendCount} 本を push`
+                    : `${sendCount} 本を push`
               : count > 0
                 ? `この ${count} 本を 1 コミットで push`
                 : unchangedShortIds.length > 0
@@ -255,6 +298,7 @@ export function PushForm({
                     ))}
                   </ul>
                 )}
+                {leftOut.length > 0 && <p className="mt-1">トークと同じ文があるので送っていない: {leftOut.join("、")}（直してから、もう一度 push してください）</p>}
                 {state.result.blocked > 0 && <p className="mt-1">公開以外の出典があり除外 {state.result.blocked} 本</p>}
                 {state.result.conflicts > 0 && <p className="mt-1">衝突で除外 {state.result.conflicts} 本</p>}
                 {state.result.dbError && (
@@ -285,13 +329,11 @@ export function PushForm({
                 checked={allChecked}
                 disabled={isPending}
                 onChange={() =>
-                  setSelected((prev) => {
-                    const next = new Set(prev);
+                  select((next) => {
                     for (const a of selectable) {
                       if (allChecked) next.delete(a.shortId);
                       else next.add(a.shortId);
                     }
-                    return next;
                   })
                 }
               />

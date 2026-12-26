@@ -1230,6 +1230,7 @@ body は省略可（`subject` を省くと既定のコミットメッセージ�
 - push 待ちでなければ何もしない（`pushed: 0`）
 - `conflicts: 1` は GitHub 側が先に変わっている（Akashic で `pnpm cli:import-articles` してから押し直す）
 - 記事が無ければ 404。`expectedUpdatedAt` と食い違えば 409（`reason: "conflict"`）
+- 本文に、出典か企画にあるトークと同じ文があれば送らず 409（`{"error", "reason": "talk_copies", "copies": <か所の数>}`）。「それでも出す」は人が `/articles/push` か記事の画面でだけ選べる（API に印を渡す口は無い）。確かめられなければ 503（`reason: "talk_check_failed"`）
 - GitHub の 422（読んでから commit するまでにブランチが進んだ）は 409（`reason: "branch_moved"`）。少し待って再送する。それ以外の GitHub の失敗は 502
 - `ARTICLES_GITHUB_TOKEN` が未設定なら 503
 - push したら監査ログに `article.push` を残す（画面の一括 push と同じ）

@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
 import type { ConfirmView, OperationCard } from "@/lib/fitan/types";
+import { TalkStopChoices } from "@/components/talk-stop";
 import { cn } from "@/lib/utils";
 
 export type CardAction = "run" | "cancel" | "renew" | "follow";
 /** うまくいけば null、だめなら理由 */
-export type ActOnCard = (operationId: string, action: CardAction) => Promise<string | null>;
+export type ActOnCard = (operationId: string, action: CardAction, allowed?: string[]) => Promise<string | null>;
 
 /** すぐ実行した変更 (緑の「✓ 入れました」) ではなく、確認カードとして出すものか */
 export const isConfirmCard = (o: OperationCard) => !!o.confirm || !!o.result;
@@ -20,6 +21,8 @@ export const isConfirmCard = (o: OperationCard) => !!o.confirm || !!o.result;
 export function ConfirmCard({ operation: o, act }: { operation: OperationCard; act: ActOnCard }) {
   const [busy, setBusy] = useState<CardAction | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** トークと同じ文があっても「それでも出す」を選んだ記事 */
+  const [allowed, setAllowed] = useState<string[]>([]);
   const expired = useExpired(o.status === "confirm" ? o.confirm?.expiresAt : undefined);
   const status = o.status === "confirm" && expired ? "expired" : o.status;
 
@@ -27,7 +30,9 @@ export function ConfirmCard({ operation: o, act }: { operation: OperationCard; a
     if (busy) return;
     setBusy(action);
     setError(null);
-    setError(await act(o.id, action));
+    setError(await act(o.id, action, allowed));
+    // 出し直した中身は、もう一度見て選んでもらう
+    if (action === "renew") setAllowed([]);
     setBusy(null);
   }
   const failure = error && (
@@ -96,19 +101,30 @@ export function ConfirmCard({ operation: o, act }: { operation: OperationCard; a
   }
 
   const running = status === "running" || busy === "run";
+  // 「直す」のままの記事は外して送る。全部が「直す」なら押せない
+  const stops = card.stops ?? [];
+  const left = stops.filter((s) => !allowed.includes(s.shortId)).length;
+  const total = card.sending ?? 0;
+  const nothing = stops.length > 0 && total === left;
+  const button = nothing ? "「直す」が選ばれています" : left > 0 ? `${left} 本を外して、${total - left} 本を push する` : card.button;
   return (
     <section data-confirm-card={o.id} aria-label={card.title} className="rounded-xl border-2 border-slate-900 bg-white px-3 py-3">
       <h3 className="font-bold">{card.title}</h3>
       <Rows rows={card.rows} />
+      {stops.length > 0 && (
+        <div className="mt-2">
+          <TalkStopChoices stops={stops} allowed={allowed} onChange={setAllowed} disabled={running || !!busy} />
+        </div>
+      )}
       {card.caution && <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-900">{card.caution}</p>}
       <div className="mt-3 flex gap-2">
         <button
           type="button"
-          disabled={running || !!busy}
+          disabled={running || !!busy || nothing}
           onClick={() => void press("run")}
           className="min-h-11 min-w-0 flex-1 rounded-lg bg-slate-900 px-3 text-xs font-bold text-white hover:bg-slate-700 disabled:bg-slate-400"
         >
-          {running ? "実行しています" : busy === "cancel" ? "やめています" : card.button}
+          {running ? "実行しています" : busy === "cancel" ? "やめています" : button}
         </button>
         <button
           type="button"

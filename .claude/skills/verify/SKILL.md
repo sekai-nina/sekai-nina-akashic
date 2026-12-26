@@ -74,7 +74,7 @@ try {
 | 作業台のほかの一覧 | `/studio/kikaku_meetgreet` の「候補」「感想」「レポ」、`/studio/kikaku_sozai` の「検索」「クリップ」 | 題名だけの行が無いか。候補は開催日から 10 日のトーク 4 件、レポは 2 件 |
 | 企画の素材の整理 | `/studio/kikaku_outing/materials` | 素材 3 つと場所の候補。企画を新しく作るのは `/dossiers/new` |
 | 記事 | `/articles` `/articles/kiji` | 非公開・未 push の印、出典の番号 |
-| push | `/articles/push` | 送れる 1・非公開 2 (うち未確認 1 は選べない)・衝突 1。admin だけ (ほかの人は `/articles` へ移る) |
+| push | `/articles/push` | 送れる 2・非公開 3 (うち未確認 1 は選べない)・衝突 1。`utsushi` (トークと同じ文) を選んで押すと、1 本も送らずに「直す / それでも出す」が出る。`kiji` と `kokoa` は番号が 7 字でないので、選んでもこの画面からは送れない。admin だけ (ほかの人は `/articles` へ移る) |
 | 辞典 | `/dictionary` `/dictionary/word1` | 候補 1、項目 2 |
 | クリップ | `/clips` | 3 枚 (1 枚は 2 件のまとまり) |
 | ギャラリー | `/gallery` | 見本の番号の付いた画像。admin は 14 枚。member には 99 番が出ない |
@@ -91,7 +91,8 @@ try {
 | 見本の写真を探して | どこでも | 素材のカード 3 枚 |
 | トークを探して | どこでも | トークの文・画像の出たカード 3 枚 |
 | この素材で、この形に書いて | `/studio/kikaku_item` | 本文への提案 2 つ。② は「要確認」 |
-| この記事を公開して | `/articles/kiji` | 公開の確認カード |
+| この記事を公開して | `/articles/kiji` `/articles/utsushi` | 公開の確認カード。`utsushi` は「直す / それでも出す」つき |
+| まとめて push して | `/articles/push` | 2 本の確認カード。`utsushi` だけ「直す / それでも出す」つき |
 | この記事をサイトから隠して | `/articles/kokoa` | 隠す確認カード |
 | この聖地を記事に追加して | `/studio/kikaku_outing` `/studio/kikaku_kiji` | 記事の前なら企画につなぎ、カードの入る章を返す。記事があれば、カードを入れる案 |
 | この記事を確認済みにして | `/articles/mikakunin` | 確認済みの確認カード。「要確認」が 1 か所 |
@@ -104,7 +105,7 @@ try {
 | この企画を全員が見られるようにして / この企画を消して | `/studio/kikaku_outing/materials` | 確認カード |
 | 「ぽわんぽわん」を辞典に入れて | `/dictionary` | 済んだ印と「元に戻す」 |
 
-- **確認カードは、出る所まで。** 「公開して push する」や push 画面の実行ボタンは押さない (偽の GitHub は書き込みを断る)。見てよいのは「やめる」まで
+- 公開・push は押してよい。送り先は偽の GitHub で、`down` で消える (`status` の URL が `localhost` なのを確かめてから)
 - ほかの頼み方を試すなら `fake.mjs` の `reply()` に足す。AI の返事の良し悪しは、偽物では分からない
 - 本物の AI は、探す頼みが 1 回 $0.001 前後、本文を書く頼みが 1 回 $0.05 前後 (上限 $0.60)。実測は `docs/fitan-pane-design.md`。本物で試すのは、オーナーの了承を得てから
 - ペーン以外の AI (スケッチ・文字起こし・OCR・今日の発見の下書きなど) は、エラーの表示までしか見られない

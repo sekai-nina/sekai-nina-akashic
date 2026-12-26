@@ -14,6 +14,7 @@ const PUSH_MESSAGES = {
   skipped: "push 待ちです（/articles/push から）",
   conflict: "GitHub 側の記事と衝突したので push していません（/articles/push で確認）",
   blocked: "非公開の出典があるので push していません（/articles/push で確認）",
+  talk_copies: "記事にトークと同じ文があるので push していません（行は入っています。/articles/push で、直すか出すかを選べます）",
   db_error: "push はしましたが DB の更新に失敗しました（/articles/push で確認）",
   failed: "push に失敗しました（行は入っています。/articles/push からやり直してください）",
 } satisfies Record<AddListRowResult["push"], string>;

@@ -141,6 +141,12 @@ export interface CardRow {
   warn?: boolean;
 }
 
+export interface CardStop {
+  shortId: string;
+  title: string;
+  copies: string[];
+}
+
 /** 確認カードの中身。**ふぃたんの文は入れない。** すべて Akashic が今の DB から作る */
 export interface CardDraft {
   title: string;
@@ -152,6 +158,8 @@ export interface CardDraft {
   href: string | null;
   /** 変わったら出し直すもの (画面には出さない)。押されたときに作り直して、`rows` と一緒に比べる */
   state: object;
+  /** トークと同じ文がある記事。押す人が 1 本ずつ「直す」(初め。送らない) か「それでも出す」を選ぶ */
+  stops?: CardStop[];
   /** 送る記事 (画面に保存前の本文があれば、そのことを添えるため) */
   articles?: string[];
 }
@@ -214,8 +222,11 @@ export interface ConfirmOp<S extends z.ZodType = z.ZodType> extends OpBase<S> {
   intents: readonly Intent[];
   /** 今の中身からカードを作る (何も変えない)。できない頼みなら OpError */
   prepare(ctx: OpContext, input: z.output<S>): Promise<CardDraft>;
-  /** 実行する。`draft` は押された時点で作り直した、人が見たのと同じカード。中身が変わっていたら `CardStale` */
-  execute(ctx: OpContext, input: z.output<S>, draft: CardDraft): Promise<CardResult>;
+  /**
+   * 実行する。`draft` は押された時点で作り直した、人が見たのと同じカード。中身が変わっていたら `CardStale`。
+   * `allowed` は、`draft.stops` のうち「それでも出す」を選んだ記事
+   */
+  execute(ctx: OpContext, input: z.output<S>, draft: CardDraft, allowed: readonly string[]): Promise<CardResult>;
 }
 
 /** 確認したあとで中身が変わっていた。何も実行していない */

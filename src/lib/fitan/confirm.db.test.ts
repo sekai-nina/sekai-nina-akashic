@@ -15,6 +15,8 @@ vi.mock("next/cache", () => ({ unstable_cache: (f: unknown) => f, revalidateTag:
 const backups = vi.hoisted(() => [] as string[]);
 vi.mock("@/lib/drive", () => ({ backupAssetToDrive: async (id: string) => void backups.push(id), backupTextToDrive: async () => {}, isDriveEnabled: () => false }));
 
+vi.mock("@/lib/api-auth", () => ({ requireApiAuth: async () => ({ id: "owner", clearance: "internal", role: "admin", apiKeyId: "k", permissions: ["article_push"] }) }));
+
 const ADMIN_URL = process.env.FITAN_TEST_DATABASE_URL;
 const OWNER = { id: "owner", role: "admin", clearance: "restricted" };
 const ADMIN2 = { id: "admin2", role: "admin", clearance: "restricted" };
@@ -160,7 +162,7 @@ describe.skipIf(!ADMIN_URL)("確認カード (ローカル DB)", () => {
   const publishDraft = (text = "この記事を公開して push して") => askWith(OWNER, text, [use(["prepare_push", { publish: ["draft1"] }]), say("確認カードを出しました")], { viewing: article("draft1") });
   const lines = (c: { rows: { label: string; lines: string[] }[] } | undefined, label: string) => c?.rows.filter((r) => r.label === label).flatMap((r) => r.lines);
   const articles = () => db.article.findMany({ orderBy: { id: "asc" }, select: { shortId: true, draft: true, dirty: true, githubSha: true } });
-  const press = async (c: OperationCard, user = OWNER) => confirm.pressConfirm(user, c.id);
+  const press = async (c: OperationCard, user = OWNER, allowed: string[] = []) => confirm.pressConfirm(user, c.id, allowed);
 
   // ------------------------------------------------------------
   describe("公開と push", () => {
@@ -306,12 +308,127 @@ describe.skipIf(!ADMIN_URL)("確認カード (ローカル DB)", () => {
       expect(lines(r.cards[0].confirm, "一緒に起きること")).toEqual(["告知ツイートは出ません"]);
     });
 
-    it("トークの写しは、カードに出して知らせる", async () => {
-      await db.articleSource.create({ data: { articleId: "A1", assetId: "talk", status: "pending", sourceNo: 1 } });
-      await db.article.update({ where: { shortId: "draft1" }, data: { body: `${TALK}。\n` } });
-      const { cards } = await publishDraft();
-      expect(lines(cards[0].confirm, "トークの写し")![0]).toContain("ほぼ同じ所が 1 か所");
-      expect(lines(cards[0].confirm, "確かめたこと")![0]).not.toContain("写しなし");
+    /** 記事の本文に、企画か出典のトークと同じ文を入れる */
+    const copyTalk = async (id: string) => {
+      await db.articleSource.create({ data: { articleId: id, assetId: "talk", status: "pending", sourceNo: 9 } });
+      await db.article.update({ where: { id }, data: { body: `前の文。\n${TALK}。\n` } });
+    };
+    const both = () => askWith(OWNER, "送っていない記事を全部公開して push して", [use(["list_articles_to_push", {}]), use(["prepare_push", { publish: ["draft1"], update: ["live1"] }]), say("x")]);
+
+    describe("トークと同じ文がある記事は一度止める", () => {
+      it("カード: 選ばなければ押しても送らず、「それでも出す」を選べば送る", async () => {
+        await copyTalk("A1");
+        const before = await articles();
+        const [card] = (await publishDraft()).cards;
+        expect(card.confirm!.stops).toEqual([{ shortId: "draft1", title: "クリスマスの記事", copies: [expect.stringContaining(TALK)] }]);
+        expect(JSON.stringify(card), "印と、どのトークかは画面に出さない").not.toMatch(/marks|坂井新奈トーク/);
+        await expect(press(card)).rejects.toThrow("送っていません");
+        await expect(press(card, OWNER, ["live1"])).rejects.toThrow("このカードに無い記事");
+        expect(await articles()).toEqual(before);
+        expect(github.commits).toEqual([]);
+        // 断られたあとも、選び直して押せる
+        expect((await press(card, OWNER, ["draft1"])).result!.title).toBe("公開しました");
+        expect(github.files.get("a/draft1.md")).toContain(TALK);
+        expect((await db.auditLog.findFirstOrThrow({ where: { action: "article.visibility" } })).metadata).toMatchObject({ talkAllowed: ["draft1"] });
+      });
+
+      it("カード: 直してから出し直すと、選ぶものが無くなって通る", async () => {
+        await copyTalk("A1");
+        const [card] = (await publishDraft()).cards;
+        await db.article.update({ where: { shortId: "draft1" }, data: { body: "自分の言葉に直した。\n" } });
+        expect(await press(card, OWNER, ["draft1"])).toMatchObject({ status: "stale" });
+        const fresh = await confirm.renewConfirm(OWNER, card.id);
+        expect(fresh.confirm!.stops).toBeUndefined();
+        expect((await press(fresh)).result!.title).toBe("公開しました");
+      });
+
+      it("カード: 「それでも出す」を選んでも、見せたあとで本文が変わっていれば送らない", async () => {
+        await copyTalk("A1");
+        const [card] = (await publishDraft()).cards;
+        const edit = () => db.article.update({ where: { shortId: "draft1" }, data: { body: `書き足した。\n${TALK}。\n` } });
+        await edit();
+        expect(await press(card, OWNER, ["draft1"])).toMatchObject({ status: "stale" });
+        expect(github.commits).toEqual([]);
+        expect(await db.article.findUnique({ where: { shortId: "draft1" } })).toMatchObject({ draft: true, dirty: true });
+      });
+
+      it("カード: まとめて push では、該当する記事だけ外して送るか、一緒に送る", async () => {
+        await copyTalk("A1");
+        const first = (await both()).cards[0];
+        expect(first.confirm).toMatchObject({ sending: 2, stops: [{ shortId: "draft1" }] });
+        const done = await press(first);
+        expect(github.commits).toEqual([expect.objectContaining({ paths: ["a/live1.md"] })]);
+        expect(lines(done.result, "送らなかった記事")![0]).toBe("クリスマスの記事");
+        expect(done.result!.links).toContainEqual(expect.objectContaining({ href: "/articles/draft1/edit" }));
+        expect(await db.article.findUnique({ where: { shortId: "draft1" } })).toMatchObject({ draft: true, dirty: true });
+
+        await db.article.update({ where: { shortId: "live1" }, data: { dirty: true, body: "もう一度直した。\n" } });
+        const second = (await both()).cards[0];
+        expect((await press(second, OWNER, ["draft1"])).result!.title).toBe("2 本を push しました");
+      });
+
+      it("画面: 印が無ければ 1 本も送らず、更新日時も動かさない。印があれば送り、本文が変われば印は効かない", async () => {
+        const { runPush } = await import("@/lib/domain/article-push-run");
+        await copyTalk("A1");
+        const before = await db.article.findMany({ orderBy: { id: "asc" } });
+        const stopped = await runPush(OWNER, null, ["live1"], ["draft1"]);
+        if (stopped.ok || !stopped.stops) throw new Error("止まっていません");
+        expect(stopped.stops.map((s) => s.shortId)).toEqual(["draft1"]);
+        expect(github.commits).toEqual([]);
+        expect(await db.article.findMany({ orderBy: { id: "asc" } })).toEqual(before);
+
+        const marks = { draft1: stopped.stops[0].mark };
+        await db.article.update({ where: { shortId: "draft1" }, data: { body: `書き足した。\n${TALK}。\n` } });
+        const again = await runPush(OWNER, null, ["live1"], ["draft1"], undefined, marks);
+        if (again.ok || !again.stops) throw new Error("止まっていません");
+        expect(again.stops[0].mark).not.toBe(marks.draft1);
+        const sent = await runPush(OWNER, null, ["live1"], ["draft1"], undefined, { draft1: again.stops[0].mark });
+        expect(sent).toMatchObject({ ok: true, result: { pushed: 2, published: 1, talkAllowed: ["draft1"] } });
+      });
+
+      it("画面: 「公開する」も止まり、更新日時を動かさない。公開中の記事を隠すのは止めない", async () => {
+        const { runSiteVisibility } = await import("@/lib/domain/article-push-run");
+        await copyTalk("A1");
+        await copyTalk("A2");
+        const before = await db.article.findUnique({ where: { id: "A1" } });
+        const stopped = await runSiteVisibility(OWNER, "draft1", false);
+        if (stopped.ok || !stopped.stops) throw new Error("止まっていません");
+        expect(await db.article.findUnique({ where: { id: "A1" } })).toEqual(before);
+        expect(await runSiteVisibility(OWNER, "draft1", false, undefined, { draft1: stopped.stops[0].mark })).toMatchObject({ ok: true });
+        expect(await runSiteVisibility(OWNER, "live1", true)).toMatchObject({ ok: true });
+      });
+
+      it("企画にあるトークとも突き合わせる", async () => {
+        const { runPush } = await import("@/lib/domain/article-push-run");
+        await db.dossierItem.create({ data: { dossierId: "mine", kind: "asset_ref", assetId: "talk" } });
+        await db.article.update({ where: { id: "A2" }, data: { dossierId: "mine", body: `${TALK}。\n` } });
+        expect(await runPush(OWNER, null, ["live1"], [])).toMatchObject({ ok: false, stops: [{ shortId: "live1" }] });
+        expect(github.files.get("a/live1.md"), "公開中の記事はそのまま").toBe("old1");
+      });
+
+      it("bot の API: 送らずに理由を返す。同じ文が無ければ通る", async () => {
+        const { POST } = await import("@/app/api/v1/articles/[shortId]/push/route");
+        const push = () => POST(new Request("http://localhost/x", { method: "POST" }), { params: Promise.resolve({ shortId: "live1" }) });
+        await copyTalk("A2");
+        const res = await push();
+        expect(res.status).toBe(409);
+        const body = await res.json();
+        expect(body).toMatchObject({ reason: "talk_copies", copies: 1 });
+        expect(JSON.stringify(body)).not.toContain(TALK.slice(0, 12));
+        expect(github.commits).toEqual([]);
+        await db.article.update({ where: { id: "A2" }, data: { body: "自分の言葉。\n" } });
+        expect(await (await push()).json()).toMatchObject({ pushed: 1 });
+      });
+
+      it("確かめられなければ、素通りさせずに止める", async () => {
+        const { runPush } = await import("@/lib/domain/article-push-run");
+        const spy = vi.spyOn(lib.prismaInternal.article, "findMany").mockRejectedValueOnce(new Error("落ちた"));
+        const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+        expect(await runPush(OWNER, null, ["live1"], [])).toMatchObject({ ok: false, error: expect.stringContaining("確かめられなかった") });
+        expect(github.commits).toEqual([]);
+        spy.mockRestore();
+        quiet.mockRestore();
+      });
     });
 
     it("隠すのも確認カード。公開の結果から続けて出せるが、押すまで隠れない", async () => {

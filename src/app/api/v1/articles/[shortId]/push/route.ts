@@ -4,6 +4,7 @@ import { ARTICLE_PUSH_PERMISSION, ArticlePushRequestSchema } from "@/lib/article
 import { parseUpdatedAt } from "@/lib/articles/patch";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/domain/audit";
+import { TalkCheckFailedError, TalkStopError } from "@/lib/domain/article-talk-stop";
 import { pushDirtyArticles } from "@/lib/domain/articles";
 import { GithubApiError, isGithubConfigured } from "@/lib/github/client";
 import { formatZodError } from "@/lib/zod-error";
@@ -17,6 +18,7 @@ type Params = { params: Promise<{ shortId: string }> };
  * - `expectedUpdatedAt` (append の応答の `updatedAt`) を渡すと、それ以降に記事が編集されていたら
  *   push せず 409。bot が書いた直後に人が足した編集を、bot の push でまとめて出さない
  * - 衝突 (GitHub 側が先に変わっている) は書かずに `conflicts: 1` を返す。取り込み直してから押し直す
+ * - 本文にトークと同じ文があれば送らず 409 (`talk_copies`)。「それでも出す」は人が画面でだけ選べるので、ここには無い
  * - GitHub の 422 (読んでから commit するまでにブランチが進んだ) は 409。少し待って再送すればよい
  *
  * `Article` は非保護テーブルなので存在確認は素の prisma
@@ -89,6 +91,17 @@ export async function POST(request: Request, { params }: Params) {
       draft: article.draft,
     });
   } catch (e) {
+    if (e instanceof TalkStopError) {
+      return NextResponse.json(
+        {
+          error: "記事にトークと同じ文があるので push していません。/articles/push で、直すか出すかを選んでください",
+          reason: "talk_copies",
+          copies: e.stops.reduce((n, s) => n + s.copies.length, 0),
+        },
+        { status: 409 },
+      );
+    }
+    if (e instanceof TalkCheckFailedError) return NextResponse.json({ error: e.message, reason: "talk_check_failed" }, { status: 503 });
     if (e instanceof GithubApiError) {
       if (e.status === 422) {
         return NextResponse.json(
