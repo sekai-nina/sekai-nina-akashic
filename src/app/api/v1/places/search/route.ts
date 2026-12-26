@@ -1,17 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-
-type GooglePlace = {
-  id?: string;
-  displayName?: { text?: string };
-  formattedAddress?: string;
-  location?: { latitude?: number; longitude?: number };
-  googleMapsUri?: string;
-};
-
-type GooglePlacesResponse = {
-  places?: GooglePlace[];
-};
+import { PlacesSearchError, searchGooglePlaces } from "@/lib/places/search-google";
 
 export async function GET(request: Request) {
   const session = await auth();
@@ -19,48 +8,19 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Authentication required" }, { status: 401 });
   }
 
-  const apiKey = process.env.GOOGLE_MAPS_API_KEY;
-  if (!apiKey) {
-    return NextResponse.json({ error: "Places API key not configured" }, { status: 503 });
-  }
-
-  const url = new URL(request.url);
-  const q = (url.searchParams.get("q") ?? "").trim();
+  const q = (new URL(request.url).searchParams.get("q") ?? "").trim();
   if (!q) {
     return NextResponse.json({ results: [] });
   }
 
-  const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Goog-Api-Key": apiKey,
-      "X-Goog-FieldMask":
-        "places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri",
-    },
-    body: JSON.stringify({ textQuery: q, languageCode: "ja", regionCode: "JP" }),
-  });
-
-  if (!res.ok) {
-    const text = await res.text();
-    console.error("[places/search] Google API error", res.status, text);
-    return NextResponse.json(
-      { error: "Places API error", status: res.status, detail: text.slice(0, 500) },
-      { status: 502 }
-    );
+  try {
+    return NextResponse.json({ results: await searchGooglePlaces(q) });
+  } catch (e) {
+    if (!(e instanceof PlacesSearchError)) throw e;
+    if (e.status === null) {
+      return NextResponse.json({ error: "Places API key not configured" }, { status: 503 });
+    }
+    console.error("[places/search] Google API error", e.status, e.detail);
+    return NextResponse.json({ error: "Places API error", status: e.status, detail: e.detail }, { status: 502 });
   }
-
-  const data = (await res.json()) as GooglePlacesResponse;
-  const results = (data.places ?? [])
-    .filter((p) => p.location?.latitude != null && p.location?.longitude != null)
-    .map((p) => ({
-      placeId: p.id ?? "",
-      name: p.displayName?.text ?? "",
-      address: p.formattedAddress ?? "",
-      lat: p.location!.latitude!,
-      lng: p.location!.longitude!,
-      googleMapsUrl: p.googleMapsUri ?? "",
-    }));
-
-  return NextResponse.json({ results });
 }

@@ -2,7 +2,8 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { withSession } from "@/lib/db";
 import { recordUsage } from "@/lib/costs/usage";
 import { pageTitleFor } from "@/lib/nav";
-import type { Seen, SeenPage } from "@/lib/ops/define";
+import type { MapUse, Seen, SeenPage } from "@/lib/ops/define";
+import { MAX_MAP_SEARCHES, spotAsk } from "@/lib/ops/places";
 import { toJstDateOnly } from "@/lib/utils";
 import { runAgent, tokenBound, type AgentResult } from "./agent";
 import { canSearchWeb, FITAN_FEATURE, MAX_WEB_SEARCHES, TIERS, toAiUser, type FitanUser, type Tier } from "./config";
@@ -88,6 +89,7 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
           { role: "user", content: buildUserTurn({ text: input.text, screen: screen.data, page, today: toJstDateOnly(new Date())!, shownBefore: lastReply?.found ?? [], cards: started.cards, studio, openedBefore }) },
         ];
     const shown: OperationStatus[] = [];
+    const maps: MapUse = { left: MAX_MAP_SEARCHES, used: 0, open: [] };
     let result: AgentResult;
     try {
       result = await runAgent({
@@ -106,6 +108,8 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
           changed: 0,
           cards: 0,
           unsavedArticle: screen.unsavedArticle ?? null,
+          editing: [screen.unsavedArticle, input.path.match(EDITING_PATH)?.[1]].filter((id) => !!id) as string[],
+          maps,
           studio,
           web,
           closed: false,
@@ -128,7 +132,9 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
 
     const reply = parseReply(result.text);
     const proposals = studio?.result?.set ?? null;
-    const found = withWebPages(toFoundCards(reply.refs, seen), web?.found ?? [], seen, proposals);
+    const found = withWebPages(withSpots(toFoundCards(reply.refs, seen), maps.open, seen), web?.found ?? [], seen, proposals);
+    // 画面に出した候補は、次の頼みで「2 つ目」のように選べる
+    for (const f of found) if (f.type === "spot") seen.spots.get(f.id)!.offered = true;
     const onlyCards = shown.length > 0 && shown.every((s) => s === "confirm");
     const text = (onlyCards ? honest(reply.text) : reply.text) || (result.status === "done" ? (found.length ? "見つかりました" : "") : "");
     const resumeNext = result.resume && studio ? { ...result.resume, tier, body: studio.body } : null;
@@ -152,12 +158,15 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
       ]).catch((e: unknown) => console.error("[fitan] /costs に申告できませんでした", e));
     }
     console.log(
-      `[fitan] run ${runId} ${tier} ${result.status} proposals=${proposals?.items.length ?? 0} ms=${Date.now() - startedAt} calls=${result.modelCalls} in=${result.inputTokens} cached=${result.cachedTokens} out=${result.outputTokens} web=${web?.usage.searches ?? 0} webIn=${web?.usage.inputTokens ?? 0} webOut=${web?.usage.outputTokens ?? 0} usd=${(result.spentMicroUsd / 1e6).toFixed(5)} firstTextMs=${result.firstTextMs}`,
+      `[fitan] run ${runId} ${tier} ${result.status} proposals=${proposals?.items.length ?? 0} ms=${Date.now() - startedAt} calls=${result.modelCalls} in=${result.inputTokens} cached=${result.cachedTokens} out=${result.outputTokens} maps=${maps.used} web=${web?.usage.searches ?? 0} webIn=${web?.usage.inputTokens ?? 0} webOut=${web?.usage.outputTokens ?? 0} usd=${(result.spentMicroUsd / 1e6).toFixed(5)} firstTextMs=${result.firstTextMs}`,
     );
   }
 
   return { threadId, runId, run };
 }
+
+/** 記事の編集画面。開いた時の聖地の一覧を持ったままなので、外から変えない */
+const EDITING_PATH = /^\/articles\/([\w-]+)\/edit/;
 
 const ASK_TO_PRESS = "確認カードを出しました。中身を見て、よければボタンを押してください。押すまで何も変わりません。";
 const CLAIMS_DONE = /(?:公開|push|プッシュ|反映|更新|変更|削除|登録|追加|非公開に|取り下げ|公開状態に)\s*を?(?:いた)?しました|(?:隠し|消し|送り|出し|下げ|外し|付け|入れ|直し|載せ)ました(?!か)|完了/i;
@@ -200,7 +209,7 @@ export function toTurns(history: { role: "user" | "assistant"; text: string }[])
 function mergeInto(a: Seen, b: Seen): Seen {
   // 時刻は動画ごとに足し合わせる (前に見せた時刻を消さない)
   for (const [id, at] of b.moments) a.moments.set(id, new Map([...(a.moments.get(id) ?? []), ...at]));
-  for (const key of ["assets", "dossiers", "articles", "words"] as const) {
+  for (const key of ["assets", "dossiers", "articles", "words", "places", "spots"] as const) {
     // 見ているものを後ろに置く (残す数を絞るときに、新しいほうが残るように)
     for (const [id, v] of b[key] as Map<string, never>) (a[key] as Map<string, never>).set(id, v);
   }
@@ -211,6 +220,19 @@ function mergeInto(a: Seen, b: Seen): Seen {
 
 const webCard = (id: string, p: SeenPage): FoundCard => ({ type: "web", id, title: p.title, meta: new URL(p.url).host, href: p.url });
 const MAX_WEB_CARDS = 4;
+const MAX_SPOT_CARDS = 5;
+
+function spotCard(id: string, seen: Seen): FoundCard[] {
+  const s = seen.spots.get(id);
+  if (!s) return [];
+  return [{ type: "spot", id, title: s.name, meta: s.registered ? `もう登録があります ・ ${s.address}` : s.address, href: s.url, ...(s.registered ? {} : { ask: spotAsk(s) }) }];
+}
+
+/** 候補が 1 つに決まらなかったのに、AI が候補を見せなかったら、地図の結果を添える */
+export function withSpots(found: FoundCard[], open: readonly string[], seen: Seen): FoundCard[] {
+  if (!open.length || found.some((f) => f.type === "spot")) return found;
+  return [...found, ...open.slice(0, MAX_SPOT_CARDS).flatMap((id) => spotCard(id, seen))];
+}
 
 /** ネットで調べたのに、AI が返事にも案にもページを付けなかったら、見つけたページを添える */
 export function withWebPages(found: FoundCard[], pages: readonly string[], seen: Seen, proposals: ProposalSet | null): FoundCard[] {
@@ -233,6 +255,11 @@ export function toFoundCards(refs: Ref[], seen: Seen): FoundCard[] {
       const page = seen.web.get(r.id);
       return page ? [webCard(r.id, page)] : [];
     }
+    if (r.type === "place") {
+      const p = seen.places.get(r.id);
+      return p ? [{ type: "place", id: r.id, title: p.title, meta: p.meta, href: `/places/${r.id}` }] : [];
+    }
+    if (r.type === "spot") return spotCard(r.id, seen);
     const a = seen.assets.get(r.id);
     if (!a) return [];
     const url = r.sec === null ? undefined : seen.moments.get(r.id)?.get(r.sec);

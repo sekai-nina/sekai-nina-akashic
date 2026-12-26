@@ -244,7 +244,7 @@ src/
 | `docs/tiktok-design.md` | TikTok 監視（`/admin/tiktok`・tiktok-watch bot・台帳 API・Discord 通知）設計書 |
 | `docs/article-tweets-design.md` | 新しい記事の告知ツイート（`/articles/tweets`・3 時間おきのキュー・OAuth 1.0a・`pnpm cli:x-authorize`）設計書 |
 | `docs/article-studio-design.md` | 記事の作業台（`/studio`・素材 / 本文 / 出典・AI の 3 枚・スマホの下タブ・AI の案をエディタに差し込む・段階分け）設計書 |
-| `docs/fitan-pane-design.md` | どの画面でも開けるふぃたんのペーン（見ているものを渡す・操作を 3 つに分ける・権限・記録・上限）設計書。段階 1 (探す・企画に入れる・クリップ)・2 (作業台で調べて本文への提案を出す)・3 (確認カードで公開・push、辞典、タグ) とネット検索 (13) を実装済み。admin だけ |
+| `docs/fitan-pane-design.md` | どの画面でも開けるふぃたんのペーン（見ているものを渡す・操作を 3 つに分ける・権限・記録・上限）設計書。段階 1 (探す・企画に入れる・クリップ)・2 (作業台で調べて本文への提案を出す)・3 (確認カードで公開・push、辞典、タグ) とネット検索 (13)・聖地マップ (14) を実装済み。admin だけ |
 | `docs/nina-dictionary-design.md` | 坂井新奈辞典（`/dictionary`・週 1 回の候補出し・毎日の数え直し・API はトークの文を返さない）設計書 |
 | `docs/costs-design.md` | LLM コスト管理（`/costs`・利用量の自己申告・プロバイダ取り込み・残クレジット判定）設計書 |
 | `docs/security.md` / `docs/security-admin.md` | 非エンジニア / 管理者向け |

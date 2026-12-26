@@ -22,6 +22,7 @@ const Body = z.object({
       z.object({ kind: z.literal("article"), id: ID }),
       z.object({ kind: z.literal("entity"), id: ID }),
       z.object({ kind: z.literal("word"), id: ID }),
+      z.object({ kind: z.literal("place"), id: ID }),
       z.object({ kind: z.literal("page"), path: z.string().max(300) }),
       z.object({
         kind: z.literal("studio"),

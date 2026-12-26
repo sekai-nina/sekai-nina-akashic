@@ -1,6 +1,7 @@
 import { withSession } from "@/lib/db";
 import { accessibleClassifications } from "@/lib/classification";
 import { getEntityById } from "@/lib/domain/entities";
+import { placeForAi } from "@/lib/ops/places";
 import { dossierWhere, noteAsset } from "@/lib/ops/read";
 import { emptySeen, type OpUser, type Seen } from "@/lib/ops/define";
 import type { ArticleTemplate } from "@prisma/client";
@@ -85,6 +86,11 @@ export async function readScreen(user: OpUser, viewing: Viewing | null): Promise
       if (!e) return hidden;
       seen.words.set(e.id, { title: e.headword });
       return { label: `辞典の「${e.headword}」`, data: { viewingDictionaryWord: { id: e.id, word: e.headword, onSite: e.published } }, seen };
+    }
+    case "place": {
+      const place = await placeForAi(user, seen, viewing.id);
+      if (!place) return hidden;
+      return { label: `聖地「${place.name}」`, data: { viewingPlace: place }, seen };
     }
     case "entity": {
       const e = await getEntityById(viewing.id, user.clearance);

@@ -10,6 +10,7 @@ export type Viewing =
   | { kind: "article"; id: string }
   | { kind: "entity"; id: string }
   | { kind: "word"; id: string }
+  | { kind: "place"; id: string }
   | { kind: "page"; path: string }
   | StudioViewing;
 
@@ -32,8 +33,8 @@ export interface StudioViewing {
 
 /** 見つけたもの 1 件のカード。文言・リンクはサーバーが ID から作る */
 export interface FoundCard {
-  /** web = ネットのページ。`href` は外の URL */
-  type: "asset" | "dossier" | "article" | "web";
+  /** web = ネットのページ、spot = 地図の候補 (まだ登録していない場所)。どちらも `href` は外の URL */
+  type: "asset" | "dossier" | "article" | "web" | "place" | "spot";
   id: string;
   title: string;
   /** 日付・種別など */
@@ -41,6 +42,8 @@ export interface FoundCard {
   href: string;
   /** 動画のその時刻から見る */
   play?: { label: string; href: string };
+  /** 地図の候補を選ぶボタンで送る文。もう登録があるものには無い */
+  ask?: string;
 }
 
 /**

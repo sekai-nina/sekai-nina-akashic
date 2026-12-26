@@ -1,4 +1,4 @@
-import { PlaceCertainty, type Prisma } from "@prisma/client";
+import { PlaceCertainty, type ClearanceLevel, type Prisma } from "@prisma/client";
 import { withClearance } from "@/lib/db";
 import { isPublishablePlace } from "@/lib/articles/frontmatter";
 import { logAudit } from "@/lib/domain/audit";
@@ -213,8 +213,30 @@ export async function linkPlaceToDossierArticles(
     certainty: candidate?.certainty ?? PlaceCertainty.confirmed,
     certaintyNote: candidate?.certaintyNote ?? "",
   });
+  return appendPlace(tx, { dossierId }, place, visit);
+}
+
+/**
+ * 聖地を記事の末尾に足す (記事の編集画面の「聖地」欄で 1 つ足すのと同じ。ほかの変更と同じトランザクションで足すとき用)。
+ * もう付いている記事は飛ばし、足した記事の shortId を返す
+ */
+export async function linkPlaceToArticles(
+  tx: Prisma.TransactionClient,
+  shortIds: string[],
+  visit: ArticlePlaceInput,
+): Promise<string[]> {
+  const place = await tx.place.findUnique({ where: { id: visit.placeId }, select: { classification: true } });
+  return place ? appendPlace(tx, { shortId: { in: shortIds } }, place, normalizeVisit(visit)) : [];
+}
+
+async function appendPlace(
+  tx: Prisma.TransactionClient,
+  where: Prisma.ArticleWhereInput,
+  place: { classification: ClearanceLevel },
+  visit: ArticlePlaceInput,
+): Promise<string[]> {
   const articles = await tx.article.findMany({
-    where: { dossierId, places: { none: { placeId } } },
+    where: { ...where, places: { none: { placeId: visit.placeId } } },
     select: { id: true, shortId: true, places: { select: { sortOrder: true }, orderBy: { sortOrder: "desc" }, take: 1 } },
   });
   for (const a of articles) {

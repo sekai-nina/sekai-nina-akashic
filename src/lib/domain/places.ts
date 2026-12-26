@@ -25,8 +25,8 @@ export interface UpdatePlaceData {
   canonicalName?: string;
   latitude?: number;
   longitude?: number;
-  googleMapsUrl?: string;
-  address?: string;
+  googleMapsUrl?: string | null;
+  address?: string | null;
   description?: string;
   kind?: PlaceKind | null; // null で未設定に戻す。undefined は変更なし
   area?: string | null; // 同上
@@ -46,55 +46,58 @@ export function normalizeArea(area: string | null | undefined): string | null | 
  * dirty を落とす (取り込みの preserved ガードは editedAt を見る)
  */
 export async function markArticlesForPlace(tx: Prisma.TransactionClient, placeId: string) {
-  await tx.article.updateMany({
-    where: {
-      OR: [
-        { places: { some: { placeId } } },
-        // backfill 前・backfill が移せなかった記事は frontmatterExtra.locations に place_id が残っている
-        { frontmatterExtra: { path: ["locations"], array_contains: [{ place_id: placeId }] } },
-      ],
-    },
-    data: { dirty: true, editedAt: new Date() },
-  });
+  await tx.article.updateMany({ where: articlesOfPlace(placeId), data: { dirty: true, editedAt: new Date() } });
+}
+
+/** 聖地が載っている記事 */
+export function articlesOfPlace(placeId: string): Prisma.ArticleWhereInput {
+  return {
+    OR: [
+      { places: { some: { placeId } } },
+      // backfill 前・backfill が移せなかった記事は frontmatterExtra.locations に place_id が残っている
+      { frontmatterExtra: { path: ["locations"], array_contains: [{ place_id: placeId }] } },
+    ],
+  };
 }
 
 export type PlaceWithEntity = Awaited<ReturnType<typeof getPlaceById>> & {};
 
-export async function createPlace(data: CreatePlaceData, clearance: string) {
-  const normalizedName = normalizeText(data.canonicalName);
-
-  const place = await withClearance(clearance, async (tx) => {
-    const entity = await tx.entity.upsert({
-      where: {
-        type_canonicalName: { type: "place", canonicalName: data.canonicalName },
-      },
-      update: {
-        description: data.description ?? undefined,
-        aliases: data.aliases ? JSON.stringify(data.aliases) : undefined,
-      },
-      create: {
-        type: "place",
-        canonicalName: data.canonicalName,
-        normalizedName,
-        description: data.description ?? "",
-        aliases: JSON.stringify(data.aliases ?? []),
-      },
-    });
-
-    return tx.place.create({
-      data: {
-        entityId: entity.id,
-        latitude: data.latitude,
-        longitude: data.longitude,
-        googleMapsUrl: data.googleMapsUrl ?? null,
-        address: data.address ?? null,
-        kind: data.kind ?? null,
-        area: normalizeArea(data.area) ?? null,
-        classification: data.classification ?? "internal",
-      },
-      include: { entity: true },
-    });
+/** 聖地 (Entity と Place の対) を作る。ほかの変更と同じトランザクションで作るとき用 (監査ログは呼び出し側) */
+export async function insertPlace(tx: Prisma.TransactionClient, data: CreatePlaceData) {
+  const entity = await tx.entity.upsert({
+    where: {
+      type_canonicalName: { type: "place", canonicalName: data.canonicalName },
+    },
+    update: {
+      description: data.description ?? undefined,
+      aliases: data.aliases ? JSON.stringify(data.aliases) : undefined,
+    },
+    create: {
+      type: "place",
+      canonicalName: data.canonicalName,
+      normalizedName: normalizeText(data.canonicalName),
+      description: data.description ?? "",
+      aliases: JSON.stringify(data.aliases ?? []),
+    },
   });
+
+  return tx.place.create({
+    data: {
+      entityId: entity.id,
+      latitude: data.latitude,
+      longitude: data.longitude,
+      googleMapsUrl: data.googleMapsUrl ?? null,
+      address: data.address ?? null,
+      kind: data.kind ?? null,
+      area: normalizeArea(data.area) ?? null,
+      classification: data.classification ?? "internal",
+    },
+    include: { entity: true },
+  });
+}
+
+export async function createPlace(data: CreatePlaceData, clearance: string) {
+  const place = await withClearance(clearance, (tx) => insertPlace(tx, data));
 
   await logAudit({
     action: "place.create",
@@ -116,50 +119,53 @@ function withEntityAssetCount<P extends { entity: object }>(place: P, assets: nu
   return { ...place, entity: { ...place.entity, _count: { assets } } };
 }
 
-export async function updatePlace(id: string, data: UpdatePlaceData, clearance: string) {
-  const place = await withClearance(clearance, async (tx) => {
-    const existing = await tx.place.findUnique({
-      where: { id },
-      include: { entity: true },
-    });
-    if (!existing) throw new Error("Place not found");
-
-    // 記事の locations は聖地の正式名で書き出し、公開範囲 (public / internal) の聖地だけ載せる
-    const renamed = !!data.canonicalName && data.canonicalName !== existing.entity.canonicalName;
-    const publishabilityChanged =
-      data.classification !== undefined &&
-      isPublishablePlace(existing) !== isPublishablePlace({ classification: data.classification });
-    if (renamed || publishabilityChanged) await markArticlesForPlace(tx, id);
-
-    if (data.canonicalName || data.description !== undefined) {
-      await tx.entity.update({
-        where: { id: existing.entityId },
-        data: {
-          ...(data.canonicalName
-            ? {
-                canonicalName: data.canonicalName,
-                normalizedName: normalizeText(data.canonicalName),
-              }
-            : {}),
-          ...(data.description !== undefined ? { description: data.description } : {}),
-        },
-      });
-    }
-
-    return tx.place.update({
-      where: { id },
-      data: {
-        ...(data.latitude !== undefined ? { latitude: data.latitude } : {}),
-        ...(data.longitude !== undefined ? { longitude: data.longitude } : {}),
-        ...(data.googleMapsUrl !== undefined ? { googleMapsUrl: data.googleMapsUrl } : {}),
-        ...(data.address !== undefined ? { address: data.address } : {}),
-        ...(data.kind !== undefined ? { kind: data.kind } : {}),
-        ...(data.area !== undefined ? { area: normalizeArea(data.area) } : {}),
-        ...(data.classification !== undefined ? { classification: data.classification } : {}),
-      },
-      include: { entity: true },
-    });
+/** 聖地を直す。載っている記事の push の印もここで立てる。ほかの変更と同じトランザクションで直すとき用 (監査ログは呼び出し側) */
+export async function applyPlaceUpdate(tx: Prisma.TransactionClient, id: string, data: UpdatePlaceData) {
+  const existing = await tx.place.findUnique({
+    where: { id },
+    include: { entity: true },
   });
+  if (!existing) throw new Error("Place not found");
+
+  // 記事の locations は聖地の正式名で書き出し、公開範囲 (public / internal) の聖地だけ載せる
+  const renamed = !!data.canonicalName && data.canonicalName !== existing.entity.canonicalName;
+  const publishabilityChanged =
+    data.classification !== undefined &&
+    isPublishablePlace(existing) !== isPublishablePlace({ classification: data.classification });
+  if (renamed || publishabilityChanged) await markArticlesForPlace(tx, id);
+
+  if (data.canonicalName || data.description !== undefined) {
+    await tx.entity.update({
+      where: { id: existing.entityId },
+      data: {
+        ...(data.canonicalName
+          ? {
+              canonicalName: data.canonicalName,
+              normalizedName: normalizeText(data.canonicalName),
+            }
+          : {}),
+        ...(data.description !== undefined ? { description: data.description } : {}),
+      },
+    });
+  }
+
+  return tx.place.update({
+    where: { id },
+    data: {
+      ...(data.latitude !== undefined ? { latitude: data.latitude } : {}),
+      ...(data.longitude !== undefined ? { longitude: data.longitude } : {}),
+      ...(data.googleMapsUrl !== undefined ? { googleMapsUrl: data.googleMapsUrl } : {}),
+      ...(data.address !== undefined ? { address: data.address } : {}),
+      ...(data.kind !== undefined ? { kind: data.kind } : {}),
+      ...(data.area !== undefined ? { area: normalizeArea(data.area) } : {}),
+      ...(data.classification !== undefined ? { classification: data.classification } : {}),
+    },
+    include: { entity: true },
+  });
+}
+
+export async function updatePlace(id: string, data: UpdatePlaceData, clearance: string) {
+  const place = await withClearance(clearance, (tx) => applyPlaceUpdate(tx, id, data));
 
   await logAudit({
     action: "place.update",
@@ -171,21 +177,24 @@ export async function updatePlace(id: string, data: UpdatePlaceData, clearance: 
   return withEntityAssetCount(place, await countEntityAssets(place.entityId, clearance));
 }
 
-export async function deletePlace(id: string, clearance: string) {
-  const place = await withClearance(clearance, async (tx) => {
-    const found = await tx.place.findUnique({
-      where: { id },
-      include: { entity: true },
-    });
-    if (!found) throw new Error("Place not found");
-
-    // ArticlePlace も消えるので、locations に載っていた記事は push で消す必要がある
-    if (isPublishablePlace(found)) await markArticlesForPlace(tx, id);
-
-    // Deleting the entity cascades to the place
-    await tx.entity.delete({ where: { id: found.entityId } });
-    return found;
+/** 聖地を消す (Entity ごと。素材・記事とのつながりも消える)。監査ログは呼び出し側 */
+export async function removePlace(tx: Prisma.TransactionClient, id: string) {
+  const found = await tx.place.findUnique({
+    where: { id },
+    include: { entity: true },
   });
+  if (!found) throw new Error("Place not found");
+
+  // ArticlePlace も消えるので、locations に載っていた記事は push で消す必要がある
+  if (isPublishablePlace(found)) await markArticlesForPlace(tx, id);
+
+  // Deleting the entity cascades to the place
+  await tx.entity.delete({ where: { id: found.entityId } });
+  return found;
+}
+
+export async function deletePlace(id: string, clearance: string) {
+  const place = await withClearance(clearance, (tx) => removePlace(tx, id));
 
   await logAudit({
     action: "place.delete",

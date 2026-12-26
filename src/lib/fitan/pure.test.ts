@@ -112,6 +112,13 @@ describe("頼みの言葉", () => {
     // 聞いているだけ・似た語
     for (const t of ["いつ公開された動画？", "公開中の記事は何本？", "昨日送ってきたトークはどれ？", "あの写真を見つけて", "気をつけてって言ってたのいつ？", "この言葉の意味は？", "ブログに何て書いてた？", "これ何て書いてある？"]) expect(i(t), t).toEqual([]);
   });
+  it("聖地", () => {
+    for (const t of ["江ノ島の水族館を聖地に登録して", "この店を聖地にして", "この場所を聖地マップに足して"]) expect(i(t), t).toContain("add");
+    expect(i("この聖地をこの記事につないで")).toEqual(["tag"]);
+    expect(i("この聖地のエリアを湘南にして")).toEqual(["edit"]);
+    expect(i("この聖地を消して")).toEqual(["remove"]);
+    for (const t of ["この聖地はどこ？", "この話とつながる素材はある？", "聖地に行った話を探して", "まだつながないで"]) expect(i(t), t).toEqual([]);
+  });
   it("「しないで」は頼みではない", () => {
     for (const t of ["まだ公開しないで", "push はしないで", "この記事は隠さないで", "印は付けなくていい", "直さなくていい", "サイトには反映しないで"]) expect(i(t), t).toEqual([]);
     expect(i("まだ入れないで")).toEqual([]);
@@ -133,6 +140,8 @@ describe("作業台での頼み", () => {
   });
   it("作業台でも、公開・push・辞典・タグだけの頼みは書く頼みにしない", () => {
     for (const t of ["この記事を公開して push して", "これを push して", "この記事を隠して", "「ぽわ」を辞典に足して", "この写真に冬のタグを付けて"]) expect(isWriting(t), t).toBe(false);
+    for (const t of ["この記事に出てくる店を聖地に登録して", "この記事に載ってる場所を登録して"]) expect(isWriting(t), t).toBe(false);
+    for (const t of ["聖地に行った話も足して", "この聖地の話を足して書いて", "聖地についても足して"]) expect(isWriting(t), t).toBe(true);
     for (const t of ["本文を直してから公開して", "辞典の説明を本文に足して", "公開できるように文章を整えて"]) expect(isWriting(t), t).toBe(true);
   });
   it("短い返事は前の頼みを引き継ぐ", () => {
@@ -190,13 +199,15 @@ describe("AI に渡す文", () => {
   it("まだできないことと場所の案内が入っている", () => {
     expect(NOT_YET.some((n) => n.what.includes("確認済み")) && NOT_YET.some((n) => n.what.includes("削除")) && NOT_YET.some((n) => n.what.includes("告知ツイート"))).toBe(true);
     for (const n of NOT_YET) expect(SYSTEM_PROMPT).toContain(n.where);
+    // 聖地は登録できる。できないのは公開範囲とつながりを外すことだけ
+    expect(NOT_YET.filter((n) => /場所|聖地/.test(n.what)).map((n) => n.what).join()).toMatch(/公開範囲.*外す/);
   });
   it("viewer には変更の道具を見せない。道具の定義は毎回同じ", () => {
     expect(buildTools("viewer").map((t) => t.name)).not.toContain("add_to_dossier");
     expect(buildTools("viewer").map((t) => t.name).filter((n) => /push|hide|dictionary|tags/.test(n))).toEqual([]);
     expect(buildTools("member").map((t) => t.name).filter((n) => /push|hide/.test(n))).toEqual([]);
-    expect(buildTools("admin")).toHaveLength(22);
-    // 本文を書くときは、公開・辞典・タグの道具を渡さない
+    expect(buildTools("admin")).toHaveLength(28);
+    // 本文を書くときは、公開・辞典・タグ・聖地の道具を渡さない
     expect(buildTools("admin", true)).toHaveLength(13);
     expect(buildTools("admin", true).at(-1)?.name).toBe("propose_edits");
     expect(STUDIO_PROMPT).toContain("トークの文は引用しない");

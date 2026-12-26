@@ -46,7 +46,7 @@ interface LinkRow {
 }
 
 /** Drive の控え (メタデータ) は画面と同じく更新する。応答を待たせない */
-function backupLater(assetIds: readonly string[]) {
+export function backupLater(assetIds: readonly string[]) {
   runLater(async () => {
     for (const id of new Set(assetIds)) {
       await backupAssetToDrive(id).catch((e: unknown) => console.error("[fitan] Drive の控えを更新できませんでした", e instanceof Error ? e.message : e));

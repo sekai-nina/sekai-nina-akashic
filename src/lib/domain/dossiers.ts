@@ -788,7 +788,8 @@ export async function addPlaceCandidate(
   return candidate;
 }
 
-async function insertPlaceCandidate(tx: Prisma.TransactionClient, dossierId: string, input: PlaceCandidateInput) {
+/** 場所候補を足し、企画の記事にもつなぐ。編集してよい企画かは呼び出し側が確かめる */
+export async function insertPlaceCandidate(tx: Prisma.TransactionClient, dossierId: string, input: PlaceCandidateInput) {
   const last = await tx.dossierPlaceCandidate.findFirst({
     where: { dossierId },
     orderBy: { sortOrder: "desc" },

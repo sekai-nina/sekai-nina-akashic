@@ -24,13 +24,20 @@ const MACHINE_POST: FileCoverage = { machine: "POST" };
 export const COVERAGE: Record<string, FileCoverage> = {
   // --- 素材 ---
   "lib/actions.ts": {
-    op: { addEntityToAsset: "asset.addTags", removeEntityFromAsset: "asset.removeTags" },
+    // 聖地の公開範囲 (サイトに出すか) は渡さない。place.create は internal だけで作り、place.edit は触らない
+    op: {
+      addEntityToAsset: "asset.addTags",
+      removeEntityFromAsset: "asset.removeTags",
+      createPlaceAction: "place.create",
+      updatePlaceAction: "place.edit",
+      deletePlaceAction: "place.delete",
+    },
     undo:
       "createAsset quickCreateAsset updateAssetStatus addAssetRelation removeAssetRelation " +
       "addAssetText updateAssetText addSourceRecord addAnnotation updateEntityAliases addEntityAlias removeEntityAlias updateEntityTagGroup " +
-      "updateTestimonialCategory updateTestimonialTrait createPlaceAction",
+      "updateTestimonialCategory updateTestimonialTrait",
     // updateAsset は機密レベルも変えられる。渡すときは題名・説明・日付だけの操作に分ける
-    confirm: "updateAsset deleteAsset deleteAssetText deleteSourceRecord deleteAnnotation reviewTestimonial updatePlaceAction deletePlaceAction",
+    confirm: "updateAsset deleteAsset deleteAssetText deleteSourceRecord deleteAnnotation reviewTestimonial",
     never: "createUser updateUser deleteUser createInvitationAction deleteInvitationAction",
   },
   "app/(main)/assets/[id]/nina-appearance-actions.ts": { undo: "setAssetNinaAppearance markUncheckedChildrenAbsent" },
@@ -54,10 +61,12 @@ export const COVERAGE: Record<string, FileCoverage> = {
       createDossierWithAssetAction: "dossier.create",
       addAssetToDossierAction: "dossier.addAssets",
       removeAssetFromDossierAction: "dossier.removeAssets",
+      addPlaceCandidateAction: "place.link",
+      adoptAssetPlaceAction: "place.link",
     },
     read: "listAssetDossiersAction",
     undo:
-      "addExternalLinkAction updateItemAction removeItemAction reorderItemsAction addPlaceCandidateAction adoptAssetPlaceAction " +
+      "addExternalLinkAction updateItemAction removeItemAction reorderItemsAction " +
       "updatePlaceCandidateAction removePlaceCandidateAction",
     // updateDossierMetaAction は共有設定・機密も変えられる
     confirm: "updateDossierMetaAction deleteDossierAction promotePlaceCandidateAction",
