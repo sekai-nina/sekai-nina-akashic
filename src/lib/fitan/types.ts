@@ -26,6 +26,8 @@ export interface StudioViewing {
   selection: { from: number; to: number } | null;
   /** 本文の番号が指すアセット */
   citations: { no: number; assetId: string | null }[];
+  /** 「メモ」タブで選んだ見返しメモ (DossierWatchNote の ID)。中身と前後の字幕はサーバーが読む */
+  watchNoteIds?: string[];
 }
 
 /** 見つけたもの 1 件のカード。文言・リンクはサーバーが ID から作る */
@@ -121,6 +123,8 @@ export interface BudgetView {
   limitUsd: number;
   /** もう 1 回分を押さえられない */
   exhausted: boolean;
+  /** 本文を書く・直す 1 回分を押さえられない (探す頼みはまだ受けられることがある)。作業台は「AI に頼む」を出す */
+  writeExhausted: boolean;
   /** 翌月 1 日 (JST) */
   resetsOn: string;
 }

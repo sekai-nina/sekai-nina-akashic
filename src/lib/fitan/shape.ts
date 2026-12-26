@@ -12,6 +12,16 @@ export function shapeText(def: ArticleTemplateDef, custom: string | null): strin
   return custom ?? def.defaultRules.replace(EDITORIAL_RULES, "").replace(/^## 出力\n[\s\S]*?(?=^## )/m, "").replace(/\n{3,}/g, "\n\n");
 }
 
+/**
+ * タグ・時期・題の決め方。組み込みの書き方の「出力」の章から、本文と返し方の行を除いたもの (`shapeText` が落とした分)。
+ * 設定画面で直した書き方は章ごと渡しているので、それを見るよう言うだけにする
+ */
+export function metaText(def: ArticleTemplateDef, custom: string | null): string {
+  if (custom) return "決め方は <article_rules> の「出力」の章のとおり";
+  const section = def.defaultRules?.match(/^## 出力\n([\s\S]*?)(?=^## )/m)?.[1] ?? "";
+  return section.replace(/^JSON で返す。?\n/m, "").replace(/^- body:.*\n(?: .*\n)*/m, "").trim();
+}
+
 /** 形にかかわる頼みの語。あれば必ず渡す */
 const SHAPING = /書いて|書き足|書き加|書き直|書き出し|本文|冒頭|順番|入れて|整え|記事|テンプレ|形に|形式|構成|(?<!文)章|見出し|箇条書き|まとめ|下書|メモ|全体|足し|たして|加え|追加|続き|仕上げ|清書|リライト/;
 /** 言葉だけを直す頼みの語 */

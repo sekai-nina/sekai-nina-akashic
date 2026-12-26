@@ -161,6 +161,37 @@ describe.skipIf(!ADMIN_URL)("作業台の提案 (ローカル DB)", () => {
     expect(short.sent).not.toContain("<article_rules>");
   });
 
+  it("選んだ見返しメモを前後の字幕ごと渡し、その時刻を出典にできる。よその企画のメモ・上の機密の動画は渡さない", async () => {
+    await db.asset.create({ data: { id: "secretvideo", kind: "video", title: "上の動画", classification: "confidential", sourceType: "web", storageProvider: "external_url" } });
+    await db.dossierWatchNote.createMany({
+      data: [
+        { id: "n1", dossierId: "mine", assetId: "video", sec: 750, note: "ここで帽子", createdById: "owner" },
+        { id: "n2", dossierId: "viewonly", assetId: "video", sec: 60, note: "よそのメモ", createdById: "owner" },
+        { id: "n3", dossierId: "mine", assetId: "secretvideo", sec: 1, note: "上のメモ", createdById: "owner" },
+      ],
+    });
+    const r = await askWith("見返しメモの場面を文にして", [propose([{ after: 0, text: "帽子の話をした^[asset:video@12:30]" }])], studio("", { watchNoteIds: ["n1", "n2", "n3"] }));
+    expect(r.sent).toContain("ここで帽子");
+    expect(r.sent).toContain("12:34 赤いやつ");
+    expect(r.sent).not.toMatch(/よそのメモ|上のメモ|上の動画/);
+    expect(r.done.proposals!.items[0]).toMatchObject({ text: "帽子の話をした^[1]", sources: [{ assetId: "video", at: 750 }] });
+    const v = await store.getThreadView(OWNER, r.threadId);
+    expect(v.messages[0].viewing).toContain("見返しメモ 1 件");
+  });
+
+  it("記事がまだ無ければタグ・時期の案も受け取る。既存のタグに無いものは落とす", async () => {
+    await db.article.create({ data: { shortId: "old", path: "old.md", title: "前の記事", body: "", tags: ["先輩"] } as never });
+    const withMeta = use(["propose_edits", { edits: [{ after: 0, text: "帽子をもらった^[asset:blog]" }], reply: "x", meta: { tags: ["先輩", "作ったタグ"], date: "2026-02-01", dateDisplay: "2026年2月頃", title: "勝手な題" } }]);
+    const read = use(["read_asset", { id: "blog" }]);
+    const r = await askWith("この素材で書いて", [read, withMeta], studio(""));
+    expect(r.sent).toContain("<article_meta>");
+    expect(r.done.proposals!.meta).toEqual({ tags: ["先輩"], date: "2026-02-01", dateDisplay: "2026年2月頃", title: null });
+    const a = await db.article.create({ data: { shortId: "mineart", path: "mineart.md", title: "帽子", body: "", dossierId: "mine" } as never });
+    const later = await askWith("この素材で書いて", [read, withMeta], studio("", { articleId: a.id }));
+    expect(later.sent).not.toContain("<article_meta>");
+    expect(later.done.proposals!.meta).toBeUndefined();
+  });
+
   it("設定画面で直した書き方を使う", async () => {
     await db.articlePromptSetting.create({ data: { template: "item", rules: "オーナーの書き方" } });
     const r = await askWith("メモを整えて", [say("x")], studio("帽子もらった"));

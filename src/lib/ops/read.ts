@@ -347,45 +347,48 @@ export const readDossier = defineOp({
   step: "企画を読んでいます",
   description: "企画 1 つのメモと、入っている素材の一覧を返す。",
   input: z.object({ id: ID }),
-  async run({ user, seen }, i) {
-    const d = await withSession(user, (tx) =>
-      tx.dossier.findFirst({
-        where: { ...dossierWhere(user), id: i.id },
-        select: {
-          id: true, title: true, summary: true,
-          articles: { select: { shortId: true, title: true, draft: true }, take: 5 },
-          _count: { select: { items: true } },
-          items: {
-            orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-            take: DOSSIER_ITEM_LIMIT,
-            select: {
-              kind: true, caption: true, note: true, excerpt: true, assetId: true,
-              asset: { select: { id: true, title: true, kind: true, canonicalDate: true } },
-            },
+  run: (ctx, i) => dossierContents(ctx, i.id, 120),
+});
+
+/** 企画の中身。`chars` は素材ごとの抜粋・メモを渡す長さ (作業台では、人の書いたメモを切らないよう長くする) */
+export async function dossierContents({ user, seen }: { user: OpUser; seen: Seen }, id: string, chars: number) {
+  const d = await withSession(user, (tx) =>
+    tx.dossier.findFirst({
+      where: { ...dossierWhere(user), id },
+      select: {
+        id: true, title: true, summary: true,
+        articles: { select: { shortId: true, title: true, draft: true }, take: 5 },
+        _count: { select: { items: true } },
+        items: {
+          orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+          take: DOSSIER_ITEM_LIMIT,
+          select: {
+            kind: true, caption: true, note: true, excerpt: true, assetId: true,
+            asset: { select: { id: true, title: true, kind: true, canonicalDate: true } },
           },
         },
-      }),
-    );
-    if (!d) throw new OpError("その企画は見つからないか、ここでは読めません");
-    seen.dossiers.set(d.id, { title: d.title });
-    for (const a of d.articles) seen.articles.set(a.shortId, { title: a.title });
-    // 素材が見えない行 (上の機密) は、抜粋・見出しも含めて渡さない
-    const items = d.items.filter((it) => it.assetId === null || it.asset);
-    for (const it of items) if (it.asset) noteAsset(seen, it.asset);
-    return {
-      id: d.id,
-      title: d.title,
-      memo: clip(d.summary, 600),
-      articles: d.articles,
-      itemCount: d._count.items,
-      items: items.map((it) => ({
-        ...(it.asset ? { assetId: it.asset.id, kind: it.asset.kind, title: it.asset.title, date: toDateOnlyString(it.asset.canonicalDate) } : { kind: it.kind, title: it.caption }),
-        ...(it.excerpt ? { excerpt: clip(it.excerpt, 120) } : {}),
-        ...(it.note ? { note: clip(it.note, 120) } : {}),
-      })),
-    };
-  },
-});
+      },
+    }),
+  );
+  if (!d) throw new OpError("その企画は見つからないか、ここでは読めません");
+  seen.dossiers.set(d.id, { title: d.title });
+  for (const a of d.articles) seen.articles.set(a.shortId, { title: a.title });
+  // 素材が見えない行 (上の機密) は、抜粋・見出しも含めて渡さない
+  const items = d.items.filter((it) => it.assetId === null || it.asset);
+  for (const it of items) if (it.asset) noteAsset(seen, it.asset);
+  return {
+    id: d.id,
+    title: d.title,
+    memo: clip(d.summary, 600),
+    articles: d.articles,
+    itemCount: d._count.items,
+    items: items.map((it) => ({
+      ...(it.asset ? { assetId: it.asset.id, kind: it.asset.kind, title: it.asset.title, date: toDateOnlyString(it.asset.canonicalDate) } : { kind: it.kind, title: it.caption }),
+      ...(it.excerpt ? { excerpt: clip(it.excerpt, chars) } : {}),
+      ...(it.note ? { note: clip(it.note, chars) } : {}),
+    })),
+  };
+}
 
 export const readArticle = defineOp({
   name: "article.read",

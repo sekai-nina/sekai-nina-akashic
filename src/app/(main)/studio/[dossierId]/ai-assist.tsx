@@ -10,6 +10,7 @@ import { TalkCopyAlert, TalkCopyText } from "@/components/talk-copy";
 import { useFitanStudio } from "@/components/fitan/use-fitan-studio";
 import type { EditorMark } from "@/app/(main)/articles/[shortId]/edit/markdown-editor";
 import { useStudio } from "../studio-context";
+import type { ProposalMeta } from "@/lib/fitan/proposal";
 import { studioAssistAction } from "./actions";
 import { pickMaterialSource, pickWebSource, type MaterialSourceRef } from "./material-source";
 
@@ -30,6 +31,8 @@ export interface AssistAdapter {
   /** 案で使った素材 → 本文の番号 (出典が無ければ作る)。できなかったものは入れない */
   /** 値が文字列 (`"5@27:39"`) なら時刻つきの脚注にする (見返しメモ) */
   resolve(sources: AssistSourceUse[]): Promise<Map<number, number | string>>;
+  /** 記事を作るときに付けるタグ・時期 (記事がまだ無いときだけ)。null で外す */
+  applyMeta?(meta: ProposalMeta | null): void;
 }
 
 type Ok = Extract<AssistResult, { ok: true }>;
@@ -374,7 +377,7 @@ export function StudioAiAssist({
   useEffect(() => made.current.clear(), [sources]);
   const adapter: AssistAdapter = {
     getSelection: () => api()?.getSelection() ?? { from: 0, to: 0, text: "" },
-    getBody: () => editor?.body ?? "",
+    getBody: () => api()?.getBody() ?? editor?.body ?? "",
     replace: (from, to, text, opts) => {
       const ok = api()?.replaceRange(from, to, text, opts) ?? false;
       if (ok) studio?.showPane("body");

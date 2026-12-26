@@ -83,6 +83,8 @@ describe("費用の計算", () => {
     const limit = 20_000_000;
     expect(toBudgetView(limit - RUN_LIMIT_MICRO_USD.light, limit, "2026-12").exhausted).toBe(false);
     expect(toBudgetView(limit - RUN_LIMIT_MICRO_USD.light + 1, limit, "2026-12").exhausted).toBe(true);
+    expect(toBudgetView(limit - RUN_LIMIT_MICRO_USD.write, limit, "2026-12").writeExhausted).toBe(false);
+    expect(toBudgetView(limit - RUN_LIMIT_MICRO_USD.write + 1, limit, "2026-12")).toMatchObject({ writeExhausted: true, exhausted: false });
     expect(toBudgetView(16_000_000, limit, "2026-12").percent).toBe(80);
   });
 });

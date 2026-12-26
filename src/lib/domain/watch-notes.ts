@@ -25,6 +25,8 @@ const MAX_SEC = 24 * 3600;
 export const MAX_IMPORT = 200;
 /** AI に渡す前後の字幕 (秒) */
 export const CONTEXT_SECONDS = 15;
+/** 1 回に AI に渡すメモの数 */
+const MAX_NOTES_FOR_AI = 30;
 
 export interface WatchNoteView {
   id: string;
@@ -218,6 +220,39 @@ export interface WatchAssistSource {
   url: string | null;
 }
 
+/** AI に渡すメモの行。企画のメモだけを、頼んだ人の権限で (30 件まで) */
+async function pickedNotes(user: ActingUser, dossierId: string, ids: string[]): Promise<NoteRow[]> {
+  const want = [...new Set(ids.filter((x) => typeof x === "string"))].slice(0, MAX_NOTES_FOR_AI);
+  if (!want.length) return [];
+  return (await withSession(user, (tx) =>
+    tx.dossierWatchNote.findMany({
+      where: { dossierId, id: { in: want } },
+      orderBy: [{ assetId: "asc" }, { sec: "asc" }],
+      select: noteSelect,
+    })
+  )) as NoteRow[];
+}
+
+export interface WatchNoteForPane {
+  assetId: string;
+  title: string;
+  sec: number;
+  note: string;
+  /** 時刻つきの YouTube の URL (YouTube でなければ null) */
+  url: string | null;
+  /** 前後 15 秒の字幕 */
+  lines: CaptionSegment[];
+}
+
+/** ふぃたんのペーンに渡すメモ。前後の字幕を付ける (中身は「AI に頼む」に渡すものと同じ) */
+export async function watchNotesForPane(user: ActingUser, dossierId: string, ids: string[]): Promise<WatchNoteForPane[]> {
+  const cache = new Map<string, CaptionSegment[]>();
+  return (await pickedNotes(user, dossierId, ids)).map((r) => {
+    const v = view(r, cache);
+    return { assetId: r.assetId, title: v.sourceLabel, sec: r.sec, note: r.note.trim(), url: v.url, lines: captionContext(segmentsOf(r, cache), r.sec, CONTEXT_SECONDS, CONTEXT_SECONDS) };
+  });
+}
+
 /**
  * 「AI に頼む」に渡すメモ。素材の続きの番号 (`firstNo` から) を出典として振り、メモと前後の字幕を素材の文にする。
  * 企画のメモだけを使う (他の企画の ID を混ぜても拾わない)
@@ -228,15 +263,7 @@ export async function watchNotesForAssist(
   ids: string[],
   firstNo: number
 ): Promise<{ text: string; sources: WatchAssistSource[] }> {
-  const want = [...new Set(ids.filter((x) => typeof x === "string"))].slice(0, 30);
-  if (!want.length) return { text: "", sources: [] };
-  const rows = (await withSession(user, (tx) =>
-    tx.dossierWatchNote.findMany({
-      where: { dossierId, id: { in: want } },
-      orderBy: [{ assetId: "asc" }, { sec: "asc" }],
-      select: noteSelect,
-    })
-  )) as NoteRow[];
+  const rows = await pickedNotes(user, dossierId, ids);
   if (!rows.length) return { text: "", sources: [] };
   const cache = new Map<string, CaptionSegment[]>();
   const parts = [

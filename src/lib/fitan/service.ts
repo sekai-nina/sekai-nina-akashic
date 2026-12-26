@@ -55,7 +55,7 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
   const writing = tier !== "light";
   const studio = writing ? screen.studio! : null;
   if (studio) {
-    if (!resume && (!studio.lines.length || needsShape(input.text))) studio.rules = await loadShape(studio.template);
+    if (!resume && (!studio.lines.length || needsShape(input.text))) Object.assign(studio, await loadShape(studio));
     studio.nextNo = Math.max(0, ...started.proposals.flatMap((s) => s.items.map((p) => p.n))) + 1;
     studio.previous = latestProposals(started.proposals.filter((s) => isForEditor(s, studio)));
   }
@@ -198,7 +198,9 @@ export function toTurns(history: { role: "user" | "assistant"; text: string }[])
 }
 
 function mergeInto(a: Seen, b: Seen): Seen {
-  for (const key of ["assets", "dossiers", "articles", "words", "moments"] as const) {
+  // 時刻は動画ごとに足し合わせる (前に見せた時刻を消さない)
+  for (const [id, at] of b.moments) a.moments.set(id, new Map([...(a.moments.get(id) ?? []), ...at]));
+  for (const key of ["assets", "dossiers", "articles", "words"] as const) {
     // 見ているものを後ろに置く (残す数を絞るときに、新しいほうが残るように)
     for (const [id, v] of b[key] as Map<string, never>) (a[key] as Map<string, never>).set(id, v);
   }

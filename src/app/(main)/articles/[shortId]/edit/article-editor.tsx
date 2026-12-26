@@ -258,6 +258,9 @@ export function ArticleEditor({
         setTab("edit");
         editorRef.current?.insertAtCursor(text);
       },
+      getBody() {
+        return editorRef.current?.getBody() ?? latest.current.values.body;
+      },
       getSelection() {
         return editorRef.current?.getSelection() ?? { from: 0, to: 0, text: "" };
       },

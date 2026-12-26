@@ -50,6 +50,8 @@ export interface StudioMergeInput {
 
 export interface StudioEditorApi {
   insertAtCursor(text: string): void;
+  /** いまの本文 (続けて入れるときのため、描き直しを待たずに読む) */
+  getBody(): string;
   /** 本文の今の選択範囲 (空なら from === to)。「AI に頼む」が整える部分を取る */
   getSelection(): { from: number; to: number; text: string };
   /** 本文の from〜to を置き換える (「AI に頼む」の案を入れる)。差し込み中は false */
