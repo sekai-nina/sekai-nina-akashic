@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { prismaInternal, withSession, type TransactionClient } from "@/lib/db";
 import { emptySeen, OpError, type Seen } from "@/lib/ops/define";
 import { findOp } from "@/lib/ops";
+import { describeForAi, isUndoExpired, OP_SELECT, toOperationCard } from "./cards";
 import { TIERS, RUN_LEASE_MS, THREAD_KEEP_DAYS, UNDO_DAYS, toAiUser, type FitanUser, type Tier } from "./config";
 import { readBudget, reserveRun } from "./ledger";
 import type { ProposalSet, ProposalState } from "./proposal";
@@ -45,6 +46,7 @@ export type SeenJson = {
   assets?: [string, string, string][];
   dossiers?: [string, string][];
   articles?: [string, string][];
+  words?: [string, string][];
   moments?: [string, [number, string][]][];
   opened?: string[];
   resume?: Resume;
@@ -57,6 +59,7 @@ export function seenToJson(seen: Seen): SeenJson {
     assets: [...seen.assets].slice(-SEEN_KEEP).map(([id, a]) => [id, a.title, a.meta]),
     dossiers: [...seen.dossiers].slice(-SEEN_KEEP).map(([id, d]) => [id, d.title]),
     articles: [...seen.articles].slice(-SEEN_KEEP).map(([id, a]) => [id, a.title]),
+    words: [...seen.words].slice(-SEEN_KEEP).map(([id, w]) => [id, w.title]),
     moments: [...seen.moments].slice(-SEEN_KEEP).map(([id, m]) => [id, [...m]]),
     opened: [...seen.opened].slice(-SEEN_KEEP),
   };
@@ -68,6 +71,7 @@ function mergeSeen(rows: SeenJson[]): Seen {
     for (const [id, title, meta] of j.assets ?? []) seen.assets.set(id, { title, meta });
     for (const [id, title] of j.dossiers ?? []) seen.dossiers.set(id, { title });
     for (const [id, title] of j.articles ?? []) seen.articles.set(id, { title });
+    for (const [id, title] of j.words ?? []) seen.words.set(id, { title });
     for (const [id, m] of j.moments ?? []) seen.moments.set(id, new Map(m));
     for (const id of j.opened ?? []) seen.opened.add(id);
   }
@@ -83,6 +87,8 @@ export interface StartedRun {
   /** この会話で出した案 (古い順) */
   proposals: ProposalSet[];
   resume: Resume | null;
+  /** この会話で出した確認カードの今の状態 (新しい順) */
+  cards: { card: string; state: string }[];
 }
 
 export interface StartInput {
@@ -106,13 +112,14 @@ export async function startRun(user: FitanUser, input: StartInput): Promise<Star
     const threadId = existing
       ? (await tx.fitanThread.update({ where: { id: existing.id }, data: { updatedAt: new Date() }, select: { id: true } })).id
       : (await tx.fitanThread.create({ data: { ownerId: user.id, classification }, select: { id: true } })).id;
-    const [messages, runs, replies] = existing
+    const [messages, runs, replies, operations] = existing
       ? await Promise.all([
           tx.fitanMessage.findMany({ where: { threadId }, orderBy: { createdAt: "desc" }, take: MESSAGES_FOR_AI, select: { role: true, text: true, data: true } }),
           tx.fitanRun.findMany({ where: { threadId }, orderBy: { createdAt: "desc" }, take: 8, select: { id: true, seen: true } }),
           tx.fitanMessage.findMany({ where: { threadId, role: "assistant" }, orderBy: { createdAt: "desc" }, take: MESSAGES_SHOWN, select: { data: true } }),
+          tx.fitanOperation.findMany({ where: { run: { threadId } }, orderBy: { createdAt: "desc" }, take: 5, select: OP_SELECT }),
         ])
-      : [[], [], []];
+      : [[], [], [], []];
     const history = messages.reverse().map((m) => {
       const data = m.data as MessageData;
       return { role: m.role === "assistant" ? ("assistant" as const) : ("user" as const), text: m.text, found: data.found ?? [], choices: data.choices ?? [] };
@@ -138,6 +145,7 @@ export async function startRun(user: FitanUser, input: StartInput): Promise<Star
       history,
       proposals: replies.reverse().flatMap((m) => (m.data as MessageData).proposals ?? []),
       resume,
+      cards: operations.flatMap((o) => describeForAi(o) ?? []),
     };
   });
 }
@@ -222,23 +230,6 @@ export async function saveProposalState(user: FitanUser, input: { runId: string;
 // 表示
 // ------------------------------------------------------------
 
-const OP_SELECT = { id: true, runId: true, summary: true, href: true, status: true, createdAt: true } as const;
-type OpRow = Prisma.FitanOperationGetPayload<{ select: typeof OP_SELECT }>;
-
-const undoLimit = () => new Date(Date.now() - UNDO_DAYS * 86_400_000);
-
-export function toOperationCard(o: OpRow): OperationCard & { runId: string } {
-  return {
-    id: o.id,
-    runId: o.runId,
-    summary: o.summary || "変更の途中で止まりました。画面で確かめてください",
-    href: o.href,
-    status: o.status as OperationCard["status"],
-    undoable: o.status === "done" && o.createdAt > undoLimit(),
-    createdAt: o.createdAt.toISOString(),
-  };
-}
-
 /** 直近の会話 (`threadId` を渡せばその会話)。`fresh` なら空から始める */
 export async function getThreadView(user: FitanUser, threadId: string | null): Promise<ThreadView> {
   return withSession(user, async (tx) => {
@@ -279,10 +270,10 @@ function toRunView(r: { id: string; status: string; steps: Prisma.JsonValue; cre
   };
 }
 
-/** 「記録」。会話をまたいだ、自分の変更の新しい順 */
+/** 「記録」。会話をまたいだ、自分の変更の新しい順。押していない・やめた確認カードは、何も変えていないので出さない */
 export async function listOperations(user: FitanUser): Promise<OperationCard[]> {
   const rows = await withSession(user, (tx) =>
-    tx.fitanOperation.findMany({ where: { ownerId: user.id, status: { not: "failed" } }, orderBy: { createdAt: "desc" }, take: OPERATIONS_SHOWN, select: OP_SELECT }),
+    tx.fitanOperation.findMany({ where: { ownerId: user.id, status: { in: ["done", "undone", "pending", "running", "error"] } }, orderBy: { createdAt: "desc" }, take: OPERATIONS_SHOWN, select: OP_SELECT }),
   );
   return rows.map(toOperationCard);
 }
@@ -300,7 +291,7 @@ export async function undoOperation(user: FitanUser, operationId: string): Promi
     if (!row) throw new OpError("その記録は見つかりません");
     if (row.status === "undone") throw new OpError("もう元に戻してあります");
     if (row.status !== "done") throw new OpError("途中で止まった変更なので、ここからは戻せません");
-    if (row.createdAt <= undoLimit()) throw new OpError(`${UNDO_DAYS} 日を過ぎたので戻せません`);
+    if (isUndoExpired(row.createdAt)) throw new OpError(`${UNDO_DAYS} 日を過ぎたので戻せません`);
     const op = findOp(row.op);
     if (!op || op.risk !== "undoable") throw new OpError("この変更は戻せません");
     if (!op.roles.includes(user.role)) throw new OpError("この変更を戻す権限がありません");
@@ -326,6 +317,8 @@ export async function purgeOldThreads(now: Date = new Date()): Promise<{ threads
   const [, { count }] = await prismaInternal.$transaction([
     prismaInternal.fitanRun.updateMany({ where: { thread: { updatedAt: { lt: before } } }, data: { seen: {}, steps: [] } }),
     prismaInternal.fitanThread.deleteMany({ where: { updatedAt: { lt: before } } }),
+    // 実行しなかった確認カードは変更の記録ではない。頼みの文も入っているので消す
+    prismaInternal.fitanOperation.deleteMany({ where: { createdAt: { lt: before }, status: { in: ["confirm", "canceled", "stale", "error"] } } }),
   ]);
   return { threads: count };
 }

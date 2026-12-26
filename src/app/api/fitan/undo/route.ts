@@ -1,6 +1,6 @@
 import * as z from "zod";
-import { invalidateDossiers } from "@/lib/cache";
 import { deny, requireFitanUser } from "@/lib/fitan/http";
+import { refreshAfter } from "@/lib/fitan/refresh";
 import { undoOperation } from "@/lib/fitan/store";
 import { OpError } from "@/lib/ops/define";
 
@@ -14,7 +14,7 @@ export async function POST(request: Request) {
   if (!body.success) return deny(400, { code: "input", error: "戻す変更が分かりません" });
   try {
     const card = await undoOperation(user, body.data.operationId);
-    invalidateDossiers();
+    refreshAfter([card.op]);
     return Response.json({ card });
   } catch (e) {
     if (e instanceof OpError) return deny(409, { code: "input", error: e.message });

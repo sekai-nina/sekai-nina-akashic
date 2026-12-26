@@ -1,0 +1,91 @@
+import { prisma } from "@/lib/db";
+import { ARTICLE_REVIEW_LABELS } from "@/lib/utils";
+import { GithubApiError } from "@/lib/github/client";
+import {
+  PushChangedError,
+  pushArticlesPublishing,
+  setArticleSiteVisibility,
+  type ArticleActor,
+  type ExpectedPush,
+  type PushArticlesResult,
+} from "./articles";
+import { logAudit } from "./audit";
+
+/**
+ * 記事の push と公開・非公開の切り替え。**画面のボタンと、ふぃたんの確認カードの両方がここを通る**
+ * (検査・記録・失敗の文言を 1 か所にする)。認可 (admin だけ) は呼び出し側で済ませておく。
+ *
+ * `expect` は確認カードで人が見た中身。違っていれば何も送らず PushChangedError を投げる (画面からは渡さない)。
+ */
+export type PushRunState = { ok: true; result: PushArticlesResult } | { ok: false; error: string };
+
+/** 選んだ記事を 1 コミットで送る。`publishIds` の非公開の記事は公開にしてから一緒に送る */
+export async function runPush(actor: ArticleActor, subject: string | null, ids: string[], publishIds: string[], expect?: ExpectedPush): Promise<PushRunState> {
+  const all = [...new Set([...ids, ...publishIds])];
+  // 「AI 書きたて (未確認)」は push させない (#327。画面でも選べない)
+  const unreviewed = await prisma.article.count({ where: { shortId: { in: all }, needsReview: true } });
+  if (unreviewed) {
+    return {
+      ok: false,
+      error: `${ARTICLE_REVIEW_LABELS.needsReview}の記事が含まれています。編集画面で「${ARTICLE_REVIEW_LABELS.markReviewed}」を付けてください`,
+    };
+  }
+  try {
+    const result = await pushArticlesPublishing(subject, all, publishIds, actor, expect);
+    if (result.commit) {
+      await logAudit({
+        actorId: actor.id,
+        action: "article.push",
+        targetType: "github_commit",
+        targetId: result.commit.commitSha,
+        metadata: {
+          url: result.commit.url,
+          pushed: result.pushed,
+          unchanged: result.unchanged,
+          blocked: result.blocked,
+          conflicts: result.conflicts,
+          published: result.published ?? 0,
+          dbError: result.dbError,
+        },
+      });
+    }
+    return { ok: true, result };
+  } catch (e) {
+    if (e instanceof PushChangedError) throw e;
+    if (e instanceof GithubApiError) {
+      const hint =
+        e.status === 422
+          ? " — 読んだ時点からブランチが進んでいます。ページを再読み込みして、衝突が無ければもう一度 push してください"
+          : e.status === 401 || e.status === 403
+            ? " — ARTICLES_GITHUB_TOKEN が無効か、リポジトリへの書き込み権限がありません"
+            : "";
+      return { ok: false, error: `${e.message}${hint}` };
+    }
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** 記事 1 本をサイトに公開する・サイトから隠す。その 1 本だけをすぐ送る */
+export async function runSiteVisibility(actor: ArticleActor, shortId: string, hidden: boolean, expect?: ExpectedPush): Promise<PushRunState> {
+  try {
+    const r = await setArticleSiteVisibility(shortId, hidden, actor, expect);
+    if (!r.ok) {
+      return {
+        ok: false,
+        error:
+          r.reason === "needs_review"
+            ? `${ARTICLE_REVIEW_LABELS.needsReview}の記事は公開できません。編集画面で「${ARTICLE_REVIEW_LABELS.markReviewed}」を付けてから公開してください`
+            : "記事が見つかりません",
+      };
+    }
+    const p = r.push;
+    if (p.conflicts) return { ok: false, error: "GitHub 側と衝突したため push できませんでした（設定は元に戻しました）。push 画面で確認してください" };
+    if (p.blocked) return { ok: false, error: "公開以外の出典があるため push できませんでした（設定は元に戻しました）。push 画面で確認してください" };
+    if (p.dbError) return { ok: false, error: `GitHub には載りましたが、DB の更新に失敗しました: ${p.dbError}` };
+    return { ok: true, result: p };
+  } catch (e) {
+    if (e instanceof PushChangedError) throw e;
+    if (e instanceof GithubApiError) return { ok: false, error: `push に失敗しました（設定は元に戻しました）: ${e.message}` };
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}

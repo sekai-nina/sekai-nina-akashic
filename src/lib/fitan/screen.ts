@@ -20,6 +20,8 @@ export interface Screen {
   seen: Seen;
   /** 作業台の本文があるとき */
   studio?: StudioSession;
+  /** 保存前の本文がある記事 (shortId) */
+  unsavedArticle?: string;
 }
 
 const HIDDEN = "この画面の中身は渡せません";
@@ -56,7 +58,7 @@ export async function readScreen(user: OpUser, viewing: Viewing | null): Promise
     case "studio": {
       const s = await readStudio(user, viewing, seen);
       // 直せない企画なら、本文は渡さずに企画として見せる
-      return s ? { label: s.label, data: s.data, seen, studio: s.session } : readScreen(user, { kind: "dossier", id: viewing.dossierId });
+      return s ? { label: s.label, data: s.data, seen, studio: s.session, unsavedArticle: s.unsavedArticle } : readScreen(user, { kind: "dossier", id: viewing.dossierId });
     }
     case "dossier": {
       const d = await withSession(user, (tx) =>
@@ -68,7 +70,7 @@ export async function readScreen(user: OpUser, viewing: Viewing | null): Promise
     }
     case "article": {
       const a = await withSession(user, (tx) =>
-        tx.article.findUnique({ where: { shortId: viewing.id }, select: { shortId: true, title: true, dossierId: true } }),
+        tx.article.findUnique({ where: { shortId: viewing.id }, select: { shortId: true, title: true, dossierId: true, draft: true } }),
       );
       if (!a) return hidden;
       seen.articles.set(a.shortId, { title: a.title });
@@ -76,7 +78,13 @@ export async function readScreen(user: OpUser, viewing: Viewing | null): Promise
         ? await withSession(user, (tx) => tx.dossier.findFirst({ where: { ...dossierWhere(user), id: a.dossierId! }, select: { id: true, title: true } }))
         : null;
       if (d) seen.dossiers.set(d.id, { title: d.title });
-      return { label: `記事「${a.title}」`, data: { viewingArticle: { shortId: a.shortId, title: a.title, dossier: d } }, seen };
+      return { label: `記事「${a.title}」`, data: { viewingArticle: { shortId: a.shortId, title: a.title, published: !a.draft, dossier: d } }, seen };
+    }
+    case "word": {
+      const e = await withSession(user, (tx) => tx.dictionaryEntry.findUnique({ where: { id: viewing.id }, select: { id: true, headword: true, published: true } }));
+      if (!e) return hidden;
+      seen.words.set(e.id, { title: e.headword });
+      return { label: `辞典の「${e.headword}」`, data: { viewingDictionaryWord: { id: e.id, word: e.headword, onSite: e.published } }, seen };
     }
     case "entity": {
       const e = await getEntityById(viewing.id, user.clearance);

@@ -78,7 +78,7 @@ export function proposeTool(): Anthropic.Tool {
 }
 
 /** 作業台の「見ているもの」。編集できない・機密が上の企画なら null */
-export async function readStudio(user: OpUser, v: StudioViewing, seen: Seen): Promise<{ label: string; data: object; session: StudioSession } | null> {
+export async function readStudio(user: OpUser, v: StudioViewing, seen: Seen): Promise<{ label: string; data: object; session: StudioSession; unsavedArticle?: string } | null> {
   const d = await withSession(user, (tx) =>
     tx.dossier.findFirst({
       where: { ...dossierWhere(user), id: v.dossierId },
@@ -92,7 +92,7 @@ export async function readStudio(user: OpUser, v: StudioViewing, seen: Seen): Pr
   const wanted = [...new Set(v.citations.flatMap((c) => c.assetId ?? []))];
   const [dossier, article, assets, rules] = await Promise.all([
     readDossier.run({ user, seen }, { id: d.id }),
-    v.articleId ? prisma.article.findUnique({ where: { id: v.articleId }, select: { title: true, dossierId: true } }) : null,
+    v.articleId ? prisma.article.findUnique({ where: { id: v.articleId }, select: { shortId: true, title: true, dossierId: true, draft: true, body: true } }) : null,
     wanted.length
       ? withSession(user, (tx) =>
           tx.asset.findMany({ where: { id: { in: wanted }, classification: { in: accessibleClassifications(user.clearance) } }, select: { id: true, title: true, kind: true, canonicalDate: true } }),
@@ -104,19 +104,22 @@ export async function readStudio(user: OpUser, v: StudioViewing, seen: Seen): Pr
   const visible = new Set(assets.map((a) => a.id));
   const citations = new Map(v.citations.map((c) => [c.no, c.assetId && visible.has(c.assetId) ? c.assetId : null]));
   const selected = selectedLines(v);
+  const mine = article?.dossierId === d.id ? article : null;
+  if (mine) seen.articles.set(mine.shortId, { title: mine.title });
   return {
     label: `「${d.title || "無題の企画"}」の企画と本文${selected ? `（選んだ ${selected.from === selected.to ? `${selected.from} 行目` : `${selected.from}〜${selected.to} 行目`}）` : ""}`,
     data: {
       studio: {
         dossier,
         template: template ? ARTICLE_TEMPLATE_LABELS[template] : null,
-        articleTitle: article?.dossierId === d.id ? article.title : null,
+        article: mine ? { shortId: mine.shortId, title: mine.title, published: !mine.draft } : null,
         body: lines.length ? numbered(lines, selected?.from ?? null) : "(まだ空)",
         ...(selected ? { selected } : {}),
         citations: [...citations].map(([no, assetId]) => ({ mark: `^[${no}]`, assetId, title: assetId ? seen.assets.get(assetId)?.title : "(渡せない出典・アセットでない出典)" })),
       },
     },
     session: { dossierId: d.id, articleId: v.articleId, body: v.body, lines, citations, rules, previous: [], nextNo: 1, rejected: 0, rewritten: false, result: null },
+    ...(mine && mine.body.trim() !== v.body.trim() ? { unsavedArticle: mine.shortId } : {}),
   };
 }
 

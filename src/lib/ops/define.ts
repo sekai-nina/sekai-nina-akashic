@@ -4,11 +4,12 @@ import type { TransactionClient } from "@/lib/db";
 import type { Intent } from "@/lib/fitan/intents";
 
 /**
- * ふぃたんに渡す操作の形 (docs/fitan-pane-design.md の 3・6)。
+ * ふぃたんに渡す操作の形 (docs/fitan-pane-design.md の 3・4・6)。
  *
  * - `read` … そのまま答える
- * - `undoable` … 聞かずに実行し、「元に戻す」を出す。`undo` が要る
- * - `confirm` … 戻しにくい・外に出る・お金がかかる。人が確認カードを押す。**段階 1 には 1 つも無い** (実行する側も断る)
+ * - `undoable` … 聞かずに実行し、「元に戻す」を出す。`undo` が要る。20 件を超えるときは確認カードになる (`bulk`)
+ * - `confirm` … 戻しにくい・外に出る。**AI の道具は確認カードを作るところまで。** 実行 (`execute`) を呼ぶのは、
+ *   人がカードのボタンを押したときの `src/lib/fitan/confirm.ts` だけ
  */
 export type Risk = "read" | "undoable" | "confirm";
 
@@ -23,6 +24,8 @@ export interface Seen {
   assets: Map<string, { title: string; meta: string }>;
   dossiers: Map<string, { title: string }>;
   articles: Map<string, { title: string }>;
+  /** 辞典の項目 */
+  words: Map<string, { title: string }>;
   /** 字幕にある時刻のうち、見せたもの。assetId → 秒 → 再生 URL */
   moments: Map<string, Map<number, string>>;
   /** 中身 (本文・字幕) まで開いたもの。**本文の提案の出典にできるのはここにあるものだけ** */
@@ -32,12 +35,27 @@ export interface Seen {
 export interface OpContext {
   user: OpUser;
   seen: Seen;
+  /** 頼んだ人の文 (AI の文ではない)。トークの写しの検査で、人が自分で書いた文を数えないのに使う */
+  request: string;
+  /** 人が確認カードを押した (または、カードの中身を作り直している)。見せたものかどうかは、カードを作るときに確かめてある */
+  confirmed: boolean;
 }
 
 /** AI に渡して直させてよい失敗 (文言は画面にも出しうる) */
 export class OpError extends Error {}
 
+/**
+ * 聞かずに実行してよい範囲を超えた (件数が多い・サイトに出ているもの)。何も変えずに投げると、確認カードになる。
+ * `op` を渡すと、その操作のカードにする (渡さなければ、同じ操作の `bulk`)
+ */
+export class NeedsConfirm extends Error {
+  constructor(readonly op?: ConfirmOp) {
+    super("確認カードが要ります");
+  }
+}
+
 export interface Change {
+  /** 画面に出す文。改行のあとは小さい字の補足 */
   summary: string;
   href: string;
   /** 実際に変わった件数 */
@@ -48,25 +66,64 @@ export interface Change {
 
 export interface WriteContext extends OpContext {
   operationId: string;
+  /** この回で、あと何件まで聞かずに変えてよいか。`count` に出ない分で超えるなら `NeedsConfirm` を投げる */
+  limit: number;
   /** 変える前と後の値を、変更と同じトランザクションで記録する */
   record(tx: TransactionClient, change: Change): Promise<void>;
 }
 
+/** カードの 1 行 (「記事」「今」「一緒に起きること」など) */
+export interface CardRow {
+  label: string;
+  lines: string[];
+  strong?: boolean;
+  /** 目立たせる (トークと同じ文がある、など) */
+  warn?: boolean;
+}
+
+/** 確認カードの中身。**ふぃたんの文は入れない。** すべて Akashic が今の DB から作る */
+export interface CardDraft {
+  title: string;
+  /** 押すボタンの文 */
+  button: string;
+  rows: CardRow[];
+  /** ボタンの下の注意 */
+  note: string;
+  href: string | null;
+  /** 変わったら出し直すもの (画面には出さない)。押されたときに作り直して、`rows` と一緒に比べる */
+  state: object;
+  /** 送る記事 (画面に保存前の本文があれば、そのことを添えるため) */
+  articles?: string[];
+}
+
+/** 実行したあとのカード */
+export interface CardResult {
+  title: string;
+  rows: CardRow[];
+  note?: string;
+  links?: { label: string; href: string }[];
+  /** 続けて出せる確認カード (「サイトから隠す」) */
+  follow?: { label: string; op: string; input: object };
+  href: string | null;
+}
+
 interface OpBase<S extends z.ZodType> {
   name: string;
-  /** AI の道具の名前 */
-  tool: string;
+  /** AI の道具の名前。null は AI に見せない (ほかの操作から切り替わるだけ) */
+  tool: string | null;
   label: string;
   description: string;
   roles: readonly string[];
   input: S;
   /** 途中経過に出す文。何を探しているかまで出す */
   step: string | ((input: z.output<S>) => string);
+  /** 作業台で本文を書く頼みのときは渡さない (道具を増やすと費用が増え、選び違える) */
+  notWhileWriting?: boolean;
 }
 
 export interface ReadOp<S extends z.ZodType = z.ZodType> extends OpBase<S> {
   risk: "read";
-  run(ctx: OpContext, input: z.output<S>): Promise<unknown>;
+  run(ctx: Pick<OpContext, "user" | "seen">, input: z.output<S>): Promise<unknown>;
 }
 
 export interface UndoableOp<S extends z.ZodType = z.ZodType> extends OpBase<S> {
@@ -77,25 +134,47 @@ export interface UndoableOp<S extends z.ZodType = z.ZodType> extends OpBase<S> {
   count(input: z.output<S>): number;
   /** 返すのは AI に見せる結果。何も変わらなければ record を呼ばない */
   run(ctx: WriteContext, input: z.output<S>): Promise<unknown>;
+  /** 件数が多いときの確認カード。押されたら `run` が動く */
+  bulk(ctx: OpContext, input: z.output<S>): Promise<CardDraft>;
   /** 戻す。あとから変わっていたら OpError。`withSession` の中で呼ばれる */
   undo(tx: TransactionClient, user: OpUser, saved: { before: unknown; after: unknown }): Promise<void>;
 }
 
-/** 段階 3 で実装する。型だけ置き、登録されたら実行側とテストが止める */
 export interface ConfirmOp<S extends z.ZodType = z.ZodType> extends OpBase<S> {
   risk: "confirm";
+  intents: readonly Intent[];
+  /** 今の中身からカードを作る (何も変えない)。できない頼みなら OpError */
+  prepare(ctx: OpContext, input: z.output<S>): Promise<CardDraft>;
+  /** 実行する。`draft` は押された時点で作り直した、人が見たのと同じカード。中身が変わっていたら `CardStale` */
+  execute(ctx: OpContext, input: z.output<S>, draft: CardDraft): Promise<CardResult>;
 }
+
+/** 確認したあとで中身が変わっていた。何も実行していない */
+export class CardStale extends Error {}
 
 export type Op = ReadOp | UndoableOp | ConfirmOp;
 
 export function defineOp<S extends z.ZodType>(op: ReadOp<S>): ReadOp;
 export function defineOp<S extends z.ZodType>(op: UndoableOp<S>): UndoableOp;
+export function defineOp<S extends z.ZodType>(op: ConfirmOp<S>): ConfirmOp;
 export function defineOp(op: unknown): unknown {
   return op;
 }
 
 export function emptySeen(): Seen {
-  return { assets: new Map(), dossiers: new Map(), articles: new Map(), moments: new Map(), opened: new Set() };
+  return { assets: new Map(), dossiers: new Map(), articles: new Map(), words: new Map(), moments: new Map(), opened: new Set() };
+}
+
+/** 渡された ID は、この会話でサーバーが見せたものだけ */
+export function assertSeen(ctx: OpContext, kind: "assets" | "articles" | "words", ids: readonly string[]) {
+  if (ctx.confirmed) return;
+  const unknown = ids.filter((id) => !ctx.seen[kind].has(id));
+  if (unknown.length) throw new OpError(`この会話で見ていないものです: ${unknown.slice(0, 5).join(", ")}。先に探すか読んでください`);
 }
 
 export const ID = z.string().min(1).max(64);
+
+/** 題名の並び。多いときは先頭だけ */
+export function titleLines(titles: readonly string[], max = 8): string[] {
+  return titles.length > max ? [...titles.slice(0, max), `ほか ${titles.length - max} 件`] : [...titles];
+}

@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { Loader2, UploadCloud } from "lucide-react";
-import { pushArticlesAction, type PushActionState } from "./actions";
+import { pushArticlesAction } from "./actions";
+import type { PushRunState } from "@/lib/domain/article-push-run";
 import type { PushedArticleItem } from "@/lib/domain/articles";
 import { ARTICLE_REVIEW_LABELS } from "@/lib/utils";
 
@@ -78,7 +79,7 @@ export function PushForm({
 }) {
   const [subject, setSubject] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [state, setState] = useState<PushActionState | null>(null);
+  const [state, setState] = useState<PushRunState | null>(null);
   const [isPending, startTransition] = useTransition();
 
   // ページが作り直されて消えた記事は選択から外す

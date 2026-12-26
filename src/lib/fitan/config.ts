@@ -47,8 +47,12 @@ export const RUN_LEASE_MS = 330_000;
 export const MAX_ACTIVE_PER_USER = 1;
 export const MAX_ACTIVE_TOTAL = 3;
 
-/** 1 回の頼みで変えてよい件数。超える変更は確認カード (段階 3) ができるまで断る */
+/** 1 回の頼みで、聞かずに変えてよい件数。超える変更は確認カードにする */
 export const MAX_CHANGES_PER_RUN = 20;
+/** 1 回の頼みで出す確認カードの数 */
+export const MAX_CARDS_PER_RUN = 3;
+/** 確認カードを押せる時間 */
+export const CARD_TTL_MS = 600_000;
 export const UNDO_DAYS = 7;
 export const THREAD_KEEP_DAYS = 90;
 

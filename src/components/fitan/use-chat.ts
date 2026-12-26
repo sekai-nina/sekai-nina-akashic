@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import type { CardAction } from "./confirm-card";
 import type { ProposalState } from "@/lib/fitan/proposal";
 import type { BudgetView, MessageView, OperationCard, StartError, StreamEvent, ThreadView, Viewing } from "@/lib/fitan/types";
 
@@ -220,6 +221,32 @@ export function useFitanChat() {
     [refreshScreen],
   );
 
+  /** 確認カードのボタン。返ってきたカードで置き換える (続けて出したカードは後ろに足す) */
+  const actOnCard = useCallback(
+    async (operationId: string, action: CardAction): Promise<string | null> => {
+      const put = (card: OperationCard) =>
+        setOperations((o) => {
+          const from = o.find((x) => x.id === operationId);
+          const next = { ...card, runId: from?.runId ?? "" };
+          return o.some((x) => x.id === card.id) ? o.map((x) => (x.id === card.id ? next : x)) : [...o, next];
+        });
+      try {
+        const res = await fetch("/api/fitan/confirm", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ operationId, action }) });
+        if (!res.ok) return (await readError(res)).error;
+        const { card } = (await res.json()) as { card: OperationCard };
+        put(card);
+        if (action === "run") refreshScreen();
+        return null;
+      } catch {
+        // 押したあとで切れた。実行できたかはサーバーしか知らないので、今の状態を聞き直す
+        const v = await fetch(`/api/fitan/thread${threadId ? `?id=${threadId}` : ""}`).then((r) => (r.ok ? (r.json() as Promise<ThreadView>) : null), () => null);
+        if (v) setOperations(v.operations);
+        return v ? "返事が途中で切れました。上のカードが今の状態です" : "つながりませんでした。実行できたかは、開き直して確かめてください";
+      }
+    },
+    [threadId, refreshScreen],
+  );
+
   /** 案を入れた・入れない・戻した。画面はすぐ変え、記録は後から */
   const markProposal = useCallback((runId: string, n: number, state: ProposalState, applied?: string) => {
     setMessages((m) =>
@@ -245,7 +272,7 @@ export function useFitanChat() {
     setNotice(null);
   }, []);
 
-  return { loaded, load, messages, operations, run, failed, budget, notice, ask, stop, undo, startNew, markProposal };
+  return { loaded, load, messages, operations, run, failed, budget, notice, ask, stop, undo, actOnCard, startNew, markProposal };
 }
 
 /** 頼んでからの秒数。動いている間だけ 1 秒ごとに描き直す */

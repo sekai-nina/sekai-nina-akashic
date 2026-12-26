@@ -7,7 +7,7 @@
  * - `op`      … 渡している。値は `OPS` の操作の名前
  * - `read`    … 変えない操作 (読む・見積もる)。渡すなら読む道具として足す
  * - `undo`    … すぐ戻せる変更。まだ渡していない
- * - `confirm` … 戻しにくい・外に出る・お金がかかる。人が押す確認カード (段階 3) ができるまで渡さない
+ * - `confirm` … 戻しにくい・外に出る・お金がかかる。まだ渡していない。渡すなら確認カードにする
  * - `never`   … 渡さない。画面で人がする (権限・機密・「確認済み」・目で見て決める作業)
  * - `machine` … bot・cron・外部のしくみのための API。人の操作ではないので渡さない
  *
@@ -24,8 +24,9 @@ const MACHINE_POST: FileCoverage = { machine: "POST" };
 export const COVERAGE: Record<string, FileCoverage> = {
   // --- 素材 ---
   "lib/actions.ts": {
+    op: { addEntityToAsset: "asset.addTags", removeEntityFromAsset: "asset.removeTags" },
     undo:
-      "createAsset quickCreateAsset updateAssetStatus addAssetRelation removeAssetRelation addEntityToAsset removeEntityFromAsset " +
+      "createAsset quickCreateAsset updateAssetStatus addAssetRelation removeAssetRelation " +
       "addAssetText updateAssetText addSourceRecord addAnnotation updateEntityAliases addEntityAlias removeEntityAlias updateEntityTagGroup " +
       "updateTestimonialCategory updateTestimonialTrait createPlaceAction",
     // updateAsset は機密レベルも変えられる。渡すときは題名・説明・日付だけの操作に分ける
@@ -81,20 +82,21 @@ export const COVERAGE: Record<string, FileCoverage> = {
 
   // --- 記事 ---
   "app/(main)/articles/actions.ts": {
+    op: { setSiteVisibilityAction: "article.hide" },
     undo: "addAssetToArticleAction removeArticleSourceAction ensureArticleDossierAction",
-    confirm: "removeUnreferencedSourcesAction applyArticleSourceAction setSiteVisibilityAction",
+    confirm: "removeUnreferencedSourcesAction applyArticleSourceAction",
   },
   // updateArticleAction は「確認済み」の印と公開の設定も変えられる
   "app/(main)/articles/[shortId]/edit/actions.ts": { read: "previewArticleAction getSourceContentAction getArticlePeekAction", never: "updateArticleAction" },
-  "app/(main)/articles/push/actions.ts": { confirm: "pushArticlesAction" },
+  "app/(main)/articles/push/actions.ts": { op: { pushArticlesAction: "article.push" } },
   "app/(main)/articles/tweets/actions.ts": { confirm: "updateTweetTextAction cancelTweetAction requeueTweetAction" },
 
   // --- サイトに出るもの ---
   "app/(main)/dictionary/actions.ts": {
     read: "searchVideoCaptionsAction previewTermAction",
-    undo: "setCandidateStatusAction adoptCandidateAction toggleExampleAction addManualExampleAction removeExampleAction recountEntryAction addTermAction",
-    // saveEntryAction はサイトに出す・下げるも兼ねる
-    confirm: "saveEntryAction deleteEntryAction",
+    // saveEntryAction はサイトに出す・下げるも兼ねる。ふぃたんでは dictionary.edit (出ていないもの) / editPublished / publish に分けてある
+    op: { addTermAction: "dictionary.add", adoptCandidateAction: "dictionary.add", saveEntryAction: "dictionary.edit", deleteEntryAction: "dictionary.delete" },
+    undo: "setCandidateStatusAction toggleExampleAction addManualExampleAction removeExampleAction recountEntryAction",
   },
   "app/(main)/discoveries/actions.ts": {
     undo: "setFoodCategoryAction renameFoodAction",
@@ -149,8 +151,9 @@ export const COVERAGE: Record<string, FileCoverage> = {
   "app/api/admin/sketch-style-reference/route.ts": { never: "POST" },
   "app/api/auth/register/route.ts": { never: "POST" },
 
-  // --- ふぃたんのペーン自身。「元に戻す」は人だけが押す ---
+  // --- ふぃたんのペーン自身。「元に戻す」と確認カードは人だけが押す ---
   "app/api/fitan/chat/route.ts": { never: "POST" },
+  "app/api/fitan/confirm/route.ts": { never: "POST" },
   "app/api/fitan/proposal/route.ts": { never: "POST" },
   "app/api/fitan/stop/route.ts": { never: "POST" },
   "app/api/fitan/undo/route.ts": { never: "POST" },

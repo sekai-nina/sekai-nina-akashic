@@ -116,16 +116,27 @@ describe("画面の操作と API が、ふぃたんにどう扱わせるか決�
   });
 });
 
-describe("段階 1 で渡している操作", () => {
-  it("戻しにくい操作 (公開・push・削除など) が 1 つも無い", () => {
-    expect(OPS.filter((o) => o.risk === "confirm").map((o) => o.name)).toEqual([]);
-    expect(OPS.map((o) => o.name).filter((n) => /delete|publish|push|visibility/i.test(n))).toEqual([]);
+describe("渡している操作", () => {
+  it("外に出る・戻せない操作 (公開・push・隠す・削除) は、必ず確認カードになる", () => {
+    const outside = OPS.filter((o) => /delete|publish|push|hide|visibility/i.test(o.name) && o.risk !== "read");
+    expect(outside.map((o) => o.name).sort()).toEqual(["article.hide", "article.push", "dictionary.delete", "dictionary.editPublished", "dictionary.publish"]);
+    for (const o of outside) expect(o.risk, o.name).toBe("confirm");
   });
 
-  it("変更には必ず戻し方と、頼みの言葉の条件がある", () => {
+  it("確認カードの操作には、カードの作り方・実行・頼みの言葉の条件がある。記事を外に出すのは admin だけ", () => {
+    for (const o of OPS) {
+      if (o.risk !== "confirm") continue;
+      expect([typeof o.prepare, typeof o.execute], o.name).toEqual(["function", "function"]);
+      expect(o.intents.length, o.name).toBeGreaterThan(0);
+      expect(o.roles, o.name).not.toContain("viewer");
+      if (o.name.startsWith("article.")) expect(o.roles, o.name).toEqual(["admin"]);
+    }
+  });
+
+  it("変更には必ず戻し方と、件数が多いときのカードと、頼みの言葉の条件がある", () => {
     for (const o of OPS) {
       if (o.risk !== "undoable") continue;
-      expect(typeof o.undo, o.name).toBe("function");
+      expect([typeof o.undo, typeof o.bulk], o.name).toEqual(["function", "function"]);
       expect(o.intents.length, o.name).toBeGreaterThan(0);
       expect(o.roles, o.name).not.toContain("viewer");
     }
@@ -133,6 +144,21 @@ describe("段階 1 で渡している操作", () => {
 
   it("名前が重ならない", () => {
     expect(new Set(OPS.map((o) => o.name)).size).toBe(OPS.length);
-    expect(new Set(OPS.map((o) => o.tool)).size).toBe(OPS.length);
+    const tools = OPS.flatMap((o) => o.tool ?? []);
+    expect(new Set(tools).size).toBe(tools.length);
+  });
+});
+
+describe("確認カードを実行できるのは、人が押すボタンの口だけ", () => {
+  const files = walk(SRC).map((path) => [relative(SRC, path), readFileSync(path, "utf8")] as const);
+
+  it("confirm.ts を読み込むのは /api/fitan/confirm だけ", () => {
+    const users = files.filter(([, s]) => /["'](?:@\/lib\/fitan|\.|\.\.\/fitan)\/confirm["']/.test(s)).map(([p]) => p);
+    expect(users).toEqual(["app/api/fitan/confirm/route.ts"]);
+  });
+
+  it("ふぃたんの中で操作の execute を呼ぶのは confirm.ts だけ", () => {
+    const callers = files.filter(([p, s]) => /^lib\/(?:fitan|ops)\//.test(p) && /\.execute\(/.test(s)).map(([p]) => p);
+    expect(callers).toEqual(["lib/fitan/confirm.ts"]);
   });
 });

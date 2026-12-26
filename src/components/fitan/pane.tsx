@@ -11,6 +11,7 @@ import { pageTitleFor } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { fitanActions, useFitan } from "./store";
 import { useElapsed, useFitanChat, type ActiveRun } from "./use-chat";
+import { ConfirmCard, isConfirmCard, type ActOnCard } from "./confirm-card";
 import { Proposals } from "./proposals";
 import { freshStudio, viewingOf } from "./viewing";
 
@@ -44,6 +45,8 @@ export function FitanPane({ role }: { role: string }) {
   const [tall, setTall] = useState(false);
   const [records, setRecords] = useState(false);
   const elapsed = useElapsed(chat.run?.startedAt ?? null);
+  /** 確認カードは長いので、スマホではペーンを広げて全部を見せる (PC では高さは変わらない) */
+  const widen = useCallback(() => setTall(true), []);
 
   useEffect(() => {
     try {
@@ -145,7 +148,7 @@ export function FitanPane({ role }: { role: string }) {
           <HeadButton onClick={() => setOpen(false)}>閉じる</HeadButton>
         </div>
       </header>
-      {records ? <Records undo={chat.undo} /> : <Conversation chat={chat} pathname={pathname} selected={selected} role={role} elapsed={elapsed} />}
+      {records ? <Records undo={chat.undo} /> : <Conversation onCard={widen} chat={chat} pathname={pathname} selected={selected} role={role} elapsed={elapsed} />}
     </aside>
   );
 }
@@ -205,7 +208,7 @@ function WidthHandle({ width, onChange, onDone }: { width: number; onChange: (w:
 
 type Chat = ReturnType<typeof useFitanChat>;
 
-function Conversation({ chat, pathname, selected, role, elapsed }: { chat: Chat; pathname: string; selected: readonly string[]; role: string; elapsed: number }) {
+function Conversation({ chat, pathname, selected, role, elapsed, onCard }: { onCard: () => void; chat: Chat; pathname: string; selected: readonly string[]; role: string; elapsed: number }) {
   const [text, setText] = useState("");
   const [detached, setDetached] = useState<string | null>(null);
   /** カードの「企画に入れる」で選んだ 1 件。画面で見ているものより先に使う */
@@ -227,14 +230,23 @@ function Conversation({ chat, pathname, selected, role, elapsed }: { chat: Chat;
 
   // 新しい文が来たら下へ。上を読み返している間は動かさない
   const nearBottom = useRef(true);
+  const shownCards = useRef(new Set<string>());
   useEffect(() => {
     const el = log.current;
     if (!el || !nearBottom.current) return;
+    // 確認カードが出たら、題 (何をするか) から読めるようにする。押すボタンだけが見えている形にしない
+    const fresh = [...el.querySelectorAll<HTMLElement>("[data-confirm-card]")].filter((c) => !shownCards.current.has(c.dataset.confirmCard!));
+    if (fresh.length) {
+      fresh.forEach((c) => shownCards.current.add(c.dataset.confirmCard!));
+      el.scrollTop += fresh[0].getBoundingClientRect().top - el.getBoundingClientRect().top - 8;
+      onCard();
+      return;
+    }
     // 提案が出たら、返事の頭から読めるようにする
     const reply = !run && el.querySelector("[data-new-proposals]");
     if (reply) el.scrollTop += reply.getBoundingClientRect().top - el.getBoundingClientRect().top - 8;
     else el.scrollTo({ top: el.scrollHeight });
-  }, [messages.length, operations, run]);
+  }, [messages.length, operations, run, onCard]);
 
   // この会話の案。同じ番号は、いちばん新しいものだけが生きている
   const { all, newestRun } = useMemo(() => {
@@ -298,7 +310,7 @@ function Conversation({ chat, pathname, selected, role, elapsed }: { chat: Chat;
               <UserMessage message={m} />
             ) : (
               <div className="space-y-3" data-new-proposals={m.proposals && i === messages.length - 1 ? "" : undefined}>
-                <Operations operations={operations.filter((o) => o.runId === m.runId)} undo={chat.undo} />
+                <Operations operations={operations.filter((o) => o.runId === m.runId)} undo={chat.undo} act={chat.actOnCard} />
                 <Reply
                   message={m}
                   error={m.runId ? chat.failed[m.runId] : undefined}
@@ -325,8 +337,8 @@ function Conversation({ chat, pathname, selected, role, elapsed }: { chat: Chat;
           </Fragment>
         ))}
         {/* 返事を残せずに落ちた回: 済んだ変更だけ出す */}
-        {!run && <Orphans messages={messages} operations={operations} failed={chat.failed} undo={chat.undo} />}
-        {run && <Working run={run} elapsed={elapsed} operations={operations.filter((o) => o.runId === run.runId)} undo={chat.undo} onStop={chat.stop} />}
+        {!run && <Orphans messages={messages} operations={operations} failed={chat.failed} undo={chat.undo} act={chat.actOnCard} />}
+        {run && <Working run={run} elapsed={elapsed} operations={operations.filter((o) => o.runId === run.runId)} undo={chat.undo} act={chat.actOnCard} onStop={chat.stop} />}
         {chat.notice && (
           <p role="alert" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">
             {chat.notice}
@@ -415,7 +427,18 @@ function Ideas({ now, attached, onSend, onFill }: { now: { viewing: { kind: stri
             { label: "これいつの何？", text: "これいつの何？" },
             { label: "これをクリップする", text: "これをクリップして" },
             { label: "これを企画に入れる", text: "これを「」の企画に入れて", fill: true },
+            { label: "これにタグを付ける", text: "これに「」のタグを付けて", fill: true },
           ]
+        : kind === "article"
+          ? [
+              { label: "この記事を公開して push する", text: "この記事を公開して push して" },
+              { label: "この記事の直した分を push する", text: "この記事の直した分を push して" },
+            ]
+        : kind === "word"
+          ? [
+              { label: "意味を書く", text: "この言葉の意味を「」にして", fill: true },
+              { label: "サイトの辞典に出す", text: "この言葉をサイトに出して" },
+            ]
         : kind === "studio"
           ? [
               { label: "この企画の素材で書く", text: "この企画の素材で本文を書いて" },
@@ -431,13 +454,15 @@ function Ideas({ now, attached, onSend, onFill }: { now: { viewing: { kind: stri
           : [
               { label: "動画で話していた場面を探す", text: "動画で「」の話をしている場面を探して", fill: true },
               { label: "企画を探す", text: "「」の企画を探して", fill: true },
+              { label: "辞典に言葉を足す", text: "「」を辞典に入れて", fill: true },
+              { label: "送っていない記事を push する", text: "まだ送っていない記事を push して" },
             ];
   return (
     <div className="space-y-2 pt-2">
       <p className="text-slate-600">
         {kind === "studio"
           ? "素材を調べて、本文への提案を出します。入れるかは 1 つずつ選べます。保存はしません。"
-          : "探す・企画に入れる・クリップするを頼めます。変えたことは「元に戻す」で戻せます。"}
+          : "探す・企画に入れる・クリップ・タグ・辞典・記事の公開と push を頼めます。変えたことは「元に戻す」で戻せます。サイトに出ることは、先に確認が出ます。"}
       </p>
       <div className="flex flex-col items-start gap-2">
         {ideas.map((i) => (
@@ -513,20 +538,28 @@ function Reply({ message, error, last, onChoice, onAdd, onResume }: { message: M
   );
 }
 
-function Operations({ operations, undo }: { operations: OperationCard[]; undo: Chat["undo"] }) {
-  return operations.map((o) => <OperationRow key={o.id} operation={o} undo={undo} />);
+function Operations({ operations, undo, act }: { operations: OperationCard[]; undo: Chat["undo"]; act: ActOnCard }) {
+  return operations.map((o) => (isConfirmCard(o) ? <ConfirmCard key={o.id} operation={o} act={act} /> : <OperationRow key={o.id} operation={o} undo={undo} />));
 }
 
 function OperationRow({ operation: o, undo }: { operation: OperationCard; undo: Chat["undo"] }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const undone = o.status === "undone";
+  const [summary, ...lines] = o.summary.split("\n");
+  // 確認カードから実行したものは、どの記事・言葉かまで出す (「公開しました」だけにしない)
+  const detail = [...lines, ...(o.result?.rows ?? []).map((r) => `${r.label ? `${r.label}: ` : ""}${r.lines.join(" ")}`)];
   return (
     <div className={cn("rounded-lg border px-3 py-2", o.status === "done" ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-slate-50")}>
       <div className="flex items-center gap-2">
         {undone ? <Undo2 size={14} className="shrink-0 text-slate-500" /> : <Check size={14} className={cn("shrink-0", o.status === "done" ? "text-emerald-700" : "text-slate-400")} />}
         <div className="min-w-0 flex-1 break-words">
-          <p className={cn(undone && "text-slate-500 line-through")}>{o.summary}</p>
+          <p className={cn(undone && "text-slate-500 line-through")}>{summary}</p>
+          {!undone && [...detail, ...(o.message ? [o.message] : [])].map((d) => (
+            <p key={d} className="text-xs text-slate-600">
+              {d}
+            </p>
+          ))}
           {undone ? (
             <p className="text-xs text-slate-600">元に戻しました</p>
           ) : (
@@ -561,22 +594,22 @@ function OperationRow({ operation: o, undo }: { operation: OperationCard; undo: 
   );
 }
 
-function Orphans({ messages, operations, failed, undo }: { messages: MessageView[]; operations: (OperationCard & { runId: string })[]; failed: Record<string, string>; undo: Chat["undo"] }) {
+function Orphans({ messages, operations, failed, undo, act }: { messages: MessageView[]; operations: (OperationCard & { runId: string })[]; failed: Record<string, string>; undo: Chat["undo"]; act: ActOnCard }) {
   const answered = new Set(messages.filter((m) => m.role === "assistant").map((m) => m.runId));
   const asked = messages.findLast((m) => m.role === "user");
   if (!asked?.runId || answered.has(asked.runId) || !failed[asked.runId]) return null;
   return (
     <>
-      <Operations operations={operations.filter((o) => o.runId === asked.runId)} undo={undo} />
+      <Operations operations={operations.filter((o) => o.runId === asked.runId)} undo={undo} act={act} />
       <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">{failed[asked.runId]}</p>
     </>
   );
 }
 
-function Working({ run, elapsed, operations, undo, onStop }: { run: ActiveRun; elapsed: number; operations: OperationCard[]; undo: Chat["undo"]; onStop: () => void }) {
+function Working({ run, elapsed, operations, undo, act, onStop }: { run: ActiveRun; elapsed: number; operations: OperationCard[]; undo: Chat["undo"]; act: ActOnCard; onStop: () => void }) {
   return (
     <div className="space-y-2">
-      <Operations operations={operations} undo={undo} />
+      <Operations operations={operations} undo={undo} act={act} />
       {run.text && <p className="whitespace-pre-wrap break-words">{run.text}</p>}
       <div className="flex items-center gap-2 text-xs text-slate-600">
         <span aria-hidden className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-indigo-500" />
@@ -624,7 +657,7 @@ function Records({ undo }: { undo: Chat["undo"] }) {
   };
   return (
     <div className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-3 py-3 text-sm">
-      <p className="text-xs text-slate-600">ふぃたんがした変更です。7 日以内なら戻せます。</p>
+      <p className="text-xs text-slate-600">ふぃたんに頼んでした変更です。「元に戻す」があるものは、7 日以内なら戻せます。</p>
       {error && <p className="text-red-700">記録を読めませんでした</p>}
       {rows === null && !error && <p className="text-slate-500">読んでいます</p>}
       {rows?.length === 0 && <p className="text-slate-500">まだありません</p>}

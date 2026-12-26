@@ -1,5 +1,8 @@
+import { hideArticleOp, listPushOp, pushArticlesOp } from "./article";
 import type { Op } from "./define";
+import { addWordOp, deleteWordOp, editPublishedWordOp, editWordOp, publishWordOp, searchWords } from "./dictionary";
 import { listDossiers, readArticle, readAsset, readCaptions, readDossier, searchAssets, searchCaptions } from "./read";
+import { addTagsOp, removeTagsOp } from "./tags";
 import { addAssetsOp, createClipOp, createDossierOp, removeAssetsOp } from "./write";
 
 /**
@@ -18,6 +21,17 @@ export const OPS: readonly Op[] = [
   addAssetsOp,
   removeAssetsOp,
   createClipOp,
+  addTagsOp,
+  removeTagsOp,
+  searchWords,
+  addWordOp,
+  editWordOp,
+  editPublishedWordOp,
+  publishWordOp,
+  deleteWordOp,
+  listPushOp,
+  pushArticlesOp,
+  hideArticleOp,
 ];
 
 export function findOp(name: string): Op | undefined {
