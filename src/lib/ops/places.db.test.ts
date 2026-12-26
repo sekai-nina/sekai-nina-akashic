@@ -548,6 +548,15 @@ describe.skipIf(!ADMIN_URL)("聖地 (ローカル DB)", () => {
       expect([items[0].text.match(/^## 場所$/gm), items[0].text.match(/^```cardlink$/gm)].map((x) => x?.length)).toEqual([1, 2]);
     });
 
+    it("元に戻したことを次の頼みで伝え、もう一度登録できる", async () => {
+      const r = await askWith("新江ノ島水族館を聖地に登録して", [find("新江ノ島水族館"), register(), say("登録しました")], { viewing: desk("") });
+      await store.undoOperation(OWNER, r.cards[0].id);
+      const again = await askWith("もう一度、新江ノ島水族館を聖地に登録して", [find("新江ノ島水族館"), register(), say("登録しました")], { viewing: desk(""), threadId: r.threadId });
+      expect(again.turn).toMatch(/<recent_cards>.*「新江ノ島水族館」を聖地に登録しました.*無かったことになっている/);
+      expect(again.errors).toEqual([false, false]);
+      expect(await candidates()).toHaveLength(1);
+    });
+
     it("「企画には入れないで」なら、登録だけにする", async () => {
       await askWith("企画には入れないで、新江ノ島水族館を聖地に登録して", [find("新江ノ島水族館"), register(), say("x")], { viewing: desk("") });
       expect([(await places()).length, await candidates()]).toEqual([1, []]);

@@ -138,10 +138,10 @@ export function describeForAi(o: OpRow): { card: string; state: string } | null 
     expired: "時間切れ。実行していない",
     error: "実行できなかったか、途中で止まった",
     pending: null,
-    undone: null,
+    undone: "人が「元に戻す」を押した。今は無かったことになっている",
     failed: null,
   }[c.status];
-  return state ? { card: c.summary, state } : null;
+  return state ? { card: c.summary.split("\n")[0], state } : null;
 }
 
 export function assertRole(op: CardOp, user: { role: string }) {
