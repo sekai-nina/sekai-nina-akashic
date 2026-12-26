@@ -8,6 +8,7 @@ import { parseDateOnly, toDateOnlyString } from "@/lib/domain/coverage";
 import { searchVideoCaptions } from "@/lib/domain/dictionary";
 import { NOT_CLIP_POOL } from "@/lib/domain/dossiers";
 import { getFaceSummary } from "@/lib/domain/faces";
+import { NINA_ENTITY_ID } from "@/lib/nina";
 import { resolveEntityNames } from "@/lib/mcp/entity-resolution";
 import { search, SearchTooBroadError } from "@/lib/search";
 import { ASSET_KIND_LABELS, jstDayEndExclusive, jstDayStart, normalizeText, stripImagePlaceholders, toJstDateOnly } from "@/lib/utils";
@@ -17,6 +18,8 @@ import { defineOp, ID, OpError, type OpUser, type Seen } from "./define";
 
 const ALL_ROLES = ["admin", "member", "viewer"] as const;
 const SEARCH_LIMIT = 12;
+/** 全員の結果が 1 ページに収まらないとき、いっしょに返す坂井新奈の分 */
+const NINA_LIMIT = 8;
 /** 画面の検索より短く切る。1 回の頼みで何度も探すので、広い語で DB を長く占めない */
 const SEARCH_TIMEOUT_MS = 2_500;
 /** 期間の無い検索が時間切れになったとき、サーバーで絞る幅 (日) */
@@ -109,7 +112,8 @@ export const searchAssets = defineOp({
   description:
     "Akashic の素材 (写真・動画・ブログ・トークなど) を全文検索する。題名・本文・OCR・文字起こしが対象。" +
     "q は空白で分割されない 1 つの語。似た言い方をまとめて探すときは「猫/ネコ/ねこ」のように / でつなぐ。文ではなく短い語で探す。" +
-    "「いちばん新しいブログの写真」のように種類だけで探すなら、q は「坂井新奈ブログ」「坂井新奈トーク」とし kinds で絞る (ほかの人の分も入っているので、だれのと言われなければ坂井新奈の分を探す。だれでもよければ「ブログ」)。期間を付けなければ最近の分だけを新しい順に返す (searched に出る)。もっと前が要るときは dateFrom・dateTo を付ける。語で探した結果は、題名に一致したものが先、その中で新しい順。",
+    "「いちばん新しいブログの写真」のように種類だけで探すなら、q は「坂井新奈ブログ」「坂井新奈トーク」とし kinds で絞る (ほかの人の分も入っているので、だれのと言われなければ坂井新奈の分を探す。だれでもよければ「ブログ」)。期間を付けなければ最近の分だけを新しい順に返す (searched に出る)。もっと前が要るときは dateFrom・dateTo を付ける。語で探した結果は、題名に一致したものが先、その中で新しい順。" +
+    "people を付けない検索が 1 ページに収まらないときは、坂井新奈の分を nina に分けて返す (items は全員の分の先頭だけなので、坂井新奈のものがあるかは nina で見る)。",
   input: z.object({
     q: z.string().max(200).default("").describe("探す語。絞り込みだけなら空でよい"),
     kinds: z.array(z.enum(["image", "video", "audio", "text", "document", "other"])).max(6).optional(),
@@ -159,16 +163,16 @@ export const searchAssets = defineOp({
       };
     }
 
-    const find = (from: string | undefined, timeout: number) =>
+    const find = (from: string | undefined, timeout: number, nina = false) =>
       search(
         {
           q: i.q,
           kinds: i.kinds,
-          entityIds,
+          entityIds: nina ? [NINA_ENTITY_ID] : entityIds,
           dateFrom: from ? (parseDateOnly(from) ?? undefined) : undefined,
           dateTo: i.dateTo ? (parseDateOnly(i.dateTo) ?? undefined) : undefined,
-          page: i.page,
-          perPage: SEARCH_LIMIT,
+          page: nina ? 1 : i.page,
+          perPage: nina ? NINA_LIMIT : SEARCH_LIMIT,
         },
         user.clearance,
         { statementTimeoutMs: timeout },
@@ -183,21 +187,35 @@ export const searchAssets = defineOp({
       from = daysAgo(RETRY_DAYS);
       result = await find(from, SEARCH_TIMEOUT_MS).catch(tooBroad);
     }
-    for (const a of result.items) noteAsset(seen, { id: a.assetId, title: a.assetTitle, kind: a.assetKind, canonicalDate: a.canonicalDate });
+    // 全員の分は新しい順の先頭しか見えず、「餃子」なら 182 件の先頭 12 件に坂井新奈のものが 1 件も無い。
+    // AI がそれを見て「無い」と答えないよう、溢れたときは坂井新奈の分をここで探して渡す (AI に探し直させると 1 往復よけいにかかる)
+    const crowded = i.q.trim() !== "" && !entityIds && i.page === 1 && result.total > result.items.length;
+    const nina = crowded
+      ? await find(from, SEARCH_TIMEOUT_MS, true).catch((e: unknown) => {
+          if (e instanceof SearchTooBroadError) return null;
+          throw e;
+        })
+      : undefined;
+    for (const a of [...result.items, ...(nina?.items ?? [])]) noteAsset(seen, { id: a.assetId, title: a.assetTitle, kind: a.assetKind, canonicalDate: a.canonicalDate });
+    /** 坂井新奈の分があるとき、全員の分は短くする (結果の長さと費用を増やさない) */
+    const row = (a: (typeof result.items)[number], short = false) => ({
+      id: a.assetId,
+      kind: a.assetKind,
+      title: a.assetTitle,
+      date: toDateOnlyString(a.canonicalDate),
+      text: a.snippets.map((s) => clip(s, short ? 60 : 160)).slice(0, short ? 1 : 2),
+      ...(a.bodyPreview && !short ? { preview: clip(a.bodyPreview, 160) } : {}),
+      people: a.personNames.slice(0, 6),
+      tags: a.tagNames.slice(0, 6),
+    });
     return {
+      // 結果は長さで切られるので、坂井新奈の分を先に置く
+      ...(nina === undefined ? {} : nina ? { nina: { total: nina.total, items: nina.items.map((a) => row(a)) } } : { nina: "探しきれなかった。people に坂井新奈を入れ、期間を絞って探し直す" }),
       total: result.total,
       ...(undated && from ? searched(from) : {}),
       page: i.page,
-      items: result.items.map((a) => ({
-        id: a.assetId,
-        kind: a.assetKind,
-        title: a.assetTitle,
-        date: toDateOnlyString(a.canonicalDate),
-        text: a.snippets.map((s) => clip(s, 160)).slice(0, 2),
-        ...(a.bodyPreview ? { preview: clip(a.bodyPreview, 160) } : {}),
-        people: a.personNames.slice(0, 6),
-        tags: a.tagNames.slice(0, 6),
-      })),
+      // 坂井新奈の分に出したものは繰り返さない
+      items: result.items.filter((a) => !nina?.items.some((n) => n.assetId === a.assetId)).map((a) => row(a, !!nina?.total)),
     };
   },
 });

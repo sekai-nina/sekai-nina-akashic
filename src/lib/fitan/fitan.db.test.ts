@@ -474,6 +474,36 @@ describe.skipIf(!ADMIN_URL)("ふぃたんのペーン (ローカル DB)", () => 
     expect(await ids({ q: "トーク" })).toEqual(["k1"]); // 直近に無ければ 1 年に広げる
   });
 
+  it("全員の結果が 1 ページに収まらない検索は、坂井新奈の分を別に返す。上の機密は出さない", async () => {
+    await db.$executeRaw`DROP OPERATOR IF EXISTS &@ (text, text)`;
+    await db.$executeRaw`CREATE OR REPLACE FUNCTION has_word(text, text) RETURNS boolean LANGUAGE sql IMMUTABLE AS $$ SELECT position($2 in $1) > 0 $$`;
+    await db.$executeRaw`CREATE OPERATOR &@ (LEFTARG = text, RIGHTARG = text, FUNCTION = has_word)`;
+    const { searchAssets } = await import("@/lib/ops/read");
+    const { emptySeen } = await import("@/lib/ops/define");
+    const { NINA_ENTITY_ID } = await import("@/lib/nina");
+    await db.entity.upsert({ where: { id: NINA_ENTITY_ID }, create: { id: NINA_ENTITY_ID, type: "person", canonicalName: "坂井新奈", normalizedName: "坂井新奈" }, update: {} });
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
+    await db.asset.createMany({
+      data: [
+        ...Array.from({ length: 13 }, (_, i) => ({ id: `g${i}`, title: `見本の人 餃子 ${i}`, canonicalDate: ago(i + 1) })),
+        { id: "n1", title: "本人 餃子", canonicalDate: ago(300) },
+        { id: "n2", title: "本人 餃子 (上の機密)", canonicalDate: ago(301), classification: "confidential" as const },
+        { id: "p1", title: "見本の人 パフェ", canonicalDate: ago(2) },
+      ].map((a) => ({ kind: "text" as const, classification: "internal" as const, ...a })),
+    });
+    await db.assetEntity.createMany({ data: ["n1", "n2"].map((assetId) => ({ assetId, entityId: NINA_ENTITY_ID, roleLabel: "author" })) });
+
+    const ctx = { user: { ...MEMBER, clearance: "internal" as const }, seen: emptySeen() };
+    const run = async (i: object) => (await searchAssets.run(ctx, searchAssets.input.parse(i))) as { total: number; nina?: { total: number; items: { id: string }[] }; items: { id: string }[] };
+    const many = await run({ q: "餃子" });
+    expect(many.total).toBe(14);
+    expect(many.items.map((x) => x.id)).not.toContain("n1"); // 全員の分の先頭だけを見ると「無い」ように見える
+    expect(many.nina).toMatchObject({ total: 1, items: [{ id: "n1" }] });
+    expect(ctx.seen.assets.has("n1")).toBe(true); // 返事のカードに出せる
+    expect((await run({ q: "パフェ" })).nina).toBeUndefined(); // 全部見えているので、探し直さない
+    expect((await run({ q: "餃子", page: 2 })).nina).toBeUndefined();
+  });
+
   it("期間の絞り込みは、日付の無い素材を登録日で見る (JST の日の境目)", async () => {
     const at = (s: string) => new Date(s);
     await db.asset.createMany({

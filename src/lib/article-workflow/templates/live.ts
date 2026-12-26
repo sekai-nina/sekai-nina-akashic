@@ -120,6 +120,15 @@ function cell(text: string): string {
   return text.replace(/\r?\n/g, " ").replace(/\|/g, "／").trim();
 }
 
+/** 公演の表に出す列。中身の無い列は出さない */
+export function performanceColumns(performances: LivePerformanceInput[]) {
+  const hasSongs = performances.some((p) => p.songs.length > 0);
+  const hasCenter = performances.some((p) => p.centerSongs.length > 0);
+  const hasNote = performances.some((p) => p.note.trim().length > 0);
+  const headers = ["日付", "会場", ...(hasSongs ? ["追加曲"] : []), ...(hasCenter ? ["センター曲"] : []), ...(hasNote ? ["備考"] : [])];
+  return { hasSongs, hasCenter, hasNote, headers };
+}
+
 /**
  * 公演の表 (マーカーの内側)。空の列 (追加曲 / センター曲 / 備考) は出さない。
  * 公演が無ければ 1 行の注記だけ
@@ -130,10 +139,7 @@ export function renderPerformancesBlock(input: {
 }): string[] {
   const { performances, commonSongs } = input;
   if (performances.length === 0) return ["（公演は未設定）"];
-  const hasSongs = performances.some((p) => p.songs.length > 0);
-  const hasCenter = performances.some((p) => p.centerSongs.length > 0);
-  const hasNote = performances.some((p) => p.note.trim().length > 0);
-  const headers = ["日付", "会場", ...(hasSongs ? ["追加曲"] : []), ...(hasCenter ? ["センター曲"] : []), ...(hasNote ? ["備考"] : [])];
+  const { hasSongs, hasCenter, hasNote, headers } = performanceColumns(performances);
   const lines = [`| ${headers.join(" | ")} |`, `| ${headers.map(() => "---").join(" | ")} |`];
   for (const p of performances) {
     const date = p.label.trim() ? `${slashDate(p.date)} ${cell(p.label)}` : slashDate(p.date);
@@ -164,6 +170,14 @@ export function livePerformancesBlock(input: {
   };
 }
 
+/** 冒頭の文。作業台の「記事の形の案内」も同じものを見せる */
+export function liveLead(input: { name: string; performances: { date: string }[] }): string {
+  const range = performanceRange(input.performances);
+  return range
+    ? `${jpDateRange(range.first, range.last)}、${input.name}が開催された。坂井新奈は${input.performances.length}公演に参加した。`
+    : `${input.name}が開催された。`;
+}
+
 /** 記事の本文と出典を組み立てる */
 export function renderLiveArticle(input: LiveRenderInput): RenderedLiveArticle {
   const title = input.name;
@@ -183,13 +197,7 @@ export function renderLiveArticle(input: LiveRenderInput): RenderedLiveArticle {
   }
 
   // 2. イントロ
-  const count = input.performances.length;
-  body.push(
-    range
-      ? `${jpDateRange(range.first, range.last)}、${input.name}が開催された。坂井新奈は${count}公演に参加した。`
-      : `${input.name}が開催された。`,
-    ""
-  );
+  body.push(liveLead(input), "");
 
   // 3. 公演 (毎回作り直す区間)
   body.push(LIVE_PERFORMANCES_HEADING, "");

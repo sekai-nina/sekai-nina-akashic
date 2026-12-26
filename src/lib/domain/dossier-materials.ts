@@ -451,6 +451,35 @@ export async function resolveTiktoks(urls: string[]): Promise<string[]> {
 }
 
 /**
+ * X レポ収集の採用 (keep) の URL。`RepoTweet` は自前の機密を持たず収集の機密に従うので、
+ * 収集が本文に載せてよい上限を超えていれば空
+ */
+export async function loadKeptReports(tx: TransactionClient, repoCollectionId: string | null): Promise<string[]> {
+  if (!repoCollectionId) return [];
+  const collection = await tx.repoCollection.findUnique({ where: { id: repoCollectionId }, select: { classification: true } });
+  if (collection && !PUBLISHABLE.has(collection.classification)) return [];
+  const keeps = await tx.repoTweet.findMany({
+    where: { collectionId: repoCollectionId, status: "keep" },
+    orderBy: [{ tweetedAt: "asc" }, { id: "asc" }],
+    select: { url: true },
+  });
+  return keeps.map((t) => t.url);
+}
+
+/** 企画に入れた X の URL を先に、採用したレポを後ろに。同じポストは 1 つ (企画の中の重複はそのまま) */
+export function mergeReports(fromDossier: string[], keeps: string[]): string[] {
+  const reports = [...fromDossier];
+  const seen = new Set(reports.map(normalizeTweetUrl));
+  for (const url of keeps) {
+    const n = normalizeTweetUrl(url);
+    if (seen.has(n)) continue;
+    seen.add(n);
+    reports.push(url);
+  }
+  return reports;
+}
+
+/**
  * 器 (MeetGreet / Live) の素材をまとめて用意する: ドシエ (機密の入口チェック込み)・X レポ収集の keep・
  * TikTok の解決。レポはドシエの `external_link` を先に、keep を後ろに足す (既存記事の並びを壊さず、
  * 判定済みのぶんだけ増える形)。`RepoTweet` は自前の機密を持たず収集の機密に従うので、収集が上限を
@@ -475,33 +504,15 @@ export async function loadContainerMaterials(
     if (!PUBLISHABLE.has(dossier.classification)) {
       throw inputError(`企画が ${dossier.classification} なので記事にできません (サムネや外部リンクが公開リポジトリに載るため)`);
     }
-    const collection = input.repoCollectionId
-      ? await tx.repoCollection.findUnique({ where: { id: input.repoCollectionId }, select: { classification: true } })
-      : null;
-    const keeps =
-      input.includeKeeps && input.repoCollectionId
-        ? await tx.repoTweet.findMany({
-            where: { collectionId: input.repoCollectionId, status: "keep" },
-            orderBy: [{ tweetedAt: "asc" }, { id: "asc" }],
-            select: { url: true },
-          })
-        : [];
-    return { dossier, keeps, collection };
+    const keeps = input.includeKeeps ? await loadKeptReports(tx, input.repoCollectionId) : [];
+    return { dossier, keeps };
   });
 
   const materials = shapeDossierMaterials(data.dossier);
   // TikTok は埋め込みに video ID が要るので、短縮 URL をここで解決しておく
   const tiktoks = await resolveTiktoks(materials.tiktoks);
 
-  const reports = [...materials.reports];
-  const keepsPublishable = !data.collection || PUBLISHABLE.has(data.collection.classification);
-  const seen = new Set(reports.map(normalizeTweetUrl));
-  for (const t of keepsPublishable ? data.keeps : []) {
-    const n = normalizeTweetUrl(t.url);
-    if (seen.has(n)) continue;
-    seen.add(n);
-    reports.push(t.url);
-  }
+  const reports = mergeReports(materials.reports, data.keeps);
 
   return {
     dossier: { id: data.dossier.id, updatedAt: data.dossier.updatedAt.toISOString(), itemCount: data.dossier.itemCount },
