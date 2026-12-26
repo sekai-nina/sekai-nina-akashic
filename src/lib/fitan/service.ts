@@ -27,6 +27,8 @@ export interface AskInput {
   resumeRunId?: string | null;
   /** 本文を書くモデルを、比べるために軽いほうにする */
   lightModel?: boolean;
+  /** 時間切れの続け方を本番で確かめるときだけ、締め切りを早める (延ばせない)。確かめたら消す */
+  deadlineMs?: number;
 }
 
 /**
@@ -100,6 +102,7 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
           onOperation: (card) => emit({ t: "op", card }),
         },
         callModel: deps.callModel ?? callClaude,
+        deadlineMs: input.deadlineMs,
         isStopRequested: () => isStopRequested(user, runId),
         onText: (delta) => emit({ t: "text", delta }),
         onClear: () => emit({ t: "clear" }),
