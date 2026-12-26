@@ -83,11 +83,19 @@ describe("AI の案の検査", () => {
   });
 });
 
+it("テンプレートの決まり文句には「要確認」を付けない。事実の文には付ける", () => {
+  const text = (t: string) => ok({ after: 1, text: t }).text;
+  for (const t of ["坂井新奈は餃子を食べた^[asset:blog]。本記事では坂井新奈のブログでの言及をもとにまとめる。", "坂井新奈が好きなお寿司のネタについてまとめる。", "坂井新奈ブログでの名言を紹介する。", "二人は映画を観た^[asset:blog]。本記事では金村美玖と坂井新奈それぞれのブログ、およびTalkでの言及をもとにまとめる。"]) expect(text(t), t).not.toContain("要確認");
+  for (const t of ["坂井新奈は餃子が好き。ブログでの言及をもとにまとめる。", "坂井新奈は毎年、母に花を紹介する。", "坂井新奈は2025年5月に餃子を食べ、泣いたことについてまとめる。", "坂井新奈は餃子を食べ、ブログをもとにまとめる。"]) expect(text(t), t).toContain("要確認");
+  const same = "坂井新奈は餃子が好き。ブログでの言及をもとにまとめる。";
+  expect(ok({ from: 1, to: 2, text: `${same}\n赤い^[asset:blog]` }, ctx({ lines: [same, "赤い"] })).text, "元からそのままの行").not.toContain("要確認");
+});
+
 describe("本文に入れる場所", () => {
   const apply = (body: string, p: Proposal, all: Proposal[] = [p]) => {
     const s = placeProposal(body, p, p.text, all)!;
     p.state = "inserted";
-    p.applied = p.text;
+    p.applied = p.kind === "replace" ? s.text : p.text;
     return body.slice(0, s.from) + s.text + body.slice(s.to);
   };
   const back = (body: string, p: Proposal) => {
@@ -139,6 +147,32 @@ describe("本文に入れる場所", () => {
     const p = proposal(1, ok({ from: 4, text: "- 大きさは M^[asset:blog]" }));
     const body = apply(BODY, p).replace("大きさ", "おおきさ");
     expect(unplaceProposal(body, p)).toBeNull();
+  });
+  it("メモの行が見出し・段落・引用に変わるときは、隣の行と空行で分ける", () => {
+    const memo = ctx({ lines: ["帽子をもらった", "赤い", "大事にするって"] });
+    const ps = [
+      proposal(1, ok({ from: 1, text: "坂井新奈は帽子をもらった^[asset:blog]。" }, memo)),
+      proposal(2, ok({ from: 2, text: "## 色\n\n- 赤い帽子^[asset:blog]" }, memo)),
+      proposal(3, ok({ from: 3, text: "- 大事にすると述べた^[asset:blog]" }, memo)),
+    ];
+    let body = "帽子をもらった\n赤い\n大事にするって";
+    for (const p of ps) body = apply(body, p, ps);
+    expect(body).toBe("坂井新奈は帽子をもらった^[1]。\n\n## 色\n\n- 赤い帽子^[1]\n- 大事にすると述べた^[1]");
+    for (const i of [1, 0, 2]) body = back(body, ps[i]);
+    expect(body, "足した空行も戻る").toBe("帽子をもらった\n赤い\n大事にするって");
+    const said = ctx({ lines: ["え？", "笑った"] });
+    const q = [proposal(1, ok({ from: 1, text: "> え？^[asset:blog]" }, said)), proposal(2, ok({ from: 2, text: "友達は笑った^[asset:blog]。" }, said))];
+    expect(q.reduce((b, p) => apply(b, p, q), "え？\n笑った")).toBe("> え？^[1]\n\n友達は笑った^[1]。");
+  });
+  it("上に案が入ったあと、同じ行が 2 つあれば入れない。出典を足すだけなら空行を入れない", () => {
+    const memo = ctx({ lines: ["帽子", "かわいい", "かわいい"] });
+    const a = proposal(1, ok({ from: 1, text: "## 帽子" }, memo));
+    const c = proposal(3, ok({ from: 3, text: "- 最後^[asset:blog]" }, memo));
+    expect(placeProposal("帽子\nかわいい\nかわいい", c, c.text, [a, c])).not.toBeNull();
+    const body = apply("帽子\nかわいい\nかわいい", a, [a, c]);
+    expect(placeProposal(body, c, c.text, [a, c])).toBeNull();
+    const cite = proposal(1, ok({ from: 1, text: "帽子をもらった。^[asset:blog]" }, ctx({ lines: ["帽子をもらった。", "赤い。"] })));
+    expect(apply("帽子をもらった。\n赤い。", cite)).toBe("帽子をもらった。^[1]\n赤い。");
   });
   it("カーソルの行の後に入れる", () => {
     const at = (body: string, pos: number) => {

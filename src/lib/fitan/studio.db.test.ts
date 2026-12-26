@@ -151,6 +151,24 @@ describe.skipIf(!ADMIN_URL)("作業台の提案 (ローカル DB)", () => {
     expect([await db.dossierItem.count(), await db.dossier.count(), await db.fitanOperation.count()]).toEqual([2, 3, 0]);
   });
 
+  it.each(["item", "outing", "attribute", "quote_situational", "quote_blog", "meetgreet", "live"] as const)("%s: メモや形が本文にあっても書き方を渡し、言葉だけの直しでは渡さない", async (template) => {
+    await db.dossier.update({ where: { id: "mine" }, data: { articleTemplate: template } });
+    const read = use(["read_asset", { id: "blog" }]);
+    const memo = await askWith("メモを整えて", [read, propose([{ from: 1, text: "整えた文^[asset:blog]" }])], studio("帽子もらった\n赤い"));
+    expect(memo.sent).toContain("<article_rules>");
+    expect(memo.done.proposals!.items).toHaveLength(1);
+    const short = await askWith("① はもっと短く", [propose([{ revises: 1, text: "短い^[asset:blog]" }])], studio("帽子もらった\n赤い"), { threadId: memo.threadId });
+    expect(short.sent).not.toContain("<article_rules>");
+  });
+
+  it("設定画面で直した書き方を使う", async () => {
+    await db.articlePromptSetting.create({ data: { template: "item", rules: "オーナーの書き方" } });
+    const r = await askWith("メモを整えて", [say("x")], studio("帽子もらった"));
+    expect(r.sent).toContain("オーナーの書き方");
+    expect(r.sent).not.toContain("赤い服を着たカンガルー");
+    await db.articlePromptSetting.deleteMany({ where: { template: "item" } });
+  });
+
   it("続けて直すと同じ番号の案が代わる。本文に入れた案は直せない", async () => {
     const read = use(["read_asset", { id: "blog" }]);
     const first = await askWith("書いて", [read, propose([{ after: 1, text: "一つ目の長い文^[asset:blog]" }, { after: 1, text: "二つ目の長い文^[asset:blog]" }])], studio("本文"));

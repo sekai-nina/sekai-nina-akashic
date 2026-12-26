@@ -38,7 +38,7 @@ export interface Proposal {
   /** 残ったトークの写し。null は確かめられなかった。空でなければ本文に入れられない */
   copies: TalkCopy[] | null;
   state: ProposalState;
-  /** 本文に入れた文 (番号を直した後)。元に戻すときと、続けて入れる場所を決めるのに使う */
+  /** 本文に入れた文 (番号を直した後。書き直しでは前後に足した空行も含む)。元に戻すときと、続けて入れる場所を決めるのに使う */
   applied?: string;
 }
 
@@ -232,6 +232,16 @@ function nearestMoment(moments: ReadonlyMap<number, string> | undefined, want: n
 
 const ANY_MARK = /\^\[E?\d+(?:@[\d:]+)?\]/g;
 const NEEDS_CHECK = "（要確認）";
+/**
+ * テンプレートの決まり文句 (「本記事では坂井新奈のブログでの言及をもとにまとめる。」)。事実ではないので出典は要らない。
+ * 事実が一緒に入った文 (「餃子を食べ、ブログをもとにまとめる」「泣いたことについてまとめる」) は当てはめない
+ */
+const ABOUT_ARTICLE = [
+  /^(?:本記事では)?[^、]*(?:ブログ|Talk|トーク|動画|配信|番組|雑誌|インタビュー|言及).*をもとにまとめる。?$/,
+  /^(?!.*(?:\d[年月日]|たこと))[^、]{1,40}についてまとめる。?$/,
+  /^.{0,40}での(?:坂井新奈の)?名言を紹介する。?$/,
+];
+const withoutAbout = (s: string) => s.replace(/[^。]+。?/g, (one) => (ABOUT_ARTICLE.some((re) => re.test(one.trim())) ? "" : one));
 
 /**
  * 出典の付いていない文に「（要確認）」を付ける。AI が付け忘れても、出典の無い事実がそのまま本文に入らないように。
@@ -243,8 +253,9 @@ export function markUnsourced(text: string, original: string): { text: string; a
   const lines = text.split("\n");
   let added = false;
   const out = lines.map((l, i) => {
-    const t = l.trim();
-    if (!t || /^#{1,6}\s/.test(t) || /^[-*_]{3,}$/.test(t) || before.has(t) || t.includes("要確認")) return l;
+    if (before.has(l.trim())) return l;
+    const t = withoutAbout(l).trim();
+    if (!t || /^#{1,6}\s/.test(t) || /^[-*_]{3,}$/.test(t) || t.includes("要確認")) return l;
     const next = lines[i + 1] ?? "";
     if (BULLET.test(l) && indent(next) > indent(l) && BULLET.test(next) && !/[。！？]/.test(t)) return l;
     if (t.startsWith(">")) {
@@ -256,7 +267,7 @@ export function markUnsourced(text: string, original: string): { text: string; a
       if (block.match(ANY_MARK) || i !== b) return l;
     } else {
       const marks = [...l.matchAll(ANY_MARK)];
-      const tail = marks.length ? l.slice(marks.at(-1)!.index + marks.at(-1)![0].length) : l;
+      const tail = withoutAbout(marks.length ? l.slice(marks.at(-1)!.index + marks.at(-1)![0].length).replace(/^。/, "") : l);
       if (marks.length && tail.replace(/[\s。、．，.!！?？)）」』*]/g, "").length < 6) return l;
     }
     added = true;
@@ -314,6 +325,15 @@ function findBlock(b: Lines, block: string, hint: number): number {
   return found.length === 1 ? found[0] : -1;
 }
 
+const blockKind = (l: string) => (BULLET.test(l) ? "bullet" : /^\s*#{1,6}\s/.test(l) ? "heading" : /^\s*>/.test(l) ? "quote" : "text");
+/** 書き直しで行の種類が変わるか (出典の無いメモが、出典つきの段落になるときも) */
+function changesBlock(original: string, applied: string): boolean {
+  if (original.trim() === applied.replace(footnoteRe(), "").trim()) return false;
+  const ends = (s: string) => [s.split("\n")[0], s.split("\n").at(-1)!].map(blockKind).join();
+  return ends(original) !== ends(applied) || (blockKind(applied) === "text" && !footnoteRe().test(original) && footnoteRe().test(applied));
+}
+const hasText = (l: string | undefined) => l !== undefined && !isBlank(l);
+
 /**
  * 案を入れる場所。頼んだあとでその行が変わっていたら null (勝手に入れない)。
  * `applied` は番号を直した後の文、`siblings` は同じ会話のほかの案
@@ -323,14 +343,23 @@ export function placeProposal(body: string, p: Proposal, applied: string, siblin
   if (p.kind === "replace") {
     const i = findBlock(b, p.original, p.line - 1);
     if (i < 0) return null;
-    return { from: b.start[i], to: endOf(b, i + p.original.split("\n").length - 1), text: applied };
+    // 上の行にほかの案が入って行がずれたあと、同じ行が 2 つあれば、どちらか決められない
+    if (siblings.some((s) => s !== p && s.state === "inserted" && s.line < p.line) && findBlock(b, p.original, -1) < 0) return null;
+    const j = i + p.original.split("\n").length - 1;
+    // メモの行が段落・見出し・引用に変わるときは、隣の行と空行で分ける (引用のすぐ下の文は、引用の続きとして表示される)。
+    // 箇条書きの側では足さない (続けて箇条書きになるメモの間が空いてしまう)
+    const split = changesBlock(p.original, applied);
+    const pre = split && !BULLET.test(applied.split("\n")[0]) && hasText(b.lines[i - 1]) ? "\n" : "";
+    const post = split && !BULLET.test(applied.split("\n").at(-1)!) && hasText(b.lines[j + 1]) ? "\n" : "";
+    return { from: b.start[i], to: endOf(b, j), text: `${pre}${applied}${post}` };
   }
 
   const inserted = siblings.filter((s) => s !== p && s.state === "inserted" && s.applied);
   /** 入れた案の最後の行 */
   const lastLineOf = (s: Proposal) => {
-    const i = findBlock(b, s.applied!, -1);
-    return i < 0 ? -1 : i + s.applied!.split("\n").length - 1;
+    const text = noPadding(s.applied!);
+    const i = findBlock(b, text, -1);
+    return i < 0 ? -1 : i + text.split("\n").length - 1;
   };
   let base: number;
   if (p.anchor === null) {
@@ -361,13 +390,17 @@ export function placeProposal(body: string, p: Proposal, applied: string, siblin
   return { from: at, to: at, text: `${gap(b.lines[base], first)}${applied}${below === undefined || isBlank(below) || gap(last, below) === "\n" ? "" : "\n"}` };
 }
 
-/** 入れた案を戻す場所。本文のその部分が変わっていたら null */
+const noPadding = (s: string) => s.replace(/^\n+|\n+$/g, "");
+
+/** 入れた案を戻す場所。本文のその部分が変わっていたら null。書き直しで足した空行 (`applied` の前後) も一緒に戻す */
 export function unplaceProposal(body: string, p: Proposal): Spot | null {
   if (!p.applied) return null;
   const b = index(body);
-  const i = findBlock(b, p.applied, -1);
+  let applied = p.applied;
+  let i = findBlock(b, applied, -1);
+  if (i < 0) i = findBlock(b, (applied = noPadding(applied)), -1);
   if (i < 0) return null;
-  const j = i + p.applied.split("\n").length - 1;
+  const j = i + applied.split("\n").length - 1;
   if (p.kind === "replace") return { from: b.start[i], to: endOf(b, j), text: p.original };
   // 前の空行ごと消す
   let from = b.start[i];
