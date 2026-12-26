@@ -164,10 +164,14 @@ export async function countEntityAssets(entityId: string, clearance: string): Pr
  */
 export async function countAssetsByEntityType(type: EntityType, clearance: string): Promise<Record<string, number>> {
   if (accessibleClassifications(clearance as ClearanceLevel).length === 0) return {};
+  // ID を先に引いて値の並びで渡す。`IN (SELECT id FROM "Entity" WHERE type = …)` と書くと、プランナが件数を
+  // 見誤って AssetEntity と Asset を全件読む hash join にし、本番で 0.85〜5.5 秒かかった (値の並びなら 0.05 秒)
+  const ids = (await prismaInternal.entity.findMany({ where: { type }, select: { id: true } })).map((e) => e.id);
+  if (ids.length === 0) return {};
   const rows = await prismaInternal.$queryRaw<{ entityId: string; n: bigint }[]>(Prisma.sql`
     SELECT ae."entityId", count(*) AS n
     FROM "AssetEntity" ae JOIN "Asset" a ON a.id = ae."assetId"
-    WHERE ae."entityId" IN (SELECT id FROM "Entity" WHERE type = ${type}::"EntityType")
+    WHERE ae."entityId" IN (${Prisma.join(ids)})
       AND ${classificationFilterSql(clearance)}
     GROUP BY ae."entityId"`);
   return Object.fromEntries(rows.map((r) => [r.entityId, Number(r.n)]));
