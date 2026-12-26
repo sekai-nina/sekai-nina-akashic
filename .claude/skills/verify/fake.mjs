@@ -1,0 +1,136 @@
+// 手元の確認用の偽の外部サービス (127.0.0.1 だけで待つ)。Supabase Auth・Claude・GitHub・見本の画像
+// - 認証: admin@ / member@ / viewer@example.com なら、どんなパスワードでも通る (MFA 済みの扱い)。
+//   JWT は本番と同じく公開鍵で確かめられる。鍵は起動のたびに作り、このプロセスの中だけに置く
+// - Claude: ふぃたんのペーンにだけ、台本どおりに返す。ほかの AI の機能には 400 を返す
+// - GitHub: 読むだけ。書き込みは 403
+import { createHash, generateKeyPairSync, randomUUID, sign, verify } from "node:crypto";
+import http from "node:http";
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const b64 = (o) => Buffer.from(typeof o === "string" ? o : JSON.stringify(o)).toString("base64url");
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
+
+const userOf = (email) => ({
+  id: createHash("md5").update(email).digest("hex").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5"),
+  aud: "authenticated", role: "authenticated", email, app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z",
+  factors: [{ id: "mihon", factor_type: "totp", status: "verified", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" }],
+});
+
+const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
+const JWK = { ...publicKey.export({ format: "jwk" }), kid: randomUUID(), alg: "ES256", use: "sig", key_ops: ["verify"] };
+const signJwt = (claims) => {
+  const body = `${b64({ alg: "ES256", typ: "JWT", kid: JWK.kid })}.${b64(claims)}`;
+  return `${body}.${sign("sha256", Buffer.from(body), { key: privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url")}`;
+};
+/** 自分が署名した、期限内の JWT のメールアドレス。違えば投げる */
+function emailOf(authorization) {
+  const [head, claims, sig] = authorization.replace(/^Bearer /i, "").split(".");
+  if (!verify("sha256", Buffer.from(`${head}.${claims}`), { key: publicKey, dsaEncoding: "ieee-p1363" }, Buffer.from(sig, "base64url"))) throw new Error("署名が違う");
+  const { email, exp } = JSON.parse(Buffer.from(claims, "base64url"));
+  if (exp * 1000 < Date.now()) throw new Error("期限切れ");
+  return email;
+}
+
+function session(email) {
+  const user = userOf(email), now = Math.floor(Date.now() / 1000), exp = now + 86_400;
+  const access_token = signJwt({ iss: "mihon", sub: user.id, email, aud: "authenticated", role: "authenticated", aal: "aal2", amr: [{ method: "totp", timestamp: now }], session_id: randomUUID(), iat: now, exp });
+  return { access_token, token_type: "bearer", expires_in: 86_400, expires_at: exp, refresh_token: b64(email), user };
+}
+
+function auth(path, q, body, json) {
+  if (path === "/auth/v1/token") {
+    const email = body.refresh_token ? Buffer.from(body.refresh_token, "base64url").toString() : String(body.email ?? "");
+    if (!/^(admin|member|viewer)@example\.com$/.test(email)) return json(400, { code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" });
+    return json(200, session(email));
+  }
+  if (path === "/auth/v1/user") {
+    try { return json(200, userOf(emailOf(q.headers.authorization))); } catch { return json(401, { msg: "invalid" }); }
+  }
+  if (path === "/auth/v1/.well-known/jwks.json") return json(200, { keys: [JWK] });
+  if (path === "/auth/v1/logout") return json(204);
+  json(404, { msg: "見本の認証には無い" });
+}
+
+const blobSha = (s) => createHash("sha1").update(`blob ${Buffer.byteLength(s)}\0${s}`).digest("hex");
+function github(path, method, json) {
+  if (method !== "GET") return json(403, { message: "見本の GitHub には書けません" });
+  if (path.includes("/branches/")) return json(200, { commit: { sha: "c0", commit: { tree: { sha: "t0" } } } });
+  // 見本の記事 kokoa は「前に送ったもの」、yukidaruma は「GitHub 側で変わったもの」(衝突) になる
+  json(200, { truncated: false, tree: [["item/kokoa.md", "old"], ["item/yukidaruma.md", "changed"]].map(([p, c]) => ({ path: p, type: "blob", sha: blobSha(c) })) });
+}
+
+/** 頼みの言葉ごとの台本。道具は本物が動く */
+function reply(m) {
+  const last = m.messages.at(-1).content;
+  const blocks = Array.isArray(last) ? last : [{ type: "text", text: last }];
+  const text = blocks.filter((b) => b.type === "text").map((b) => b.text).join("\n");
+  const result = blocks.find((b) => b.type === "tool_result");
+  const found = result ? (typeof result.content === "string" ? result.content : JSON.stringify(result.content ?? "")) : "";
+  const ask = (text.match(/<request>([\s\S]*?)<\/request>/g) ?? []).at(-1) ?? "";
+
+  if (m.tools?.some((t) => t.name === "propose_edits")) {
+    if (!result) return { tools: [["read_asset", { id: "mihonblog1" }]] };
+    if (result.is_error) return { text: `できませんでした。${found.slice(0, 200)}` };
+    return { tools: [["propose_edits", { reply: "ブログに帽子の話がありました。値段は見つかりませんでした。", edits: [
+      { after: 0, text: "坂井新奈がもらった赤い帽子^[asset:mihonblog1]" },
+      { after: 0, text: "- 値段は 3,000 円" },
+    ] }]] };
+  }
+  if (result) {
+    if (result.is_error) return { text: `できませんでした。${found.slice(0, 200)}` };
+    if (found.includes("cardShown")) return { text: "確認カードを出しました。中身を見て、よければボタンを押してください。" };
+    if (found.includes('"items"')) return { text: `見つかりました。\n${[...new Set(found.match(/\bmihon(?:photo|blog)\d+\b/g) ?? [])].slice(0, 3).map((i) => `[[asset:${i}]]`).join("\n")}` };
+    return { text: "しました。" };
+  }
+  const shortId = text.match(/"shortId":"([^"]+)"/)?.[1];
+  if (/公開/.test(ask) && shortId) return { tools: [["prepare_push", { publish: [shortId] }]] };
+  if (/隠/.test(ask) && shortId) return { tools: [["prepare_hide", { shortId }]] };
+  if (/辞典に/.test(ask)) return { tools: [["add_dictionary_word", { word: "ぽわんぽわん", meaning: "ふわふわした気持ちのこと。" }]] };
+  if (/探して|見せて/.test(ask)) return { tools: [["search_assets", { q: "見本" }]] };
+  return { text: "見本の返事です。「見本の写真を探して」「この記事を公開して」「『ぽわんぽわん』を辞典に入れて」に答えます。" };
+}
+
+async function claude(m, r, json) {
+  if (!m.stream || !m.tools?.some((t) => t.name === "search_assets")) return json(400, { type: "error", error: { type: "invalid_request_error", message: "見本の AI は、ふぃたんのペーンにだけ答えます" } });
+  const out = reply(m);
+  await wait(500);
+  r.writeHead(200, { "content-type": "text/event-stream" });
+  const s = (o) => r.write(`event: ${o.type}\ndata: ${JSON.stringify(o)}\n\n`);
+  s({ type: "message_start", message: { id: `msg_${randomUUID()}`, type: "message", role: "assistant", model: m.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1000, output_tokens: 1 } } });
+  if (out.text) {
+    s({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } });
+    for (const c of out.text.match(/[\s\S]{1,12}/g)) { s({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: c } }); await wait(30); }
+    s({ type: "content_block_stop", index: 0 });
+  }
+  (out.tools ?? []).forEach(([name, input], index) => {
+    s({ type: "content_block_start", index, content_block: { type: "tool_use", id: `tu_${randomUUID()}`, name, input: {} } });
+    s({ type: "content_block_delta", index, delta: { type: "input_json_delta", partial_json: JSON.stringify(input) } });
+    s({ type: "content_block_stop", index });
+  });
+  s({ type: "message_delta", delta: { stop_reason: out.tools ? "tool_use" : "end_turn", stop_sequence: null }, usage: { output_tokens: 80 } });
+  s({ type: "message_stop" });
+  r.end();
+}
+
+const svg = (n) => `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="${n % 3 ? 800 : 400}"><rect width="100%" height="100%" fill="hsl(${(n * 47) % 360} 60% 75%)"/><text x="50%" y="50%" font-size="90" text-anchor="middle" font-family="sans-serif">見本 ${n}</text></svg>`;
+
+http.createServer(async (q, r) => {
+  let raw = "";
+  for await (const c of q) raw += c;
+  const path = q.url.split("?")[0];
+  console.log(q.method, path);
+  const json = (status, o) => { r.writeHead(status, { "content-type": "application/json", ...CORS }); r.end(o === undefined ? undefined : JSON.stringify(o)); };
+  try {
+    if (q.method === "OPTIONS") return json(204);
+    const body = raw ? JSON.parse(raw) : {};
+    if (path.startsWith("/auth/v1/")) return auth(path, q, body, json);
+    if (path.startsWith("/github/")) return github(path, q.method, json);
+    if (path === "/v1/messages") return await claude(body, r, json);
+    const img = path.match(/^\/img\/(\d+)\.svg$/);
+    if (img) { r.writeHead(200, { "content-type": "image/svg+xml", ...CORS }); return r.end(svg(Number(img[1]))); }
+    json(404, {});
+  } catch (e) {
+    console.error(e);
+    if (r.headersSent) r.end(); else json(500, { message: String(e) });
+  }
+}).listen(Number(process.argv[2]), "127.0.0.1");

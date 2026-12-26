@@ -45,6 +45,7 @@
 | ブランチ作成 | `/worktree create` |
 | 設計合意 (3 ステップ以上のタスクは必須) | `/grill-me` |
 | DB 変更 | `/db-migration` |
+| 画面の動作確認 | `/verify` (使い捨ての DB と見本データ。本番につながない) |
 | コミット | `/commit` |
 | レビュー | `/review` |
 | PR 作成 | `/create-pr` |
