@@ -185,13 +185,22 @@ export async function runAgent(a: AgentInput): Promise<AgentResult> {
   }
 }
 
-/** 読むだけの道具は同時に、変更は順に 1 つずつ。結果は頼まれた順で 1 つにまとめて返す */
+/** AI が一度に 10 件以上探すことがある。重い検索が DB の接続をふさぎ、ほかの画面が待たないようにする */
+const MAX_PARALLEL_READS = 4;
+
+/** 読むだけの道具は同時に (4 つまで)、変更は順に 1 つずつ。結果は頼まれた順で 1 つにまとめて返す */
 async function runTools(a: AgentInput, uses: Anthropic.ToolUseBlock[]): Promise<Anthropic.ToolResultBlockParam[]> {
   const run = async (u: Anthropic.ToolUseBlock): Promise<Anthropic.ToolResultBlockParam> => {
     const out = await runTool(a.session, u.name, u.input);
     return { type: "tool_result", tool_use_id: u.id, content: out.content, ...(out.isError ? { is_error: true } : {}) };
   };
-  const reads = new Map(await Promise.all(uses.filter((u) => u.name !== PROPOSE_TOOL && !isWriteTool(u.name)).map(async (u) => [u.id, await run(u)] as const)));
+  const reads = new Map<string, Anthropic.ToolResultBlockParam>();
+  const queue = uses.filter((u) => u.name !== PROPOSE_TOOL && !isWriteTool(u.name));
+  await Promise.all(
+    Array.from({ length: Math.min(MAX_PARALLEL_READS, queue.length) }, async () => {
+      for (let u = queue.shift(); u; u = queue.shift()) reads.set(u.id, await run(u));
+    }),
+  );
   const results: Anthropic.ToolResultBlockParam[] = [];
   for (const u of uses) results.push(reads.get(u.id) ?? (await run(u)));
   return results;

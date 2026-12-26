@@ -387,6 +387,12 @@ describe.skipIf(!ADMIN_URL)("ふぃたんのペーン (ローカル DB)", () => 
 
   // ------------------------------------------------------------
   describe("動き方", () => {
+    it("一度にたくさん読んでも、全部の結果を頼まれた順に返す", async () => {
+      const ids = Array.from({ length: 9 }, (_, i) => `a${i}`);
+      const r = await askWith(OWNER, "これ何？", [use(...ids.map((id): Use => ["read_asset", { id }])), say("写真です")]);
+      expect(r.results.map((x) => JSON.parse(x.body).id)).toEqual(ids);
+    });
+
     it("AI の返事を待つ間、DB の接続を持っていない", async () => {
       let open = -1;
       const callModel: CallModel = async () => {
@@ -445,8 +451,8 @@ describe.skipIf(!ADMIN_URL)("ふぃたんのペーン (ローカル DB)", () => 
   it("「ブログの写真」のような種類だけの検索は、全文検索を通さず新しい順に返す。上の機密は出さない", async () => {
     const { searchAssets, broadSearch } = await import("@/lib/ops/read");
     const { emptySeen } = await import("@/lib/ops/define");
-    expect(broadSearch("ブログの写真")).toEqual({ words: ["ブログ"], kinds: ["image"] });
-    expect(broadSearch("坂井新奈トーク/メッセージ")).toEqual({ words: ["トーク"], kinds: [] });
+    expect(broadSearch("ブログの写真")).toEqual({ nina: false, words: ["ブログ"], kinds: ["image"] });
+    expect(broadSearch("坂井新奈トーク/メッセージ")).toEqual({ nina: true, words: ["トーク"], kinds: [] });
     expect([broadSearch("クリスマス"), broadSearch("ブログ/クリスマス")]).toEqual([null, null]);
 
     const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
@@ -456,12 +462,14 @@ describe.skipIf(!ADMIN_URL)("ふぃたんのペーン (ローカル DB)", () => 
         { id: "b2", kind: "image" as const, title: "坂井新奈ブログ「い」", canonicalDate: ago(1) },
         { id: "b3", kind: "text" as const, title: "坂井新奈ブログ「い」", canonicalDate: ago(1) },
         { id: "b4", kind: "image" as const, title: "坂井新奈ブログ「上の機密」", canonicalDate: ago(0), classification: "confidential" as const },
+        { id: "o1", kind: "image" as const, title: "見本の人ブログ", canonicalDate: ago(2) },
         { id: "k1", kind: "image" as const, title: "坂井新奈トーク", canonicalDate: ago(200) },
       ].map((a) => ({ classification: "internal" as const, ...a })),
     });
     const ctx = { user: { ...MEMBER, clearance: "internal" as const }, seen: emptySeen() };
     const ids = async (i: object) => ((await searchAssets.run(ctx, searchAssets.input.parse(i))) as { items: { id: string }[] }).items.map((x) => x.id);
-    expect(await ids({ q: "ブログの写真" })).toEqual(["b2", "b1"]);
+    expect(await ids({ q: "ブログの写真" })).toEqual(["b2", "o1", "b1"]);
+    expect(await ids({ q: "坂井新奈ブログ", kinds: ["image"] })).toEqual(["b2", "b1"]);
     expect(await ids({ q: "ブログ", kinds: ["text"] })).toEqual(["b3"]);
     expect(await ids({ q: "トーク" })).toEqual(["k1"]); // 直近に無ければ 1 年に広げる
   });

@@ -19,9 +19,10 @@ const ALL_ROLES = ["admin", "member", "viewer"] as const;
 const SEARCH_LIMIT = 12;
 /** 画面の検索より短く切る。1 回の頼みで何度も探すので、広い語で DB を長く占めない */
 const SEARCH_TIMEOUT_MS = 2_500;
-/** 広い頼みを、AI に聞き直さずにサーバーで絞る幅 (日) */
-const RECENT_DAYS = 60;
+/** 期間の無い検索が時間切れになったとき、サーバーで絞る幅 (日) */
 const RETRY_DAYS = 365;
+/** 種類だけの検索で見る幅 (日)。狭いほうから見て、1 件も無ければ広げる。広く読むと、DB が温まっていないとき数秒かかる */
+const NEWEST_DAYS = [10, 60, RETRY_DAYS];
 /** 種類を言っているだけの語。どの素材にもあるので、全文検索にかけると時間切れになる */
 const BROAD_WORDS = ["坂井新奈", "日向坂46", "メッセージ", "ブログ", "トーク", "写真", "画像", "動画", "日向坂", "坂井", "新奈", "の", " ", "　"];
 const CAPTION_LIMIT = 15;
@@ -59,11 +60,12 @@ export function dossierWhere(user: OpUser) {
  * 種類を言っているだけの検索 (「ブログの写真」「トーク」) なら、題名の語と種類に読み替える。具体的な語があれば null。
  * 題名は「坂井新奈ブログ「…」」「坂井新奈トーク 2026.5.11」の形
  */
-export function broadSearch(q: string): { words: string[]; kinds: AssetKind[] } | null {
+export function broadSearch(q: string): { nina: boolean; words: string[]; kinds: AssetKind[] } | null {
   let rest = q.replaceAll("/", "");
   for (const w of BROAD_WORDS) rest = rest.replaceAll(w, "");
   if (rest) return null;
   return {
+    nina: /坂井|新奈/.test(q),
     words: [...(/ブログ/.test(q) ? ["ブログ"] : []), ...(/トーク|メッセージ/.test(q) ? ["トーク"] : [])],
     kinds: [...(/写真|画像/.test(q) ? ["image" as const] : []), ...(/動画/.test(q) ? ["video" as const] : [])],
   };
@@ -72,7 +74,7 @@ export function broadSearch(q: string): { words: string[]; kinds: AssetKind[] } 
 /** 新しい順に読むだけの検索。日付の索引を使い、期間の外は読まない */
 async function listNewest(
   user: OpUser,
-  q: { words: string[]; kinds: AssetKind[]; entityIds?: string[]; from: string; to?: string; page: number },
+  q: { nina: boolean; words: string[]; kinds: AssetKind[]; entityIds?: string[]; from: string; to?: string; page: number },
 ): Promise<{ id: string; title: string; kind: AssetKind; canonicalDate: Date | null; messageBodyPreview: string | null }[]> {
   const from = parseDateOnly(q.from);
   const to = parseDateOnly(q.to ?? toJstDateOnly(new Date())!);
@@ -84,6 +86,7 @@ async function listNewest(
       SELECT a."id", a."title", a."kind", a."canonicalDate", a."messageBodyPreview"
       FROM "Asset" a
       WHERE a."canonicalDate" >= ${jstDayStart(from)} AND a."canonicalDate" < ${jstDayEndExclusive(to)}
+        ${q.nina ? Prisma.sql`AND (a."title" || '') LIKE '%坂井新奈%'` : Prisma.empty}
         ${q.words.length ? Prisma.sql`AND (a."title" || '') LIKE ANY (${q.words.map((w) => `%${w}%`)})` : Prisma.empty}
         ${q.kinds.length ? Prisma.sql`AND a."kind"::text = ANY (${q.kinds})` : Prisma.empty}
         ${q.entityIds ? Prisma.sql`AND EXISTS (SELECT 1 FROM "AssetEntity" e WHERE e."assetId" = a."id" AND e."entityId" = ANY (${q.entityIds}))` : Prisma.empty}
@@ -106,7 +109,7 @@ export const searchAssets = defineOp({
   description:
     "Akashic の素材 (写真・動画・ブログ・トークなど) を全文検索する。題名・本文・OCR・文字起こしが対象。" +
     "q は空白で分割されない 1 つの語。似た言い方をまとめて探すときは「猫/ネコ/ねこ」のように / でつなぐ。文ではなく短い語で探す。" +
-    "「いちばん新しいブログの写真」のように種類だけで探すなら、q は「ブログ」とし kinds で絞る。期間を付けなければ最近の分だけを新しい順に返す (searched に出る)。もっと前が要るときは dateFrom・dateTo を付ける。語で探した結果は、題名に一致したものが先、その中で新しい順。",
+    "「いちばん新しいブログの写真」のように種類だけで探すなら、q は「坂井新奈ブログ」「坂井新奈トーク」とし kinds で絞る (ほかの人の分も入っているので、だれのと言われなければ坂井新奈の分を探す。だれでもよければ「ブログ」)。期間を付けなければ最近の分だけを新しい順に返す (searched に出る)。もっと前が要るときは dateFrom・dateTo を付ける。語で探した結果は、題名に一致したものが先、その中で新しい順。",
   input: z.object({
     q: z.string().max(200).default("").describe("探す語。絞り込みだけなら空でよい"),
     kinds: z.array(z.enum(["image", "video", "audio", "text", "document", "other"])).max(6).optional(),
@@ -131,13 +134,14 @@ export const searchAssets = defineOp({
 
     const broad = broadSearch(i.q);
     if (broad) {
-      const list = (from: string) => listNewest(user, { words: broad.words, kinds: i.kinds ?? broad.kinds, entityIds, from, to: i.dateTo, page: i.page });
+      const list = (from: string) => listNewest(user, { nina: broad.nina, words: broad.words, kinds: i.kinds ?? broad.kinds, entityIds, from, to: i.dateTo, page: i.page });
       const back = (days: number) => (i.dateTo ? toJstDateOnly(new Date((parseDateOnly(i.dateTo) ?? new Date()).getTime() - days * 86_400_000))! : daysAgo(days));
-      let from = i.dateFrom ?? back(RECENT_DAYS);
-      let rows = await list(from).catch(tooBroad);
-      if (rows.length === 0 && !i.dateFrom) {
-        from = back(RETRY_DAYS);
+      const windows = i.dateFrom ? [i.dateFrom] : NEWEST_DAYS.map(back);
+      let from = windows[0];
+      let rows: Awaited<ReturnType<typeof list>> = [];
+      for (from of windows) {
         rows = await list(from).catch(tooBroad);
+        if (rows.length) break;
       }
       for (const a of rows) noteAsset(seen, a);
       return {
