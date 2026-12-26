@@ -268,12 +268,17 @@ export async function requestChildrenOcr(
   const childIds = relations.asSource
     .filter((r) => r.target.kind === "image" && selected.has(r.targetId))
     .map((r) => r.targetId);
-  if (childIds.length === 0) return 0;
+  return (await requestOcr(childIds, user)).length;
+}
+
+/** 画像を OCR 待ちにする。もう OCR したもの・待っているもの・対象外は飛ばす */
+export async function requestOcr(assetIds: readonly string[], user: { clearance: string }): Promise<string[]> {
+  if (assetIds.length === 0) return [];
   // 生 SQL にするのは @updatedAt を動かさないため (「最近更新したアセット」に子が並んでしまう)。
   // withClearance の中なので RLS は効き、見えないアセットは 0 行になる
-  return withClearance(user.clearance, (tx) => tx.$executeRaw`
+  const rows = await withClearance(user.clearance, (tx) => tx.$queryRaw<{ id: string }[]>`
     UPDATE "Asset" a SET "ocrRequestedAt" = NOW()
-    WHERE a.id = ANY(${childIds})
+    WHERE a.id = ANY(${[...assetIds]})
       AND a.kind = 'image'
       AND a."storageProvider" = 'gdrive'
       AND a."storageKey" IS NOT NULL
@@ -281,5 +286,7 @@ export async function requestChildrenOcr(
       AND a."ocrAt" IS NULL
       AND a."ocrRequestedAt" IS NULL
       AND NOT EXISTS (SELECT 1 FROM "AssetText" t WHERE t."assetId" = a.id AND t."textType" = 'ocr')
+    RETURNING a.id
   `);
+  return rows.map((r) => r.id);
 }

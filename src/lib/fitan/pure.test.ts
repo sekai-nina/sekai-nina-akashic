@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { TIERS, canUseFitan, toAiUser } from "./config";
 import { MONTHLY_LIMIT_USD, RUN_LIMIT_MICRO_USD, callCostMicroUsd, monthlyLimitMicroUsd, worstCallCostMicroUsd } from "./cost";
-import { aboutPlace, allowedIntents, isAbout, intentsForWriting, intentsOf, isWriting, webWish } from "./intents";
+import { aboutPlace, allowedIntents, isAbout, intentsForWriting, intentsOf, isWriting, namesOperation, webWish } from "./intents";
 import { monthKey, nextMonthStart, toBudgetView } from "./ledger";
 import { NOT_YET, STUDIO_PROMPT, SYSTEM_PROMPT, buildTools, buildUserTurn } from "./prompt";
 import { hideMarks, parseReply, shortUrl } from "./refs";
@@ -127,6 +127,18 @@ describe("頼みの言葉", () => {
     for (const t of ["クリップのメモに合わせて2行目を直して", "クリップのメモをもとに、時系列に直して", "クリップのメモをもとに時系列に直して", "クリップを踏まえて3行目を直して", "クリップを元に続きを足して", "クリップのメモを参考に感想を足して"]) expect(isWriting(t), t).toBe(true);
     expect([isAbout("clip", "これを消して", null, "/clips"), isAbout("clip", "これを消して", null, "/search"), isAbout("clip", "このクリップを消して", null, "/search")]).toEqual([true, false, true]);
     for (const t of ["クリップのメモを「冬」にして", "クリップのメモを消して", "このクリップをこの企画に移して", "このクリップを消して"]) expect(isWriting(t), t).toBe(false);
+  });
+  it("素材", () => {
+    for (const t of ["この写真、坂井新奈は出ていないにして", "坂井新奈が写っている印を付けて", "選んだ写真を、新奈が出てないことにして", "この印を未確認に戻して", "新奈が出ていない印に変えて"]) expect(i(t), t).toContain("appear");
+    for (const t of ["坂井新奈が写っている写真を冬の企画に入れて", "新奈が出ている動画を探して", "坂井新奈が写っていないのはどれ？", "新奈が出ていないにしないで", "出ている印は付けないで", "新奈が写っている回に「冬」のタグを付けて", "新奈が出ているブログにタグを付けて", "新奈が出ている記事を直して"]) expect(i(t), t).not.toContain("appear");
+    for (const t of ["この動画を文字起こしして", "この画像を文字に起こして（OCR）", "この写真を OCR して", "選んだ画像の OCR", "このトークを文字にして"]) expect(i(t), t).toContain("recognize");
+    for (const t of ["この動画の文字起こしを見せて", "文字起こしに「帽子」がある動画を探して", "文字起こししないで", "OCR はしないで", "OCRをかけないで", "文字起こしを実行しないで", "文字起こしした動画はどれ？"]) expect(i(t), t).not.toContain("recognize");
+    for (const t of ["この素材の機密を限定に上げて", "機密を下げて", "この写真を限定にして", "公開に下げて", "この写真を一般にして", "internalにして", "公開から限定に"]) expect(i(t), t).toContain("classify");
+    for (const t of ["限定の写真を探して", "機密の素材はある？", "この記事を公開して", "機密を上げないで", "期間限定にして", "数量限定にして"]) expect(i(t), t).not.toContain("classify");
+    // 作業台でも、本文の頼みとみなさず操作の担当へ渡す
+    for (const t of ["この写真、坂井新奈は出ていないにして", "この動画を文字起こしして", "この写真を限定にして"]) expect([isWriting(t), namesOperation(t)], t).toEqual([false, true]);
+    expect([isAbout("asset", "これを消して", null, "/gallery"), isAbout("asset", "これを消して", null, "/articles/x"), isAbout("asset", "この写真を消して", null, "/articles/x")]).toEqual([true, false, true]);
+    for (const t of ["この動画を文字起こしして", "素材の題名を「冬」に変えて", "この写真を消して"]) expect(isWriting(t), t).toBe(false);
   });
   it("確認済み・告知・出典", () => {
     for (const t of ["この記事を確認済みにして", "読んだから確認済みにしておいて"]) expect(i(t), t).toEqual(["review"]);
@@ -267,7 +279,7 @@ describe("AI に渡す文", () => {
     const what = NOT_YET.map((n) => n.what).join("\n");
     for (const w of ["反映済み", "ミーグリ", "ライブ", "進み具合", "レポ", "曲", "口コミ", "収集日", "顔の確認", "利用者"]) expect(what, w).toContain(w);
     // もう頼めるようになったもの
-    for (const w of ["確認済み", "告知ツイート", "クリップ"]) expect(what, w).not.toContain(w);
+    for (const w of ["確認済み", "告知ツイート", "クリップ", "素材の削除", "OCR"]) expect(what, w).not.toContain(w);
     for (const n of NOT_YET) expect(SYSTEM_PROMPT).toContain(n.where);
     // 聖地は登録できる。できないのは公開範囲とつながりを外すことだけ
     expect(NOT_YET.filter((n) => /場所|聖地/.test(n.what)).map((n) => n.what).join()).toMatch(/公開範囲.*外す/);
@@ -276,7 +288,7 @@ describe("AI に渡す文", () => {
     expect(buildTools("viewer").map((t) => t.name)).not.toContain("add_to_dossier");
     expect(buildTools("viewer").map((t) => t.name).filter((n) => /push|hide|dictionary|tags/.test(n))).toEqual([]);
     expect(buildTools("member").map((t) => t.name).filter((n) => /push|hide/.test(n))).toEqual([]);
-    expect(buildTools("admin")).toHaveLength(37);
+    expect(buildTools("admin")).toHaveLength(42);
     // 本文を書くときは、公開・辞典・タグ・聖地の道具を渡さない
     expect(buildTools("admin", true)).toHaveLength(14);
     expect(buildTools("admin", true).at(-1)?.name).toBe("propose_edits");

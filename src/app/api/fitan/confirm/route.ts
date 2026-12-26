@@ -4,8 +4,8 @@ import { deny, requireFitanUser } from "@/lib/fitan/http";
 import { refreshAfter } from "@/lib/fitan/refresh";
 import { OpError } from "@/lib/ops/define";
 
-/** push は GitHub を読んで・書いて・読み直すので、ふつうの API より長く待つ */
-export const maxDuration = 120;
+/** push は GitHub を読んで・書いて・読み直し、文字起こし・OCR は 1 件に 2 分ほどかかることがある */
+export const maxDuration = 300;
 
 const Body = z.object({ operationId: z.string().min(1).max(64), action: z.enum(["run", "cancel", "renew", "follow"]) });
 const ACTIONS = { run: pressConfirm, cancel: cancelConfirm, renew: renewConfirm, follow: followConfirm };

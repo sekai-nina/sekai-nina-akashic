@@ -8,10 +8,10 @@ import { parseDateOnly, toDateOnlyString } from "@/lib/domain/coverage";
 import { searchVideoCaptions } from "@/lib/domain/dictionary";
 import { NOT_CLIP_POOL } from "@/lib/domain/dossiers";
 import { getFaceSummary } from "@/lib/domain/faces";
-import { NINA_ENTITY_ID } from "@/lib/nina";
+import { NINA_ENTITY_ID, ninaAppearanceOf } from "@/lib/nina";
 import { resolveEntityNames } from "@/lib/mcp/entity-resolution";
 import { search, SearchTooBroadError } from "@/lib/search";
-import { ASSET_KIND_LABELS, jstDayEndExclusive, jstDayStart, normalizeText, stripImagePlaceholders, toJstDateOnly } from "@/lib/utils";
+import { ASSET_KIND_LABELS, CLEARANCE_LABELS, jstDayEndExclusive, jstDayStart, normalizeText, stripImagePlaceholders, toJstDateOnly } from "@/lib/utils";
 import { readSegments } from "@/lib/video/captions";
 import { formatTime, youtubeId, youtubeTimeUrl } from "@/lib/video/watch";
 import { defineOp, ID, OpError, type OpUser, type Seen } from "./define";
@@ -287,6 +287,11 @@ export const readCaptions = defineOp({
   },
 });
 
+/** 見せる説明の長さ */
+export const DESCRIPTION_SHOWN = 500;
+/** 子の素材 (ブログの写真など) を見せる数。1 回の頼みで変えられる件数に合わせる */
+const CHILDREN_SHOWN = 20;
+
 export const readAsset = defineOp({
   name: "asset.read",
   tool: "read_asset",
@@ -294,33 +299,49 @@ export const readAsset = defineOp({
   risk: "read",
   roles: ALL_ROLES,
   step: "素材の中身を読んでいます",
-  description: "素材 1 件の中身 (日付・本文・紐づく人物やタグ・写っている人・入っている企画) を読む。長い本文は from で続きを読む。",
+  description: "素材 1 件の中身 (日付・本文・紐づく人物やタグ・写っている人・坂井新奈の印・機密・子の素材・入っている企画) を読む。長い本文は from で続きを読む。",
   input: z.object({ id: ID, from: z.number().int().min(0).max(1_000_000).default(0).describe("本文の何文字目から") }),
   async run({ user, seen }, i) {
-    const [a, faces, inDossiers] = await Promise.all([
+    const [a, faces, inDossiers, children] = await Promise.all([
       getAsset(i.id, user.clearance),
       getFaceSummary(user.clearance, i.id).catch(() => null),
       withSession(user, (tx) =>
         tx.dossier.findMany({ where: { ...dossierWhere(user), items: { some: { assetId: i.id } } }, select: { id: true, title: true }, take: 10 }),
       ),
+      // ブログの写真・雑誌のページなど
+      withSession(user, (tx) =>
+        tx.assetRelation.findMany({
+          where: { sourceId: i.id, relationType: "parent_child" },
+          orderBy: { sortOrder: "asc" },
+          select: { target: { select: { id: true, title: true, kind: true, canonicalDate: true } } },
+          take: CHILDREN_SHOWN + 1,
+        }),
+      ),
     ]);
     if (!a) throw new OpError("その素材は見つからないか、ここでは読めません");
     noteAsset(seen, a);
     seen.opened.add(a.id);
+    const kids = children.slice(0, CHILDREN_SHOWN).map((c) => c.target);
+    for (const c of kids) noteAsset(seen, c);
     for (const d of inDossiers) seen.dossiers.set(d.id, { title: d.title });
     const body = a.texts.map((t) => `【${t.textType}】\n${stripImagePlaceholders(t.content)}`).join("\n\n");
+    // 結果は 7,000 字で切れる。子が多いときは本文を短くし、続きの印は本文より前に置く
+    const page = kids.length > 5 ? TEXT_PAGE / 2 : TEXT_PAGE;
     return {
       id: a.id,
       kind: a.kind,
       title: a.title,
-      description: clip(a.description, 500),
-      date: toDateOnlyString(a.canonicalDate),
+      description: clip(a.description, DESCRIPTION_SHOWN),
+      date: toJstDateOnly(a.canonicalDate),
+      confidentiality: CLEARANCE_LABELS[a.classification],
+      nina: { appears: "出ている", absent: "出ていない", unchecked: "未確認" }[ninaAppearanceOf(a)],
+      ...(kids.length ? { children: kids.map((c) => ({ id: c.id, title: clip(c.title, 60), kind: c.kind })), ...(children.length > kids.length ? { moreChildren: `${CHILDREN_SHOWN} 件より多い` } : {}) } : {}),
       linked: a.entities.slice(0, 30).map((e) => `${e.entity.type}:${e.entity.canonicalName}`),
       facesInPhoto: faces?.appearing.map((f) => f.name) ?? [],
       sources: a.sourceRecords.slice(0, 5).map((s) => ({ title: s.title, publisher: s.publisher, date: s.publishedAt?.toISOString().slice(0, 10) ?? null })),
       dossiers: inDossiers,
-      text: body.slice(i.from, i.from + TEXT_PAGE),
-      ...(body.length > i.from + TEXT_PAGE ? { more: { nextFrom: i.from + TEXT_PAGE, total: body.length } } : {}),
+      ...(body.length > i.from + page ? { more: { nextFrom: i.from + page, total: body.length } } : {}),
+      text: body.slice(i.from, i.from + page),
     };
   },
 });
