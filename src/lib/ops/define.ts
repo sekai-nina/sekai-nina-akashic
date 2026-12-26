@@ -1,7 +1,7 @@
 import * as z from "zod";
 import type { ClearanceLevel } from "@prisma/client";
 import type { TransactionClient } from "@/lib/db";
-import type { Intent } from "@/lib/fitan/intents";
+import type { Intent, Topic } from "@/lib/fitan/intents";
 
 /**
  * ふぃたんに渡す操作の形 (docs/fitan-pane-design.md の 3・4・6)。
@@ -92,6 +92,8 @@ export interface OpContext {
   editing: readonly string[];
   /** 作業台から頼まれたとき */
   desk: Desk | null;
+  /** 頼んだ人が画面で開いている記事 (shortId)。「この記事」と名指ししたとみなす */
+  onScreen: readonly string[];
 }
 
 /** AI に渡して直させてよい失敗 (文言は画面にも出しうる) */
@@ -172,8 +174,8 @@ interface OpBase<S extends z.ZodType> {
   step: string | ((input: z.output<S>) => string);
   /** 作業台で本文を書く頼みのときは渡さない (道具を増やすと費用が増え、選び違える) */
   notWhileWriting?: boolean;
-  /** 聖地の操作。頼みの文が聖地・場所のことだと分かるときだけ動かす (`aboutPlace`) */
-  aboutPlace?: boolean;
+  /** 何についての操作か。頼みの文 (か開いている画面) がその話だと分かるときだけ動かす (`isAbout`) */
+  about?: Topic;
   /**
    * AI の入力を、サーバーが持っている値に置き換える (場所の座標など)。返したものがそのまま実行・確認カードに渡る。
    * ここで足した欄は道具の定義に無いので、AI からは渡せない
@@ -198,6 +200,8 @@ export interface UndoableOp<S extends z.ZodType = z.ZodType> extends OpBase<S> {
   bulk(ctx: OpContext, input: z.output<S>): Promise<CardDraft>;
   /** 戻す。あとから変わっていたら OpError。`withSession` の中で呼ばれる */
   undo(tx: TransactionClient, user: OpUser, saved: { before: unknown; after: unknown }): Promise<void>;
+  /** 戻した変更が保存されたあとの片付け (RLS の外の後始末など)。失敗しても、戻したことは取り消さない */
+  afterUndo?(saved: { before: unknown; after: unknown }): Promise<void>;
 }
 
 export interface ConfirmOp<S extends z.ZodType = z.ZodType> extends OpBase<S> {

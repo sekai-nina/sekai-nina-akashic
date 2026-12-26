@@ -121,6 +121,8 @@ describe("渡している操作", () => {
     const outside = OPS.filter((o) => /delete|publish|push|hide|visibility/i.test(o.name) && o.risk !== "read");
     expect(outside.map((o) => o.name).sort()).toEqual(["article.hide", "article.push", "dictionary.delete", "dictionary.editPublished", "dictionary.publish", "place.delete"]);
     for (const o of outside) expect(o.risk, o.name).toBe("confirm");
+    // X に出る告知・人が読んだ印・企画まで変わる「出典を外す」も
+    for (const name of ["tweet.change", "article.review", "article.removeSources"]) expect(OPS.find((o) => o.name === name)?.risk, name).toBe("confirm");
   });
 
   it("確認カードの操作には、カードの作り方・実行・頼みの言葉の条件がある。記事を外に出すのは admin だけ", () => {
@@ -150,7 +152,8 @@ describe("渡している操作", () => {
 });
 
 describe("確認カードを実行できるのは、人が押すボタンの口だけ", () => {
-  const files = walk(SRC).map((path) => [relative(SRC, path), readFileSync(path, "utf8")] as const);
+  // テストの土台 (src/test) は本番のコードから読み込まれない
+  const files = walk(SRC).filter((path) => !relative(SRC, path).startsWith("test/")).map((path) => [relative(SRC, path), readFileSync(path, "utf8")] as const);
 
   it("confirm.ts を読み込むのは /api/fitan/confirm だけ", () => {
     const users = files.filter(([, s]) => /["'](?:@\/lib\/fitan|\.|\.\.\/fitan)\/confirm["']/.test(s)).map(([p]) => p);

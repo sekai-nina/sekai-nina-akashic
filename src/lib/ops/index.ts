@@ -1,4 +1,7 @@
 import { hideArticleOp, listPushOp, pushArticlesOp } from "./article";
+import { reviewArticleOp } from "./article-review";
+import { addSourcesOp, removeSourcesOp } from "./article-sources";
+import { changeTweetOp, listTweetsOp } from "./article-tweets";
 import type { Op } from "./define";
 import { addWordOp, deleteWordOp, editPublishedWordOp, editWordOp, publishWordOp, searchWords } from "./dictionary";
 import { deletePlaceOp, editPlaceOp, linkPlaceOp, registerPlaceOp, searchMapOp, searchPlacesOp } from "./places";
@@ -39,6 +42,11 @@ export const OPS: readonly Op[] = [
   listPushOp,
   pushArticlesOp,
   hideArticleOp,
+  reviewArticleOp,
+  addSourcesOp,
+  removeSourcesOp,
+  listTweetsOp,
+  changeTweetOp,
 ];
 
 export function findOp(name: string): Op | undefined {

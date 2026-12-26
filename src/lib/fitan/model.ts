@@ -37,7 +37,8 @@ export const callClaude: CallModel = async (req, { signal, onText, onToolStart }
       {
         model: spec.model,
         max_tokens: spec.maxOutputTokens,
-        system: req.system,
+        // 道具と指示は毎回同じなので、別の会話でも使い回せるように区切りを置く (下の cache_control は会話の終わりにだけ付く)
+        system: [{ type: "text", text: req.system, cache_control: { type: "ephemeral" } }],
         tools: req.tools,
         tool_choice: { type: req.finalAnswer ? "none" : "auto" },
         messages: req.messages,

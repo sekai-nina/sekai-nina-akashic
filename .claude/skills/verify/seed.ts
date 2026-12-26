@@ -103,13 +103,16 @@ async function main() {
       { ...base, id: "a_kiji", shortId: "kiji", path: "item/kiji.md", title: "見本の記事 (非公開)", draft: true, dossierId: "kikaku_kiji" },
       { ...base, id: "a_kokoa", shortId: "kokoa", path: "item/kokoa.md", title: "見本の記事 (公開中・直しあり)", githubSha: blobSha("old"), publishedAt: day(18) },
       { ...base, id: "a_yuki", shortId: "yukidaruma", path: "item/yukidaruma.md", title: "見本の記事 (GitHub とずれた)", githubSha: blobSha("before"), publishedAt: day(18) },
-      { ...base, id: "a_mikakunin", shortId: "mikakunin", path: "item/mikakunin.md", title: "見本の記事 (未確認)", draft: true, needsReview: true },
+      { ...base, id: "a_mikakunin", shortId: "mikakunin", path: "item/mikakunin.md", title: "見本の記事 (未確認)", draft: true, needsReview: true, body: `${base.body}- 値段は 3,000 円（要確認）\n` },
     ],
   });
   await db.articleSource.createMany({
     data: ["a_kiji", "a_kokoa", "a_yuki", "a_mikakunin"].map((articleId) => ({ articleId, assetId: "mihonblog1", sourceNo: 1, status: "applied" as const, classification: "public" as const, label: "坂井新奈ブログ「見本の帽子」", url: `${BLOG}1`, date: day(16) })),
   });
-  await db.articleTweet.createMany({ data: ["a_kokoa", "a_yuki"].map((articleId) => ({ articleId, status: "posted" as const })) });
+  await db.articleTweet.createMany({ data: [
+    { articleId: "a_kokoa", status: "posted" as const },
+    { articleId: "a_yuki", status: "queued" as const },
+  ] });
 
   await db.dictionaryEntry.createMany({
     data: [

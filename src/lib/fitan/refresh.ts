@@ -15,7 +15,9 @@ export function refreshAfter(ops: Iterable<string>): void {
     invalidateAssets();
     invalidateEntities();
   }
-  if (kinds.has("article") || kinds.has("place")) {
+  // 出典の足し引きは企画にも写る
+  if (kinds.has("article")) invalidateDossiers();
+  if (kinds.has("article") || kinds.has("place") || kinds.has("tweet")) {
     revalidatePath("/articles", "layout");
     revalidatePath("/studio", "layout");
   }

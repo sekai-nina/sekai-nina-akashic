@@ -537,7 +537,7 @@ function Ideas({ now, attached, onSend, onFill }: { now: { viewing: { kind: stri
       <p className="text-slate-600">
         {kind === "studio"
           ? "素材を調べて、本文への提案を出します。足りないことはネットでも調べます。入れるかは 1 つずつ選べます。保存はしません。"
-          : "探す・企画に入れる・クリップ・タグ・辞典・聖地・記事の公開と push を頼めます。Akashic に無いことは、ネットでも調べます。変えたことは「元に戻す」で戻せます。サイトに出ることは、先に確認が出ます。"}
+          : "探す・企画に入れる・クリップ・タグ・辞典・聖地・記事の公開・push・告知を頼めます。Akashic に無いことは、ネットでも調べます。変えたことは「元に戻す」で戻せます。サイトに出ることは、先に確認が出ます。"}
       </p>
       <div className="flex flex-col items-start gap-2">
         {ideas.map((i) => (

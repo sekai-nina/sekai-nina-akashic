@@ -295,7 +295,8 @@ export async function listOperations(user: FitanUser): Promise<OperationCard[]> 
 
 /** 人が「元に戻す」を押したとき。戻すのは本人だけで、権限は今のものを見る */
 export async function undoOperation(user: FitanUser, operationId: string): Promise<OperationCard> {
-  return withSession(user, async (tx) => {
+  let cleanUp: (() => Promise<void>) | undefined;
+  const card = await withSession(user, async (tx) => {
     // 二度押しで 2 回戻さないよう、行を握ってから状態を見る
     await tx.$queryRaw`SELECT id FROM "FitanOperation" WHERE id = ${operationId} FOR UPDATE`;
     const row = await tx.fitanOperation.findFirst({ where: { id: operationId, ownerId: user.id } });
@@ -307,12 +308,15 @@ export async function undoOperation(user: FitanUser, operationId: string): Promi
     if (!op || op.risk !== "undoable") throw new OpError("この変更は戻せません");
     if (!op.roles.includes(user.role)) throw new OpError("この変更を戻す権限がありません");
     await op.undo(tx, { ...user, clearance: user.clearance as never }, { before: row.before, after: row.after });
+    cleanUp = async () => op.afterUndo?.({ before: row.before, after: row.after });
     const done = await tx.fitanOperation.update({ where: { id: row.id }, data: { status: "undone", undoneAt: new Date() }, select: OP_SELECT });
     await tx.auditLog.create({
       data: { actorId: user.id, action: `${row.op}.undo`, targetType: "FitanOperation", targetId: row.id, metadata: { via: "fitan", operationId: row.id } },
     });
     return toOperationCard(done);
   });
+  await cleanUp?.().catch((e: unknown) => console.error("[fitan] 戻したあとの片付けに失敗", e));
+  return card;
 }
 
 // ------------------------------------------------------------

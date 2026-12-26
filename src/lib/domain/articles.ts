@@ -465,6 +465,7 @@ function safeSourceUrl(url: string | undefined): string | null {
   return u;
 }
 
+/** 未反映の出典を 1 行足す。呼んだ側は、コミット後に `afterArticleSourcesAdded` を呼ぶ */
 async function createPendingSource(
   tx: Prisma.TransactionClient,
   input: Omit<AddAssetToArticleInput, "assetId"> & { assetId: string | null; note?: string },
@@ -496,6 +497,22 @@ async function createPendingSource(
       classification,
     },
     include: ARTICLE_SOURCE_DETAIL_INCLUDE,
+  });
+}
+
+/** アセットの未反映の出典を、まとめて足す。呼んだ側は、コミット後に `afterArticleSourcesAdded` を呼ぶ */
+export async function createPendingAssetSources(
+  tx: Prisma.TransactionClient,
+  articleId: string,
+  assets: readonly { id: string; title: string; classification: ClearanceLevel }[],
+  clearance: string
+) {
+  for (const a of assets) assertClearance(clearance, a.classification);
+  const last = await tx.articleSource.findFirst({ where: { articleId }, orderBy: { sortOrder: "desc" }, select: { sortOrder: true } });
+  const base = (last?.sortOrder ?? -1) + 1;
+  return tx.articleSource.createManyAndReturn({
+    data: assets.map((a, n) => ({ articleId, assetId: a.id, status: ArticleSourceStatus.pending, label: a.title, sortOrder: base + n, classification: a.classification })),
+    select: { id: true, assetId: true, url: true, refArticleId: true, label: true },
   });
 }
 
@@ -598,6 +615,19 @@ export async function removeArticleSource(id: string, clearance: string) {
   if (!removed) throw new Error("削除できる紐づけが見つかりません (pending のみ削除可)");
   // 企画に残すと「反映待ち」に出るので、企画の写しも片付ける (#337)
   await afterArticleSourcesRemoved(removed.articleId, [removed]);
+}
+
+/** 1 本の記事から、未反映の出典をまとめて外す。もう無いもの・反映済みになったものは飛ばし、外した数を返す */
+export async function removePendingArticleSources(articleId: string, ids: string[], clearance: string): Promise<number> {
+  const where = { articleId, status: ArticleSourceStatus.pending };
+  const removed = await withClearance(clearance, async (tx) => {
+    const rows = await tx.articleSource.findMany({ where: { ...where, id: { in: ids } }, select: { id: true, assetId: true, url: true, refArticleId: true, excerpt: true, note: true } });
+    const { count } = await tx.articleSource.deleteMany({ where: { ...where, id: { in: rows.map((r) => r.id) } } });
+    if (count !== rows.length) throw new Error("外している間に出典が変わりました");
+    return rows;
+  });
+  if (removed.length) await afterArticleSourcesRemoved(articleId, removed);
+  return removed.length;
 }
 
 export type RemoveUnreferencedSourcesResult =
@@ -1371,9 +1401,14 @@ export async function countArticlesLinkingTo(title: string, excludeShortId: stri
  * 「AI 書きたて (未確認)」の印を外す (#327)。編集画面の保存の最後に呼ぶ。
  * frontmatter に出ないので dirty / editedAt は立てない。外したら true
  */
-export async function markArticleReviewed(shortId: string, actor: ArticleActor): Promise<boolean> {
+export async function markArticleReviewed(
+  shortId: string,
+  actor: ArticleActor,
+  /** 人が読んだ版。渡すと、そのあとで記事が変わっていたら付けない */
+  expectedUpdatedAt?: Date,
+): Promise<boolean> {
   const { count } = await prisma.article.updateMany({
-    where: { shortId, needsReview: true },
+    where: { shortId, needsReview: true, ...(expectedUpdatedAt ? { updatedAt: expectedUpdatedAt } : {}) },
     data: { needsReview: false },
   });
   if (count) {

@@ -480,6 +480,7 @@ export const ARTICLE_DATE_MODE_LABELS: Record<string, string> = {
 export const ARTICLE_REVIEW_LABELS = {
   needsReview: "AI 書きたて（未確認）",
   markReviewed: "確認済みにする",
+  reviewed: "確認済み",
 } as const;
 
 /** 記事のサイトでの見え方と切り替え (#327)。詳細ページの SiteVisibility */

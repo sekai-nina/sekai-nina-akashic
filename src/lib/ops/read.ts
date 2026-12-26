@@ -102,6 +102,9 @@ async function listNewest(
   });
 }
 
+/** 記事の出典を一度に渡す数 */
+const MAX_SOURCES = 60;
+
 export const searchAssets = defineOp({
   name: "asset.search",
   tool: "search_assets",
@@ -435,12 +438,12 @@ export const readArticle = defineOp({
       tx.article.findUnique({
         where: { shortId },
         select: {
-          shortId: true, title: true, draft: true, body: true, dossierId: true,
+          shortId: true, title: true, draft: true, needsReview: true, body: true, dossierId: true,
           sources: {
             where: { classification: { in: accessibleClassifications(user.clearance) } },
             orderBy: { sortOrder: "asc" },
-            take: 30,
-            select: { sourceNo: true, label: true, status: true, assetId: true, asset: { select: { id: true, title: true, kind: true, canonicalDate: true } } },
+            take: MAX_SOURCES + 1,
+            select: { id: true, sourceNo: true, label: true, status: true, assetId: true, asset: { select: { id: true, title: true, kind: true, canonicalDate: true } } },
           },
         },
       }),
@@ -452,10 +455,12 @@ export const readArticle = defineOp({
       shortId: a.shortId,
       title: a.title,
       published: !a.draft,
+      ...(a.needsReview ? { reviewed: false } : {}),
       dossierId: a.dossierId,
       body: a.body.slice(i.from, i.from + TEXT_PAGE),
       ...(a.body.length > i.from + TEXT_PAGE ? { more: { nextFrom: i.from + TEXT_PAGE, total: a.body.length } } : {}),
-      sources: a.sources.filter((s) => !s.assetId || s.asset).map((s) => ({ no: s.sourceNo, label: s.label, status: s.status, assetId: s.asset?.id ?? null })),
+      ...(a.sources.length > MAX_SOURCES ? { note: `出典は先頭の ${MAX_SOURCES} 件だけ。残りは記事のページで見てもらう` } : {}),
+      sources: a.sources.slice(0, MAX_SOURCES).filter((s) => !s.assetId || s.asset).map((s) => ({ id: s.id, no: s.sourceNo, label: s.label, status: s.status, assetId: s.asset?.id ?? null })),
     };
   },
 });
