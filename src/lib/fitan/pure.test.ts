@@ -204,6 +204,15 @@ describe("AI に渡す文", () => {
     expect(turns.map((t) => t.role)).toEqual(["user", "assistant", "user", "assistant", "user", "assistant"]);
     expect(turns.every((t) => t.content.length > 0)).toBe(true);
   });
+  it("本文と聖地を一緒に頼まれたら、押すと登録の頼みになるボタンを出す", () => {
+    expect(isWriting("場所も追記してほしいな。聖地として。ここでやったことも足して")).toBe(true);
+    expect(STUDIO_PROMPT).toContain("[[choice:江ノ島の〇〇を聖地に登録して]]");
+    // ボタンを押した回は、本文を書く回にならず、登録できる
+    const prev = { userText: "場所も追記してほしいな。聖地として", assistantText: "会場の 1 文を提案しました。", choices: ["江ノ島の水族館を聖地に登録して"] };
+    expect(isWriting(prev.choices[0], prev)).toBe(false);
+    expect([...allowedIntents(prev.choices[0], prev)]).toContain("add");
+    expect(aboutPlace(prev.choices[0], prev)).toBe(true);
+  });
   it("まだできないことと場所の案内が入っている", () => {
     expect(NOT_YET.some((n) => n.what.includes("確認済み")) && NOT_YET.some((n) => n.what.includes("削除")) && NOT_YET.some((n) => n.what.includes("告知ツイート"))).toBe(true);
     for (const n of NOT_YET) expect(SYSTEM_PROMPT).toContain(n.where);
