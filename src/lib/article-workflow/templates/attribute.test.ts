@@ -67,6 +67,9 @@ describe("buildMaterialsText", () => {
     expect(m.text).toContain("> 家に帰ろうとすると違うところへ行ってしまう");
     expect(m.text).toContain("登場人物: 坂井新奈、鶴崎仁香");
     expect(m.text).toContain("- 方向音痴の話");
+    // どれがトークかを AI に知らせる (ブログには付けない)
+    expect(m.text.match(/種類: トーク/g)).toHaveLength(1);
+    expect(m.text.indexOf("種類: トーク")).toBeGreaterThan(talkAt);
     // CRLF は落とす
     expect(m.text).not.toContain("\r");
   });

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { FileText } from "lucide-react";
+import { TalkBlockedDraft } from "@/components/talk-copy";
 import { MAX_ARTICLE_CLEARANCE } from "@/lib/meetgreet/config";
 import type { ArticlePreview } from "@/lib/meetgreet/types";
 import type { AiDraft } from "@/lib/article-workflow/templates/types";
@@ -221,7 +222,7 @@ export function ArticleStep({
         >
           {preview.ai.status !== "generated" ? (
             <>
-              AI が使えなかったので本文はプレースホルダだけです（{preview.ai.reason}）。骨組み（出典だけ）で下書き保存し、記事の編集画面で書けます。
+              {preview.ai.talkBlocked ? "AI の下書きを使わなかった" : "AI が使えなかった"}ので本文はプレースホルダだけです（{preview.ai.reason}）。骨組み（出典だけ）で下書き保存し、記事の編集画面で書けます。
             </>
           ) : (
             <>
@@ -236,6 +237,8 @@ export function ArticleStep({
           )}
         </p>
       )}
+
+      {preview?.ai?.talkBlocked && <TalkBlockedDraft blocked={preview.ai.talkBlocked} />}
 
       {preview && preview.droppedByClearance > 0 && (
         <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">

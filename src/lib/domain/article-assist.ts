@@ -17,7 +17,6 @@ import {
   ARTICLE_AI_FEATURE,
   ARTICLE_MERGE_AI_MODEL,
   ArticleAiError,
-  generateArticleDraft,
   isArticleAiConfigured,
 } from "@/lib/article-workflow/llm";
 import {
@@ -28,6 +27,8 @@ import {
   toAssistCitations,
   type AssistRound,
 } from "@/lib/article-workflow/assist";
+import { generateWithoutTalkCopies } from "@/lib/article-workflow/talk-guard";
+import { TALK_COPY_MESSAGE, type TalkCopy } from "@/lib/article-workflow/talk-copy";
 import { recordUsage } from "@/lib/costs/usage";
 import { EXTERNAL_AI_OK } from "./dossier-materials";
 import { loadRenderInput } from "./dossier-article";
@@ -35,6 +36,7 @@ import { getDossierArticleWorkflow } from "./dossier-article-workflow";
 import type { ActingUser } from "./article-workflow";
 import { logAudit } from "./audit";
 import { getArticlePromptRules } from "./article-prompt-setting";
+import { findTalkCopies, talkTextsOf } from "./talk-copy";
 import { watchNotesForAssist } from "./watch-notes";
 import { footnoteRe } from "@/lib/articles/footnotes";
 
@@ -66,6 +68,8 @@ export type AssistResult =
        * 画面が本文の `^[n]` を `^[記事の番号@時刻]` にする
        */
       sources: { no: number; assetId: string | null; label: string; at?: number; url?: string | null }[];
+      /** 言い直しても残った、トークの文とほぼ同じ所。あれば画面はこの案を本文に入れさせない */
+      talkCopies: TalkCopy[];
       model: string;
       costUsd: number | null;
     }
@@ -148,11 +152,23 @@ export async function assistArticleText(user: ActingUser, dossierId: string, req
         : null,
   });
 
+  const materialNos = new Set([...sources.map((s) => s.sourceNo), ...watched.sources.map((s) => s.no)]);
+  // トークの文の写しを探す相手: 渡した素材と、本文がもう出典にしているもの (企画に無い出典も)
+  const talkScope = {
+    assetIds: [
+      ...input.assets.map((a) => a.id),
+      ...(Array.isArray(req.citations) ? req.citations : [])
+        .slice(0, 500)
+        .flatMap((c) => (typeof c?.assetId === "string" ? [c.assetId] : [])),
+    ],
+    talks: talkTextsOf(input.assets),
+  };
   let generated;
   try {
-    generated = await generateArticleDraft(
+    generated = await generateWithoutTalkCopies(
       { ...prompt, included: materials.included, truncated: materials.truncated },
-      ARTICLE_MERGE_AI_MODEL
+      ARTICLE_MERGE_AI_MODEL,
+      (draft) => findTalkCopies(user, finishAssistText(draft.body, materialNos, kept).text, talkScope)
     );
   } catch (e) {
     if (e instanceof ArticleAiError) return fail(e.message);
@@ -168,7 +184,7 @@ export async function assistArticleText(user: ActingUser, dossierId: string, req
       inputTokens: generated.usage.inputTokens,
       cachedInputTokens: generated.usage.cachedInputTokens,
       outputTokens: generated.usage.outputTokens,
-      requests: 1,
+      requests: generated.requests,
     });
     costUsd = recorded.costUsd;
   } catch (e) {
@@ -187,14 +203,13 @@ export async function assistArticleText(user: ActingUser, dossierId: string, req
       targetChars: target.length,
       whole: req.whole === true,
       round: rounds.length + 1,
+      requests: generated.requests,
+      talkCopies: generated.copies?.length ?? null,
     },
   }).catch((e: unknown) => console.error("[article-assist] logAudit failed", e));
 
-  const done = finishAssistText(
-    generated.draft.body,
-    new Set([...sources.map((s) => s.sourceNo), ...watched.sources.map((s) => s.no)]),
-    kept
-  );
+  if (!generated.copies) return fail(`案が「${TALK_COPY_MESSAGE}」に当たらないかを確かめられませんでした。もう一度頼んでください`);
+  const done = finishAssistText(generated.draft.body, materialNos, kept);
   if (!done.text.trim()) return fail("AI が何も返しませんでした。指示を変えてやり直してください");
   return {
     ok: true,
@@ -205,6 +220,7 @@ export async function assistArticleText(user: ActingUser, dossierId: string, req
       const s = sources.find((x) => x.sourceNo === no)!;
       return { no, assetId: s.assetId, label: s.label };
     }),
+    talkCopies: generated.copies,
     model: generated.model,
     costUsd,
   };

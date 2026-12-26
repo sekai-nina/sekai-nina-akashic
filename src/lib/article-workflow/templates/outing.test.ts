@@ -211,6 +211,8 @@ describe("renderOutingArticle", () => {
     const base = { existingTitles: ["ひとりパフェ"], tagVocabulary: ["飲食店"] };
     const p = outingPrompt(input([blog]), { ...base, rules: "直したルール" });
     expect(p.system[0]).toBe("直したルール");
+    // ルール文を差し替えても、トークの決まりは外れない
+    expect(p.system[1]).toContain("トークの文は引用しない。何があったかだけを自分の文で書く。");
     expect(p.system[1]).toBe(outingPrompt(input([blog]), base).system[1]);
     // 空白だけなら既定
     expect(outingPrompt(input([blog]), { ...base, rules: "  \n" }).system[0]).toBe(OUTING_TEMPLATE.defaultRules);

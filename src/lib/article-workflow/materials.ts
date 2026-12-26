@@ -120,7 +120,7 @@ function blogSection(b: BlogGroup, textAsset: ArticleAssetInput | undefined, bud
 }
 
 function talkSection(a: ArticleAssetInput, sourceNo: number | undefined, budget: number): Section {
-  const header = [`### ^[${sourceNo}] ${a.title}${a.canonicalDate ? `（${a.canonicalDate}）` : ""}`];
+  const header = [`### ^[${sourceNo}] ${a.title}${a.canonicalDate ? `（${a.canonicalDate}）` : ""}`, "種類: トーク（有料のメッセージ。文は引用しない）"];
   if (a.people && a.people.length > 0) header.push(`登場人物: ${a.people.join("、")}`);
   const caption = a.caption?.trim();
   return section(

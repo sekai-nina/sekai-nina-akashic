@@ -10,6 +10,7 @@ import type { ArticleTemplate, ArticleType, PlaceCertainty } from "@prisma/clien
 import * as z from "zod";
 import type { AppendLayout } from "@/lib/meetgreet/append";
 import type { ArticleAssetInput, RenderedArticle } from "../render";
+import type { TalkCopy } from "../talk-copy";
 
 /** 器を持たないテンプレートの組み立てに渡す、ドシエの素材 */
 export interface DossierRenderInput {
@@ -161,6 +162,11 @@ export interface ArticleAiStatus {
   usage: AiUsage | null;
   /** 今回の分の費用 (単価表に無ければ null) */
   costUsd: number | null;
+  /**
+   * 言い直してもトークの文の写しが残ったので使わなかった下書き (`status` は unavailable、`aiDraft` は null)。
+   * 画面がどこが重なっているかを見せる。null は無し
+   */
+  talkBlocked: { body: string; copies: TalkCopy[] } | null;
 }
 
 interface ArticleTemplateBase {
