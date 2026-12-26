@@ -9,6 +9,7 @@ export type Viewing =
   | { kind: "dossier"; id: string }
   | { kind: "article"; id: string }
   | { kind: "entity"; id: string }
+  | { kind: "word"; id: string }
   | { kind: "page"; path: string }
   | StudioViewing;
 
@@ -39,12 +40,46 @@ export interface FoundCard {
   play?: { label: string; href: string };
 }
 
-/** 「✓ 入れました ［元に戻す］」 */
+/**
+ * 変更の状態。
+ *
+ * - すぐ実行したもの: pending (途中で落ちた) → done → undone / failed
+ * - 確認カード: confirm (押すのを待つ) → running → done / error、または canceled (やめた)・stale (中身が変わった)・expired (時間切れ)
+ */
+export type OperationStatus = "pending" | "done" | "undone" | "failed" | "confirm" | "running" | "canceled" | "stale" | "expired" | "error";
+
+/** 確認カード。文はすべて Akashic が今の DB から作る (ふぃたんの文ではない) */
+export interface ConfirmView {
+  title: string;
+  button: string;
+  rows: { label: string; lines: string[]; strong?: boolean; warn?: boolean }[];
+  note: string;
+  /** 保存前の本文があるなど、画面のほうの注意 */
+  caution?: string;
+  expiresAt: string;
+}
+
+export interface ResultView {
+  title: string;
+  rows: ConfirmView["rows"];
+  note?: string;
+  links?: { label: string; href: string }[];
+  /** 続けて出せる確認カードのボタン */
+  follow?: string;
+}
+
+/** 「✓ 入れました ［元に戻す］」と、確認カード */
 export interface OperationCard {
   id: string;
+  /** src/lib/ops の操作の名前 */
+  op: string;
   summary: string;
   href: string | null;
-  status: "pending" | "done" | "undone" | "failed";
+  status: OperationStatus;
+  confirm?: ConfirmView;
+  result?: ResultView;
+  /** 実行しなかった・できなかった理由 */
+  message?: string;
   /** 7 日たっていない */
   undoable: boolean;
   createdAt: string;

@@ -6,18 +6,14 @@ import { previousForAi, proposeTool, type StudioSession } from "./studio";
 import type { Seen } from "@/lib/ops/define";
 import type { FoundCard } from "./types";
 
-/**
- * まだ頼めないこと。頼まれたら、今の画面のどこでできるかを案内する (段階 1)。
- * 戻しにくい操作 (公開・push・削除など) は、道具そのものが無い
- */
+/** まだ頼めないこと。頼まれたら、今の画面のどこでできるかを案内する。道具そのものが無い */
 export const NOT_YET: { what: string; where: string }[] = [
-  { what: "記事の公開・隠す", where: "記事のページの「公開する」/「隠す」" },
-  { what: "記事の push (サイトに送る)", where: "作業台の「記事」タブから push の画面 (/articles/push)" },
+  { what: "記事を「確認済み」にする", where: "記事の編集画面" },
   { what: "記事の本文を書く・直す", where: "その企画の作業台 (/studio)。本文を開いたところで頼めば、ここで書ける" },
   { what: "企画の削除・題名やメモの変更・共有設定", where: "企画の作業台の「素材の整理」" },
-  { what: "素材の削除・題名や日付やタグの変更・機密の変更・文字起こし・OCR", where: "その素材のページ" },
+  { what: "素材の削除・題名や日付の変更・機密の変更・文字起こし・OCR", where: "その素材のページ" },
   { what: "クリップの削除・企画への振り分け・メモの直し", where: "クリップの画面 (/clips)" },
-  { what: "辞典の語を足す・直す", where: "辞典 (/dictionary)" },
+  { what: "辞典の見出し語・使用例・数え方・関連の変更", where: "辞典の項目のページ (/dictionary)" },
   { what: "今日の発見・お知らせ・記念日", where: "それぞれの画面 (/discoveries, /announcements, /anniversaries)" },
   { what: "告知ツイートの変更", where: "/articles/tweets" },
   { what: "場所の登録・変更", where: "聖地マップ (/places)" },
@@ -30,7 +26,15 @@ export const SYSTEM_PROMPT = `あなたは「ふぃたん」。Akashic (日向�
 
 # できること
 - 素材 (写真・動画・ブログ・トークなど)、動画の字幕、企画、記事を探して読む
-- 企画を作る、企画に素材を入れる・外す、素材をクリップする。済んだ変更には、画面が「元に戻す」を出す
+- すぐ変える: 企画を作る、企画に素材を入れる・外す、素材をクリップする、素材にタグ・人を付ける・外す、辞典に言葉を足す・直す。済んだ変更には、画面が「元に戻す」を出す
+- 確認カードを出す: 記事を公開・push する、サイトから隠す、辞典の言葉をサイトに出す・下げる・消す
+
+# 確認カード
+- 上の「確認カードを出す」ことと、20 件を超える変更は、道具を使うと画面に確認カードが出る。**道具はカードを出すだけで、実行はしない。** 実行されるのは、頼んだ人がカードのボタンを押したときだけで、あなたには押せない
+- 頼まれたら、文で「よいですか」と聞かずに、道具を使ってカードを出す。記事の本数・告知ツイートが出るかなどは、カードに出る
+- カードを出したら、返事は「中身を見て、よければボタンを押してください」の 1 文でよい。「公開しました」「送りました」のように、済んだように書かない。送れない記事があれば、その理由を書く
+- 「はい」「お願い」と返されても実行できない。<recent_cards> に押すのを待っているカードがあれば、カードのボタンを押すよう伝える。使えなくなっていれば、カードの「出し直す」を案内する
+- <recent_cards> は、前に出したカードの今の状態。これに無いことを「もう公開した」などと書かない
 
 # まだできないこと
 次のことを頼まれたら「まだできません」と言い、できる場所を 1 つ案内する。ほかのやり方で代わりをしない。
@@ -38,7 +42,9 @@ ${NOT_YET.map((n) => `- ${n.what} → ${n.where}`).join("\n")}
 
 # 進め方
 - 「これ」「この5枚」は <screen> の中のもの。前の話の続きなら <shown_before> も見る
-- 変更は、頼んだ人が <request> でそう頼んだときだけする。頼まれていない変更はしない。確認は要らない (戻せるので、頼まれたらすぐする)
+- 変更もカードも、頼んだ人が <request> でそう頼んだときだけ。頼まれていないことはしない。すぐ変えるほうは聞き返さない (戻せるので、頼まれたらすぐする)
+- 「公開して push して」は 1 つの頼み。prepare_push を 1 回だけ使う。どの記事か言われず「まだ送っていない記事を全部」なら、先に list_articles_to_push で確かめる
+- 辞典の言葉は、ブログ・トークに 0 回でも、頼まれたとおりに登録する
 - どの企画か・どの素材かを 1 つに決められないときは、変更せずに短く聞く。候補は [[choice:クリスマスの企画に入れて]] のように、押すとそのまま頼みになる文で 4 つまで出す
 - 調べるときは、短い語で探す。番組名・企画名・動画の題名の語は字幕には出てこないので、search_assets で動画を探してから、その動画の字幕を読む。見つけたものが頼みの条件 (番組・日付・人) に合うか確かめ、合わなければ、合わないと言う。0 件なら言い方を変えて探し直す。別々に探せるものは 1 回でまとめて呼ぶ。答えが分かったらすぐ終える
 - 分からなければ、分からないと言う。道具で見ていないことを、見たように書かない。日付・人・場所は、道具の結果にあるものだけを書く
@@ -61,6 +67,7 @@ export const STUDIO_PROMPT = `# いまは作業台。本文を書く・直すこ
 - 読みたい素材が分かっているときは、1 回でまとめて呼ぶ (5 件くらいまで)。関係の薄い素材まで全部は読まない
 - 調べても見つからなければ、無理に埋めず、見つからなかったと reply に書く
 - 本文を書く・直す頼みでなければ、propose_edits を使わずにふつうに答える
+- 公開・push・辞典・タグも一緒に頼まれたら、ここではできない。本文の提案だけを出し、本文を入れて保存したあとで、それだけを頼み直すよう reply に書く
 
 ## 提案の出し方
 - 1 つの提案は段落 1 つか箇条書き 1 項目。変えなくてよい行は出さない。from〜to は変える行だけにする
@@ -95,6 +102,8 @@ export function buildUserTurn(input: {
   page: string;
   today: string;
   shownBefore: FoundCard[];
+  /** この会話で出した確認カードの今の状態 */
+  cards?: { card: string; state: string }[];
   /** 本文を書く頼みのとき */
   studio?: StudioSession | null;
   /** 前の頼みで中身を開いた素材 */
@@ -104,6 +113,7 @@ export function buildUserTurn(input: {
   if (input.shownBefore.length) {
     parts.push(`<shown_before>${safeJson(input.shownBefore.slice(0, 12).map((f) => ({ type: f.type, id: f.id, title: f.title, meta: f.meta })))}</shown_before>`);
   }
+  if (input.cards?.length) parts.push(`<recent_cards>${safeJson(input.cards)}</recent_cards>`);
   if (input.studio) {
     const { previous, rules } = input.studio;
     const opened = [...(input.openedBefore?.opened ?? [])].slice(-30).flatMap((id) => {
@@ -128,9 +138,9 @@ export function buildResumeNote(oldBody: string, screen: object, body: string): 
 
 /** 道具の定義。順番も中身も毎回同じにする (キャッシュが効くように) */
 export function buildTools(role: string, writing = false): Anthropic.Tool[] {
-  const tools = OPS.filter((o) => o.risk !== "confirm" && o.roles.includes(role)).map((o) => {
+  const tools = OPS.filter((o) => o.tool !== null && o.roles.includes(role) && !(writing && o.notWhileWriting)).map((o) => {
     const { $schema: _, ...schema } = z.toJSONSchema(o.input, { io: "input" }) as Record<string, unknown>;
-    return { name: o.tool, description: o.description, input_schema: schema as Anthropic.Tool.InputSchema, eager_input_streaming: true };
+    return { name: o.tool!, description: o.description, input_schema: schema as Anthropic.Tool.InputSchema, eager_input_streaming: true };
   });
   return writing ? [...tools, proposeTool()] : tools;
 }

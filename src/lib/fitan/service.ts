@@ -15,7 +15,7 @@ import { buildResumeNote, buildTools, buildUserTurn, STUDIO_PROMPT, SYSTEM_PROMP
 import { parseReply, type Ref } from "./refs";
 import { readScreen } from "./screen";
 import { finishRun, isStopRequested, saveSteps, startRun, type StartedRun } from "./store";
-import type { FoundCard, StreamEvent, Viewing } from "./types";
+import type { FoundCard, OperationStatus, StreamEvent, Viewing } from "./types";
 import { formatTime } from "@/lib/video/watch";
 
 export interface AskInput {
@@ -74,8 +74,9 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
       ? withNote(resume.messages, buildResumeNote(resume.body, screen.data, studio?.body ?? ""))
       : [
           ...toTurns(history),
-          { role: "user", content: buildUserTurn({ text: input.text, screen: screen.data, page, today: toJstDateOnly(new Date())!, shownBefore: lastReply?.found ?? [], studio, openedBefore }) },
+          { role: "user", content: buildUserTurn({ text: input.text, screen: screen.data, page, today: toJstDateOnly(new Date())!, shownBefore: lastReply?.found ?? [], cards: started.cards, studio, openedBefore }) },
         ];
+    const shown: OperationStatus[] = [];
     let result: AgentResult;
     try {
       result = await runAgent({
@@ -90,11 +91,17 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
           runId,
           seen,
           allowed: studio ? intentsForWriting(input.text, allowed) : allowed,
+          request: input.text,
           changed: 0,
+          cards: 0,
+          unsavedArticle: screen.unsavedArticle ?? null,
           studio,
           closed: false,
           onStep: step,
-          onOperation: (card) => emit({ t: "op", card }),
+          onOperation: (card) => {
+            shown.push(card.status);
+            emit({ t: "op", card });
+          },
         },
         callModel: deps.callModel ?? callClaude,
         isStopRequested: () => isStopRequested(user, runId),
@@ -109,7 +116,8 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
 
     const reply = parseReply(result.text);
     const found = toFoundCards(reply.refs, seen);
-    const text = reply.text || (result.status === "done" ? (found.length ? "見つかりました" : "") : "");
+    const onlyCards = shown.length > 0 && shown.every((s) => s === "confirm");
+    const text = (onlyCards ? honest(reply.text) : reply.text) || (result.status === "done" ? (found.length ? "見つかりました" : "") : "");
     const proposals = studio?.result?.set ?? null;
     const resumeNext = result.resume && studio ? { ...result.resume, tier, body: studio.body } : null;
     const budget = await withSession(user, async (tx) => {
@@ -130,6 +138,15 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
   }
 
   return { threadId, runId, run };
+}
+
+const ASK_TO_PRESS = "確認カードを出しました。中身を見て、よければボタンを押してください。押すまで何も変わりません。";
+const CLAIMS_DONE = /(?:公開|push|プッシュ|反映|更新|変更|削除|登録|追加|非公開に|取り下げ|公開状態に)\s*を?(?:いた)?しました|(?:隠し|消し|送り|出し|下げ|外し|付け|入れ|直し|載せ)ました(?!か)|完了/i;
+
+/** 確認カードを出しただけの回に、もう済んだように書いた返事は出さない (押すまで何も変わっていない) */
+export function honest(text: string): string {
+  const rest = text.replace(/(?:確認の?)?カードを[^。\n]{0,12}(?:出し|表示し|用意し|作り)ました/g, "");
+  return text && !CLAIMS_DONE.test(rest) ? text : ASK_TO_PRESS;
 }
 
 /** 直前の頼みと、その返事 (途中で落ちた回なら null) */
@@ -162,7 +179,7 @@ export function toTurns(history: { role: "user" | "assistant"; text: string }[])
 }
 
 function mergeInto(a: Seen, b: Seen): Seen {
-  for (const key of ["assets", "dossiers", "articles", "moments"] as const) {
+  for (const key of ["assets", "dossiers", "articles", "words", "moments"] as const) {
     // 見ているものを後ろに置く (残す数を絞るときに、新しいほうが残るように)
     for (const [id, v] of b[key] as Map<string, never>) (a[key] as Map<string, never>).set(id, v);
   }

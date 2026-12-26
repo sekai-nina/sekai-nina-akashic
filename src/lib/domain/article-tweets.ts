@@ -36,6 +36,12 @@ const DONE_LIST_LIMIT = 50;
 /** キューに入った後で非公開にされたときの印。公開し直して push したらキューに戻す */
 const AUTO_CANCEL_MESSAGE = "記事が非公開になったので取り消しました";
 
+/** 公開状態で push したら告知の順番待ちに入る記事か (下の `enqueueArticleTweets` と同じ条件。確認カードに先に出す) */
+export function willTweet(a: { unlisted: boolean; tweet: { status: ArticleTweetStatus; lastError: string } | null }): boolean {
+  if (a.unlisted) return false;
+  return !a.tweet || (a.tweet.status === "canceled" && a.tweet.lastError === AUTO_CANCEL_MESSAGE);
+}
+
 async function lastPostedAt(): Promise<Date | null> {
   const last = await prisma.articleTweet.findFirst({
     where: { status: "posted", postedAt: { not: null } },

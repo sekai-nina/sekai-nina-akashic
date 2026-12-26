@@ -10,11 +10,10 @@ import {
   ensureArticleDossier,
   removeArticleSource,
   removeUnreferencedArticleSources,
-  setArticleSiteVisibility,
 } from "@/lib/domain/articles";
-import { GithubApiError } from "@/lib/github/client";
+import { runSiteVisibility } from "@/lib/domain/article-push-run";
 import { invalidateDossiers } from "@/lib/cache";
-import { ARTICLE_REVIEW_LABELS, toTextType } from "@/lib/utils";
+import { toTextType } from "@/lib/utils";
 
 /**
  * 出典 (ArticleSource) の紐づけ・解除・反映。記事本文の編集は `[shortId]/edit/actions.ts`。
@@ -180,31 +179,9 @@ export type SiteVisibilityState = { ok: true; message: string } | { ok: false; e
  */
 export async function setSiteVisibilityAction(shortId: string, hidden: boolean): Promise<SiteVisibilityState> {
   const user = await requireRole(["admin"]);
-  try {
-    const r = await setArticleSiteVisibility(shortId, hidden, { id: user.id });
-    revalidatePath("/articles", "layout");
-    revalidatePath("/studio", "layout");
-    if (!r.ok) {
-      return {
-        ok: false,
-        error:
-          r.reason === "needs_review"
-            ? `${ARTICLE_REVIEW_LABELS.needsReview}の記事は公開できません。編集画面で「${ARTICLE_REVIEW_LABELS.markReviewed}」を付けてから公開してください`
-            : "記事が見つかりません",
-      };
-    }
-    const p = r.push;
-    if (p.conflicts) {
-      return { ok: false, error: "GitHub 側と衝突したため push できませんでした（設定は元に戻しました）。push 画面で確認してください" };
-    }
-    if (p.blocked) {
-      return { ok: false, error: "公開以外の出典があるため push できませんでした（設定は元に戻しました）。push 画面で確認してください" };
-    }
-    if (p.dbError) return { ok: false, error: `GitHub には載りましたが、DB の更新に失敗しました: ${p.dbError}` };
-    return { ok: true, message: hidden ? "サイトから隠しました（数分でサイトに反映されます）" : "サイトに公開しました（数分でサイトに反映されます）" };
-  } catch (e) {
-    revalidatePath("/articles", "layout");
-    if (e instanceof GithubApiError) return { ok: false, error: `push に失敗しました（設定は元に戻しました）: ${e.message}` };
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
+  const r = await runSiteVisibility({ id: user.id }, shortId, hidden);
+  revalidatePath("/articles", "layout");
+  revalidatePath("/studio", "layout");
+  if (!r.ok) return r;
+  return { ok: true, message: hidden ? "サイトから隠しました（数分でサイトに反映されます）" : "サイトに公開しました（数分でサイトに反映されます）" };
 }

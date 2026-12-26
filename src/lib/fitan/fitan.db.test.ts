@@ -224,11 +224,11 @@ describe.skipIf(!ADMIN_URL)("ふぃたんのペーン (ローカル DB)", () => 
     it("この会話で見せていない素材・無い道具・壊れた入力は断る", async () => {
       const r = await askWith(OWNER, "企画に入れて", [use(["add_to_dossier", { dossierId: "mine", assetIds: ["a9"] }], ["delete_dossier", { id: "mine" }], ["publish_article", {}], ["add_to_dossier", { dossierId: 1 }]), say("x")]);
       expect(r.results.map((x) => x.error)).toEqual([true, true, true, true]);
-      expect(r.results[0].body).toContain("見ていない素材");
+      expect(r.results[0].body).toContain("この会話で見ていない");
       expect(await db.dossier.count()).toBe(4);
     });
 
-    it("変えられるのは 1 回の頼みの合計で 20 件まで。小分けにしても同じ", async () => {
+    it("聞かずに変えられるのは 1 回の頼みの合計で 20 件まで。小分けにしても、超えた分は確認カードになる", async () => {
       const ids = Array.from({ length: 25 }, (_, i) => `a${i}`);
       const r = await askWith(
         OWNER,
@@ -236,7 +236,7 @@ describe.skipIf(!ADMIN_URL)("ふぃたんのペーン (ローカル DB)", () => 
         [use(["add_to_dossier", { dossierId: "shared", assetIds: ids }]), use(["add_to_dossier", { dossierId: "shared", assetIds: ids.slice(0, 15) }]), use(["add_to_dossier", { dossierId: "shared", assetIds: ids.slice(15) }]), say("x")],
         { viewing: pick(...ids) },
       );
-      expect(r.results.map((x) => x.error)).toEqual([true, false, true]);
+      expect(r.ops.map((o) => o.status)).toEqual(["confirm", "done", "confirm"]);
       expect(await items("shared")).toHaveLength(15);
     });
   });
@@ -397,7 +397,7 @@ describe.skipIf(!ADMIN_URL)("ふぃたんのペーン (ローカル DB)", () => 
       let open = -1;
       const callModel: CallModel = async () => {
         await new Promise((r) => setTimeout(r, 200)); // 途中経過を書く短い処理が終わるのを待つ
-        const [row] = await db.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM pg_stat_activity WHERE usename = 'app_runtime' AND state <> 'idle'`;
+        const [row] = await db.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM pg_stat_activity WHERE usename = 'app_runtime' AND datname = current_database() AND state <> 'idle'`;
         open = Number(row.n);
         return say("はい");
       };

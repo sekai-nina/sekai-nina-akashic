@@ -6,11 +6,12 @@ import type { StudioLink } from "./store";
 /** 一覧や別の機能のページで、ID ではない所 */
 const NOT_ID = new Set(["new", "push", "tweets"]);
 
-const DETAIL: { path: RegExp; kind: "asset" | "dossier" | "article" | "entity"; label: string }[] = [
+const DETAIL: { path: RegExp; kind: "asset" | "dossier" | "article" | "entity" | "word"; label: string }[] = [
   { path: /^\/(?:assets|video-scenes)\/([\w-]+)/, kind: "asset", label: "このアセット" },
   { path: /^\/studio\/([\w-]+)/, kind: "dossier", label: "この企画" },
   { path: /^\/articles\/([\w-]+)/, kind: "article", label: "この記事" },
   { path: /^\/entities\/([\w-]+)/, kind: "entity", label: "この項目" },
+  { path: /^\/dictionary\/([\w-]+)/, kind: "word", label: "この言葉" },
 ];
 
 /** いま見ているもの。渡すのは種類と ID だけ (中身はサーバーが権限を見て読み直す)。label が空なら画面の名前だけを渡す */

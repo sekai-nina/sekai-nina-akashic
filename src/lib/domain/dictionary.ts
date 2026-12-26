@@ -11,10 +11,9 @@
  * 文を読むのは `prismaInternal` (RLS をバイパスして `public` / `internal` だけに明示で絞る)。
  * 人が触る読み書きは `withClearance`。
  */
-import type { DictionaryKind, Prisma, WordCandidateStatus } from "@prisma/client";
+import type { DictionaryEntry, DictionaryKind, Prisma, WordCandidate, WordCandidateStatus } from "@prisma/client";
 import { unstable_cache } from "next/cache";
-import { after } from "next/server";
-import { prisma, withClearance } from "@/lib/db";
+import { prisma, withClearance, withSession, type TransactionClient } from "@/lib/db";
 import { generateShortId } from "@/lib/articles/create";
 import { compilePattern, escapeRegExp, kataToHira, type CorpusDoc, type DictionarySource } from "@/lib/dictionary/text";
 import { captionHits, captionExampleText } from "@/lib/dictionary/captions";
@@ -22,6 +21,7 @@ import { readSegments } from "@/lib/video/captions";
 import { youtubeId, youtubeTimeUrl } from "@/lib/video/watch";
 import { countEntry, type Occurrence } from "@/lib/dictionary/count";
 import { earliestManual, normalizeManualUrl } from "@/lib/dictionary/manual";
+import { runLater } from "@/lib/run-later";
 import { logAudit } from "./audit";
 import { loadNinaCorpus, readStats, recountEntries, type EntryStats } from "./dictionary-corpus";
 
@@ -179,10 +179,10 @@ export async function previewTerm(clearance: string, term: string): Promise<Term
  * 本人の文 (ブログ・トーク) に 0 回でも足せる: 動画など文字になっていないところで使っていれば、
  * 使用例を手で足す (オーナー 2026-12-23)。回数は 0 のまま
  */
-export async function addTerm(user: Actor, term: string): Promise<string> {
+export async function addTerm(user: Actor, term: string, onCreated?: OnEntryCreated): Promise<string> {
   const p = await previewTerm(user.clearance, term);
   if (p.entryId) return p.entryId;
-  if (p.candidate) return adoptCandidate(user, p.candidate.id);
+  if (p.candidate) return adoptCandidate(user, p.candidate.id, onCreated);
   const stats: EntryStats = {
     total: p.total,
     docCount: p.docCount,
@@ -193,8 +193,8 @@ export async function addTerm(user: Actor, term: string): Promise<string> {
     occurrences: p.examples,
     articles: [],
   };
-  const entry = await withClearance(user.clearance, (tx) =>
-    tx.dictionaryEntry.create({
+  const entry = await withSession(user, async (tx) => {
+    const created = await tx.dictionaryEntry.create({
       data: {
         shortId: generateShortId(),
         headword: p.term,
@@ -208,22 +208,29 @@ export async function addTerm(user: Actor, term: string): Promise<string> {
         createdById: user.id,
         updatedById: user.id,
       },
-      select: { id: true },
-    }),
-  );
+    });
+    await onCreated?.(tx, created, null);
+    return created;
+  });
   await logAudit({ actorId: user.id, action: "dictionary.add", targetType: "DictionaryEntry", targetId: entry.id });
   // 見つかった使用例 (最大 300) と記事は、応答のあとで数え直して入れる
   recountLater(entry.id);
   return entry.id;
 }
 
+/**
+ * 項目を作ったのと同じトランザクションで呼ばれる (ふぃたんの「元に戻す」の記録と、意味の書き込み用)。
+ * `candidate` は、候補を採って作ったときの、採る前の候補
+ */
+export type OnEntryCreated = (tx: TransactionClient, entry: DictionaryEntry, candidate: WordCandidate | null) => Promise<void>;
+
 /** 採る: 候補から項目の下書きを作り、すぐ数える。返り値は項目の id */
-export async function adoptCandidate(user: Actor, id: string): Promise<string> {
-  const entryId = await withClearance(user.clearance, async (tx) => {
+export async function adoptCandidate(user: Actor, id: string, onCreated?: OnEntryCreated): Promise<string> {
+  const entryId = await withSession(user, async (tx) => {
     const c = await tx.wordCandidate.findUnique({ where: { id } });
     if (!c) throw new DictionaryInputError("候補が見つかりません");
     if (c.entryId) return c.entryId;
-    const same = await tx.dictionaryEntry.findUnique({ where: { headword: c.term }, select: { id: true } });
+    const same = await tx.dictionaryEntry.findUnique({ where: { headword: c.term } });
     const entry =
       same ??
       (await tx.dictionaryEntry.create({
@@ -249,12 +256,12 @@ export async function adoptCandidate(user: Actor, id: string): Promise<string> {
             })),
           },
         },
-        select: { id: true },
       }));
     await tx.wordCandidate.update({
       where: { id },
       data: { status: "adopted", entryId: entry.id, decidedById: user.id, decidedAt: new Date() },
     });
+    if (!same) await onCreated?.(tx, entry, c);
     return entry.id;
   });
   await logAudit({ actorId: user.id, action: "dictionary.adopt", targetType: "DictionaryEntry", targetId: entryId });
@@ -264,7 +271,7 @@ export async function adoptCandidate(user: Actor, id: string): Promise<string> {
 
 /** 画面の操作を待たせないよう、数え直しは応答を返したあとに回す (失敗しても毎日の cron が拾う) */
 function recountLater(entryId: string) {
-  after(async () => {
+  runLater(async () => {
     try {
       // 画面は毎回描くので、ここで描き直しを頼まなくても次に開けば新しい数字が出る
       await recountEntries([entryId], await getCorpusCached());
@@ -478,7 +485,8 @@ export interface EntryInput {
   articleIds: string[];
 }
 
-export async function saveEntry(user: Actor, id: string, input: EntryInput): Promise<void> {
+/** 画面の保存と同じ検査。直した値を返す */
+function checkEntryInput(id: string, input: EntryInput): EntryInput {
   const headword = input.headword.trim();
   if (!headword) throw new DictionaryInputError("見出し語を入れてください");
   const patterns = input.patterns.map((p) => p.trim()).filter(Boolean);
@@ -487,30 +495,35 @@ export async function saveEntry(user: Actor, id: string, input: EntryInput): Pro
   if (bad.length) throw new DictionaryInputError(`数える書き方が正規表現として読めないか、空の文字に当たります: ${bad.join(" / ")}`);
   const reading = input.reading.trim();
   if (reading && !/^[\p{sc=Hiragana}ー・\s]+$/u.test(reading)) throw new DictionaryInputError("読みはひらがなで書いてください (記号の語は空でよい)");
+  return { ...input, headword, patterns, reading, meaning: input.meaning.trim(), relatedIds: input.relatedIds.filter((r) => r !== id) };
+}
 
-  const before = await withClearance(user.clearance, async (tx) => {
-    const cur = await tx.dictionaryEntry.findUnique({ where: { id }, select: { patterns: true } });
+/**
+ * 項目を保存する。`input` に関数を渡すと、行を握ってから今の値をもとに作る (一部だけ変えるとき・確かめてから変えるとき)。
+ * `onSaved` は同じトランザクションの中で、変える前と後の値を受け取る
+ */
+export async function saveEntry(
+  user: Actor,
+  id: string,
+  input: EntryInput | ((current: DictionaryEntry) => EntryInput),
+  onSaved?: (tx: TransactionClient, before: DictionaryEntry, after: DictionaryEntry) => Promise<void>,
+): Promise<void> {
+  const recount = await withSession(user, async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "DictionaryEntry" WHERE id = ${id} FOR UPDATE`;
+    const cur = await tx.dictionaryEntry.findUnique({ where: { id } });
     if (!cur) throw new DictionaryInputError("項目が見つかりません");
+    const { headword, reading, kind, meaning, patterns, published, relatedIds, articleIds } = checkEntryInput(id, typeof input === "function" ? input(cur) : input);
     const clash = await tx.dictionaryEntry.findFirst({ where: { headword, id: { not: id } }, select: { id: true } });
     if (clash) throw new DictionaryInputError(`「${headword}」はほかの項目にあります`);
-    await tx.dictionaryEntry.update({
+    const saved = await tx.dictionaryEntry.update({
       where: { id },
-      data: {
-        headword,
-        reading,
-        kind: input.kind,
-        meaning: input.meaning.trim(),
-        patterns,
-        published: input.published,
-        relatedIds: input.relatedIds.filter((r) => r !== id),
-        articleIds: input.articleIds,
-        updatedById: user.id,
-      },
+      data: { headword, reading, kind, meaning, patterns, published, relatedIds, articleIds, updatedById: user.id },
     });
-    return cur.patterns;
+    await onSaved?.(tx, cur, saved);
+    return cur.patterns.join("\n") !== patterns.join("\n");
   });
   await logAudit({ actorId: user.id, action: "dictionary.save", targetType: "DictionaryEntry", targetId: id });
-  if (before.join("\n") !== patterns.join("\n")) recountLater(id);
+  if (recount) recountLater(id);
 }
 
 /** 見つかった使用例を、選んだ使用例に入れる・外す */
@@ -595,8 +608,15 @@ export async function removeExample(user: Actor, entryId: string, exampleId: str
 }
 
 /** 項目を消す。候補は「外した」に戻す (次の候補出しで出さない) */
-export async function deleteEntry(user: Actor, id: string): Promise<void> {
-  await withClearance(user.clearance, async (tx) => {
+export async function deleteEntry(user: Actor, id: string, confirm?: (current: DictionaryEntry) => void): Promise<void> {
+  await withSession(user, async (tx) => {
+    if (confirm) {
+      // 確認カードで見た中身のままかを、行を握ってから確かめる (違えば confirm が投げる)
+      await tx.$queryRaw`SELECT id FROM "DictionaryEntry" WHERE id = ${id} FOR UPDATE`;
+      const cur = await tx.dictionaryEntry.findUnique({ where: { id } });
+      if (!cur) throw new DictionaryInputError("項目が見つかりません");
+      confirm(cur);
+    }
     await tx.wordCandidate.updateMany({ where: { entryId: id }, data: { status: "dismissed", decidedById: user.id, decidedAt: new Date() } });
     await tx.dictionaryEntry.delete({ where: { id } });
   });

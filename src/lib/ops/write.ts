@@ -6,9 +6,8 @@ import { isAboveClearance } from "@/lib/classification";
 import { ClipInputError } from "@/lib/clips/errors";
 import { createClip, createMessageClip } from "@/lib/domain/clips";
 import { nextSortOrder } from "@/lib/domain/dossiers";
-import { MAX_CHANGES_PER_RUN } from "@/lib/fitan/config";
 import { locateExcerpt } from "@/lib/meetgreet/excerpt";
-import { defineOp, ID, OpError, type OpUser, type WriteContext } from "./define";
+import { assertSeen, defineOp, ID, NeedsConfirm, OpError, titleLines, type CardDraft, type OpUser, type WriteContext } from "./define";
 import { dossierWhere } from "./read";
 
 /**
@@ -18,8 +17,8 @@ import { dossierWhere } from "./read";
  * 「元に戻す」は、あとで変わっていないことを同じトランザクションで確かめてから戻す。
  */
 
-const WRITERS = ["admin", "member"] as const;
-const ASSET_IDS = z.array(ID).min(1).max(100).transform((ids) => [...new Set(ids)]);
+export const WRITERS = ["admin", "member"] as const;
+export const ASSET_IDS = z.array(ID).min(1).max(100).transform((ids) => [...new Set(ids)]);
 
 const ACCESS = { id: true, title: true, ownerId: true, classification: true, viewMode: true, editMode: true, kind: true } as const;
 
@@ -31,13 +30,7 @@ async function editableDossier(tx: TransactionClient, user: OpUser, id: string) 
   return d;
 }
 
-/** 渡された ID は、この会話でサーバーが見せたものだけ */
-function assertSeen(ctx: WriteContext, assetIds: string[]) {
-  const unknown = assetIds.filter((id) => !ctx.seen.assets.has(id));
-  if (unknown.length) throw new OpError(`この会話で見ていない素材です: ${unknown.slice(0, 5).join(", ")}。先に探すか読んでください`);
-}
-
-async function visibleAssets(tx: TransactionClient, assetIds: string[]) {
+export async function visibleAssets(tx: TransactionClient, assetIds: string[]) {
   const assets = await tx.asset.findMany({ where: { id: { in: assetIds } }, select: { id: true, title: true, classification: true } });
   if (assets.length !== assetIds.length) throw new OpError("見つからないか、ここでは使えない素材が混ざっています");
   const byId = new Map(assets.map((a) => [a.id, a]));
@@ -82,6 +75,18 @@ async function lockDossier(tx: TransactionClient, id: string) {
 
 const href = (dossierId: string) => `/studio/${dossierId}`;
 
+/** 20 件を超えるときの確認カードの共通部分 */
+function bulkCard(title: string, button: string, dossier: string, assets: readonly { id: string; title: string }[], extra: { to: string | null; state?: object; rows?: CardDraft["rows"] }): CardDraft {
+  return {
+    title,
+    button,
+    rows: [{ label: "企画", lines: [dossier], strong: true }, ...(extra.rows ?? []), { label: "素材", lines: titleLines(assets.map((a) => a.title || "(題名なし)")) }],
+    note: "押したあとも「元に戻す」で戻せます。",
+    href: extra.to,
+    state: { assetIds: assets.map((a) => a.id), ...extra.state },
+  };
+}
+
 export const createDossierOp = defineOp({
   name: "dossier.create",
   tool: "create_dossier",
@@ -95,9 +100,15 @@ export const createDossierOp = defineOp({
     "似た題名の企画が無いか、先に list_dossiers で確かめる。",
   input: z.object({ title: z.string().trim().min(1).max(80), assetIds: ASSET_IDS.optional() }),
   count: (i) => Math.max(1, i.assetIds?.length ?? 0),
+  async bulk(ctx, i) {
+    const ids = i.assetIds ?? [];
+    assertSeen(ctx, "assets", ids);
+    const assets = await withSession(ctx.user, (tx) => visibleAssets(tx, ids));
+    return bulkCard(`新しい企画を作って ${assets.length} 件入れますか？`, "作って入れる", `${i.title}（新しく作る）`, assets, { to: null });
+  },
   async run(ctx, i) {
     const ids = i.assetIds ?? [];
-    assertSeen(ctx, ids);
+    assertSeen(ctx, "assets", ids);
     const d = await withSession(ctx.user, async (tx) => {
       const assets = ids.length ? await visibleAssets(tx, ids) : [];
       // 画面の「新しい企画」と同じ既定 (自分だけ・internal)
@@ -143,6 +154,18 @@ export const createDossierOp = defineOp({
   },
 });
 
+/** 入れる先の企画と、まだ入っていない素材 */
+async function freshAssets(tx: TransactionClient, user: OpUser, i: { dossierId: string; assetIds: string[] }) {
+  const dossier = await editableDossier(tx, user, i.dossierId);
+  const assets = await visibleAssets(tx, i.assetIds);
+  const already = await tx.dossierItem.findMany({
+    where: { dossierId: dossier.id, assetId: { in: i.assetIds }, excerpt: "" },
+    select: { assetId: true },
+  });
+  const has = new Set(already.map((x) => x.assetId));
+  return { dossier, has, fresh: assets.filter((a) => !has.has(a.id)) };
+}
+
 export const addAssetsOp = defineOp({
   name: "dossier.addAssets",
   tool: "add_to_dossier",
@@ -156,17 +179,21 @@ export const addAssetsOp = defineOp({
     "どの企画か 1 つに決められないときは、入れずに候補を出して聞く。",
   input: z.object({ dossierId: ID, assetIds: ASSET_IDS }),
   count: (i) => i.assetIds.length,
-  async run(ctx, i) {
-    assertSeen(ctx, i.assetIds);
+  async bulk(ctx, i) {
+    assertSeen(ctx, "assets", i.assetIds);
     return withSession(ctx.user, async (tx) => {
-      const dossier = await editableDossier(tx, ctx.user, i.dossierId);
-      const assets = await visibleAssets(tx, i.assetIds);
-      const already = await tx.dossierItem.findMany({
-        where: { dossierId: dossier.id, assetId: { in: i.assetIds }, excerpt: "" },
-        select: { assetId: true },
+      const { dossier, fresh, has } = await freshAssets(tx, ctx.user, i);
+      if (fresh.length === 0) throw new OpError(`もう全部、企画「${dossier.title}」に入っています`);
+      return bulkCard(`企画に ${fresh.length} 件入れますか？`, `${fresh.length} 件入れる`, dossier.title, fresh, {
+        to: href(dossier.id),
+        rows: has.size ? [{ label: "飛ばすもの", lines: [`もう入っている ${has.size} 件`] }] : [],
       });
-      const has = new Set(already.map((x) => x.assetId));
-      const fresh = assets.filter((a) => !has.has(a.id));
+    });
+  },
+  async run(ctx, i) {
+    assertSeen(ctx, "assets", i.assetIds);
+    return withSession(ctx.user, async (tx) => {
+      const { dossier, fresh, has } = await freshAssets(tx, ctx.user, i);
       if (fresh.length === 0) return { ok: true, added: 0, alreadyIn: has.size, title: dossier.title };
       const items = await insertAssets(tx, ctx.user, dossier, fresh);
       await ctx.record(tx, {
@@ -199,14 +226,30 @@ export const removeAssetsOp = defineOp({
     "企画から素材を外す (素材そのものは消えない)。頼んだ人が「外して」と言ったときだけ使う。同じ素材の抜粋が複数入っていれば、まとめて外れる。",
   input: z.object({ dossierId: ID, assetIds: ASSET_IDS }),
   count: (i) => i.assetIds.length,
+  async bulk(ctx, i) {
+    assertSeen(ctx, "assets", i.assetIds);
+    return withSession(ctx.user, async (tx) => {
+      const dossier = await editableDossier(tx, ctx.user, i.dossierId);
+      const assets = await visibleAssets(tx, i.assetIds);
+      const rows = await tx.dossierItem.findMany({ where: { dossierId: dossier.id, assetId: { in: i.assetIds } }, orderBy: { sortOrder: "asc" }, select: { id: true, assetId: true, excerpt: true } });
+      if (rows.length === 0) throw new OpError(`企画「${dossier.title}」には入っていません`);
+      const excerpts = rows.filter((r) => r.excerpt !== "").length;
+      return bulkCard(`企画から ${rows.length} 件外しますか？`, `${rows.length} 件外す`, dossier.title, assets.filter((a) => rows.some((r) => r.assetId === a.id)), {
+        to: href(dossier.id),
+        rows: excerpts ? [{ label: "抜粋", lines: [`このうち ${excerpts} 件は、抜粋が付いています`] }] : [],
+        state: { rows: rows.map((r) => r.id) },
+      });
+    });
+  },
   async run(ctx, i) {
-    assertSeen(ctx, i.assetIds);
+    assertSeen(ctx, "assets", i.assetIds);
     return withSession(ctx.user, async (tx) => {
       const dossier = await editableDossier(tx, ctx.user, i.dossierId);
       await visibleAssets(tx, i.assetIds);
       const rows = await tx.dossierItem.findMany({ where: { dossierId: dossier.id, assetId: { in: i.assetIds } }, orderBy: { sortOrder: "asc" } });
       if (rows.length === 0) return { ok: true, removed: 0, title: dossier.title };
-      if (rows.length > MAX_CHANGES_PER_RUN) throw new OpError(`抜粋を合わせて ${rows.length} 件あるので、一度に外せません (${MAX_CHANGES_PER_RUN} 件まで)`);
+      // 同じ素材の抜粋がいくつも入っていると、頼まれた数より多く外れる
+      if (rows.length > ctx.limit) throw new NeedsConfirm();
       await tx.dossierItem.deleteMany({ where: { id: { in: rows.map((r) => r.id) }, dossierId: dossier.id } });
       await ctx.record(tx, {
         summary: `企画「${dossier.title}」から ${rows.length} 件外しました`,
@@ -253,8 +296,14 @@ export const createClipOp = defineOp({
     "quote は素材 1 件の本文の一部をそのまま抜くときだけ書く。",
   input: z.object({ assetIds: ASSET_IDS, note: z.string().trim().max(1_000).optional(), quote: z.string().trim().max(2_000).optional() }),
   count: (i) => i.assetIds.length,
+  async bulk(ctx, i) {
+    assertSeen(ctx, "assets", i.assetIds);
+    const assets = await withSession(ctx.user, (tx) => visibleAssets(tx, i.assetIds));
+    const card = bulkCard(`${assets.length} 件をクリップしますか？`, "クリップする", "", assets, { to: "/clips" });
+    return { ...card, rows: [...(i.note ? [{ label: "メモ", lines: [i.note] }] : []), ...card.rows.filter((r) => r.label !== "企画")] };
+  },
   async run(ctx, i) {
-    assertSeen(ctx, i.assetIds);
+    assertSeen(ctx, "assets", i.assetIds);
     const auditMetadata = { via: "fitan", operationId: ctx.operationId };
     if (i.quote) {
       if (i.assetIds.length !== 1) throw new OpError("抜き出しは素材 1 件ずつです");
@@ -304,7 +353,7 @@ async function assertStillEditable(tx: TransactionClient, user: OpUser, id: stri
 }
 
 /** 今までどおり本人の操作として残し、ふぃたん経由の印と操作の番号を足す */
-async function audit(tx: TransactionClient, ctx: WriteContext, action: string, targetType: string, targetId: string, metadata: object) {
+export async function audit(tx: TransactionClient, ctx: WriteContext, action: string, targetType: string, targetId: string, metadata: object) {
   await tx.auditLog.create({
     data: { actorId: ctx.user.id, action, targetType, targetId, metadata: { ...metadata, via: "fitan", operationId: ctx.operationId } },
   });

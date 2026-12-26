@@ -1,20 +1,20 @@
 import { randomUUID } from "node:crypto";
-import type { Prisma } from "@prisma/client";
 import { withSession } from "@/lib/db";
 import { OPS } from "@/lib/ops";
-import { OpError, type OpUser, type Seen, type UndoableOp } from "@/lib/ops/define";
-import { MAX_CHANGES_PER_RUN, MAX_TOOL_RESULT_CHARS } from "./config";
+import { NeedsConfirm, OpError, type CardDraft, type OpContext, type OpUser, type Seen, type UndoableOp } from "@/lib/ops/define";
+import { cardExpiry, draftOf, insertCard, OP_SELECT, recorder, toOperationCard, type CardOp, type SavedCard } from "./cards";
+import { MAX_CARDS_PER_RUN, MAX_CHANGES_PER_RUN, MAX_TOOL_RESULT_CHARS } from "./config";
 import type { Intent } from "./intents";
-import { toOperationCard } from "./store";
 import { PROPOSE_TOOL, runPropose, type StudioSession } from "./studio";
 import type { OperationCard } from "./types";
 
 /**
  * AI が選んだ道具を実際に動かす所。**AI の判断は信じず、ここで毎回確かめる。**
  *
- * - 一覧に無い操作・確認カードが要る操作は動かさない
- * - 変更は、頼みの文にその頼みがあるときだけ (intents)。素材の文に紛れた命令では動かない
- * - 変えてよい件数は、1 回の頼みの合計で 20 件まで
+ * - 一覧に無い操作は動かさない
+ * - **確認カードが要る操作は、カードを作るところまで。** 実行の道 (confirm.ts) はここから読み込まない
+ * - 変更もカードも、頼みの文にその頼みがあるときだけ (intents)。素材の文に紛れた命令では動かない
+ * - 聞かずに変えてよい件数は、1 回の頼みの合計で 20 件まで。超える分は確認カードにする
  * - 役割・企画の共有設定・機密の上限は、頼んだ人のもの (`OpUser` は上限を internal に下げてある)
  */
 export interface ToolSession {
@@ -22,8 +22,14 @@ export interface ToolSession {
   runId: string;
   seen: Seen;
   allowed: ReadonlySet<Intent>;
+  /** 頼んだ人の文 */
+  request: string;
   /** ここまでに変えた件数 */
   changed: number;
+  /** ここまでに出した確認カードの数 */
+  cards: number;
+  /** 保存前の本文が画面にある記事 (shortId) */
+  unsavedArticle: string | null;
   /** 作業台で本文を書く頼みのときだけ */
   studio: StudioSession | null;
   /** 残りが少ないので、もう新しく調べさせない */
@@ -57,18 +63,18 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown): 
   }
   const op = OPS.find((o) => o.tool === tool);
   if (!op) return fail("その道具はありません");
-  if (op.risk === "confirm") return fail("まだできません");
+  if (op.notWhileWriting && s.studio) return fail("本文を書いているときは、この操作はできません。本文のあとで、別に頼んでもらってください");
   if (s.closed && op.risk === "read") return fail("もう調べられません。今ある材料で書いてください");
   if (!op.roles.includes(s.user.role)) return fail("この操作をする権限がありません");
   const parsed = op.input.safeParse(rawInput);
   if (!parsed.success) return fail(`入力が正しくありません: ${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join(".")} ${i.message}`).join(" / ")}`);
 
-  if (op.risk === "undoable" && !op.intents.some((i) => s.allowed.has(i))) {
+  if (op.risk !== "read" && !op.intents.some((i) => s.allowed.has(i))) {
     return fail(`「${op.label}」は頼まれていません。頼んだ人の文に無い変更はできません。必要なら、返事で聞いてください`);
   }
   s.onStep(typeof op.step === "string" ? op.step : op.step(parsed.data));
   try {
-    const result = op.risk === "read" ? await op.run({ user: s.user, seen: s.seen }, parsed.data) : await runWrite(s, op, parsed.data);
+    const result = op.risk === "read" ? await op.run(context(s), parsed.data) : op.risk === "undoable" ? await runWrite(s, op, parsed.data) : await showCard(s, op, parsed.data);
     return { content: JSON.stringify(result).slice(0, MAX_TOOL_RESULT_CHARS), isError: false };
   } catch (e) {
     if (e instanceof OpError) return fail(e.message);
@@ -77,11 +83,38 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown): 
   }
 }
 
-async function runWrite(s: ToolSession, op: UndoableOp, input: unknown): Promise<unknown> {
-  const count = op.count(input);
-  if (s.changed + count > MAX_CHANGES_PER_RUN) {
-    throw new OpError(`1 回の頼みで変えられるのは ${MAX_CHANGES_PER_RUN} 件までです (今回 ${s.changed + count} 件)。何も変えていません`);
+const context = (s: ToolSession): OpContext => ({ user: s.user, seen: s.seen, request: s.request, confirmed: false });
+
+/** 確認カードを出す。**ここでは何も変えない** */
+async function showCard(s: ToolSession, op: CardOp, input: unknown): Promise<unknown> {
+  if (s.cards >= MAX_CARDS_PER_RUN) throw new OpError(`確認カードは 1 回の頼みで ${MAX_CARDS_PER_RUN} 枚までです。残りは、もう一度頼んでもらってください`);
+  let draft: CardDraft;
+  try {
+    draft = await draftOf(op, context(s), input);
+  } catch (e) {
+    // 件数が多いうえに、サイトに出ている項目だった
+    if (e instanceof NeedsConfirm && e.op && e.op !== op) return showCard(s, e.op, input);
+    throw e;
   }
+  const unsaved = !!s.unsavedArticle && !!draft.articles?.includes(s.unsavedArticle);
+  const card: SavedCard = {
+    input, request: s.request, draft, expiresAt: cardExpiry(),
+    ...(unsaved ? { caution: "いま開いている本文に、保存していない変更があります。送られるのは、保存してある本文だけです" } : {}),
+  };
+  const row = await withSession(s.user, (tx) => insertCard(tx, s.user, { id: randomUUID(), runId: s.runId, op, card }));
+  s.cards++;
+  s.onOperation(toOperationCard(row));
+  return {
+    cardShown: true,
+    executed: false,
+    card: { title: draft.title, rows: draft.rows.map((r) => `${r.label}: ${r.lines.join(" / ")}`) },
+    note: "確認カードを画面に出しただけで、まだ何も実行していない。頼んだ人がカードのボタンを押すと実行される",
+  };
+}
+
+async function runWrite(s: ToolSession, op: UndoableOp, input: unknown): Promise<unknown> {
+  const limit = MAX_CHANGES_PER_RUN - s.changed;
+  if (op.count(input) > limit) return showCard(s, op, input);
   const operationId = randomUUID();
   // 先に記録の行を作り、変更と同じトランザクションで「済み」にする。途中で落ちたら pending のまま残る
   await withSession(s.user, (tx) =>
@@ -90,21 +123,7 @@ async function runWrite(s: ToolSession, op: UndoableOp, input: unknown): Promise
   let changedCount: number | null = null;
   try {
     const result = await op.run(
-      {
-        user: s.user,
-        seen: s.seen,
-        operationId,
-        async record(tx, c) {
-          await tx.fitanOperation.update({
-            where: { id: operationId },
-            data: {
-              status: "done", summary: c.summary, href: c.href, count: c.count,
-              before: (c.before ?? {}) as Prisma.InputJsonValue, after: c.after as Prisma.InputJsonValue,
-            },
-          });
-          changedCount = c.count;
-        },
-      },
+      { ...context(s), operationId, limit, record: recorder(operationId, (c) => (changedCount = c.count)) },
       input,
     );
     if (changedCount === null) {
@@ -113,14 +132,15 @@ async function runWrite(s: ToolSession, op: UndoableOp, input: unknown): Promise
       return result;
     }
     s.changed += changedCount;
-    const row = await withSession(s.user, (tx) => tx.fitanOperation.findUniqueOrThrow({ where: { id: operationId } }));
+    const row = await withSession(s.user, (tx) => tx.fitanOperation.findUniqueOrThrow({ where: { id: operationId }, select: OP_SELECT }));
     s.onOperation(toOperationCard(row));
     return result;
   } catch (e) {
     // 変更のトランザクションごと巻き戻っている。クリップだけは記録が別なので、記録に失敗したら pending のまま残す
-    if (e instanceof OpError) {
+    if (e instanceof OpError || e instanceof NeedsConfirm) {
       await withSession(s.user, (tx) => tx.fitanOperation.deleteMany({ where: { id: operationId, status: "pending" } }));
     }
+    if (e instanceof NeedsConfirm) return showCard(s, e.op ?? op, input);
     throw e;
   }
 }

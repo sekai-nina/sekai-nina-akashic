@@ -1,9 +1,9 @@
 import { after } from "next/server";
 import * as z from "zod";
-import { invalidateDossiers } from "@/lib/cache";
 import { deny, requireFitanUser } from "@/lib/fitan/http";
 import { FitanBusyError } from "@/lib/fitan/ledger";
 import { MAX_BODY_CHARS, MAX_SELECTED, MAX_USER_TEXT } from "@/lib/fitan/limits";
+import { refreshAfter } from "@/lib/fitan/refresh";
 import { ask } from "@/lib/fitan/service";
 import type { StreamEvent } from "@/lib/fitan/types";
 
@@ -21,6 +21,7 @@ const Body = z.object({
       z.object({ kind: z.literal("dossier"), id: ID }),
       z.object({ kind: z.literal("article"), id: ID }),
       z.object({ kind: z.literal("entity"), id: ID }),
+      z.object({ kind: z.literal("word"), id: ID }),
       z.object({ kind: z.literal("page"), path: z.string().max(300) }),
       z.object({
         kind: z.literal("studio"),
@@ -54,13 +55,13 @@ export async function POST(request: Request) {
   }
 
   const encoder = new TextEncoder();
-  let changed = false;
+  const changed = new Set<string>();
   let work: Promise<void> = Promise.resolve();
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       let open = true;
       const emit = (e: StreamEvent) => {
-        if (e.t === "op") changed = true;
+        if (e.t === "op" && e.card.status === "done") changed.add(e.card.op);
         if (!open) return;
         try {
           controller.enqueue(encoder.encode(`${JSON.stringify(e)}\n`));
@@ -84,7 +85,7 @@ export async function POST(request: Request) {
   });
   after(async () => {
     await work;
-    if (changed) invalidateDossiers();
+    if (changed.size) refreshAfter(changed);
   });
   return new Response(stream, {
     headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no" },

@@ -1361,6 +1361,7 @@ export async function setArticleSiteVisibility(
   shortId: string,
   hidden: boolean,
   actor: ArticleActor,
+  expect?: ExpectedPush,
 ): Promise<SetSiteVisibilityResult> {
   const article = await prisma.article.findUnique({
     where: { shortId },
@@ -1381,7 +1382,7 @@ export async function setArticleSiteVisibility(
   const subject = `${hidden ? "サイトから隠す" : "サイトに公開"}: ${article.title || shortId}`;
   let push: PushArticlesResult;
   try {
-    push = await pushDirtyArticles(subject, { shortId }, { includeDrafts: true });
+    push = await pushDirtyArticles(subject, { shortId }, { includeDrafts: true, expect });
   } catch (e) {
     await revert();
     throw e;
@@ -1738,7 +1739,11 @@ export type { RenderedArticle } from "@/lib/articles/push";
  * locations が全部消える。confidential 以上は RLS と明示の classification 条件の
  * 二重で落とし、`buildFrontmatter` の `isPublishablePlace` でもう一度絞る。
  */
-export async function renderArticlesForPush(where: Prisma.ArticleWhereInput): Promise<RenderedArticle[]> {
+export async function renderArticlesForPush(
+  where: Prisma.ArticleWhereInput,
+  /** 公開・非公開を切り替えたあとの姿で組み立てる (shortId → draft)。DB は変えない */
+  draftAs?: ReadonlyMap<string, boolean>,
+): Promise<RenderedArticle[]> {
   const articles = await withClearance(PUSH_CLEARANCE, (tx) =>
     tx.article.findMany({
       where,
@@ -1852,6 +1857,7 @@ export async function renderArticlesForPush(where: Prisma.ArticleWhereInput): Pr
 
     const { markdown, blocked } = renderArticleMarkdown({
       ...article,
+      draft: draftAs?.get(article.shortId) ?? article.draft,
       places: placesByArticle.get(article.id) ?? [],
       publishablePlaceIds,
     });
@@ -1927,6 +1933,38 @@ export async function previewArticlePush(): Promise<PushPreview> {
     plan: planPush(rendered, upstream.tree),
     drafts: planPush(drafts, upstream.tree),
   };
+}
+
+/**
+ * 渡した記事を、公開・非公開を切り替えたあとの姿で組み立てて GitHub と突き合わせる (書き込まない)。
+ * ふぃたんの確認カードが「押したら何が送られるか」を先に出すのに使う。ここで得た blob SHA を
+ * push に `expect` で渡すと、その中身のときだけ送る
+ */
+export async function planArticlesAs(draftAs: ReadonlyMap<string, boolean>): Promise<PushPlan> {
+  if (!isGithubConfigured()) throw new GithubApiError(0, "ARTICLES_GITHUB_TOKEN が設定されていません");
+  const [rendered, { tree }] = await Promise.all([
+    renderArticlesForPush({ shortId: { in: [...draftAs.keys()] } }, draftAs),
+    readUpstream(),
+  ]);
+  return planPush(rendered, tree);
+}
+
+/** 送ってよい中身 (shortId → blob SHA)。確認カードで人が見たもの */
+export type ExpectedPush = Readonly<Record<string, string>>;
+
+/** 確認したあとで中身が変わっていた。何も送っていない */
+export class PushChangedError extends Error {
+  constructor() {
+    super("確認したあとで記事の中身が変わったので、送っていません");
+  }
+}
+
+/** コミットの直前に、送る記事と中身が確認したものと同じか確かめる。違えば何も送らない */
+function assertExpected(plan: PushPlan, expect: ExpectedPush): void {
+  const sending = [...plan.ok, ...plan.unchanged];
+  if (sending.length !== Object.keys(expect).length || sending.some((i) => expect[i.article.shortId] !== i.article.blobSha)) {
+    throw new PushChangedError();
+  }
 }
 
 export interface PushedArticleItem {
@@ -2032,6 +2070,7 @@ export async function pushArticlesPublishing(
   shortIds: string[],
   publishShortIds: string[],
   actor: ArticleActor,
+  expect?: ExpectedPush,
 ): Promise<PushArticlesResult> {
   const targets = publishShortIds.length
     ? await prisma.article.findMany({
@@ -2051,6 +2090,7 @@ export async function pushArticlesPublishing(
   let push: PushArticlesResult;
   try {
     push = await pushDirtyArticles(subject, { shortIds: [...new Set([...shortIds, ...targets.map((t) => t.shortId)])] }, {
+      expect,
       onPlan: (plan) => {
         const sent = new Set([...plan.ok, ...plan.unchanged].map((i) => i.article.id));
         publishedIds = ids.filter((id) => sent.has(id));
@@ -2093,9 +2133,10 @@ export async function pushDirtyArticles(
   only?: { shortId: string } | { shortIds: string[] },
   /**
    * `includeDrafts`: 非公開の記事も送る (公開・非公開の切り替えだけが使う)。
-   * `onPlan`: commit の前に、作った計画を受け取る (どの記事が送られたかを呼び出し側が知るため)
+   * `onPlan`: commit の前に、作った計画を受け取る (どの記事が送られたかを呼び出し側が知るため)。
+   * `expect`: 送る中身がこれと違えば、何も送らずに PushChangedError
    */
-  options: { includeDrafts?: boolean; onPlan?: (plan: PushPlan) => void } = {},
+  options: { includeDrafts?: boolean; onPlan?: (plan: PushPlan) => void; expect?: ExpectedPush } = {},
 ): Promise<PushArticlesResult> {
   if (!isGithubConfigured()) throw new Error("ARTICLES_GITHUB_TOKEN が設定されていません");
 
@@ -2110,6 +2151,7 @@ export async function pushDirtyArticles(
       : { ...base, shortId: { in: only.shortIds } };
   const [rendered, { head, tree }] = await Promise.all([renderArticlesForPush(where), readUpstream()]);
   const plan = planPush(rendered, tree);
+  if (options.expect) assertExpected(plan, options.expect);
   options.onPlan?.(plan);
   const result: PushArticlesResult = {
     pushed: 0,
