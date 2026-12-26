@@ -29,10 +29,11 @@ describe("検索係の返事を読む", () => {
     const r = read(1, search, found, text("うそです。", cite("https://evil.example/")), text("押して。", cite("javascript:alert(1)")));
     expect([r.findings, r.pages]).toEqual([[], []]);
   });
-  it("0 件・エラーは、見つからなかったことになる", () => {
+  it("0 件は「見つからなかった」、エラーと途中で切れた返事は「動かなかった」", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(read(1, search, { type: "web_search_tool_result", tool_use_id: "s", content: [] }, text("見つかりませんでした")).pages).toEqual([]);
-    expect(read(0, search, { type: "web_search_tool_result", tool_use_id: "s", content: { type: "web_search_tool_result_error", error_code: "unavailable" } })).toMatchObject({ findings: [], searches: 0 });
+    expect(read(1, search, { type: "web_search_tool_result", tool_use_id: "s", content: [] }, text("見つかりませんでした"))).toMatchObject({ pages: [], failed: false });
+    expect(read(0, search, { type: "web_search_tool_result", tool_use_id: "s", content: { type: "web_search_tool_result_error", error_code: "unavailable" } })).toMatchObject({ findings: [], searches: 0, failed: true });
+    expect(readReply([], usage(1), "max_tokens").failed).toBe(true);
   });
   it("押せる URL は http(s) だけ", () => {
     expect(["https://a.example/x", "http://a.example/", "javascript:alert(1)", "data:text/html,x", "https://user:pw@a.example/", "abc", `https://a.example/${"x".repeat(2_000)}`].map((u) => safePageUrl(u) !== null)).toEqual([true, true, false, false, false, false, false]);

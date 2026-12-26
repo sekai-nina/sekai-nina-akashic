@@ -35,8 +35,10 @@ export function pickMaterialSource(
   );
 }
 
-/** URL だけの出典 (ネットのページ)。番号つきを先に使う。アセットの出典でも、同じ URL なら番号つきのものを使う */
+/**
+ * ネットのページに使える、番号つきの出典。アセットの出典でも、同じ URL ならそれを使う。
+ * 未反映の行はここで選ばない (元のアセットが消えた行と見分けられない)。`addWebSourceToArticle` が印を見て使い回す
+ */
 export function pickWebSource(url: string, sources: MaterialSourceRef[]): MaterialSourceRef | null {
-  const same = sources.filter((s) => s.url === url);
-  return same.find((s) => s.sourceNo != null) ?? same.find((s) => s.assetId === null && s.status === "pending") ?? null;
+  return sources.find((s) => s.url === url && s.sourceNo != null) ?? null;
 }

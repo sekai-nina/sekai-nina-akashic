@@ -36,8 +36,9 @@ const page = (text = "放送は 2019 年 4 月 7 日に始まった。"): WebRep
   queries: [],
   searches: 1,
   usage: { input_tokens: 9_000, output_tokens: 200 },
+  failed: false,
 });
-const NOTHING: WebReply = { findings: [], pages: [], queries: [], searches: 1, usage: { input_tokens: 500, output_tokens: 20 } };
+const NOTHING: WebReply = { findings: [], pages: [], queries: [], searches: 1, usage: { input_tokens: 500, output_tokens: 20 }, failed: false };
 const WEB_COST = callCostMicroUsd("claude-haiku-5-5", page().usage) + WEB_SEARCH_MICRO_USD;
 
 describe.skipIf(!ADMIN_URL)("ネット検索 (ローカル DB)", () => {
@@ -125,6 +126,29 @@ describe.skipIf(!ADMIN_URL)("ネット検索 (ローカル DB)", () => {
     expect(r.results.map((x) => x.includes("先に Akashic"))).toEqual([true, false, true, false]);
     expect(r.asked).toHaveLength(1);
     expect(r.done.found, "返事に出典が無ければ、見つけたページを添える").toMatchObject([{ type: "web", href: URL_A }]);
+  });
+
+  it("検索が動かなかったら「見つからなかった」とは言わせない。使った分は数える", async () => {
+    const r = await askWith("ネットで調べて", [use(web()), say("調べられませんでした")], { ...NOTHING, searches: 0, failed: true });
+    expect(r.results[0]).toContain("調べられなかった");
+    expect(r.spent).toBeGreaterThan(0);
+  });
+
+  it("ネットの文が混ざった会話では、AI の返事にある「追加」を、次の短い頼みの許しに数えない", async () => {
+    const add = (): ModelReply[] => [use(["read_asset", { id: "a1" }], ["list_dossiers", { q: "" }]), use(["add_to_dossier", { dossierId: "mine", assetIds: ["a1"] }]), say("写真です")];
+    const count = () => db.dossierItem.count({ where: { assetId: "a1" } });
+    const first = await askWith("番組をネットで調べて", [use(web()), say("出演者を追加しました")], page());
+    const denied = await askWith("その写真は？", add(), page(), { threadId: first.threadId });
+    expect([denied.results.length, await count()]).toEqual([3, 0]);
+    // 頼んだ人の文にあれば、今までどおり動く
+    await askWith("その写真を企画に入れて", add(), page(), { threadId: first.threadId });
+    expect(await count()).toBe(1);
+  });
+
+  it("ページの文をそのまま、辞典の意味に入れない", async () => {
+    const r = await askWith("番組をネットで調べて辞典に入れて", [use(web()), use(["add_dictionary_word", { word: "番組", meaning: QUOTE }]), say("x")], page());
+    expect(r.results[1]).toContain("ネットのページの文とほぼ同じ");
+    expect(await db.dictionaryEntry.count()).toBe(0);
   });
 
   it("「ネットは見ないで」なら検索しない。admin でなければ道具そのものが無い", async () => {
@@ -236,7 +260,7 @@ describe.skipIf(!ADMIN_URL)("ネット検索 (ローカル DB)", () => {
     const make = () => db.article.create({ data: { id: "art", shortId: "sssss1", path: "x/a.md", slug: "a", title: "ある記事", type: "item", body: "放送が始まった^[1]", draft: true, dossierId: "mine" }, select: { updatedAt: true } });
     const actor = { id: "owner" };
 
-    it("足して反映すると、公開サイトが読める形 (番号・題・URL、ref なし) で書き出され、企画にも入る", async () => {
+    it("足して反映すると、公開サイトが読める形 (番号・題・URL、ref なし) で書き出され、企画には入らない (購入リンクにならない)", async () => {
       const { updatedAt } = await make();
       const s = await articles.addWebSourceToArticle({ articleId: "art", url: URL_A, label: " 番組の\nページ ", actor }, "internal");
       expect(s).toMatchObject({ assetId: null, url: URL_A, label: "番組の ページ", status: "pending", classification: "internal" });
@@ -246,7 +270,9 @@ describe.skipIf(!ADMIN_URL)("ネット検索 (ローカル DB)", () => {
       const row = await db.articleSource.findUniqueOrThrow({ where: { id: s.id } });
       expect(row).toMatchObject({ status: "applied", classification: "public", sourceNo: 1 });
       expect(await db.article.findUniqueOrThrow({ where: { id: "art" }, select: { dirty: true } })).toEqual({ dirty: true });
-      expect(await db.dossierItem.findFirstOrThrow({ where: { externalUrl: URL_A } })).toMatchObject({ kind: "external_link", dossierId: "mine" });
+      const { syncArticleSourcesToDossier } = await import("@/lib/domain/article-dossier-sync");
+      await syncArticleSourcesToDossier(db, "art");
+      expect(await db.dossierItem.count({ where: { externalUrl: URL_A } })).toBe(0);
     });
 
     it("http(s) でない URL は断る。元のアセットが消えた出典は、今までどおり反映できない", async () => {

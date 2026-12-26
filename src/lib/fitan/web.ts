@@ -28,8 +28,9 @@ export interface WebSession {
   usage: { calls: number; searches: number; inputTokens: number; cachedTokens: number; outputTokens: number };
 }
 
-export const newWebSession = (search: SearchWeb, left: number, wish: WebSession["wish"]): WebSession => ({
-  search, left, wish, looked: false, found: [], usage: { calls: 0, searches: 0, inputTokens: 0, cachedTokens: 0, outputTokens: 0 },
+/** `before`: 「続きから頼む」のとき、前の回までに使った道具の名前。検索の回数と「Akashic を調べた」を引き継ぐ */
+export const newWebSession = (search: SearchWeb, max: number, wish: WebSession["wish"], before: readonly string[] = []): WebSession => ({
+  search, left: Math.max(0, max - before.filter((n) => n === WEB_TOOL).length), wish, looked: before.some((n) => n !== WEB_TOOL), found: [], usage: { calls: 0, searches: 0, inputTokens: 0, cachedTokens: 0, outputTokens: 0 },
 });
 
 /** 額と時間の枠。agent.ts が渡す */
@@ -64,6 +65,8 @@ export async function runWeb(w: WebSession, guard: WebGuard, seen: Seen, closed:
   if (closed) return fail("もう調べられません。今ある材料で書いてください");
   if (w.wish !== "yes" && !w.looked) return fail("先に Akashic の中を探してください。それで足りないときに、もう一度呼んでください");
   if (w.left <= 0) return fail("この頼みでは、もうネットを検索できません。分かったことだけで答えてください");
+  // ほかの道具を待つ間に時間切れ・「やめる」になった。送っていないので、料金もかからない
+  if (guard.signal.aborted) return fail("時間が足りず、ネットを検索できませんでした。ネットでは調べられなかったと書いてください");
   const settle = guard.hold(WEB_HOLD_MICRO_USD);
   if (!settle) return fail("この頼みで使える額が残り少ないので、ネットを検索できません。分かったことだけで答えてください");
   w.left--;
@@ -85,6 +88,7 @@ export async function runWeb(w: WebSession, guard: WebGuard, seen: Seen, closed:
       seen.web.set(id, { ...p, quotes: [...new Set([...(old?.quotes ?? []), ...p.quotes])].slice(0, 12) });
       if (!w.found.includes(id)) w.found.push(id);
     }
+    if (r.failed) return fail("ネット検索が動きませんでした。「見つからなかった」ではなく、ネットでは調べられなかったと書いてください");
     if (!r.findings.length) return { content: { found: false, note: "ネットでは見つからなかった。言葉を変えて探すか、見つからなかったと書く" }, isError: false };
     return {
       content: {

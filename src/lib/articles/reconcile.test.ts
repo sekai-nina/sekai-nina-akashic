@@ -4,6 +4,7 @@ import { ArticleSourceStatus, ClearanceLevel } from "@prisma/client";
 
 import type { ArticleSourceRow } from "./frontmatter";
 import { demotableSources, reconcileSources, type ExistingSourceRow } from "./reconcile";
+import { WEB_SOURCE_NOTE } from "./source-article";
 
 const row = (over: Partial<ArticleSourceRow>): ArticleSourceRow => ({
   assetId: null,
@@ -133,5 +134,18 @@ describe("demotableSources", () => {
 
   it("asset が消えた行 (assetId null) は戻さない", () => {
     expect(demotableSources([prev({ assetId: null, sourceNo: 3, originalRef: null })])).toEqual([]);
+  });
+
+  it("ネットのページ (印のある、URL だけの出典) は戻す", () => {
+    const web = prev({ assetId: null, sourceNo: 3, status: ArticleSourceStatus.applied, originalRef: null, note: WEB_SOURCE_NOTE });
+    expect(demotableSources([web])).toEqual([web]);
+  });
+
+  it("push した後のファイルに同じ番号と URL があれば、印と反映済みを保ち、未反映には戻さない", () => {
+    const url = "https://example.com/a";
+    const web = prev({ assetId: null, url, sourceNo: 3, status: ArticleSourceStatus.applied, originalRef: null, note: WEB_SOURCE_NOTE });
+    const { rows, unmatched } = reconcileSources([web], [{ ...row({ assetId: null, sourceNo: 3 }), url }]);
+    expect(rows[0]).toMatchObject({ note: WEB_SOURCE_NOTE, status: ArticleSourceStatus.applied });
+    expect(unmatched).toEqual([]);
   });
 });

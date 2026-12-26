@@ -45,18 +45,33 @@ function isAnswer(text: string, choices: readonly string[]): boolean {
   return choices.includes(t) || (t.length <= 30 && ANSWER.test(t.normalize("NFKC")));
 }
 
-const WEB = /ネット(?!ワーク|フリ)|ウェブ|web(?!p)|ググ|グーグル|google|インターネット/i;
-const NO_WEB = /(?:ネット|ウェブ|web|ググ|google)[^。、\n]{0,8}?(?:(?:し|せ|見|使わ|調べ|探さ|いら|ら)(?:ないで|なくて(?:も)?(?:いい|よい|大丈夫))|(?:使わ|見|せ)ずに|いらない|不要|(?:なし|無し)で|禁止)/i;
+/** 「マグネット」「ネットワーク」「ネットフリックス」は違う */
+const NET = "(?:インターネット|(?<![ァ-ヴー])ネット(?!ワーク|フリ)|ウェブ|web(?!p)|グーグル|google)";
+const WEB = new RegExp(`${NET}|ググ`, "i");
+/** 「ネットは使わず」「ネットで調べなくていい」「ネット以外で」。間に「て」が入るもの (「ネットで調べて公開しないで」) は、別のことの打ち消し */
+const NO_WEB = new RegExp(
+  [
+    `(?:${NET}[^。、\\nて]{0,8}?(?:し|せ|見|使わ|調べ|探さ|頼ら)|ググら)(?:ないで|ない(?=こと|よう|[。、\\s]|$)|なくて|ず)`,
+    `${NET}[^。、\\nて]{0,8}?必要(?:は|も)?な[いくし]`,
+    `${NET}(?:の?検索|の情報|調査)?(?:は|も|まで|を)?(?:いらない|いらん|不要|なし|無し|抜き|禁止|やめ|以外|じゃな|ではな|でな[いく])`,
+  ].join("|"),
+  "i",
+);
+const LOOK = "(?:調べ|しらべ|検索|探|さが|見て|みて|見つ|確か|確認|教え|拾)";
+/** ネットで調べてほしいとはっきり書いたもの。言葉が出てくるだけ (「ネットで話題の」) では数えない */
+const ASK_WEB = new RegExp(`ググ[っれろ]|${NET}の?検索|${NET}(?:上)?(?:で|も|を|から|に|の情報)[^。\\n]{0,40}?${LOOK}|${NET}(?:で|でも|も)(?=[。、\\s]|$|お願い)`, "i");
+const ONLY_AKASHIC = /(?:akashic|アカシック|素材|手元)(?:の中|にあるもの)?だけ(?!じゃ|では|でな)/i;
 
 /**
  * ネットの検索を頼まれたか。"yes" ならすぐ検索してよい。"no" なら検索しない。
- * どちらでもなければ、先に Akashic の中を探してから (tools.ts が確かめる)
+ * どちらでもなければ、先に Akashic の中を探してから (web.ts が確かめる)
  */
 export function webWish(text: string, prev: { userText: string; assistantText: string; choices: string[] } | null): "yes" | "no" | null {
   const t = text.normalize("NFKC");
   if (NO_WEB.test(t)) return "no";
-  if (WEB.test(t)) return "yes";
-  return prev && isAnswer(text, prev.choices) && WEB.test(`${prev.userText}\n${prev.assistantText}`) ? "yes" : null;
+  if (ASK_WEB.test(t)) return "yes";
+  if (ONLY_AKASHIC.test(t)) return "no";
+  return prev && isAnswer(text, prev.choices) && ASK_WEB.test(`${prev.userText}\n${prev.assistantText}`) ? "yes" : null;
 }
 
 /** 書く・直す頼みの語 */

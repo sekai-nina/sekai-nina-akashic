@@ -1,6 +1,7 @@
 import { ArticleSourceStatus, type TextType } from "@prisma/client";
 
 import type { ArticleSourceRow } from "./frontmatter";
+import { WEB_SOURCE_NOTE } from "./source-article";
 
 /**
  * 再取り込みで DB の出典行 (非 pending) をファイル由来の行に置き換えるときの突き合わせ。
@@ -34,6 +35,7 @@ export interface ExcerptFields {
 export interface ExistingSourceRow extends ExcerptFields {
   id: string;
   assetId: string | null;
+  url?: string | null;
   sourceNo: number | null;
   status: ArticleSourceStatus;
   originalRef: string | null;
@@ -41,7 +43,7 @@ export interface ExistingSourceRow extends ExcerptFields {
 
 export interface ReconciledSources<T> {
   /** `createMany` に渡す行。対応する既存行に抜粋があれば写してある */
-  rows: (T & Partial<ExcerptFields>)[];
+  rows: (T & Partial<ExcerptFields & { status: ArticleSourceStatus }>)[];
   /** 今回のファイルに対応する行が無かった既存行 */
   unmatched: ExistingSourceRow[];
 }
@@ -64,7 +66,7 @@ const key = (assetId: string, sourceNo: number) => `${assetId}/${sourceNo}`;
  * `wanted` (今回 frontmatter から作る行) と `existing` (DB の非 pending 行) を突き合わせる。
  * 対応した既存行に抜粋があれば `wanted` 側に写し、対応しなかった既存行を `unmatched` で返す。
  */
-export function reconcileSources<T extends Pick<ArticleSourceRow, "assetId" | "sourceNo">>(
+export function reconcileSources<T extends Pick<ArticleSourceRow, "assetId" | "sourceNo"> & { url?: string | null }>(
   existing: readonly ExistingSourceRow[],
   wanted: readonly T[],
 ): ReconciledSources<T> {
@@ -84,6 +86,12 @@ export function reconcileSources<T extends Pick<ArticleSourceRow, "assetId" | "s
 
   const used = new Set<ExistingSourceRow>();
   const rows = wanted.map((w) => {
+    // ネットのページ (URL だけの出典)。印はファイルに無いので、番号と URL が同じ行から写す。写さないと「未解決」になる
+    const web = existing.find((e) => e.assetId == null && e.note === WEB_SOURCE_NOTE && !!e.url && e.url === w.url && e.sourceNo === w.sourceNo && !used.has(e));
+    if (web) {
+      used.add(web);
+      return w.assetId == null ? { ...w, ...pickExcerpt(web), status: web.status } : w;
+    }
     if (w.assetId == null) return w;
     let match: ExistingSourceRow | undefined;
     if (w.sourceNo != null) {
@@ -104,7 +112,7 @@ export function reconcileSources<T extends Pick<ArticleSourceRow, "assetId" | "s
  * 対応する行がファイルに無かった既存行のうち、**akashic で applied にしたが上流には無い**もの。
  * 削除せず pending に戻す対象。
  *
- * 目印は `applied && originalRef == null && assetId != null`。frontmatter 由来の applied 行は
+ * 目印は `applied && originalRef == null` で、アセットがあるか、ネットのページの印 (`WEB_SOURCE_NOTE`) があること。frontmatter 由来の applied 行は
  * push で `ref` が書き出され、次の取り込みで `originalRef` が入る (`toArticleSourceRow`) ので、
  * push → 取り込みを一周した行はここに該当しない。akashic で apply したばかりの行は元ファイルに
  * 無いので `originalRef` が null のまま。
@@ -114,6 +122,6 @@ export function reconcileSources<T extends Pick<ArticleSourceRow, "assetId" | "s
  */
 export function demotableSources(unmatched: readonly ExistingSourceRow[]): ExistingSourceRow[] {
   return unmatched.filter(
-    (row) => row.status === ArticleSourceStatus.applied && row.originalRef == null && row.assetId != null,
+    (row) => row.status === ArticleSourceStatus.applied && row.originalRef == null && (row.assetId != null || row.note === WEB_SOURCE_NOTE),
   );
 }

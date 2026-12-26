@@ -169,9 +169,9 @@ function Card({ p, all, here, onMark, onFix }: { p: Proposal; all: readonly Prop
               <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-sky-100 px-1 font-semibold text-sky-900">
                 <Globe size={10} /> ネット [{letter(s.no)}]
               </span>
-              <a href={s.url ?? undefined} target="_blank" rel="noopener noreferrer" className="min-w-0 truncate text-sky-800 hover:underline" title={`${s.label}\n${s.url}`}>
-                {s.label}
-                <span className="text-slate-500">（{shortUrl(s.url ?? "")}）</span>
+              <a href={s.url ?? undefined} target="_blank" rel="noopener noreferrer" className="min-w-0 text-sky-800 hover:underline" title={`${s.label}\n${s.url}`}>
+                <span className="block truncate">{s.label}</span>
+                <span className="block truncate text-slate-500">{shortUrl(s.url ?? "")}</span>
               </a>
             </li>
           ) : (

@@ -6,7 +6,7 @@ import { afterArticleSourcesAdded, afterArticleSourcesRemoved } from "@/lib/doma
 import { nextSortOrder, nextSourceNo } from "@/lib/articles/apply";
 import { paragraphsCiting, unreferencedSourceIds } from "@/lib/articles/footnotes";
 import type { WikiLinkCandidate } from "@/lib/articles/wiki-link-complete";
-import { articleSourceUrl, type ReservedArticleSource } from "@/lib/articles/source-article";
+import { articleSourceUrl, WEB_SOURCE_NOTE, type ReservedArticleSource } from "@/lib/articles/source-article";
 import type { NumberedSource } from "@/lib/articles/source-numbering";
 import {
   bodyLinksTo,
@@ -500,15 +500,10 @@ async function createPendingSource(
 }
 
 /**
- * アセットの無い、URL だけの出典の印 (`note`)。元のアセットが消された行 (`assetId` が null になる) と見分ける。
- * 反映 (`applyArticleSource`) できるのは、この印のある行だけ
- */
-export const WEB_SOURCE_NOTE = "ネットで見つけたページ (Akashic の素材ではない)";
-
-/**
  * ネットのページを、URL だけの出典として記事に足す (ふぃたんの案を人が「本文に入れる」で入れたとき)。
  * 公開サイトは `ref` の無い出典を「題と外へのリンク」として出す (`src/content.config.ts` の `source` はどの欄も省ける)。
- * 規則は `addAssetToArticle` と同じで pending から始まる。同じ URL の未反映の行があれば、それを返す
+ * 規則は `addAssetToArticle` と同じで pending から始まる。同じ URL の未反映の行があれば、それを返す。
+ * **企画には写さない。** 企画のリンクは、記事の組み立てで購入リンク・レポになる (`dossier-materials.ts`)
  */
 export async function addWebSourceToArticle(
   input: { articleId: string; url: string; label: string; actor: ArticleActor },
@@ -531,10 +526,7 @@ export async function addWebSourceToArticle(
     );
     return { created: row, isNew: true };
   });
-  if (isNew) {
-    await auditSourceAdd(input.actor, created);
-    await afterArticleSourcesAdded(input.articleId, [created], input.actor.id);
-  }
+  if (isNew) await auditSourceAdd(input.actor, created);
   return created;
 }
 

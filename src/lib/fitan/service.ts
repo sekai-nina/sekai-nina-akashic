@@ -56,6 +56,7 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
     studio.nextNo = Math.max(0, ...started.proposals.flatMap((s) => s.items.map((p) => p.n))) + 1;
     studio.previous = latestProposals(started.proposals.filter((s) => isForEditor(s, studio)));
   }
+  const fromWeb = started.seen.web.size > 0;
   const openedBefore = { ...started.seen, opened: new Set(started.seen.opened) };
   const seen = mergeInto(started.seen, screen.seen);
 
@@ -72,8 +73,11 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
     step(screen.label ? "見ているものを読んでいます" : "考えています");
 
     const lastReply = history.at(-1)?.role === "assistant" ? history.at(-1)! : null;
-    const allowed = allowedIntents(input.text, previousAsk(history));
-    const web = !canSearchWeb(user) ? null : newWebSession(deps.searchWeb ?? searchWeb, MAX_WEB_SEARCHES[tier], webWish(resume ? (history.findLast((m) => m.role === "user")?.text ?? "") : input.text, previousAsk(history)));
+    const prev = previousAsk(history);
+    // ネットのページの文が AI の返事に混ざった会話では、変えてよい操作を AI の返事から引き継がない (頼んだ人の文だけを見る)
+    const allowed = allowedIntents(input.text, prev && fromWeb ? { ...prev, assistantText: "" } : prev);
+    const before = (resume?.messages ?? []).flatMap((m) => (typeof m.content === "string" ? [] : m.content.flatMap((b) => (b.type === "tool_use" ? [b.name] : []))));
+    const web = !canSearchWeb(user) ? null : newWebSession(deps.searchWeb ?? searchWeb, MAX_WEB_SEARCHES[tier], webWish(resume ? (prev?.userText ?? history.findLast((m) => m.role === "user")?.text ?? "") : input.text, prev), before);
     const messages: Anthropic.MessageParam[] = resume
       ? withNote(resume.messages, buildResumeNote(resume.body, screen.data, studio?.body ?? ""))
       : [

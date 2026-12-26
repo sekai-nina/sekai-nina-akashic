@@ -36,6 +36,8 @@ export interface WebReply {
   /** 料金のかかった検索の回数 */
   searches: number;
   usage: CallUsage;
+  /** 検索が動かなかった・返事が途中で切れた。「見つからなかった」とは違う */
+  failed: boolean;
 }
 
 export interface WebQuestion {
@@ -77,7 +79,7 @@ export const searchWeb: SearchWeb = async (q, { signal }) => {
       },
       { signal },
     );
-    return readReply(m.content, m.usage);
+    return readReply(m.content, m.usage, m.stop_reason);
   } catch (e) {
     if (e instanceof ModelCallError) throw e;
     if (e instanceof Anthropic.APIError && typeof e.status === "number") {
@@ -107,7 +109,7 @@ export function safePageUrl(raw: string): string | null {
 export const pageId = (url: string) => `w${createHash("sha256").update(url).digest("hex").slice(0, 10)}`;
 
 /** 検索係の返事を読む。出典の無い文と、検索結果に無い URL は捨てる */
-export function readReply(content: readonly Anthropic.ContentBlock[], usage: Anthropic.Usage): WebReply {
+export function readReply(content: readonly Anthropic.ContentBlock[], usage: Anthropic.Usage, stopReason: Anthropic.StopReason | null = "end_turn"): WebReply {
   const queries: string[] = [];
   const results = new Map<string, WebPage>();
   const cited = new Map<string, WebPage>();
@@ -142,10 +144,12 @@ export function readReply(content: readonly Anthropic.ContentBlock[], usage: Ant
     }
   }
   const searches = usage.server_tool_use?.web_search_requests ?? 0;
-  if (failed && results.size === 0) console.error("[fitan] web search", failed);
   const findings = bySentence(parts);
+  const cut = stopReason !== "end_turn";
+  if (cut && !findings.length) failed ??= stopReason ?? "no stop_reason";
+  if (failed) console.error("[fitan] web search", failed);
   if (!findings.length && parts.some((p) => p.text.trim())) console.log(`[fitan] web search: 出典の付いた文が無い (結果 ${results.size} 件)`);
-  return { findings, pages: [...cited.values()], queries, searches, usage };
+  return { findings, pages: [...cited.values()], queries, searches, usage, failed: failed !== null && !findings.length };
 }
 
 /** 文ごとに、その中のどこかに付いた出典をまとめる。出典の無い文は落とす */
