@@ -1,3 +1,4 @@
+import { deleteClipsOp, editClipNoteOp, listClipsOp, moveClipsOp } from "./clips";
 import { hideArticleOp, listPushOp, pushArticlesOp } from "./article";
 import { reviewArticleOp } from "./article-review";
 import { addSourcesOp, removeSourcesOp } from "./article-sources";
@@ -25,6 +26,10 @@ export const OPS: readonly Op[] = [
   addAssetsOp,
   removeAssetsOp,
   createClipOp,
+  listClipsOp,
+  moveClipsOp,
+  editClipNoteOp,
+  deleteClipsOp,
   addTagsOp,
   removeTagsOp,
   searchWords,

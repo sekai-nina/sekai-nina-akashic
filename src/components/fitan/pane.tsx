@@ -39,7 +39,7 @@ function remember(key: string, value: string) {
 
 export function FitanPane({ role }: { role: string }) {
   const pathname = usePathname();
-  const { open, selected, compose } = useFitan();
+  const { open, selected, clips, compose } = useFitan();
   const chat = useFitanChat();
   const { load, budget } = chat;
   const [width, setWidth] = useState(DEFAULT_WIDTH);
@@ -157,7 +157,7 @@ export function FitanPane({ role }: { role: string }) {
           <HeadButton onClick={() => setOpen(false)}>閉じる</HeadButton>
         </div>
       </header>
-      {records ? <Records undo={chat.undo} /> : <Conversation onCard={widen} chat={chat} pathname={pathname} selected={selected} role={role} elapsed={elapsed} />}
+      {records ? <Records undo={chat.undo} /> : <Conversation onCard={widen} chat={chat} pathname={pathname} selected={selected} clips={clips} role={role} elapsed={elapsed} />}
     </aside>
   );
 }
@@ -217,7 +217,7 @@ function WidthHandle({ width, onChange, onDone }: { width: number; onChange: (w:
 
 type Chat = ReturnType<typeof useFitanChat>;
 
-function Conversation({ chat, pathname, selected, role, elapsed, onCard }: { onCard: () => void; chat: Chat; pathname: string; selected: readonly string[]; role: string; elapsed: number }) {
+function Conversation({ chat, pathname, selected, clips, role, elapsed, onCard }: { onCard: () => void; chat: Chat; pathname: string; selected: readonly string[]; clips: readonly string[]; role: string; elapsed: number }) {
   const [text, setText] = useState("");
   const [detached, setDetached] = useState<string | null>(null);
   /** カードの「企画に入れる」で選んだ 1 件。画面で見ているものより先に使う */
@@ -231,8 +231,8 @@ function Conversation({ chat, pathname, selected, role, elapsed, onCard }: { onC
   const log = useRef<HTMLDivElement>(null);
   const { messages, operations, run, budget } = chat;
 
-  const now = picked ? { viewing: { kind: "asset" as const, id: picked.id }, label: `「${picked.title}」` } : viewingOf(pathname, selected, studio && noSelection ? { ...studio, selection: null } : studio);
-  const key = `${pathname}|${selected.join()}|${picked?.id ?? ""}`;
+  const now = picked ? { viewing: { kind: "asset" as const, id: picked.id }, label: `「${picked.title}」` } : viewingOf(pathname, selected, studio && noSelection ? { ...studio, selection: null } : studio, clips);
+  const key = `${pathname}|${selected.join()}|${clips.join()}|${picked?.id ?? ""}`;
   const attached = detached !== key;
   const writing = attached && now.viewing.kind === "studio";
   const screen = pageTitleFor(pathname, role).title;
@@ -500,6 +500,12 @@ function Ideas({ now, attached, onSend, onFill }: { now: { viewing: { kind: stri
               { label: "この記事を公開して push する", text: "この記事を公開して push して" },
               { label: "この記事の直した分を push する", text: "この記事の直した分を push して" },
               { label: "出てくる場所を聖地に登録する", text: "この記事に出てくる場所を聖地に登録して、この記事につないで" },
+            ]
+        : kind === "clips"
+          ? [
+              { label: "選んだものを企画に移す", text: "選んだクリップを「」の企画に移して", fill: true },
+              { label: "選んだもので新しい企画を作る", text: "選んだクリップで「」という企画を作って", fill: true },
+              { label: "メモを直す", text: "選んだクリップのメモを「」にして", fill: true },
             ]
         : kind === "place"
           ? [

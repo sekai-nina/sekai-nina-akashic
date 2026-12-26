@@ -69,7 +69,7 @@ async function deleteAddedItems(tx: TransactionClient, dossierId: string, items:
 }
 
 /** 企画の行を握る。戻している間に、ほかの人が素材を足せないようにする */
-async function lockDossier(tx: TransactionClient, id: string) {
+export async function lockDossier(tx: TransactionClient, id: string) {
   await tx.$queryRaw`SELECT id FROM "Dossier" WHERE id = ${id} FOR UPDATE`;
 }
 
@@ -85,6 +85,28 @@ function bulkCard(title: string, button: string, dossier: string, assets: readon
     href: extra.to,
     state: { assetIds: assets.map((a) => a.id), ...extra.state },
   };
+}
+
+/** ふぃたんが作った企画を、作ったときのままなら消してよい。`itemIds` は一緒に入れた行。企画の行を握る */
+export async function assertUntouchedDossier(tx: TransactionClient, user: OpUser, id: string, title: string, itemIds: readonly string[]) {
+  await lockDossier(tx, id);
+  const d = await tx.dossier.findUnique({
+    where: { id },
+    select: {
+      ...ACCESS, summary: true, articleTemplate: true,
+      items: { select: { id: true } },
+      _count: { select: { placeCandidates: true, articles: true, watchNotes: true } },
+      meetGreet: { select: { id: true } },
+      live: { select: { id: true } },
+    },
+  });
+  if (!d) throw new OpError("この企画はもうありません");
+  if (!canManageDossier(user, d)) throw new OpError("この企画を消す権限がありません");
+  const mine = new Set(itemIds);
+  const touched =
+    d.title !== title || d.summary !== "" || d.viewMode !== "private" || d.editMode !== "private" || d.articleTemplate !== null ||
+    d.items.some((x) => !mine.has(x.id)) || d._count.placeCandidates + d._count.articles + d._count.watchNotes > 0 || !!d.meetGreet || !!d.live;
+  if (touched) throw new OpError("作ったあとで企画の中身が変わっているので戻せません。消すときは企画の画面から消してください");
 }
 
 export const createDossierOp = defineOp({
@@ -131,24 +153,7 @@ export const createDossierOp = defineOp({
   },
   async undo(tx, user, saved) {
     const s = z.object({ dossierId: z.string(), title: z.string(), items: AddedItems }).parse(saved.after);
-    await lockDossier(tx, s.dossierId);
-    const d = await tx.dossier.findUnique({
-      where: { id: s.dossierId },
-      select: {
-        ...ACCESS, summary: true, articleTemplate: true,
-        items: { select: { id: true } },
-        _count: { select: { placeCandidates: true, articles: true, watchNotes: true } },
-        meetGreet: { select: { id: true } },
-        live: { select: { id: true } },
-      },
-    });
-    if (!d) throw new OpError("この企画はもうありません");
-    if (!canManageDossier(user, d)) throw new OpError("この企画を消す権限がありません");
-    const mine = new Set(s.items.map((x) => x.id));
-    const touched =
-      d.title !== s.title || d.summary !== "" || d.viewMode !== "private" || d.editMode !== "private" || d.articleTemplate !== null ||
-      d.items.some((x) => !mine.has(x.id)) || d._count.placeCandidates + d._count.articles + d._count.watchNotes > 0 || !!d.meetGreet || !!d.live;
-    if (touched) throw new OpError("作ったあとで企画の中身が変わっているので戻せません。消すときは企画の画面から消してください");
+    await assertUntouchedDossier(tx, user, s.dossierId, s.title, s.items.map((x) => x.id));
     if (s.items.length) await deleteAddedItems(tx, s.dossierId, s.items);
     await tx.dossier.delete({ where: { id: s.dossierId } });
   },

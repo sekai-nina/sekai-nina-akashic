@@ -1,11 +1,13 @@
 import { withSession } from "@/lib/db";
 import { accessibleClassifications } from "@/lib/classification";
 import { getEntityById } from "@/lib/domain/entities";
+import { readClips } from "@/lib/ops/clips";
 import { placeForAi } from "@/lib/ops/places";
 import { dossierWhere, noteAsset } from "@/lib/ops/read";
 import { emptySeen, type OpUser, type Seen } from "@/lib/ops/define";
 import type { ArticleTemplate } from "@prisma/client";
 import { getTemplate } from "@/lib/article-workflow/templates";
+import { MAX_SELECTED } from "./limits";
 import { readStudio, type StudioSession } from "./studio";
 import type { Viewing } from "./types";
 
@@ -53,6 +55,17 @@ export async function readScreen(user: OpUser, viewing: Viewing | null): Promise
       return {
         label: `選んだ素材 ${list.length} 件`,
         data: { selectedAssets: items, ...(list.length < ids.length ? { note: `${ids.length - list.length} 件は渡せない` } : {}) },
+        seen,
+      };
+    }
+    case "clips": {
+      const { items } = await readClips(user, seen, { ids: viewing.ids });
+      if (!items.length) return hidden;
+      const total = Math.max(viewing.total ?? 0, viewing.ids.length);
+      const missing = total - items.length;
+      return {
+        label: missing ? `選んだクリップ ${total} 件のうち ${items.length} 件` : `選んだクリップ ${items.length} 件`,
+        data: { ...(missing ? { note: `選んだ ${total} 件のうち ${missing} 件は渡せない (1 回に ${MAX_SELECTED} 件まで)。残りがあることを返事で伝える` } : {}), selectedClips: items },
         seen,
       };
     }

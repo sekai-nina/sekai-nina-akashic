@@ -68,7 +68,7 @@ function reply(m) {
   const found = result ? (typeof result.content === "string" ? result.content : JSON.stringify(result.content ?? "")) : "";
   const ask = (text.match(/<request>([\s\S]*?)<\/request>/g) ?? []).at(-1) ?? "";
   // 道具の結果のあとも、元の頼みと画面の記事を見られるように
-  const all = JSON.stringify(m.messages);
+  const all = JSON.stringify(m.messages.filter((x) => x.role === "user"));
   const asked = (all.match(/<request>([\s\S]*?)<\/request>/g) ?? []).at(-1) ?? "";
   const onScreen = all.match(/\\"shortId\\":\\"([^"\\]+)\\"/)?.[1];
 
@@ -81,8 +81,7 @@ function reply(m) {
     ] }]] };
   }
   // 聖地を記事に足す: 探す → つなぐ → カードの行き先を伝える
-  const all = JSON.stringify(m.messages.filter((x) => x.role === "user"));
-  if (result && !result.is_error && found.includes('"onSite"')) {
+  if (result && !result.is_error && /聖地|場所/.test(asked) && found.includes('"onSite"')) {
     const studio = all.match(/\\"article\\":\{\\"shortId\\":\\"(\w+)\\"/)?.[1];
     const dossierId = all.match(/\bkikaku_\w+/)?.[0];
     return { tools: [["link_place", { placeId: JSON.parse(found).items[0].id, ...(studio ? { articleId: studio } : { dossierId }) }]] };
@@ -101,6 +100,11 @@ function reply(m) {
     return { text: "しました。" };
   }
   const shortId = text.match(/"shortId":"([^"]+)"/)?.[1];
+  const clips = [...new Set(text.match(/\bclip\d+\b/g) ?? [])];
+  if (/クリップ|これ/.test(ask) && clips.length) {
+    if (/消して/.test(ask)) return { tools: [["prepare_clip_delete", { clipIds: clips }]] };
+    if (/企画/.test(ask)) return { tools: [["move_clips", { clipIds: clips, newTitle: "見本の新しい企画" }]] };
+  }
   if (/告知/.test(ask)) return { tools: [["list_article_tweets", {}]] };
   if (/確認済み/.test(ask) && shortId) return { tools: [["prepare_article_review", { shortId }]] };
   if (/出典に/.test(ask) && shortId) return { tools: [["search_assets", { q: "見本の写真" }]] };

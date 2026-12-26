@@ -15,6 +15,8 @@ interface State {
   open: boolean;
   /** 選んだ素材 (選んだ順) */
   selected: readonly string[];
+  /** クリップの画面で選んだクリップ */
+  clips: readonly string[];
   /** いま開いている作業台の本文 (`useFitanStudio` が写す) */
   studio: StudioLink | null;
   /** まだ決めていない案。エディタに場所を出す */
@@ -44,7 +46,7 @@ export interface StudioLink {
   adapter(): AssistAdapter;
 }
 
-const EMPTY: State = { open: false, selected: [], studio: null, proposals: [], compose: null, budget: null };
+const EMPTY: State = { open: false, selected: [], clips: [], studio: null, proposals: [], compose: null, budget: null };
 let state: State = EMPTY;
 const listeners = new Set<() => void>();
 
@@ -73,6 +75,9 @@ export const fitanActions = {
   },
   select(ids: string[]) {
     set({ selected: ids });
+  },
+  selectClips(ids: string[]) {
+    if (state.clips.length || ids.length) set({ clips: ids });
   },
   linkStudio(studio: StudioLink) {
     set({ studio });

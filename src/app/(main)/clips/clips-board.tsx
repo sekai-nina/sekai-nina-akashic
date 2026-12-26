@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { Check, FileText, FolderPlus, Loader2, Search, Trash2, X } from "lucide-react";
 import { deleteClipsAction, moveClipsAction, updateClipNoteAction } from "./actions";
+import { fitanActions } from "@/components/fitan/store";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ARTICLE_WORKFLOW_LABELS as L, ASSET_KIND_LABELS, ENTITY_TYPE_BADGE, ENTITY_TYPE_LABELS, formatDate } from "@/lib/utils";
 
@@ -86,6 +87,10 @@ export function ClipsBoard({ clips, dossiers, currentUserId, canEdit }: ClipsBoa
       return next.size === prev.size ? prev : next;
     });
   }, [clips]);
+
+  // ふぃたんのペーンに「選んだクリップ」として渡す
+  useEffect(() => fitanActions.selectClips([...selected]), [selected]);
+  useEffect(() => () => fitanActions.selectClips([]), []);
 
   // エンティティチップ: 出現回数の多い順
   const entityChips = useMemo(() => {
@@ -350,6 +355,12 @@ function ClipCardView({
   const [noteError, setNoteError] = useState<string | null>(null);
   const [isSaving, startSave] = useTransition();
 
+  /** ふぃたんが直したあとかもしれないので、開くときに今のメモを入れる */
+  const startNote = () => {
+    setNoteDraft(clip.note);
+    setEditingNote(true);
+  };
+
   const saveNote = () => {
     setNoteError(null);
     startSave(async () => {
@@ -449,7 +460,7 @@ function ClipCardView({
           canEdit ? (
             <button
               type="button"
-              onClick={() => setEditingNote(true)}
+              onClick={startNote}
               title="メモを編集"
               className={`block w-full text-left text-sm text-slate-600 whitespace-pre-wrap rounded hover:bg-slate-50 ${
                 clip.excerpt ? "mt-2" : ""
@@ -463,7 +474,7 @@ function ClipCardView({
         ) : canEdit ? (
           <button
             type="button"
-            onClick={() => setEditingNote(true)}
+            onClick={startNote}
             className="mt-2 text-[11px] text-slate-400 hover:text-slate-700"
           >
             + メモを書く
