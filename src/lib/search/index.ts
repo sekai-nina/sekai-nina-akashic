@@ -35,6 +35,14 @@ export interface SearchQuery {
   perPage?: number;
 }
 
+/** 広すぎて `statementTimeoutMs` を超えた検索 */
+export class SearchTooBroadError extends Error {}
+
+/** statement_timeout で打ち切られた ($queryRaw の失敗は P2010 で、元の番号は meta.code に入る) */
+function isStatementTimeout(e: unknown): boolean {
+  return e instanceof Prisma.PrismaClientKnownRequestError && e.meta?.code === "57014";
+}
+
 export interface SearchResultItem {
   type: "asset" | "text";
   assetId: string;
@@ -318,7 +326,11 @@ interface AssetRow {
   canonicalDate: Date | null;
 }
 
-export async function search(query: SearchQuery, clearance: string): Promise<SearchResult> {
+/**
+ * `statementTimeoutMs` を渡すと、一致するものを探す問い合わせをその時間で打ち切り、SearchTooBroadError にする。
+ * 自動で何度も探す呼び手 (ふぃたん) が、「ブログ」のような広い語で DB を長く占めないため
+ */
+export async function search(query: SearchQuery, clearance: string, opts: { statementTimeoutMs?: number } = {}): Promise<SearchResult> {
   const { q, target = "all", page = 1, perPage = 20 } = query;
   const offset = (page - 1) * perPage;
 
@@ -549,8 +561,10 @@ export async function search(query: SearchQuery, clearance: string): Promise<Sea
   // ソート日付だけに絞る (ordered CTE)。description や messageBodyPreview まで
   // 載せると 1 文字クエリ (「の」= 70,156 件) で tuplestore が膨れ、
   // 本体クエリだけで 13.0s かかっていた。表示用の列は 20 件に絞ってから引く。
-  const rows = await withClearance(clearance, (tx) =>
-    tx.$queryRaw<Array<AssetRow & { rank: number; total_count: bigint }>>`
+  const { statementTimeoutMs } = opts;
+  const rows = await withClearance(clearance, async (tx) => {
+    if (statementTimeoutMs) await tx.$executeRaw`SELECT set_config('statement_timeout', ${String(statementTimeoutMs)}, true)`;
+    return tx.$queryRaw<Array<AssetRow & { rank: number; total_count: bigint }>>`
       WITH matched AS (
         ${Prisma.join(branches, " UNION ALL ")}
       ), ranked AS (
@@ -572,8 +586,10 @@ export async function search(query: SearchQuery, clearance: string): Promise<Sea
       FROM ordered o
       JOIN "Asset" a ON a."id" = o."id"
       ORDER BY o."rank" DESC, o."sort_date" DESC, o."id" ASC
-    `
-  );
+    `;
+  }).catch((e: unknown) => {
+    throw statementTimeoutMs && isStatementTimeout(e) ? new SearchTooBroadError() : e;
+  });
 
   const total = rows.length > 0 ? Number(rows[0].total_count) : 0;
 
