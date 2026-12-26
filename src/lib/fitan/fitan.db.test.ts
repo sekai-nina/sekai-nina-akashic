@@ -439,4 +439,24 @@ describe.skipIf(!ADMIN_URL)("ふぃたんのペーン (ローカル DB)", () => 
     await expect(search({ q: "写真" }, "internal", { statementTimeoutMs: 100 })).rejects.toBeInstanceOf(SearchTooBroadError);
     expect((await search({ q: "写真" }, "internal")).total).toBeGreaterThan(0);
   });
+
+  it("期間の絞り込みは、日付の無い素材を登録日で見る (JST の日の境目)", async () => {
+    const at = (s: string) => new Date(s);
+    await db.asset.createMany({
+      data: [
+        { id: "d1", kind: "audio", title: "前の日の終わり", canonicalDate: at("2026-05-01T14:59:59Z") },
+        { id: "d2", kind: "audio", title: "その日の始まり", canonicalDate: at("2026-05-01T15:00:00Z") },
+        { id: "d3", kind: "audio", title: "その日の終わり", canonicalDate: at("2026-05-02T14:59:59Z") },
+        { id: "d4", kind: "audio", title: "次の日", canonicalDate: at("2026-05-02T15:00:00Z") },
+        { id: "d5", kind: "audio", title: "日付なし・その日に登録", createdAt: at("2026-05-02T03:00:00Z") },
+        { id: "d6", kind: "audio", title: "日付は外・その日に登録", canonicalDate: at("2026-01-01T00:00:00Z"), createdAt: at("2026-05-02T03:00:00Z") },
+      ].map((a) => ({ ...a, kind: "audio" as const, classification: "internal" as const })),
+    });
+    const { search } = await import("@/lib/search");
+    const day = new Date("2026-05-02T00:00:00Z");
+    const ids = async (q: { dateFrom?: Date; dateTo?: Date }) => (await search({ q: "", kinds: ["audio"], ...q }, "internal")).items.map((i) => i.assetId).sort();
+    expect(await ids({ dateFrom: day, dateTo: day })).toEqual(["d2", "d3", "d5"]);
+    expect(await ids({ dateFrom: day })).toEqual(["d2", "d3", "d4", "d5"]);
+    expect(await ids({ dateTo: day })).toEqual(["d1", "d2", "d3", "d5", "d6"]);
+  });
 });

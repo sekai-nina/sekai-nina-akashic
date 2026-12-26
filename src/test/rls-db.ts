@@ -29,6 +29,8 @@ export async function setupRlsDb(adminUrl: string): Promise<{ runtimeUrl: string
   try {
     await db.$executeRawUnsafe(`DROP SCHEMA public CASCADE`);
     await db.$executeRawUnsafe(`CREATE SCHEMA public`);
+    // 本番 (Supabase) と同じ時間帯にする。日付の比べ方が変わるため
+    await db.$executeRawUnsafe(`DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET timezone TO ''UTC''', current_database()); END $$`);
     await db.$executeRawUnsafe(
       `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'app_runtime') THEN CREATE ROLE app_runtime LOGIN PASSWORD '${RUNTIME_PASSWORD}' NOBYPASSRLS; END IF; END $$`,
     );

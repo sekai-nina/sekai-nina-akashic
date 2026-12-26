@@ -327,6 +327,22 @@ interface AssetRow {
 }
 
 /**
+ * 素材の日付 (canonicalDate、無ければ createdAt) が期間に入る条件。
+ * `COALESCE(...)` で比べると canonicalDate / createdAt の索引が使えず Asset を全部読むので、2 つに分けて書く
+ */
+export function dateRangeCondition(from?: Date, to?: Date): Prisma.Sql {
+  const within = (column: Prisma.Sql) =>
+    Prisma.join(
+      [
+        ...(from ? [Prisma.sql`${column} >= ${jstDayStart(from)}`] : []),
+        ...(to ? [Prisma.sql`${column} < ${jstDayEndExclusive(to)}`] : []),
+      ],
+      " AND "
+    );
+  return Prisma.sql`((${within(Prisma.sql`a."canonicalDate"`)}) OR (a."canonicalDate" IS NULL AND ${within(Prisma.sql`a."createdAt"`)}))`;
+}
+
+/**
  * `statementTimeoutMs` を渡すと、一致するものを探す問い合わせをその時間で打ち切り、SearchTooBroadError にする。
  * 自動で何度も探す呼び手 (ふぃたん) が、「ブログ」のような広い語で DB を長く占めないため
  */
@@ -365,16 +381,7 @@ export async function search(query: SearchQuery, clearance: string, opts: { stat
   if (query.sourceType) assetWhereConditions.push(Prisma.sql`a."sourceType" = ${query.sourceType}::"SourceType"`);
   // dateFrom / dateTo は「YYYY-MM-DD を UTC 00:00 で解釈した Date」で渡ってくるので、
   // JST の暦日境界に直してから比較する (そのまま比べると JST 0〜9 時が隣の日に落ちる)
-  if (query.dateFrom) {
-    assetWhereConditions.push(
-      Prisma.sql`COALESCE(a."canonicalDate", a."createdAt") >= ${jstDayStart(query.dateFrom)}`
-    );
-  }
-  if (query.dateTo) {
-    assetWhereConditions.push(
-      Prisma.sql`COALESCE(a."canonicalDate", a."createdAt") < ${jstDayEndExclusive(query.dateTo)}`
-    );
-  }
+  if (query.dateFrom || query.dateTo) assetWhereConditions.push(dateRangeCondition(query.dateFrom, query.dateTo));
 
   if (query.ninaAppearance) {
     const linked = Prisma.sql`EXISTS (SELECT 1 FROM "AssetEntity" ae WHERE ae."assetId" = a."id" AND ae."entityId" = ${NINA_ENTITY_ID})`;
