@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { fetchAuthUser, getVerifiedSession } from "@/lib/auth/verify-session";
 
 const MFA_EXEMPT_PREFIXES = ["/login", "/invite/", "/mfa/", "/api/auth/"];
 
@@ -27,27 +28,23 @@ export async function middleware(request: NextRequest) {
     }
   );
 
-  // getSession() decodes the JWT locally — no network round-trip.
-  // Expired tokens are refreshed via the setAll cookie callback above.
-  const { data: { session } } = await supabase.auth.getSession();
+  // JWT の署名を確かめる。期限切れなら更新され、新しい Cookie が上の setAll に渡る
+  const session = await getVerifiedSession(supabase);
 
   const pathname = request.nextUrl.pathname;
   const isMfaExempt = MFA_EXEMPT_PREFIXES.some((p) => pathname.startsWith(p));
 
-  // MFA enforcement using session claims (no additional API call)
+  // 二段階認証が済んでいない人を、その画面へ送る。ログインしていない人はそのまま通し、auth() が止める
+  // (二段階認証の有無も auth() がもう一度見る)。
   // API キー認証の経路は matcher から外してあるのでここには来ない
-  if (session?.user && !isMfaExempt) {
-    // currentLevel はこのセッションの JWT の aal、nextLevel は検証済みの因子があれば aal2
-    // 因子の有無だけを見ていると、MFA 登録済みのユーザーが Discord / パスワードだけ（aal1）で入れてしまう
-    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-
-    if (aal?.nextLevel !== "aal2") {
-      // 検証済みの因子が無い（未登録 / QR を出したまま放置した未検証の因子だけ）
-      return NextResponse.redirect(new URL("/mfa/setup", request.url));
-    }
-    if (aal.currentLevel !== "aal2") {
-      return NextResponse.redirect(new URL("/mfa/verify", request.url));
-    }
+  if (session && !session.mfa && !isMfaExempt) {
+    // 登録済みかは認証サーバーに聞く (この途中の人だけ)。分からなければ verify へ。未登録なら画面が setup へ送る
+    const user = await fetchAuthUser(supabase);
+    const enrolled = !user || user.factors?.some((f) => f.status === "verified");
+    const redirect = NextResponse.redirect(new URL(enrolled ? "/mfa/verify" : "/mfa/setup", request.url));
+    // 更新した Cookie を転送の応答にも載せる。落とすと、使用済みの refresh token だけがブラウザーに残る
+    supabaseResponse.cookies.getAll().forEach((c) => redirect.cookies.set(c));
+    return redirect;
   }
 
   return supabaseResponse;
