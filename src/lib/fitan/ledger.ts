@@ -35,6 +35,7 @@ export function toBudgetView(usedMicroUsd: number, limitMicroUsd: number, month:
     usedUsd: usedMicroUsd / 1_000_000,
     limitUsd: limitMicroUsd / 1_000_000,
     exhausted: usedMicroUsd + RUN_LIMIT_MICRO_USD.light > limitMicroUsd,
+    writeExhausted: usedMicroUsd + RUN_LIMIT_MICRO_USD.write > limitMicroUsd,
     resetsOn: nextMonthStart(month),
   };
 }

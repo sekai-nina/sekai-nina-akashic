@@ -30,6 +30,7 @@ const Body = z.object({
         body: z.string().max(MAX_BODY_CHARS),
         selection: z.object({ from: z.number().int().min(0), to: z.number().int().min(0) }).nullable(),
         citations: z.array(z.object({ no: z.number().int().min(1).max(10_000), assetId: ID.nullable() })).max(500),
+        watchNoteIds: z.array(ID).max(30).optional(),
       }),
     ])
     .nullable(),

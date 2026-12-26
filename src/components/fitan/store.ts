@@ -2,7 +2,9 @@
 
 import { useSyncExternalStore } from "react";
 import { MAX_SELECTED } from "@/lib/fitan/limits";
-import type { Proposal } from "@/lib/fitan/proposal";
+import type { Proposal, ProposalMeta } from "@/lib/fitan/proposal";
+import type { BudgetView } from "@/lib/fitan/types";
+import type { StudioAssistNote } from "@/app/(main)/studio/studio-context";
 import type { AssistAdapter } from "@/app/(main)/studio/[dossierId]/ai-assist";
 
 /**
@@ -17,6 +19,10 @@ interface State {
   studio: StudioLink | null;
   /** まだ決めていない案。エディタに場所を出す */
   proposals: readonly Proposal[];
+  /** 画面のボタンから入れてほしい頼み。入力欄に入ったら null に戻る */
+  compose: string | null;
+  /** 今月の残り。ペーンを開くまでは null */
+  budget: BudgetView | null;
 }
 
 export interface StudioLink {
@@ -28,10 +34,15 @@ export interface StudioLink {
   /** 保存中・AI の差し込み中 */
   busy: boolean;
   selection: { from: number; to: number } | null;
+  /** 「メモ」タブで選んだ見返しメモ */
+  notes: readonly StudioAssistNote[];
+  setNotes(notes: StudioAssistNote[]): void;
+  /** 記事を作るときに付けるタグ・時期 (記事がまだ無いときだけ) */
+  meta: ProposalMeta | null;
   adapter(): AssistAdapter;
 }
 
-const EMPTY: State = { open: false, selected: [], studio: null, proposals: [] };
+const EMPTY: State = { open: false, selected: [], studio: null, proposals: [], compose: null, budget: null };
 let state: State = EMPTY;
 const listeners = new Set<() => void>();
 
@@ -68,8 +79,15 @@ export const fitanActions = {
   unlinkStudio(adapter: StudioLink["adapter"]) {
     if (state.studio?.adapter === adapter) set({ studio: null });
   },
-  updateStudio(adapter: StudioLink["adapter"], next: Partial<Pick<StudioLink, "body" | "busy" | "selection">>) {
+  updateStudio(adapter: StudioLink["adapter"], next: Partial<Pick<StudioLink, "body" | "busy" | "selection" | "notes" | "meta">>) {
     if (state.studio?.adapter === adapter) set({ studio: { ...state.studio, ...next } });
+  },
+  /** ペーンを開いて、頼みを入力欄に入れる (送るのは人)。null は入れ終わった印 */
+  compose(text: string | null) {
+    if (text !== null || state.compose !== null) set({ compose: text });
+  },
+  setBudget(budget: BudgetView | null) {
+    if (state.budget !== budget) set({ budget });
   },
   setProposals(proposals: readonly Proposal[]) {
     if (state.proposals.length || proposals.length) set({ proposals });

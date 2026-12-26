@@ -355,9 +355,10 @@ export function StudioDraft({
       if (s !== savedRef.current) setSaved(s);
       return map;
     },
+    applyMeta: (meta) => setSaved((s) => s && { ...s, preview: { ...s.preview, aiDraft: meta && { body: "", ...meta } } }),
   };
 
-  useFitanStudio({ dossierId, articleId: null, adapter: assistAdapter, body, busy: pending || !saved });
+  useFitanStudio({ dossierId, articleId: null, adapter: assistAdapter, body, busy: pending || !saved, meta: draftMeta });
 
   const saveButton = (
     <button

@@ -4,14 +4,14 @@ import Link from "next/link";
 import { useState } from "react";
 import { AlertTriangle, Check, Globe, Play } from "lucide-react";
 import { TalkCopyAlert, TalkCopyText } from "@/components/talk-copy";
-import { applyArticleNumbers } from "@/lib/article-workflow/assist";
 import { formatFootnoteTime } from "@/lib/articles/footnotes";
 import {
-  bodyLines, circled, isForEditor, isInsertable, placeAtCursor, placeProposal, unplaceProposal, whereLabel,
-  type Proposal, type ProposalSet, type ProposalState,
+  bodyLines, circled, isForEditor, isInsertable, placeProposal, sameMeta, unplaceProposal, whereLabel,
+  type Proposal, type ProposalMeta, type ProposalSet, type ProposalState,
 } from "@/lib/fitan/proposal";
 import { shortUrl } from "@/lib/fitan/refs";
 import { cn } from "@/lib/utils";
+import { insertAll, insertProposal } from "./insert-proposal";
 import { fitanActions, useFitan } from "./store";
 
 /** 案の印を残す。画面はすぐ変わり、残せなかったら知らせる */
@@ -24,21 +24,36 @@ const letter = (no: number) => String.fromCharCode(96 + Math.min(no, 26));
 const readable = (text: string) => text.replace(/\^\[E(\d+)(?:@[\d:]+)?\]/g, "[$1]").replace(/\^\[(\d+)\]/g, (_, n: string) => `[${letter(Number(n))}]`);
 
 /**
- * 本文への提案。入れるのは人が 1 つずつ押したときだけで、保存はしない。
+ * 本文への提案。入れるのは人が押したとき (1 つずつか、残り全部) だけで、保存はしない。
  * 頼んだ後で行が変わっていたら入れず、カーソルの位置に入れるかを人が選ぶ
  */
-export function Proposals({ set, all, newest, onMark, onFix }: {
+export function Proposals({ set, all, newest, newestMeta, onMark, onFix }: {
   set: ProposalSet;
   /** この会話の案の、いちばん新しいもの全部 (並べる順を決めるのに使う) */
   all: readonly Proposal[];
   /** この返事より後に、同じ番号の案が出ていれば false */
   newest(n: number): boolean;
+  /** タグ・時期の案が、この会話でいちばん新しいか */
+  newestMeta: boolean;
   onMark: MarkProposal;
   onFix(n: number): void;
 }) {
   const { studio } = useFitan();
   const here = !!studio && isForEditor(set, studio);
-  const left = set.items.filter((p) => p.state === "open" && newest(p.n)).length;
+  const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<string[]>([]);
+  const waiting = set.items.filter((p) => p.state === "open" && newest(p.n));
+  const left = waiting.length;
+  const meta = here && studio.articleId === null && newestMeta ? set.meta : undefined;
+  const metaLeft = !!meta && !sameMeta(meta, studio?.meta);
+
+  async function takeAll() {
+    if (!studio) return;
+    setBusy(true);
+    setErrors(await insertAll(studio.adapter, all, waiting.map((p) => p.n), (n, applied) => onMark(n, "inserted", applied)));
+    if (meta) studio.adapter().applyMeta?.(meta);
+    setBusy(false);
+  }
   return (
     <section aria-label="本文への提案" className="space-y-2">
       <h3 className="flex items-baseline justify-between text-xs font-semibold text-slate-600">
@@ -53,16 +68,51 @@ export function Proposals({ set, all, newest, onMark, onFix }: {
           を開くと、本文に入れられます。
         </p>
       )}
-      {set.items.map((p) => (newest(p.n) ? <Card key={p.n} p={p} all={all} here={here} onMark={onMark} onFix={onFix} /> : <p key={p.n} className="px-1 text-xs text-slate-500">{circled(p.n)} は、下で直しました</p>))}
+      {set.items.map((p) => (newest(p.n) ? <Card key={p.n} p={p} all={all} here={here} onMark={onMark} onFix={onFix} locked={busy} /> : <p key={p.n} className="px-1 text-xs text-slate-500">{circled(p.n)} は、下で直しました</p>))}
+      {meta && <MetaCard meta={meta} used={!metaLeft} onUse={(m) => studio?.adapter().applyMeta?.(m)} />}
+      {here && left > 1 && (
+        <button type="button" onClick={takeAll} disabled={busy || studio.busy} className={cn(BUTTON, "w-full border border-slate-900 bg-white text-slate-900 hover:bg-slate-50")}>
+          {busy ? "入れています" : `残り ${left} つ${metaLeft ? "とタグ・時期" : ""}を全部入れる`}
+        </button>
+      )}
+      {errors.length > 0 && (
+        <ul role="alert" className="space-y-0.5 text-xs text-red-700">
+          {errors.map((e) => (
+            <li key={e}>{e}</li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
 
 const BUTTON = "min-h-10 rounded-lg px-3 text-xs font-semibold disabled:opacity-40";
 
-function Card({ p, all, here, onMark, onFix }: { p: Proposal; all: readonly Proposal[]; here: boolean; onMark: MarkProposal; onFix(n: number): void }) {
+/** 記事のタグ・時期の案。本文には入らず、最初の保存で記事に付く */
+function MetaCard({ meta, used, onUse }: { meta: ProposalMeta; used: boolean; onUse(meta: ProposalMeta | null): void }) {
+  const rows = [["題", meta.title], ["時期", meta.dateDisplay ?? meta.date], ["タグ", meta.tags.join("、")]].filter(([, v]) => v);
+  return (
+    <div className={cn("space-y-1.5 rounded-lg border px-3 py-2", used ? "border-emerald-200 bg-emerald-50" : "border-slate-300")}>
+      <p className="text-xs text-slate-600">{used ? "記事を作るときに付けます（あとで直せます）" : "記事に付けるタグ・時期の案"}</p>
+      <dl className="space-y-0.5">
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex gap-2">
+            <dt className="shrink-0 text-slate-500">{k}</dt>
+            <dd className="min-w-0 break-words">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <button type="button" onClick={() => onUse(used ? null : meta)} className={cn(BUTTON, "border border-slate-300 bg-white hover:bg-slate-50")}>
+        {used ? "付けない" : "これを付ける"}
+      </button>
+    </div>
+  );
+}
+
+function Card({ p, all, here, locked, onMark, onFix }: { p: Proposal; all: readonly Proposal[]; here: boolean; locked: boolean; onMark: MarkProposal; onFix(n: number): void }) {
   const { studio } = useFitan();
-  const [busy, setBusy] = useState(false);
+  const [inserting, setBusy] = useState(false);
+  const busy = inserting || locked;
   const [error, setError] = useState<string | null>(null);
   const editor = here ? studio : null;
   const body = editor?.body ?? "";
@@ -71,26 +121,13 @@ function Card({ p, all, here, onMark, onFix }: { p: Proposal; all: readonly Prop
   const gone = !!editor && p.state === "inserted" && unplaceProposal(body, p) === null;
 
   async function insert(atCursor: boolean) {
-    const adapter = editor?.adapter();
-    if (!adapter) return;
+    if (!editor) return;
     setBusy(true);
     setError(null);
-    try {
-      const find = (text: string) => (atCursor ? placeAtCursor(adapter.getBody(), adapter.getSelection().to, text) : placeProposal(editor!.adapter().getBody(), p, text, all));
-      if (!find(p.text)) return setError("頼んだ後に、この行が変わりました。まだ入れていません");
-      const map = p.sources.length ? await adapter.resolve(p.sources.map((s) => ({ no: s.no, assetId: s.assetId, label: s.label, at: s.at, url: s.url ?? undefined }))) : new Map();
-      if (p.sources.some((s) => !map.has(s.no))) return setError("出典を記事に足せませんでした。まだ入れていません。もう一度押してください");
-      const text = applyArticleNumbers(p.text, map);
-      // 出典を足している間に、本文が変わっているかもしれない
-      const spot = find(text);
-      if (!spot) return setError("この行が変わりました。まだ入れていません");
-      if (!editor!.adapter().replace(spot.from, spot.to, spot.text, { quiet: true })) return setError("いまは本文に入れられません。保存が終わってから押してください");
-      onMark(p.n, "inserted", p.kind === "replace" && !atCursor ? spot.text : text);
-    } catch {
-      setError("つながりませんでした。まだ入れていません。もう一度押してください");
-    } finally {
-      setBusy(false);
-    }
+    const r = await insertProposal(editor.adapter, p, all, atCursor);
+    setBusy(false);
+    if (r.ok) onMark(p.n, "inserted", r.applied);
+    else setError(r.error);
   }
 
   function takeBack() {
@@ -128,6 +165,7 @@ function Card({ p, all, here, onMark, onFix }: { p: Proposal; all: readonly Prop
           )}
         </div>
         <p className="line-clamp-2 whitespace-pre-wrap break-words text-xs text-slate-600">{text}</p>
+        {p.check && <p className="text-xs text-amber-900">要確認: {p.check}</p>}
         <button type="button" onClick={() => fitanActions.setOpen(false)} className="min-h-9 text-xs font-semibold text-indigo-700 underline md:hidden">
           ペーンを閉じて本文を見る
         </button>

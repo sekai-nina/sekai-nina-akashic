@@ -38,6 +38,8 @@ export interface MarkdownEditorHandle {
   insertAtCursor: (text: string) => void;
   /** 本文の pos (先頭からの文字数) に入れ、入れた末尾にカーソルを置いて見せる (作業台の章への差し込み) */
   insertAt: (pos: number, text: string) => void;
+  /** エディタにある本文 (親に渡る前の、いちばん新しいもの) */
+  getBody: () => string | null;
   /** 今の選択範囲 (空なら from === to)。エディタから外れても最後の選択が残る */
   getSelection: () => { from: number; to: number; text: string };
   /** from〜to を text に置き換え、置き換えた範囲を選んで見せる (作業台の「AI に頼む」) */
@@ -172,6 +174,7 @@ export function MarkdownEditor({
   }, [value]);
 
   useImperativeHandle(ref, () => ({
+    getBody: () => viewRef.current?.state.doc.toString() ?? null,
     getSelection() {
       const view = viewRef.current;
       if (!view) return { from: 0, to: 0, text: "" };

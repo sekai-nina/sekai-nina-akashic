@@ -22,7 +22,7 @@ export function viewingOf(pathname: string, selected: readonly string[], studio:
     const { dossierId, articleId, body, selection } = studio;
     const lines = selectedLines({ body, selection });
     return {
-      viewing: { kind: "studio", dossierId, articleId, body, selection, citations: [] },
+      viewing: { kind: "studio", dossierId, articleId, body, selection, citations: [], ...withNotes(studio) },
       label: lines ? `本文の ${lines.from === lines.to ? lines.from : `${lines.from}〜${lines.to}`} 行目` : "この企画と本文",
     };
   }
@@ -33,10 +33,12 @@ export function viewingOf(pathname: string, selected: readonly string[], studio:
   return { viewing: { kind: "page", path: pathname }, label: "" };
 }
 
+const withNotes = (s: StudioLink) => (s.notes.length ? { watchNoteIds: s.notes.map((n) => n.id).slice(0, 30) } : {});
+
 /** 送る直前の本文・選んだ所・出典の番号にする (写しは少し遅れるため) */
 export function freshStudio(viewing: Viewing | null, studio: StudioLink | null): Viewing | null {
   if (viewing?.kind !== "studio" || !studio) return viewing;
   const adapter = studio.adapter();
   const { from, to } = adapter.getSelection();
-  return { ...viewing, body: adapter.getBody(), selection: viewing.selection && from !== to ? { from, to } : null, citations: adapter.citations() };
+  return { ...viewing, ...withNotes(studio), body: adapter.getBody(), selection: viewing.selection && from !== to ? { from, to } : null, citations: adapter.citations() };
 }

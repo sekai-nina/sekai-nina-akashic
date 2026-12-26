@@ -165,7 +165,8 @@ export function useFitanChat() {
         });
         if (!res.ok || !res.body) {
           const err = await readError(res);
-          if (err.code === "budget") setBudget((b) => (b ? { ...b, exhausted: true, percent: 100 } : b));
+          if (err.code === "budget_write") setBudget((b) => (b ? { ...b, writeExhausted: true } : b));
+          if (err.code === "budget") setBudget((b) => (b ? { ...b, exhausted: true, writeExhausted: true, percent: 100 } : b));
           return giveUp(err.error);
         }
         const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();

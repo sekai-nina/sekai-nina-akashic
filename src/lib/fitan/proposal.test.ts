@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
+import { checkMeta,
   bodyLines, checkEdit, circled, copiedFromPage, latestProposals, markUnsourced, placeAtCursor, placeProposal, proposalSpots, selectedLines, toAiText, unplaceProposal,
   type EditContext, type EditInput, type Proposal,
 } from "./proposal";
@@ -198,4 +198,13 @@ it("選んだ所の行番号と、丸の番号", () => {
   expect(selectedLines({ body: BODY, selection: { from, to: BODY.indexOf("\n\n<!--") } })).toMatchObject({ from: 3, to: 4 });
   expect(selectedLines({ body: BODY, selection: { from, to: from } })).toBeNull();
   expect([circled(1), circled(20), circled(21), circled(36), circled(51)]).toEqual(["①", "⑳", "㉑", "㊱", "(51)"]);
+});
+
+describe("タグ・時期の案", () => {
+  const known = ["飲食店", "先輩"];
+  it("既存のタグだけを残し、無い日付は落とす", () => {
+    expect(checkMeta({ tags: ["先輩", " 先輩 ", "作ったタグ"], date: "2026-02-30", dateDisplay: " 2026年2月頃 ", title: "x" }, known, false)).toEqual({ tags: ["先輩"], date: null, dateDisplay: "2026年2月頃", title: null });
+    expect(checkMeta({ date: "2024-02-29", title: "え？" }, known, true)).toEqual({ tags: [], date: "2024-02-29", dateDisplay: null, title: "え？" });
+    expect(checkMeta({ tags: ["無い"], date: "2026年", dateDisplay: "" }, known, true)).toBeNull();
+  });
 });

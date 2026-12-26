@@ -39,9 +39,9 @@ function remember(key: string, value: string) {
 
 export function FitanPane({ role }: { role: string }) {
   const pathname = usePathname();
-  const { open, selected } = useFitan();
+  const { open, selected, compose } = useFitan();
   const chat = useFitanChat();
-  const { load } = chat;
+  const { load, budget } = chat;
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const [tall, setTall] = useState(false);
   const [records, setRecords] = useState(false);
@@ -78,6 +78,14 @@ export function FitanPane({ role }: { role: string }) {
     remember(OPEN_KEY, next ? "1" : "0");
     if (!next) setTall(false);
   }, []);
+
+  // 画面のボタンから頼みが来たら開く (入力欄に入れるのは Conversation)
+  useEffect(() => {
+    if (compose === null) return;
+    setRecords(false);
+    setOpen(true);
+  }, [compose, setOpen]);
+  useEffect(() => fitanActions.setBudget(budget), [budget]);
 
   const saveWidth = useCallback((w: number) => {
     setWidth(w);
@@ -215,7 +223,7 @@ function Conversation({ chat, pathname, selected, role, elapsed, onCard }: { onC
   /** カードの「企画に入れる」で選んだ 1 件。画面で見ているものより先に使う */
   const [picked, setPicked] = useState<{ id: string; title: string } | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const { studio } = useFitan();
+  const { studio, compose } = useFitan();
   /** 本文で選んだ所を渡さない (選び直したら、また渡す) */
   const [ignored, setIgnored] = useState<string | null>(null);
   const selectionKey = studio?.selection ? `${studio.selection.from}-${studio.selection.to}` : null;
@@ -250,9 +258,9 @@ function Conversation({ chat, pathname, selected, role, elapsed, onCard }: { onC
   }, [messages.length, operations, run, onCard]);
 
   // この会話の案。同じ番号は、いちばん新しいものだけが生きている
-  const { all, newestRun } = useMemo(() => {
+  const { all, newestRun, metaRun } = useMemo(() => {
     const sets = messages.flatMap((m) => (m.proposals ? [{ runId: m.runId, set: m.proposals }] : []));
-    return { all: latestProposals(sets.map((s) => s.set)), newestRun: new Map(sets.flatMap((s) => s.set.items.map((p) => [p.n, s.runId] as const))) };
+    return { metaRun: sets.findLast((s) => s.set.meta)?.runId, all: latestProposals(sets.map((s) => s.set)), newestRun: new Map(sets.flatMap((s) => s.set.items.map((p) => [p.n, s.runId] as const))) };
   }, [messages]);
   const dossierId = studio?.dossierId;
   const articleId = studio?.articleId ?? null;
@@ -286,7 +294,22 @@ function Conversation({ chat, pathname, selected, role, elapsed, onCard }: { onC
     });
   }
 
+  // 画面のボタンの頼みを入れる。人が書きかけた文は消さない
+  const filled = useRef("");
+  useEffect(() => {
+    if (compose === null) return;
+    fitanActions.compose(null);
+    setPicked(null);
+    setDetached(null);
+    setIgnored(null);
+    if (compose && (!text.trim() || text === filled.current)) {
+      filled.current = compose;
+      fill(compose);
+    } else requestAnimationFrame(() => input.current?.focus());
+  }, [compose, text]);
+
   const exhausted = !!budget?.exhausted;
+  const notes = writing && studio ? studio.notes : [];
   return (
     <>
       <div
@@ -329,7 +352,12 @@ function Conversation({ chat, pathname, selected, role, elapsed, onCard }: { onC
                     set={m.proposals}
                     all={all}
                     newest={(n) => newestRun.get(n) === m.runId}
-                    onMark={(n, state, applied) => chat.markProposal(m.runId!, n, state, applied)}
+                    newestMeta={metaRun === m.runId}
+                    onMark={(n, state, applied) => {
+                      chat.markProposal(m.runId!, n, state, applied);
+                      // 使い終わった見返しメモは外す
+                      if (state === "inserted" && studio?.notes.length) studio.setNotes([]);
+                    }}
                     onFix={(n) => fill(`${circled(n)} は`)}
                   />
                 )}
@@ -345,7 +373,7 @@ function Conversation({ chat, pathname, selected, role, elapsed, onCard }: { onC
             {chat.notice}
           </p>
         )}
-        {exhausted && <Exhausted budget={budget!} />}
+        {exhausted && <Exhausted budget={budget!} studio={writing} />}
       </div>
 
       <form
@@ -378,6 +406,38 @@ function Conversation({ chat, pathname, selected, role, elapsed, onCard }: { onC
             </button>
           )}
         </div>
+        {notes.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1 text-xs text-slate-600" aria-label="渡す見返しメモ">
+            <span className="shrink-0">見返しメモ</span>
+            {notes.map((n) => (
+              <span key={n.id} className="flex max-w-full items-center rounded-md bg-indigo-50 pl-2 text-indigo-900">
+                <span className="truncate">{n.label}</span>
+                <button
+                  type="button"
+                  aria-label={`${n.label} を外す`}
+                  onClick={() => studio?.setNotes(notes.filter((x) => x.id !== n.id))}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-indigo-100"
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+        {writing && !exhausted && !!studio?.body.trim() && (
+          <div className="flex gap-1.5 overflow-x-auto" aria-label="よくある直し方">
+            {QUICK.map((q) => (
+              <button
+                key={q}
+                type="button"
+                onClick={() => fill(text.trim() ? `${text.trim()}。${q}` : q)}
+                className="min-h-8 shrink-0 rounded-full border border-slate-200 px-2.5 text-xs text-slate-600 hover:bg-slate-50"
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="flex items-end gap-2">
           <textarea
             ref={input}
@@ -408,6 +468,9 @@ function Conversation({ chat, pathname, selected, role, elapsed, onCard }: { onC
     </>
   );
 }
+
+/** 本文を直すときに、よくある頼み (押すと入力欄に入る) */
+const QUICK = ["箇条書きにして", "時系列に並べて", "もっと短く", "素材にある細部も足して"];
 
 const onSearchHint = (pathname: string) => (pathname === "/search" ? "（結果の印を押すと選べます）" : "");
 
@@ -652,13 +715,13 @@ function Working({ run, elapsed, operations, undo, act, onStop }: { run: ActiveR
   );
 }
 
-function Exhausted({ budget }: { budget: BudgetView }) {
+function Exhausted({ budget, studio }: { budget: BudgetView; studio: boolean }) {
   const [, month, day] = budget.resetsOn.split("-").map(Number);
   return (
     <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">
       <p className="font-bold">今月の分を使い切りました</p>
       <p>
-        {month} 月 {day} 日から、また頼めます。画面のボタンや検索は、今までどおり使えます。済んだ変更は「記録」から戻せます。
+        {month} 月 {day} 日から、また頼めます。画面のボタンや検索は、今までどおり使えます。済んだ変更は「記録」から戻せます。{studio && "本文は、作業台の「AI に頼む」で書けます。"}
       </p>
     </div>
   );

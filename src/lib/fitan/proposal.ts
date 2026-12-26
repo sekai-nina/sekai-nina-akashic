@@ -47,7 +47,43 @@ export interface ProposalSet {
   /** null = 記事がまだ無いとき */
   articleId: string | null;
   items: Proposal[];
+  /** タグ・時期の案。記事がまだ無いときだけ */
+  meta?: ProposalMeta;
 }
+
+/** 記事を作るとき (最初の保存) に付けるもの。本文には入らない */
+export interface ProposalMeta {
+  tags: string[];
+  /** YYYY-MM-DD */
+  date: string | null;
+  /** 「2026年7月」「2025年9月頃」 */
+  dateDisplay: string | null;
+  /** 言葉 (状況つき) だけ。実際の発言の表記 */
+  title: string | null;
+}
+
+const META_DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+/** AI の出したタグ・時期を確かめる。既存のタグに無いものは落とし、何も残らなければ null */
+export function checkMeta(raw: { tags?: string[]; date?: string | null; dateDisplay?: string | null; title?: string | null }, vocabulary: readonly string[], withTitle: boolean): ProposalMeta | null {
+  const known = new Set(vocabulary);
+  const line = (s: string | null | undefined, max: number) => {
+    const t = s?.replace(/\s+/g, " ").trim();
+    return t && t.length <= max ? t : null;
+  };
+  const [y, m, d] = (raw.date && META_DATE.test(raw.date) ? raw.date : "").split("-").map(Number);
+  const date = d && d <= new Date(Date.UTC(y, m, 0)).getUTCDate() ? raw.date! : null;
+  const meta: ProposalMeta = {
+    tags: [...new Set((raw.tags ?? []).map((t) => t.trim()).filter((t) => known.has(t)))].slice(0, 6),
+    date,
+    dateDisplay: line(raw.dateDisplay, 40),
+    title: withTitle ? line(raw.title, 100) : null,
+  };
+  return meta.tags.length || meta.date || meta.dateDisplay || meta.title ? meta : null;
+}
+
+export const sameMeta = (a: ProposalMeta | null | undefined, b: ProposalMeta | null | undefined): boolean =>
+  !!a && !!b && a.date === b.date && a.dateDisplay === b.dateDisplay && a.title === b.title && a.tags.join("\n") === b.tags.join("\n");
 
 export const MAX_PROPOSALS = 12;
 export const MAX_PROPOSAL_CHARS = 1_500;

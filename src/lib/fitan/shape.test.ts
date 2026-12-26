@@ -2,7 +2,7 @@ import type { ArticleTemplate } from "@prisma/client";
 import { describe, expect, it, vi } from "vitest";
 import { getTemplate } from "@/lib/article-workflow/templates";
 import { EDITORIAL_RULES } from "@/lib/article-workflow/templates/shared";
-import { needsShape, shapeText } from "./shape";
+import { metaText, needsShape, shapeText } from "./shape";
 
 vi.mock("@/lib/db", () => ({}));
 
@@ -19,6 +19,12 @@ describe("テンプレートの形", () => {
       expect(text).toContain("## 見本");
       expect(text.length).toBeLessThan(def.defaultRules.length * 0.75);
     }
+  });
+  it.each(["item", "outing", "attribute", "quote_situational"] as const)("%s: タグ・時期の決め方だけを取り出す", (key) => {
+    const text = metaText(getTemplate(key)!, null);
+    expect(text).toContain("- tags:");
+    expect(text).toContain("dateDisplay");
+    expect(text).not.toMatch(/JSON|- body:|## /);
   });
   it("設定画面で直した書き方は、1 字も変えずに渡す", () => {
     const custom = `わたしの書き方\n${EDITORIAL_RULES}\n## 出力\nJSON で返す\n## 見本\nx`;

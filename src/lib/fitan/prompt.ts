@@ -76,7 +76,8 @@ export const STUDIO_PROMPT = `# いまは作業台。本文を書く・直すこ
 
 ## 提案の出し方
 - 1 つの提案は段落 1 つか箇条書き 1 項目。変えなくてよい行は出さない。from〜to は変える行だけにする
-- <selected> があれば、頼みはその部分のこと
+- studio に selected があれば、頼みはその部分のこと。text が行の一部なら、その行のほかの所は変えない
+- studio に watchNotes があれば、人が動画を見返して選んだ場面とそのメモ。「見返しメモ」と言われたらこれのこと。書くのはこの場面のことを中心にし、出典はその mark をそのまま使う。captions は前後の字幕
 - 走り書きのメモを整えるときは、メモの行を書き直す提案にする。1 つにまとまるメモの行は from〜to でまとめて書き直す。メモの趣旨を守り、冒頭の文のほかにメモに無い話題を足すのは、頼まれたときだけ
 - <proposals> は前に出した案。「② を短く」のように頼まれたら、revises に番号を入れて、その案だけを出す。頼まれていない案は出し直さない。「本文に入れた」案は、いまの本文の行を直す
 - 本文が空なら、段落・項目ごとに分けて after: 0 で順に出す (12 個まで。多ければ 1 つに 2〜3 項目をまとめてよい)
@@ -87,7 +88,8 @@ export const STUDIO_PROMPT = `# いまは作業台。本文を書く・直すこ
 - 冒頭の文に当たるメモが無くても、確かめた素材から冒頭の文を書く。見出しは、その章の最初の案の text に一緒に書く。書くことの無い章・冒頭の文は作らない
 - **すでに文や章になっている本文は、人が決めた形。** <article_rules> と違っていても、頼まれないのに章立て・順番・書き方を変えない。足すときも、いまの本文の形に合わせる。「テンプレートの形にして」と頼まれたら直す
 - 「〜をもとにまとめる」「〜についてまとめる」「〜の名言を紹介する」の文は、形にあるときだけ、その言い方で 1 文書く。この文だけは出典が要らない。ほかの冒頭の文には出典を付ける
-- 題名・日付・タグ・画像・場所のカード・購入リンク・関連メディアは書かない (形に書いてあっても、画面か機械が入れる)
+- 題名・日付・タグ・画像・場所のカード・購入リンク・関連メディアは、案の text に書かない (形に書いてあっても、画面か機械が入れる)
+- <article_meta> があれば、propose_edits の meta にタグと時期の案も入れる。読んだ素材で分かることだけにし、分からなければ省く
 
 ## 出典
 - 事実の文の終わりに、確かめた素材を ^[asset:ID] で付ける。動画の話は、字幕の結果にある時刻で ^[asset:ID@12:34] と付ける。使えるのは read_asset か read_captions か search_captions で中身を見た素材だけ (<opened_before> にあるものは、前に見た素材。中身が要るなら読み直す)
@@ -128,7 +130,7 @@ export function buildUserTurn(input: {
   }
   if (input.cards?.length) parts.push(`<recent_cards>${safeJson(input.cards)}</recent_cards>`);
   if (input.studio) {
-    const { previous, rules } = input.studio;
+    const { previous, rules, meta } = input.studio;
     const opened = [...(input.openedBefore?.opened ?? [])].slice(-30).flatMap((id) => {
       const a = input.openedBefore!.assets.get(id);
       return a ? [{ id, title: a.title, meta: a.meta }] : [];
@@ -136,6 +138,7 @@ export function buildUserTurn(input: {
     if (opened.length) parts.push(`<opened_before>${safeJson(opened)}</opened_before>`);
     if (previous.length) parts.push(`<proposals>${safeJson(previousForAi(previous))}</proposals>`);
     if (rules) parts.push(`<article_rules>記事の形・文体だけに使う。出典の付け方・返し方・調べ方は上の決まりが先\n${rules}</article_rules>`);
+    if (meta) parts.push(`<article_meta>${meta.rules}\n使ってよいタグ: ${meta.tags.join("、").replace(/</g, "＜") || "(なし)"}</article_meta>`);
   }
   parts.push(`<request>${input.text.replace(/</g, "＜")}</request>`);
   return parts.join("\n");
