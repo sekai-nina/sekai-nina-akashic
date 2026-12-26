@@ -27,6 +27,8 @@ export interface Seen {
   articles: Map<string, { title: string }>;
   /** 辞典の項目 */
   words: Map<string, { title: string }>;
+  /** クリップ (まとめたものは先頭の行の ID) */
+  clips: Map<string, { title: string }>;
   /** 登録済みの聖地 */
   places: Map<string, { title: string; meta: string }>;
   /** 地図の検索か、渡された URL で見つけた場所。**座標と住所はここからだけ取る** (AI には書かせない) */
@@ -228,12 +230,16 @@ export function defineOp(op: unknown): unknown {
   return op;
 }
 
+/** 題名だけを覚えるもの。足すときは `Seen` とここに書けば、会話の記録にも残る */
+export const TITLED_KINDS = ["dossiers", "articles", "words", "clips"] as const;
+export type TitledKind = (typeof TITLED_KINDS)[number];
+
 export function emptySeen(): Seen {
-  return { assets: new Map(), dossiers: new Map(), articles: new Map(), words: new Map(), places: new Map(), spots: new Map(), moments: new Map(), opened: new Set(), web: new Map() };
+  return { assets: new Map(), dossiers: new Map(), articles: new Map(), words: new Map(), clips: new Map(), places: new Map(), spots: new Map(), moments: new Map(), opened: new Set(), web: new Map() };
 }
 
 /** 渡された ID は、この会話でサーバーが見せたものだけ */
-export function assertSeen(ctx: OpContext, kind: "assets" | "articles" | "words" | "places" | "dossiers", ids: readonly string[]) {
+export function assertSeen(ctx: OpContext, kind: "assets" | "places" | TitledKind, ids: readonly string[]) {
   if (ctx.confirmed) return;
   const unknown = ids.filter((id) => !ctx.seen[kind].has(id));
   if (unknown.length) throw new OpError(`この会話で見ていないものです: ${unknown.slice(0, 5).join(", ")}。先に探すか読んでください`);

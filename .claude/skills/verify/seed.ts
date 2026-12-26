@@ -81,6 +81,7 @@ async function main() {
     data: [
       ...templates.map((t) => ({ id: `kikaku_${t}`, ownerId: "admin", title: `見本の企画 (${t})`, articleTemplate: t })),
       { id: "kikaku_kiji", ownerId: "admin", title: "見本の企画 (記事あり)", articleTemplate: "item" as const, viewMode: "clearance" as const },
+      { id: "clips", ownerId: "admin", title: "クリップ", kind: "clips" as const, viewMode: "clearance" as const, editMode: "clearance" as const },
       { id: "kikaku_none", ownerId: "admin", title: "見本の企画 (種類なし)", viewMode: "clearance" as const, editMode: "clearance" as const },
     ],
   });
@@ -91,6 +92,16 @@ async function main() {
       { dossierId, assetId: "mihonblog1", sortOrder: 1, excerpt: quote, excerptType: "body" as const, excerptStart, excerptEnd: excerptStart + quote.length },
       { dossierId, assetId: "mihonvideo1", sortOrder: 2 },
     ]),
+  });
+  // クリップ: 1 件ずつ 2 つと、2 件をまとめたもの 1 つ
+  const clip = { dossierId: "clips", createdById: "admin" };
+  await db.dossierItem.createMany({
+    data: [
+      { ...clip, id: "clip1", assetId: "mihonblog1", note: "帽子の話", excerpt: quote, excerptType: "body" as const, excerptStart, excerptEnd: excerptStart + quote.length },
+      { ...clip, id: "clip2", assetId: "mihonphoto2" },
+      { ...clip, id: "clip3", assetId: "mihonphoto3", note: "まとめたメモ", clipGroupId: "matome", sortOrder: 0 },
+      { ...clip, id: "clip4", assetId: "mihonphoto4", clipGroupId: "matome", sortOrder: 1 },
+    ],
   });
   await db.dossierPlaceCandidate.create({ data: { dossierId: "kikaku_outing", placeId: "cafe", name: "見本カフェ" } });
   await db.meetGreet.create({ data: { date: "2026-11-01", format: "online", label: "見本", dossierId: "kikaku_meetgreet", createdById: "admin" } });
