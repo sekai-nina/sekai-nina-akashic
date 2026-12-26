@@ -28,6 +28,9 @@ export const COVERAGE: Record<string, FileCoverage> = {
     op: {
       addEntityToAsset: "asset.addTags",
       removeEntityFromAsset: "asset.removeTags",
+      // 画面の編集は 1 つの操作だが、機密 (asset.setClassification) は確認カードに分けてある
+      updateAsset: "asset.edit",
+      deleteAsset: "asset.delete",
       createPlaceAction: "place.create",
       updatePlaceAction: "place.edit",
       deletePlaceAction: "place.delete",
@@ -37,14 +40,13 @@ export const COVERAGE: Record<string, FileCoverage> = {
       "createAsset quickCreateAsset updateAssetStatus addAssetRelation removeAssetRelation " +
       "addAssetText updateAssetText addSourceRecord addAnnotation updateEntityAliases addEntityAlias removeEntityAlias updateEntityTagGroup " +
       "updateTestimonialCategory updateTestimonialTrait",
-    // updateAsset は機密レベルも変えられる。渡すときは題名・説明・日付だけの操作に分ける
-    confirm: "updateAsset deleteAsset deleteAssetText deleteSourceRecord deleteAnnotation reviewTestimonial",
+    confirm: "deleteAssetText deleteSourceRecord deleteAnnotation reviewTestimonial",
     never: "createUser updateUser deleteUser createInvitationAction deleteInvitationAction",
   },
-  "app/(main)/assets/[id]/nina-appearance-actions.ts": { undo: "setAssetNinaAppearance markUncheckedChildrenAbsent" },
-  "app/(main)/assets/[id]/ocr-actions.ts": { confirm: "ocrAsset requestChildrenOcrAction" },
-  "app/(main)/assets/[id]/transcribe-actions.ts": { confirm: "transcribeAsset" },
-  "app/(main)/gallery/actions.ts": { undo: "markGalleryNinaAbsent undoGalleryNinaAbsent setGalleryClipNinaAbsent" },
+  "app/(main)/assets/[id]/nina-appearance-actions.ts": { op: { setAssetNinaAppearance: "asset.setNina", markUncheckedChildrenAbsent: "asset.setNina" } },
+  "app/(main)/assets/[id]/ocr-actions.ts": { op: { ocrAsset: "asset.recognize", requestChildrenOcrAction: "asset.recognize" } },
+  "app/(main)/assets/[id]/transcribe-actions.ts": { op: { transcribeAsset: "asset.recognize" } },
+  "app/(main)/gallery/actions.ts": { op: { markGalleryNinaAbsent: "asset.setNina", undoGalleryNinaAbsent: "asset.setNina" }, undo: "setGalleryClipNinaAbsent" },
   "app/(main)/video-scenes/actions.ts": { confirm: "generateVideoScenes exportVideoScene" },
   "app/(main)/faces/actions.ts": { never: "submitFaceReview submitFaceReviewAndNext" },
   "app/api/quick-create/route.ts": { undo: "POST" },

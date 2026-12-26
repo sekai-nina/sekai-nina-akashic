@@ -100,6 +100,12 @@ function reply(m) {
     return { text: "しました。" };
   }
   const shortId = text.match(/"shortId":"([^"]+)"/)?.[1];
+  const photos = [...new Set(text.match(/\bmihon(?:photo|blog)\d+\b/g) ?? [])];
+  if (/OCR|文字起こし/.test(ask) && photos.length) return { tools: [["prepare_text_recognition", { assetIds: photos }]] };
+  if (/機密/.test(ask) && photos.length) return { tools: [["prepare_asset_classification", { assetIds: photos, level: /公開/.test(ask) ? "public" : "confidential" }]] };
+  if (/出ていない/.test(ask) && photos.length) return { tools: [["set_nina_appearance", { assetIds: photos, state: "absent" }]] };
+  if (/題名/.test(ask) && photos.length) return { tools: [["edit_asset", { assetIds: photos.slice(0, 1), title: "見本の新しい題名" }]] };
+  if (/素材を消して/.test(ask) && photos.length) return { tools: [["prepare_asset_delete", { assetIds: photos }]] };
   const clips = [...new Set(text.match(/\bclip\d+\b/g) ?? [])];
   if (/クリップ|これ/.test(ask) && clips.length) {
     if (/消して/.test(ask)) return { tools: [["prepare_clip_delete", { clipIds: clips }]] };

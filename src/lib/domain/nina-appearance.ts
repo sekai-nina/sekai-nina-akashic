@@ -18,6 +18,9 @@ export class NinaAuthorConflictError extends Error {
   }
 }
 
+/** 「出ている」にしたときの紐づきの役割 */
+export const APPEARS_ROLE_LABEL = "出演";
+
 /** 坂井新奈を紐づけるなら「出ていない」を外す。紐づけと同じトランザクションで呼ぶ */
 export async function clearNinaAbsentIfLinking(tx: TransactionClient, assetId: string, entityIds: string[]) {
   if (!entityIds.includes(NINA_ENTITY_ID)) return;
@@ -63,58 +66,73 @@ async function applyNinaAppearance(
   userId: string | null,
   clearance: string
 ): Promise<NinaAbsentUndo | null> {
-  const result = await withClearance(clearance, async (tx) => {
-    // bot の ✅ / ❌ と画面の操作が同時に来ても両方立たないよう、Asset の行をロックしてから読む。
-    // RLS 下なので見えない行は 0 件になる
-    const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Asset" WHERE id = ${assetId} FOR UPDATE`;
-    if (locked.length === 0) return null;
-    const asset = await tx.asset.findUniqueOrThrow({
-      where: { id: assetId },
-      select: { ninaAbsent: true, entities: { where: { entityId: NINA_ENTITY_ID }, select: { entityId: true, roleLabel: true } } },
-    });
-    const before = ninaAppearanceOf(asset);
-    const link = asset.entities[0];
-    let removedRoleLabel: string | null = null;
-    let pendedFaceIds: string[] = [];
-
-    if (status === "appears") {
-      if (!link) {
-        // 画面のエンティティ追加など、行ロックを取らない経路と重なっても一意制約で落とさない
-        await tx.assetEntity.createMany({
-          data: [{ assetId, entityId: NINA_ENTITY_ID, roleLabel: "出演" }],
-          skipDuplicates: true,
-        });
-      }
-    } else if (link) {
-      // 本人の投稿は著者の紐づきを残したまま「出ていない」にする (写っていない写真もある)
-      if (link.roleLabel === "author") {
-        if (status === "unchecked") throw new NinaAuthorConflictError();
-      } else {
-        await tx.assetEntity.deleteMany({ where: { assetId, entityId: NINA_ENTITY_ID } });
-        removedRoleLabel = link.roleLabel ?? "";
-      }
-    }
-    if (status !== "appears") {
-      // 顔認識 (#384) が坂井新奈として自動で付けた顔は、人が「出ていない」「未確認」にしたら確認待ちに戻す
-      // (タグは上で外れているのに auto のまま残ると、「自動で付けた = タグがある」が崩れる)
-      const auto = await tx.faceDetection.findMany({
-        where: { assetId, predictedEntityId: NINA_ENTITY_ID, status: "auto" },
-        select: { id: true },
-      });
-      pendedFaceIds = auto.map((f) => f.id);
-      if (pendedFaceIds.length > 0) {
-        await tx.faceDetection.updateMany({ where: { id: { in: pendedFaceIds } }, data: { status: "pending" } });
-      }
-    }
-    const ninaAbsent = status === "absent";
-    if (asset.ninaAbsent !== ninaAbsent) {
-      await tx.asset.update({ where: { id: assetId }, data: { ninaAbsent, updatedById: userId } });
-    }
-    return { before, removedRoleLabel, pendedFaceIds };
-  });
+  const result = await withClearance(clearance, (tx) => applyNinaAppearanceIn(tx, assetId, status, userId));
   if (!result) return null;
   if (result.before !== status) await afterAppearanceChanged(assetId, userId, result.before, status);
   return result;
+}
+
+/** 戻すのに要るもの。`linked` は、この操作で坂井新奈を紐づけたか */
+export interface NinaAppearanceChange extends NinaAbsentUndo {
+  linked: boolean;
+}
+
+/** 出演の印を付けるところだけ。呼び出し側のトランザクションで動く (監査ログと Drive の控えは呼び出し側で) */
+export async function applyNinaAppearanceIn(
+  tx: TransactionClient,
+  assetId: string,
+  status: NinaAppearance,
+  userId: string | null
+): Promise<NinaAppearanceChange | null> {
+  // bot の ✅ / ❌ と画面の操作が同時に来ても両方立たないよう、Asset の行をロックしてから読む。
+  // RLS 下なので見えない行は 0 件になる
+  const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Asset" WHERE id = ${assetId} FOR UPDATE`;
+  if (locked.length === 0) return null;
+  const asset = await tx.asset.findUniqueOrThrow({
+    where: { id: assetId },
+    select: { ninaAbsent: true, entities: { where: { entityId: NINA_ENTITY_ID }, select: { entityId: true, roleLabel: true } } },
+  });
+  const before = ninaAppearanceOf(asset);
+  const link = asset.entities[0];
+  let removedRoleLabel: string | null = null;
+  let pendedFaceIds: string[] = [];
+  let linked = false;
+
+  if (status === "appears") {
+    if (!link) {
+      // 画面のエンティティ追加など、行ロックを取らない経路と重なっても一意制約で落とさない
+      const created = await tx.assetEntity.createMany({
+        data: [{ assetId, entityId: NINA_ENTITY_ID, roleLabel: APPEARS_ROLE_LABEL }],
+        skipDuplicates: true,
+      });
+      linked = created.count > 0;
+    }
+  } else if (link) {
+    // 本人の投稿は著者の紐づきを残したまま「出ていない」にする (写っていない写真もある)
+    if (link.roleLabel === "author") {
+      if (status === "unchecked") throw new NinaAuthorConflictError();
+    } else {
+      await tx.assetEntity.deleteMany({ where: { assetId, entityId: NINA_ENTITY_ID } });
+      removedRoleLabel = link.roleLabel ?? "";
+    }
+  }
+  if (status !== "appears") {
+    // 顔認識 (#384) が坂井新奈として自動で付けた顔は、人が「出ていない」「未確認」にしたら確認待ちに戻す
+    // (タグは上で外れているのに auto のまま残ると、「自動で付けた = タグがある」が崩れる)
+    const auto = await tx.faceDetection.findMany({
+      where: { assetId, predictedEntityId: NINA_ENTITY_ID, status: "auto" },
+      select: { id: true },
+    });
+    pendedFaceIds = auto.map((f) => f.id);
+    if (pendedFaceIds.length > 0) {
+      await tx.faceDetection.updateMany({ where: { id: { in: pendedFaceIds } }, data: { status: "pending" } });
+    }
+  }
+  const ninaAbsent = status === "absent";
+  if (asset.ninaAbsent !== ninaAbsent) {
+    await tx.asset.update({ where: { id: assetId }, data: { ninaAbsent, updatedById: userId } });
+  }
+  return { before, removedRoleLabel, pendedFaceIds, linked };
 }
 
 /**

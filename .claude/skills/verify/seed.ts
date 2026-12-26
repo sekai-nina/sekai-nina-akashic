@@ -36,7 +36,7 @@ async function main() {
 
   // 素材: 写真 12・動画 2・ブログ 2・トーク 1・上の機密 1
   const assets: (Prisma.AssetCreateManyInput & { id: string })[] = [
-    ...Array.from({ length: 12 }, (_, i) => ({ id: `mihonphoto${i + 1}`, kind: "image" as const, title: `見本の写真 ${i + 1}`, thumbnailUrl: img(i + 1), classification: i < 3 ? ("public" as const) : ("internal" as const), canonicalDate: day(i + 1) })),
+    ...Array.from({ length: 12 }, (_, i) => ({ id: `mihonphoto${i + 1}`, kind: "image" as const, title: `見本の写真 ${i + 1}`, thumbnailUrl: img(i + 1), classification: i < 3 ? ("public" as const) : ("internal" as const), canonicalDate: day(i + 1), ...(i === 5 ? { storageProvider: "gdrive" as const, storageKey: "mihon" } : {}) })),
     { id: "mihonvideo1", kind: "video", title: "見本の動画 1", thumbnailUrl: img(21), durationSec: 1800, canonicalDate: day(14) },
     { id: "mihonvideo2", kind: "video", title: "見本の動画 2", thumbnailUrl: img(22), durationSec: 45, canonicalDate: day(15) },
     { id: "mihonblog1", kind: "text", title: "坂井新奈ブログ「見本の帽子」", classification: "public", canonicalDate: day(16), mentionsNina: true },

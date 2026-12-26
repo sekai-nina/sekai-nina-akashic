@@ -10,7 +10,7 @@ import { intentsOf } from "@/lib/fitan/intents";
 import { normalizeText } from "@/lib/utils";
 import { assertSeen, CardStale, defineOp, ID, NeedsConfirm, OpError, titleLines, type CardDraft, type CardResult, type OpContext, type OpUser, type Seen } from "./define";
 import { noteAsset } from "./read";
-import { assertStillEditable, assertUntouchedDossier, audit, editableDossier, lockDossier, WRITERS } from "./write";
+import { assertDossierAsked, assertStillEditable, assertUntouchedDossier, audit, editableDossier, lockDossier, WRITERS } from "./write";
 
 /**
  * クリップの振り分け・メモ・削除 (docs/fitan-pane-design.md の 15)。
@@ -131,6 +131,10 @@ export const moveClipsOp = defineOp({
     "どの企画か 1 つに決められないときは、移さずに候補を出して聞く。",
   input: MOVE_INPUT,
   count: (i) => i.clipIds.length,
+  async resolve(ctx, i) {
+    if (i.dossierId) assertDossierAsked(ctx, i.dossierId);
+    return i;
+  },
   async bulk(ctx, i): Promise<CardDraft> {
     const clips = await pick(ctx, i.clipIds);
     const to = i.dossierId ? (await withSession(ctx.user, (tx) => editableDossier(tx, ctx.user, i.dossierId!))).title : `${i.newTitle}（新しく作る）`;

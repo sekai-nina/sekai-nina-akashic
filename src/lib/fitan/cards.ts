@@ -22,7 +22,7 @@ export interface SavedCard {
 export type CardOp = ConfirmOp | UndoableOp;
 
 /** 実行中のままこれだけたったら、途中で落ちたとみなす (confirm の `maxDuration` より長く) */
-const RUNNING_STALE_MS = 180_000;
+const RUNNING_STALE_MS = 330_000;
 const HALTED = "途中で止まったかもしれません。同じことをもう一度頼む前に、画面で確かめてください";
 
 export const cardExpiry = () => new Date(Date.now() + CARD_TTL_MS).toISOString();
