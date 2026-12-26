@@ -15,7 +15,9 @@ import { backupAssetToDrive } from "@/lib/drive";
 import { createAssetRelation, deleteAssetRelation } from "@/lib/domain/relations";
 import { assertClearance } from "@/lib/classification";
 import { AUTH_USER_TAG } from "@/lib/auth";
-import { requireRole } from "@/lib/auth/require-role";
+import { requireRole, requireUser } from "@/lib/auth/require-role";
+import { loadMaterialTexts } from "@/lib/domain/material-preview";
+import type { PreviewText } from "@/lib/material/preview";
 import { normalizeTrait } from "@/lib/domain/testimonial-traits";
 import { clearNinaAbsentIfLinking } from "@/lib/domain/nina-appearance";
 import { roleLabelUpdate } from "@/lib/role-label";
@@ -33,6 +35,16 @@ async function requireClearanceForAsset(assetId: string, user: { clearance: stri
 }
 
 // ========== Assets ==========
+
+/**
+ * 素材のカードの「続きを読む」。1 つの素材の本文・文字起こしなどを返す (読むだけ)。
+ * 見えない素材は、アセットの画面と同じく RLS で落ちて空になる
+ */
+export async function materialTextsAction(assetId: string): Promise<PreviewText[]> {
+  const user = await requireUser();
+  if (typeof assetId !== "string" || !/^[a-z0-9]{10,40}$/.test(assetId)) return [];
+  return loadMaterialTexts(user.clearance, assetId);
+}
 
 export async function createAsset(formData: FormData) {
   const user = await requireRole(["admin", "member"]);

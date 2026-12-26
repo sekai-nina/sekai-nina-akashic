@@ -17,6 +17,8 @@ import { markArticlesForPlace } from "./places";
 import { linkPlaceToDossierArticles } from "./article-places";
 import { DOSSIER_BODY_TEXT_TYPES } from "./dossier-view";
 import { findClipMedia, type ClipMedia } from "./nina-appearance";
+import { loadPreviewTexts, loadTweetPreviews } from "./material-preview";
+import { linkUrls, type PreviewText, type TweetPreview } from "@/lib/material/preview";
 
 interface ActingUser {
   id: string;
@@ -210,18 +212,30 @@ export async function canEditDossierInStudio(user: ActingUser, id: string): Prom
  * トランザクションごとに接続待ちが重なり、5 アイテムの企画で 30 秒かかった (本番の [slow-tx] 16.7 秒 + 13.1 秒)。
  * クリップのプール (`kind = clips`) は専用画面で扱うので、アイテムを読む前に種類だけ見て返す (#41)
  */
-export async function getDossierPage(user: ActingUser, id: string, opts: { withNinaMedia: boolean }) {
+export async function getDossierPage(
+  user: ActingUser,
+  id: string,
+  opts: {
+    withNinaMedia: boolean;
+    /** 作業台の素材の一覧。本文は全文でなく、カードに出す長さだけを引く (`previews` / `tweets`) */
+    previews?: boolean;
+  }
+) {
   return withSession(
     user,
     async (tx) => {
       const head = await tx.dossier.findUnique({ where: { id }, select: { kind: true } });
       if (!head) return null;
       if (head.kind === "clips") return { kind: "clips" as const };
-      const dossier = await findDossierDetail(tx, user, id);
+      const dossier = await findDossierDetail(tx, user, id, { withBodies: !opts.previews });
       if (!dossier) return null;
       const assetIds = [...new Set(dossier.items.flatMap((i) => (i.asset ? [i.asset.id] : [])))];
       const ninaMedia = opts.withNinaMedia ? await findClipMedia(tx, assetIds) : new Map<string, ClipMedia>();
-      return { kind: "detail" as const, dossier, ninaMedia };
+      const previews = opts.previews ? await loadPreviewTexts(tx, assetIds) : new Map<string, PreviewText[]>();
+      const tweets = opts.previews
+        ? await loadTweetPreviews(tx, dossier.items.flatMap((i) => linkUrls(i.externalUrl)))
+        : new Map<string, TweetPreview>();
+      return { kind: "detail" as const, dossier, ninaMedia, previews, tweets };
     },
     // 3 本を 1 本にまとめたので、別々だった頃の上限 (15 秒ずつ) の合計に近い余裕を持たせる。
     // 混んでいるときに遅いだけで済んでいたページが P2028 で落ちないように
@@ -229,7 +243,7 @@ export async function getDossierPage(user: ActingUser, id: string, opts: { withN
   );
 }
 
-function findDossierDetail(tx: TransactionClient, user: ActingUser, id: string) {
+function findDossierDetail(tx: TransactionClient, user: ActingUser, id: string, opts: { withBodies: boolean }) {
   return tx.dossier.findUnique({
     where: { id },
     include: {
@@ -255,6 +269,8 @@ function findDossierDetail(tx: TransactionClient, user: ActingUser, id: string) 
                 where: { textType: { in: [...DOSSIER_BODY_TEXT_TYPES] } },
                 orderBy: { createdAt: "asc" },
                 select: { textType: true, content: true },
+                // 0 件なら Prisma は問い合わせを出さない
+                ...(opts.withBodies ? {} : { take: 0 }),
               },
               sourceRecords: {
                 orderBy: [{ createdAt: "asc" }, { id: "asc" }],
