@@ -93,7 +93,7 @@ const kindFullOf = (format: "online" | "real") => (format === "online" ? "オン
 
 /** 冒頭の文。作業台の「記事の形の案内」も同じものを見せる */
 export function meetGreetLead(input: { date: string; format: "online" | "real" }): string {
-  return `${jpDate(input.date)}、${kindFullOf(input.format)}が開催された。坂井新奈が参加し、後日のブログやTalkでその様子を振り返っている。`;
+  return `${jpDate(input.date)}、${kindFullOf(input.format)}が開催された。坂井新奈が参加し、後日のブログやトークでその様子を振り返っている。`;
 }
 
 /** 記事の本文と出典を組み立てる */

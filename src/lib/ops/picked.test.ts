@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isLeftover, mentions, namesTitle, nothingPointed, placeNames, pointsAsset, pointsBack, pointsTarget } from "./picked";
+import { isLeftover, mentions, namesTitle, nothingPointed, placeNames, pointsAsset, pointsBack, pointsTarget, saidUrl } from "./picked";
 
 const BLOG = "坂井新奈ブログ「いろいろと」";
 
@@ -51,5 +51,12 @@ describe("入れる先の企画・記事", () => {
   it("短い題名と、よくある言葉", () => {
     expect(namesTitle("冬の企画に入れて", "冬の企画", 2)).toBe(true);
     expect(namesTitle("坂井新奈のブログを入れて", BLOG)).toBe(false);
+  });
+});
+
+describe("頼んだ人の書いた URL か", () => {
+  it("後ろに日本語や括弧が続いてもよい。途中で切った URL は違う", () => {
+    for (const [said, url] of [["https://a.com/xを企画に足して", "https://a.com/x"], ["（https://a.com/A_(B)）を足して", "https://a.com/A_(B)"], ["(https://a.com/x) を", "https://a.com/x"], ["https://a.com/x?b=1", "https://a.com/x?b=1"]]) expect(saidUrl(said, url), said).toBe(true);
+    for (const [said, url] of [["https://a.com/xを足して", "https://a.com"], ["https://a.com/x?b=1 を", "https://a.com/x"], ["この店を足して", "https://a.com"]]) expect(saidUrl(said, url), said).toBe(false);
   });
 });

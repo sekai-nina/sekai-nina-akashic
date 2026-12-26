@@ -108,6 +108,14 @@ function reply(m) {
     }
     return { text: "しました。" };
   }
+  // 企画そのものへの頼み。作業台と素材の整理のどちらでも
+  const kikaku = /企画/.test(ask) && text.match(/\bkikaku_\w+/)?.[0];
+  if (kikaku && /題名/.test(ask)) return { tools: [["edit_dossier", { dossierId: kikaku, title: "見本の新しい企画名" }]] };
+  if (kikaku && /並べ替え/.test(ask)) return { tools: [["reorder_dossier", { dossierId: kikaku, by: "date_desc" }]] };
+  if (kikaku && /見られるように|だけにして/.test(ask)) return { tools: [["set_dossier_sharing", { dossierId: kikaku, view: /だけ/.test(ask) ? "private" : "clearance" }]] };
+  if (kikaku && /機密/.test(ask)) return { tools: [["prepare_dossier_classification", { dossierId: kikaku, level: /公開/.test(ask) ? "public" : "confidential" }]] };
+  if (kikaku && /https?:/.test(ask)) return { tools: [["add_dossier_link", { dossierId: kikaku, url: ask.match(/https?:[^\s<]+/)[0], title: "見本のページ" }]] };
+  if (kikaku && /企画を消して/.test(ask)) return { tools: [["prepare_dossier_delete", { dossierId: kikaku }]] };
   const shortId = text.match(/"shortId":"([^"]+)"/)?.[1];
   const photos = [...new Set(text.match(/\bmihon(?:photo|blog)\d+\b/g) ?? [])];
   if (/OCR|文字起こし/.test(ask) && photos.length) return { tools: [["prepare_text_recognition", { assetIds: photos }]] };

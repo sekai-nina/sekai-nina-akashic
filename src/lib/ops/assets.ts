@@ -404,10 +404,10 @@ export const recognizeOp = defineOp({
 
 // ---------- 機密 ----------
 
-const LEVELS = ["public", "internal", "confidential", "restricted"] as const satisfies readonly ClearanceLevel[];
+export const CLEARANCE_LEVELS = ["public", "internal", "confidential", "restricted"] as const satisfies readonly ClearanceLevel[];
 
 /** 押した人の本当の権限。ふぃたんの操作は internal に下げて動くので、「限定」にするときだけ読み直す */
-async function realClearance(userId: string): Promise<ClearanceLevel> {
+export async function realClearance(userId: string): Promise<ClearanceLevel> {
   const u = await prismaInternal.user.findUnique({ where: { id: userId }, select: { clearance: true } });
   if (!u) throw new OpError("利用者が見つかりません");
   return u.clearance;
@@ -426,7 +426,7 @@ export const setClassificationOp = defineOp({
   description:
     "素材の機密 (見える人の範囲) を変える確認カードを出す。public = 公開、internal = 一般、confidential = 限定、restricted = 極秘。" +
     "どの段にするかを頼んだ人が言わなければ聞く。限定・極秘の素材はここから見えないので、下げるのは素材の画面で。20 件まで。",
-  input: z.object({ assetIds: CARD_IDS, level: z.enum(LEVELS) }),
+  input: z.object({ assetIds: CARD_IDS, level: z.enum(CLEARANCE_LEVELS) }),
   async prepare(ctx, i): Promise<CardDraft> {
     assertSeen(ctx, "assets", i.assetIds);
     if (isAboveClearance(i.level, await realClearance(ctx.user.id))) throw new OpError(`「${CLEARANCE_LABELS[i.level]}」にする権限がありません`);
@@ -437,7 +437,7 @@ export const setClassificationOp = defineOp({
     const up = rows.filter((r) => isAboveClearance(i.level, r.classification));
     const down = rows.length - up.length;
     // 上げても、企画・クリップ・記事の出典に抜いた文は、そちらの機密のまま残る
-    const lower = { classification: { in: LEVELS.filter((l) => isAboveClearance(i.level, l)) } };
+    const lower = { classification: { in: CLEARANCE_LEVELS.filter((l) => isAboveClearance(i.level, l)) } };
     const [items, sources, uses, children] = up.length
       ? await Promise.all([
           prismaInternal.dossierItem.count({ where: { assetId: { in: up.map((r) => r.id) }, dossier: lower, OR: [{ excerpt: { not: "" } }, { caption: { not: "" } }, { note: { not: "" } }] } }),
@@ -452,7 +452,7 @@ export const setClassificationOp = defineOp({
       button: `「${label}」にする`,
       rows: [
         { label: "素材", lines: titleLines(rows.map(titleOf)), strong: true },
-        { label: "機密", lines: LEVELS.flatMap((l) => { const n = rows.filter((r) => r.classification === l).length; return n ? [`${CLEARANCE_LABELS[l]} → ${label}（${n} 件）`] : []; }), strong: true },
+        { label: "機密", lines: CLEARANCE_LEVELS.flatMap((l) => { const n = rows.filter((r) => r.classification === l).length; return n ? [`${CLEARANCE_LABELS[l]} → ${label}（${n} 件）`] : []; }), strong: true },
         {
           label: "変わること",
           lines: [
@@ -478,7 +478,7 @@ export const setClassificationOp = defineOp({
     // RLS は書いたあとの行も見るので、「限定」以上にするときは押した人の本当の権限で書く。相手は、カードを作るときに internal の権限で見えた素材だけ
     await withSession({ ...ctx.user, clearance }, async (tx) => {
       const { count } = await tx.asset.updateMany({
-        where: { OR: LEVELS.map((l) => ({ classification: l, id: { in: rows.filter(([, c]) => c === l).map(([id]) => id) } })) },
+        where: { OR: CLEARANCE_LEVELS.map((l) => ({ classification: l, id: { in: rows.filter(([, c]) => c === l).map(([id]) => id) } })) },
         data: { classification: i.level, updatedById: ctx.user.id },
       });
       if (count !== ids.length) throw new CardStale();

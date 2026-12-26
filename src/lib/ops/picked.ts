@@ -83,3 +83,11 @@ export const mentions = (text: string, names: readonly string[]): boolean => {
   const t = flat(text);
   return names.some((n) => t.includes(n));
 };
+
+/** 頼んだ人の文に、この URL がそのまま入っているか (「https://a.com/x」と言ったのに「https://a.com」は違う)。すぐ後ろに日本語が続いてもよい */
+export function saidUrl(said: string, url: string): boolean {
+  for (let at = said.indexOf(url); at >= 0; at = said.indexOf(url, at + 1)) {
+    if (/^[).,!?;:'\]]*(?:$|[^\x21-\x7e])/.test(said.slice(at + url.length))) return true;
+  }
+  return false;
+}
