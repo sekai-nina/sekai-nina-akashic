@@ -64,13 +64,15 @@ export const COVERAGE: Record<string, FileCoverage> = {
       removeAssetFromDossierAction: "dossier.removeAssets",
       addPlaceCandidateAction: "place.link",
       adoptAssetPlaceAction: "place.link",
+      // 画面では 1 つの操作だが、共有 (dossier.setSharing) と機密 (dossier.setClassification) は分けてある
+      updateDossierMetaAction: "dossier.edit",
+      addExternalLinkAction: "dossier.addLink",
+      reorderItemsAction: "dossier.reorder",
+      deleteDossierAction: "dossier.delete",
     },
     read: "listAssetDossiersAction",
-    undo:
-      "addExternalLinkAction updateItemAction removeItemAction reorderItemsAction " +
-      "updatePlaceCandidateAction removePlaceCandidateAction",
-    // updateDossierMetaAction は共有設定・機密も変えられる
-    confirm: "updateDossierMetaAction deleteDossierAction promotePlaceCandidateAction",
+    undo: "updateItemAction removeItemAction updatePlaceCandidateAction removePlaceCandidateAction",
+    confirm: "promotePlaceCandidateAction",
     never: "updateCandidatePlaceClassificationAction",
   },
   "app/(main)/dossiers/[id]/article/actions.ts": {

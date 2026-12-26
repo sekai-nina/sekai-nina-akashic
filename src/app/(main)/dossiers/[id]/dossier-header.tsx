@@ -34,13 +34,27 @@ interface DossierHeaderProps {
   manageable: boolean;
 }
 
+/**
+ * 欄の値。ふぃたんなど、この欄の外で変わったら新しい値にする (古い値のまま欄を離れると、書き戻してしまう)。
+ * 書きかけなら、書いているほうを残す
+ */
+function useServerValue(server: string) {
+  const [value, setValue] = useState(server);
+  const [known, setKnown] = useState(server);
+  if (server !== known) {
+    setKnown(server);
+    if (value === known) setValue(server);
+  }
+  return [value, setValue] as const;
+}
+
 export function DossierHeader({ dossier, editable, manageable }: DossierHeaderProps) {
-  const [title, setTitle] = useState(dossier.title);
-  const [summary, setSummary] = useState(dossier.summary);
+  const [title, setTitle] = useServerValue(dossier.title);
+  const [summary, setSummary] = useServerValue(dossier.summary);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [classification, setClassification] = useState(dossier.classification);
-  const [viewMode, setViewMode] = useState(dossier.viewMode);
-  const [editMode, setEditMode] = useState(dossier.editMode);
+  const [classification, setClassification] = useServerValue(dossier.classification);
+  const [viewMode, setViewMode] = useServerValue(dossier.viewMode);
+  const [editMode, setEditMode] = useServerValue(dossier.editMode);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [isPending, startTransition] = useTransition();

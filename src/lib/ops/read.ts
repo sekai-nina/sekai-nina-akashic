@@ -287,6 +287,8 @@ export const readCaptions = defineOp({
   },
 });
 
+/** 見せる企画のメモの長さ */
+export const DOSSIER_MEMO_SHOWN = 600;
 /** 見せる説明の長さ */
 export const DESCRIPTION_SHOWN = 500;
 /** 子の素材 (ブログの写真など) を見せる数。1 回の頼みで変えられる件数に合わせる */
@@ -387,25 +389,33 @@ export const readDossier = defineOp({
   risk: "read",
   roles: ALL_ROLES,
   step: "企画を読んでいます",
-  description: "企画 1 つのメモと、入っている素材の一覧を返す。",
-  input: z.object({ id: ID }),
-  run: (ctx, i) => dossierContents(ctx, i.id, 120),
+  description: "企画 1 つのメモ・共有設定・機密と、入っているものの一覧を返す。長い企画は from で続きを読む。",
+  input: z.object({ id: ID, from: z.number().int().min(0).max(10_000).default(0).describe("何件目から") }),
+  async run(ctx, i) {
+    const { items, ...d } = await dossierContents(ctx, i.id, 120, { from: i.from, itemIds: true });
+    // 結果は 7,000 字で切れる。入る所までにして、続きがあることを必ず書く
+    let shown = items.length;
+    while (shown > 1 && JSON.stringify({ ...d, items: items.slice(0, shown) }).length > 6_500) shown--;
+    const next = i.from + (shown < items.length ? items[shown].index! : DOSSIER_ITEM_LIMIT);
+    return { ...d, ...(next < d.itemCount ? { more: { nextFrom: next, total: d.itemCount } } : {}), items: items.slice(0, shown).map(({ index: _, ...it }) => it) };
+  },
 });
 
 /** 企画の中身。`chars` は素材ごとの抜粋・メモを渡す長さ (作業台では、人の書いたメモを切らないよう長くする) */
-export async function dossierContents({ user, seen }: { user: OpUser; seen: Seen }, id: string, chars: number) {
+export async function dossierContents({ user, seen }: { user: OpUser; seen: Seen }, id: string, chars: number, page: { from: number; itemIds?: boolean } = { from: 0 }) {
   const d = await withSession(user, (tx) =>
     tx.dossier.findFirst({
       where: { ...dossierWhere(user), id },
       select: {
-        id: true, title: true, summary: true,
+        id: true, title: true, summary: true, viewMode: true, editMode: true, classification: true,
         articles: { select: { shortId: true, title: true, draft: true }, take: 5 },
         _count: { select: { items: true } },
         items: {
-          orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+          orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+          skip: page.from,
           take: DOSSIER_ITEM_LIMIT,
           select: {
-            kind: true, caption: true, note: true, excerpt: true, assetId: true,
+            id: true, kind: true, caption: true, note: true, excerpt: true, assetId: true,
             asset: { select: { id: true, title: true, kind: true, canonicalDate: true } },
           },
         },
@@ -416,15 +426,19 @@ export async function dossierContents({ user, seen }: { user: OpUser; seen: Seen
   seen.dossiers.set(d.id, { title: d.title });
   for (const a of d.articles) seen.articles.set(a.shortId, { title: a.title });
   // 素材が見えない行 (上の機密) は、抜粋・見出しも含めて渡さない
-  const items = d.items.filter((it) => it.assetId === null || it.asset);
+  const items = d.items.map((it, index) => ({ ...it, index })).filter((it) => it.assetId === null || it.asset);
   for (const it of items) if (it.asset) noteAsset(seen, it.asset);
   return {
     id: d.id,
     title: d.title,
-    memo: clip(d.summary, 600),
+    memo: clip(d.summary, DOSSIER_MEMO_SHOWN),
+    canView: d.viewMode === "private" ? "作った人だけ" : "権限のある全員",
+    canEdit: d.editMode === "private" ? "作った人だけ" : "権限のある全員",
+    confidentiality: CLEARANCE_LABELS[d.classification],
     articles: d.articles,
     itemCount: d._count.items,
     items: items.map((it) => ({
+      ...(page.itemIds ? { itemId: it.id, index: it.index } : {}),
       ...(it.asset ? { assetId: it.asset.id, kind: it.asset.kind, title: it.asset.title, date: toDateOnlyString(it.asset.canonicalDate) } : { kind: it.kind, title: it.caption }),
       ...(it.excerpt ? { excerpt: clip(it.excerpt, chars) } : {}),
       ...(it.note ? { note: clip(it.note, chars) } : {}),
