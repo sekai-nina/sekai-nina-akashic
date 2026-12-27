@@ -54,7 +54,7 @@
 
 - ソース名・収集済みの日付（手入力のソースはクリックで日付の dialog）
 - 方式: 自動 = bot 名と最終稼働日時（直近がエラーなら印）/ 手入力 = 最後の更新日時と更新者
-- 最新の取り込み日と件数（参考。`DataSource.itemRule` からの導出をキャッシュ付きの `getDerivedItems` で数える。有効なソースだけ・manual は「—」。導出が冷えていると数十秒かかるので、この列だけ Suspense で後から出す。ソースの導出設定を変えるとキャッシュを捨てる）
+- 最新の取り込み日と件数（参考。`DataSource.itemRule` の導出と同じ条件で `getSourceItemStats` が数える。有効なソースだけ・manual は「—」。全ソースを 1 つの控えにし、接続 1 本で順番に数える。90 秒を過ぎた控えは、前の値をすぐ出しながら数え直し、終わったら差し替える。数え直しに失敗したら、数えてから 1 時間までは前の値、過ぎたら「数え直せませんでした」と出し、次に開いたときにまた数え直す）
 - 「ソース管理」タブでデータソースの追加・編集（itemRule・パターン・公開・有効）
 
 `getSummary` → `GET /api/v1/coverage/summary` → stats Worker / KV（30 分間隔）→ 公開サイト `/status`。public かつ active で classification が internal 以下のソースだけを `{ key, name, collectedUntil, auto }` で返す。手入力の設定者・設定日時は出さない。

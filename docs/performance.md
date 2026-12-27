@@ -43,6 +43,7 @@ Next 16 では、Server Action の中で `revalidatePath()` / `updateTag()` / `r
 
 - 件数は `prismaInternal` + `classificationFilter` / `classificationFilterSql` で数えて `unstable_cache` に置く (前例: `src/lib/cache.ts` の `getCachedEntityAssetCounts`)
 - **bot の取り込みのたびに消えるタグ (`assets` など) を、重い集計のキャッシュに付けない。** 付けるとほぼ毎回ミスになる。`revalidate` の秒数だけで更新する (前例: 同じく `getCachedEntityAssetCounts` のコメント)
+- **期限切れの `unstable_cache` は古い値をすぐ返して裏で作り直す。** 呼ぶ側で同時実行を絞っても (`mapWithConcurrency`)、作り直しは一斉に走る。`/coverage` は 11 ソースの導出が同時に走って接続 10 本を使い切り、すぐ開き直した画面が接続待ち 10 秒で落ちていた (2026-12-27)。同じ画面の集計は控えを 1 つにまとめ、作り直しは接続 1 本で順番に流し、リクエストをまたぐ重複は自分で防ぐ (1 インスタンスの中だけ。前例: `src/lib/domain/coverage.ts` の `getSourceItemStats`)
 - 一覧の件数バッジのために詳細ページで `_count` を取らない。キャッシュ済みの件数を `withAssetCount` で埋める
 - **全エンティティを数える `getCachedEntityAssetCounts` を、数件の件数のために使わない。** RLS を通さなくても AssetEntity 44 万行と Asset を読み切るので、冷えると本番で 6〜10 秒かかる。`/api/v1/places` はこれで p50 8.8 秒だった (2026-12)。1 件なら `countEntityAssets`、種類ごと (聖地・イベント) なら `countAssetsByEntityType` で、その行だけを索引で引く (`src/lib/domain/entities.ts`。数十ミリ秒〜1.5 秒)
 - 紐づきの先頭 n 件 (`/entities/[id]` の新しい 20 件) も、RLS 越しだと紐づき全件に RLS を当ててから並べる (坂井新奈で 2.5〜4 秒)。`prismaInternal` + 親 Asset の区分で絞り、`(entityId, createdAt)` の索引をたどらせる (0.05〜0.4 秒)

@@ -1,26 +1,19 @@
-import { unstable_cache } from "next/cache";
 import { DossierKind, Prisma, type AssetKind, type DataSource } from "@prisma/client";
 import { withClearance, withSession, type TransactionClient } from "@/lib/db";
 import { groupClipRows } from "@/lib/clips/group";
-import { adjacentTalkDays, isTalkDayKey, nextUnfinishedTalkDay, talkSpeaker, talkThread, type TalkDayScope } from "@/lib/clip-progress/talk-day";
+import { isTalkDayKey, talkDaysBounds, talkSpeaker, talkThread, type TalkDayScope } from "@/lib/clip-progress/talk-day";
 import { jstDayString } from "@/lib/utils";
 import { NINA_ENTITY_ID } from "@/lib/nina";
-import { DERIVED_ITEMS_TAG, sourcePatternConds, TALK_DAY_SQL } from "./coverage";
+import { assetFromSourceSql, sourcePatternConds, TALK_DAY_SQL } from "./coverage";
 
 interface Actor { id: string; clearance: string }
 
 const TALK_SOURCE_KEY = "talk";
 const NINA_NAME = "坂井新奈";
-/** 本人のトーク (本人が写る他メンバーの投稿も含む) か、本文で言及があるもの。1 日分の行に当てる */
+/** 本人のトーク (本人が写る他メンバーの投稿も含む) か、本文で言及があるもの。1 行ずつ確かめるので、日付で絞るか、見つけた所で止める問い合わせで使う */
 const FOCUS_SQL = Prisma.sql`(a."mentionsNina" OR EXISTS (
   SELECT 1 FROM "AssetEntity" ae WHERE ae."assetId" = a.id AND ae."entityId" = ${NINA_ENTITY_ID}
 ))`;
-
-/** `FOCUS_SQL` と同じ集合を全期間から引くときの形。OR のままだと Asset を全件なめる */
-const FOCUS_IDS_SQL = Prisma.sql`a.id IN (
-  SELECT ae."assetId" FROM "AssetEntity" ae WHERE ae."entityId" = ${NINA_ENTITY_ID}
-  UNION SELECT m.id FROM "Asset" m WHERE m."mentionsNina"
-)`;
 
 const DAY_MS = 24 * 3600 * 1000;
 
@@ -85,50 +78,65 @@ async function getTalkSource(tx: TransactionClient): Promise<DataSource | null> 
   return tx.dataSource.findUnique({ where: { key: TALK_SOURCE_KEY } });
 }
 
-interface TalkDayIndex {
-  /** トークがある日 */
-  days: string[];
-  /** 本人か言及のトークがある日 */
-  focusDays: string[];
-}
+const canonicalBefore = (at: Date) => Prisma.sql`a."canonicalDate" < ${at.toISOString()}::text::timestamp`;
 
-/** 作り直し中の集計。キャッシュの重複防止はリクエスト単位なので、同時の移動で接続を埋めないよう共有する */
-const buildingIndexes = new Map<string, Promise<TalkDayIndex>>();
-
-async function buildTalkDayIndex(clearance: string): Promise<TalkDayIndex> {
+/**
+ * 隣のトークの日。前は全期間の日の一覧 (トーク約 9 万件の集計) を 1 時間ごとに作り直していて、控えが無いと画面が 8 秒待った。
+ * 要るのは隣の 1 件ずつなので、`canonicalDate` の索引をその日から順にたどり、見つけた所で止める。
+ */
+export async function getAdjacentTalkDays(clearance: string, day: string): Promise<{ newer: string | null; older: string | null }> {
+  const { start, end } = talkDaysBounds([day])!;
   return withClearance(clearance, async (tx) => {
     const source = await getTalkSource(tx);
-    if (!source) return { days: [], focusDays: [] };
-    const conds = [Prisma.sql`a."canonicalDate" IS NOT NULL`, ...sourcePatternConds(source)];
-    const daysWhere = (extra: Prisma.Sql[]) => Prisma.join([...conds, ...extra], " AND ");
-    const days = await tx.$queryRaw<{ day: string }[]>`
-      SELECT DISTINCT ${TALK_DAY_SQL}::text AS day
-      FROM "Asset" a JOIN "SourceRecord" sr ON sr."assetId" = a.id
-      WHERE ${daysWhere([])}
+    if (!source) return { newer: null, older: null };
+    const isTalk = assetFromSourceSql(source);
+    const [row] = await tx.$queryRaw<{ newer: string | null; older: string | null }[]>`
+      SELECT
+        (SELECT ${TALK_DAY_SQL}::text FROM "Asset" a
+         WHERE a."canonicalDate" >= ${end.toISOString()}::text::timestamp AND ${isTalk}
+         ORDER BY a."canonicalDate" LIMIT 1) AS newer,
+        (SELECT ${TALK_DAY_SQL}::text FROM "Asset" a
+         WHERE ${canonicalBefore(start)} AND ${isTalk}
+         ORDER BY a."canonicalDate" DESC LIMIT 1) AS older
     `;
-    const focusDays = await tx.$queryRaw<{ day: string }[]>`
-      SELECT DISTINCT ${TALK_DAY_SQL}::text AS day
-      FROM "Asset" a JOIN "SourceRecord" sr ON sr."assetId" = a.id
-      WHERE ${daysWhere([FOCUS_IDS_SQL])}
-    `;
-    return { days: days.map((r) => r.day), focusDays: focusDays.map((r) => r.day) };
-  }, { timeout: 60_000 }); // DB が冷えていると 1 本目だけで 20 秒を超える
+    return row;
+  });
 }
 
 /**
- * 日の移動に使う全期間の集計。合わせて 10 秒ほど接続を持つ。
- * 接続は 1 インスタンス 3 本なので、1 本のトランザクションにまとめ、作り直しも 1 時間に 1 回にする。
- * 短くすると作業中に作り直しが重なり、画面の読み込みが接続待ちで落ちる (P2024)。
- * 新しい日の反映は最大 1 時間遅れるが、前後の日と次の未クリップの日を決めるだけなので画面の中身には響かない。
+ * 次に見る、本人か言及があって、まだ済でない日。新しい日から 1 日ずつさかのぼり、見つけた所で止める。
+ * 済の日は 1 件読むだけで丸ごと飛ばす (1 件ずつ条件で落とすと、済が 2 か月続いただけで 1 万件を読んで 3〜5 秒かかった)。
+ * 隣の日とは別のトランザクションにして、時間切れに巻き込まない。
  */
-function getTalkDayIndex(clearance: string): Promise<TalkDayIndex> {
-  return unstable_cache(() => {
-    const building = buildingIndexes.get(clearance);
-    if (building) return building;
-    const started = buildTalkDayIndex(clearance).finally(() => buildingIndexes.delete(clearance));
-    buildingIndexes.set(clearance, started);
-    return started;
-  }, ["talk-day-index", clearance], { revalidate: 3600, tags: [DERIVED_ITEMS_TAG] })();
+export async function getNextUnfinishedTalkDay(clearance: string, day: string): Promise<string | null> {
+  const { start } = talkDaysBounds([day])!;
+  return withClearance(clearance, async (tx) => {
+    const source = await getTalkSource(tx);
+    if (!source) return null;
+    const done = await tx.materialClipStatus.findMany({ where: { dataSourceKey: TALK_SOURCE_KEY, done: true }, select: { itemKey: true } });
+    await tx.$executeRaw`SELECT set_config('statement_timeout', '5s', true)`;
+    // その時刻より前で、いちばん新しい素材のある日の始まり (JST の 0 時を UTC で)
+    const dayBefore = (at: Prisma.Sql) => Prisma.sql`(
+      SELECT date_trunc('day', a."canonicalDate" + interval '9 hours') - interval '9 hours' FROM "Asset" a
+      WHERE a."canonicalDate" < ${at} ORDER BY a."canonicalDate" DESC LIMIT 1
+    )`;
+    const rows = await tx.$queryRaw<{ day: string }[]>`
+      WITH RECURSIVE walk AS (
+        SELECT d.at, FALSE AS hit FROM (SELECT ${start.toISOString()}::text::timestamp AS at) d
+        UNION ALL
+        SELECT n.at, CASE
+          WHEN n.at IS NULL OR (n.at + interval '9 hours')::date::text = ANY(${done.map((s) => s.itemKey)}) THEN FALSE
+          ELSE EXISTS (
+            SELECT 1 FROM "Asset" a
+            WHERE a."canonicalDate" >= n.at AND a."canonicalDate" < n.at + interval '1 day' AND ${FOCUS_SQL} AND ${assetFromSourceSql(source)}
+          ) END
+        FROM walk w CROSS JOIN LATERAL (SELECT ${dayBefore(Prisma.sql`w.at`)} AS at) n
+        WHERE NOT w.hit AND w.at IS NOT NULL
+      )
+      SELECT (at + interval '9 hours')::date::text AS day FROM walk WHERE hit
+    `;
+    return rows[0]?.day ?? null;
+  });
 }
 
 const timeFormat = new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", hour: "numeric", minute: "2-digit" });
@@ -137,12 +145,6 @@ const dateTimeFormat = new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo"
 /** その日のトークと、付いているクリップ。無い日は null。 */
 export async function getTalkDay(user: Actor, day: string, scope: TalkDayScope): Promise<TalkDay | null> {
   if (!isTalkDayKey(day)) return null;
-  // 全期間の集計は日の移動にしか使わない。失敗しても画面は出す
-  const { days: allDays, focusDays } = await getTalkDayIndex(user.clearance).catch((error: unknown): TalkDayIndex => {
-    console.error("talk day index failed", error instanceof Error ? error.name : "unknown");
-    return { days: [], focusDays: [] };
-  });
-
   const result = await withSession(user, async (tx) => {
     const source = await getTalkSource(tx);
     if (!source) return null;
@@ -185,7 +187,7 @@ export async function getTalkDay(user: Actor, day: string, scope: TalkDayScope):
           dossier: { select: { id: true, title: true, kind: true } },
         },
       }),
-      tx.materialClipStatus.findMany({ where: { dataSourceKey: TALK_SOURCE_KEY, done: true }, select: { itemKey: true } }),
+      tx.materialClipStatus.findMany({ where: { dataSourceKey: TALK_SOURCE_KEY, itemKey: day, done: true }, select: { itemKey: true } }),
     ]);
 
     const inPool = items.filter((i) => i.dossier.kind === DossierKind.clips);
@@ -229,15 +231,22 @@ export async function getTalkDay(user: Actor, day: string, scope: TalkDayScope):
       : {};
     return {
       messages, threads, focusCount: focusIds.size, totalCount: found.length,
-      doneDays: new Set(statuses.map((s) => s.itemKey)),
+      done: statuses.length > 0,
     };
   });
   if (!result) return null;
 
-  const { newer, older } = adjacentTalkDays(allDays, day);
+  // 日の移動先が引けなくても画面は出す
+  const failed = (error: unknown) => {
+    console.error("talk day nav failed", error instanceof Error ? error.name : "unknown");
+    return null;
+  };
+  const [adjacent, nextUnfinishedDay] = await Promise.all([
+    getAdjacentTalkDays(user.clearance, day).catch(failed),
+    getNextUnfinishedTalkDay(user.clearance, day).catch(failed),
+  ]);
   return {
     day, scope, messages: result.messages, threads: result.threads, focusCount: result.focusCount, totalCount: result.totalCount,
-    done: result.doneDays.has(day), newerDay: newer, olderDay: older,
-    nextUnfinishedDay: nextUnfinishedTalkDay(focusDays, result.doneDays, day),
+    done: result.done, newerDay: adjacent?.newer ?? null, olderDay: adjacent?.older ?? null, nextUnfinishedDay,
   };
 }
