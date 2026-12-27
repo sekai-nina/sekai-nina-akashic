@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { OPS } from "@/lib/ops";
-import { aboutPlace, allowedIntents, isAbout, isWriting } from "./intents";
+import { topicsOf } from "@/lib/ops/define";
+import { aboutPlace, allowedIntents, isAbout, isWriting, namesOperation } from "./intents";
 
 // DB には触らない (CI には接続先が無い)
 vi.mock("@/lib/db", () => ({}));
@@ -35,6 +36,14 @@ const ASKS: Record<string, string[]> = {
   set_dictionary_candidates: ["辞典の候補の「ぽわん」を外して", "辞典の候補の「ぽわん」をあとでにして", "辞典の候補「ぽわん」を候補に戻して"],
   change_dictionary_examples: ["辞典の「ぽわんぽわん」の使用例に、いちばん新しいブログのを入れて", "辞典の「ぽわんぽわん」の使用例を 1 つ外して", "辞典の「ぽわんぽわん」の使用例を足して"],
   edit_dictionary_links: ["辞典の「ぽわんぽわん」の見出し語を「ぽわぽわ」に変えて", "辞典の「ぽわんぽわん」の関連に「ふわふわ」を足して", "辞典の「ぽわんぽわん」に、この記事を関連づけて", "辞典の「ぽわんぽわん」の数え方に「ぽわぽわ」を足して"],
+  save_meetgreet: ["12 月 20 日のオンラインミーグリを登録して", "このミーグリの会場を「幕張メッセ」に直して", "このミーグリの予告コーデを「赤いニット」にして", "このミーグリのペアの相手を消して", "予告コーデを「赤いニット」にして", "10 月 5 日のリアルミーグリを足して"],
+  save_live: ["「ひなたフェス」というライブを登録して", "このライブに 12 月 25 日の公演を足して", "このライブの公演を 1 つ外して", "このライブのハッシュタグに「ひなたフェス」を足して", "この公演の日付を 12 月 2 日に直して"],
+  set_live_setlist: ["この公演のセットリストを読み込んで", "このライブのセトリを入れて", "セトリの 3 曲目を参加にして", "3 曲目を参加にして", "セトリに「キツネ」を足して", "この公演のセットリストを消して"],
+  prepare_event_article: ["このミーグリの記事を作って", "このライブの記事を組んで", "このミーグリの記事に、増えた素材を足して"],
+  prepare_event_delete: ["このミーグリの登録を消して", "このライブの登録を消して", "このライブを消して", "このミーグリを消して"],
+  set_progress: ["ひなあいの 383 回の記事化を済みにして", "ひなあい 383 回の記事化を済にして", "進捗のこのブログを対象外にして", "進捗のこのブログの「対象外」を外して", "記事化を完了にして", "383 回を済みにして"],
+  start_quote_article: ["このブログの言葉記事を始めて", "いちばん新しいブログの言葉記事を作って"],
+  prepare_list_row: ["ひなあい 383 回の行を出演一覧に足して", "出演一覧に 383 回を足して", "ひなあい 383 回を出演一覧に追記して", "383 回を出演一覧の記事に足して"],
   register_place: ["江ノ島を聖地に登録して", "この店を聖地マップに登録して"],
   link_place: ["この聖地をこの企画につないで", "この聖地を記事に追加して"],
   edit_place: ["聖地「江ノ島」の住所を直して", "聖地「江ノ島」の名前を変えて"],
@@ -75,7 +84,7 @@ describe("作業台から操作を頼む", () => {
     const op = writes.find((o) => o.tool === tool)!;
     if (op.risk === "read") return;
     const allowed = allowedIntents(ask, null);
-    const about = !op.about || (op.about === "place" ? aboutPlace(ask, null) : isAbout(op.about, ask, null, "/studio/x"));
+    const about = !op.about || topicsOf(op.about).some((t) => (t === "place" ? aboutPlace(ask, null) : isAbout(t, ask, null, "/studio/x")));
     // 本文を書く回に回らない・頼みとして通る・何の話かも通る
     expect({ writing: isWriting(ask), allowed: op.intents.some((i) => allowed.has(i)), about }).toEqual({ writing: false, allowed: true, about: true });
   });
@@ -85,12 +94,17 @@ describe("作業台から操作を頼む", () => {
     for (const t of ["「リンゴ」を「りんご」にしてほしくない", "「リンゴ」を「りんご」にする必要ある？"]) expect([...allowedIntents(t, null)], t).not.toContain("unify");
   });
 
+  it("「この回の〜」だけでも、操作として通る (何の話かは、開いている企画で分かる)", () => {
+    for (const t of ["この回の会場は幕張メッセにして", "この回の会場を「幕張メッセ」に直して", "この回の記事を組んで"]) expect({ t, writing: isWriting(t), names: namesOperation(t), any: allowedIntents(t, null).size > 0 }).toEqual({ t, writing: false, names: true, any: true });
+  });
+
   it("本文の頼みは、本文を書く回のまま", () => {
     for (const t of ["プリンの話を甘いものの章に入れて", "全員が読めるように、やさしく書き直して", "この企画の素材で本文を書いて", "企画の素材を見て、みんなが楽しめるように書いて", "ここを、誰でも分かるように直して", "プリンのくだりを短くして", "飲み物の章を足して", "この段落を甘いものの話にして", "発見の材料を箇条書きにして", "この企画の「冬の話」を本文にまとめて", "この企画の「冬の話」をまとめて", "お知らせ「冬の特集」の話を記事に足して", "聖地「江ノ島」の行き方を書いて", "「甘い」を「あまい」にして", "この写真の説明を書いて",
       // 操作と本文の頼みが 1 文にある
       "企画の説明を変えて、本文を書いて", "動画のタイトルを正しく直して、本文も短くして", "写真の名前を入れて紹介文を書いて", "ご飯を主食に変えて、文を整えて", "この記事を下書きに沿って書き直して", "記事を下書きにまとめて",
       // 名指ししたものは材料
       "お知らせ「冬の特集」を参考に書き直して", "企画「冬の話」をもとに直して", "お知らせ「冬の特集」から引用して書き直して",
+      "ミーグリの記事にレポの引用を足して", "ライブの記事に素材の写真の説明を足して", "セットリストを箇条書きに直して", "セットリストを短くして", "公演を紹介する文を足して", "今回の会場を直して", "この回の名前を太字にして", "この回の様子を足して",
       "見出しを甘いものにして", "プリンを甘いものにして書き直して",
     ]) expect(isWriting(t), t).toBe(true);
   });

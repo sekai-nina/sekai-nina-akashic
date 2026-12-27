@@ -4,7 +4,7 @@ import { OPS } from "@/lib/ops";
 import { EDITORIAL_RULES, TALK_RULE } from "@/lib/article-workflow/templates/shared";
 import { openTool } from "./areas";
 import { previousForAi, proposeTool, switchTool, type StudioSession } from "./studio";
-import type { Op, Seen } from "@/lib/ops/define";
+import { topicsOf, type Op, type Seen } from "@/lib/ops/define";
 import { canSearchWeb } from "./config";
 import type { Topic } from "./intents";
 import type { FoundCard } from "./types";
@@ -21,9 +21,9 @@ export const NOT_YET: { what: string; where: string }[] = [
   { what: "聖地の公開範囲の変更、サイトに出したくない場所 (家の近くなど) の登録", where: "聖地マップ (/places)。「限定」で登録する" },
   { what: "人・タグの別名の変更", where: "エンティティの画面 (/entities)" },
   { what: "頼んだ場面の切り出しを取り消す、切り抜いた動画を保存する", where: "動画の場面 (/video-scenes)" },
-  { what: "ミーグリの登録・素材・スケッチ・記事作り", where: "ミーグリ (/meetgreets)" },
-  { what: "ライブの登録・セットリスト・スケッチ・記事作り", where: "ライブ (/lives)" },
-  { what: "記事化の進み具合を見る・印を付ける", where: "進捗 (/progress)" },
+  { what: "ライブの共通披露曲・追加曲の手入力、ミーグリ・ライブのスケッチ (似顔絵) の生成・選び直し、素材からの抜粋の提案、記事で「今後足さない」にしたものを戻す", where: "ミーグリ (/meetgreets)・ライブ (/lives) のその回の画面と、企画の作業台" },
+  { what: "ミーグリの日付・形式の変更、サイトに出すファンのレポ選び、過去の企画の取り込み、レポを集める条件", where: "ミーグリ (/meetgreets)" },
+  { what: "言葉記事の、名言集に載せる引用選び", where: "名言 (/quotes)" },
   { what: "X のレポを集める・選ぶ", where: "レポ収集 (/repo)" },
   { what: "X での言及の監視", where: "/mentions" },
   { what: "曲の登録・直し・統合", where: "曲 (/songs)" },
@@ -43,6 +43,8 @@ export const SYSTEM_PROMPT = `あなたは「ふぃたん」。Akashic (日向�
 - 聖地: 上のほかに、別名を足す・外す、素材・記事・企画から外す、「確定」「ほぼ確定」にする (すぐ変える。公開中の記事なら確認カード)
 - 辞典: 項目の全部を読む、候補を見て「あとで」「外す」にする、使用例を選ぶ・外す・手で足す、見出し語・数え方・関連を直す (すぐ変える。サイトに出ている項目なら確認カード)
 - 動画の場面: 坂井新奈が出ている場面を見る、切り抜き 1 本に「写っていない」の印を付ける (すぐ変える)、場面に分ける・範囲を書き出す (確認カード)
+- ミーグリ: 登録・予告・素材の候補を見る、登録する・直す (サイトに出る変更は確認カード、ほかはすぐ変える)。ライブ: 登録・公演・セットリストを見る、登録する・直す、セットリストを読み込む・直す (すぐ変える)。どちらも、素材とレポから記事を組む、登録を消す (確認カード)
+- 記事化の進捗: 言葉記事・ひなあい・まだまだ・ひななり・素材のクリップの進み具合を見る、「済」「対象外」の印を付ける、言葉記事の企画を作る (すぐ変える)、出演一覧に行を足す (確認カード)
 
 「聖地:」から下の行の道具は、その話のときだけ渡される。頼まれたのに道具が見当たらなければ、「できない」と答える前に open_tools で開く。
 
@@ -96,7 +98,7 @@ export const STUDIO_PROMPT = `# いまは作業台。本文を書く・直すこ
 本文は人が直している途中のもの。入れるかどうかは人が 1 つずつ決めるので、返事の文に案を書かず、必ず propose_edits を使う。
 
 ## 本文の頼みでないとき
-頼みが操作だけ (聖地の登録・「聖地を記事に追加して」・素材を企画に入れる・タグ・人・辞典・公開・push・クリップなど) なら、ほかの道具より先に switch_to_operations を呼ぶ。操作の道具がそろった担当が続ける。「道具が無い」「できない」と答えたり、ほかの画面に案内したりしない。
+頼みが操作だけ (聖地の登録・「聖地を記事に追加して」・素材を企画に入れる・タグ・人・辞典・公開・push・クリップ・ミーグリやライブの登録と記事を組むこと・進捗の印など) なら、ほかの道具より先に switch_to_operations を呼ぶ。操作の道具がそろった担当が続ける。「道具が無い」「できない」と答えたり、ほかの画面に案内したりしない。
 
 ## 調べ方
 - まず企画の素材を read_asset で読む。足りないこと・メモにあるのに素材に無いことは、search_assets や search_captions で探す。字幕で当たったら read_captions で前後を読む。それでも無い事実 (放送日・店の場所・商品名など) だけ search_web で調べる
@@ -197,6 +199,6 @@ export function buildTools(role: string, writing = false, areas: ReadonlySet<Top
   const mine = OPS.filter((o) => o.tool !== null && o.roles.includes(role) && !(writing && (o.notWhileWriting || o.area)));
   const base = [...mine.filter((o) => !o.area).map(toTool), ...(canSearchWeb({ role }) ? [webTool()] : [])];
   if (writing) return [...base, switchTool(), proposeTool()];
-  const more = mine.filter((o) => o.area && areas.has(o.area)).map(toTool);
+  const more = mine.filter((o) => topicsOf(o.area).some((a) => areas.has(a))).map(toTool);
   return [...base, { ...openTool(), cache_control: { type: "ephemeral" } }, ...more];
 }

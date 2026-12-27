@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { meetGreetTitle } from "@/lib/domain/meetgreets";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { ArticleTemplate } from "@prisma/client";
 import { prisma, withSession } from "@/lib/db";
@@ -105,10 +106,18 @@ export function switchTool(): Anthropic.Tool {
   return {
     name: SWITCH_TOOL,
     description:
-      "頼みが本文を書く・直すことでなく、Akashic の操作 (聖地の登録・記事や企画への追加、素材を企画に入れる・外す、タグ・人、辞典、公開・push・隠す、告知ツイート、クリップ、企画を作る・消す・題名・メモ・リンク・並べ替え・共有、素材の題名・日付・機密・坂井新奈の印・文字起こし・OCR・削除、今日の発見・お知らせ・記念日) だけのときに、" +
+      "頼みが本文を書く・直すことでなく、Akashic の操作 (聖地の登録・記事や企画への追加、素材を企画に入れる・外す、タグ・人、辞典、公開・push・隠す、告知ツイート、クリップ、企画を作る・消す・題名・メモ・リンク・並べ替え・共有、素材の題名・日付・機密・坂井新奈の印・文字起こし・OCR・削除、今日の発見・お知らせ・記念日、ミーグリ・ライブの登録と記事を組むこと、進捗の印) だけのときに、" +
       "ほかの道具より先に、最初に 1 回だけ呼ぶ。操作の道具がそろった担当が、同じ頼みを引き受ける。",
     input_schema: { type: "object", properties: {}, additionalProperties: false },
   };
+}
+
+export const EVENT = { id: true, date: true, format: true, label: true } as const;
+/** ミーグリ・ライブの企画なら、その回・ライブも「これ」と言えるようにする */
+export function noteEvent(seen: Seen, d: { meetGreet: Parameters<typeof meetGreetTitle>[0] & { id: string } | null; live: { id: string; name: string } | null }): object {
+  if (d.meetGreet) seen.meetGreets.set(d.meetGreet.id, { title: meetGreetTitle(d.meetGreet) });
+  if (d.live) seen.lives.set(d.live.id, { title: d.live.name });
+  return { ...(d.meetGreet ? { meetGreet: { id: d.meetGreet.id, title: meetGreetTitle(d.meetGreet) } } : {}), ...(d.live ? { live: d.live } : {}) };
 }
 
 /** 作業台の「見ているもの」。編集できない・機密が上の企画なら null */
@@ -116,7 +125,7 @@ export async function readStudio(user: OpUser, v: StudioViewing, seen: Seen): Pr
   const d = await withSession(user, (tx) =>
     tx.dossier.findFirst({
       where: { ...dossierWhere(user), id: v.dossierId },
-      select: { id: true, title: true, ownerId: true, classification: true, viewMode: true, editMode: true, articleTemplate: true, meetGreet: { select: { id: true } }, live: { select: { id: true } } },
+      select: { id: true, title: true, ownerId: true, classification: true, viewMode: true, editMode: true, articleTemplate: true, meetGreet: { select: EVENT }, live: { select: { id: true, name: true } } },
     }),
   );
   if (!d || !canEditDossier(user, d)) return null;
@@ -150,6 +159,7 @@ export async function readStudio(user: OpUser, v: StudioViewing, seen: Seen): Pr
     data: {
       studio: {
         dossier,
+        ...noteEvent(seen, d),
         template: template ? ARTICLE_TEMPLATE_LABELS[template] : null,
         article: mine ? { shortId: mine.shortId, title: mine.title, published: !mine.draft } : null,
         body: lines.length ? numbered(lines, selected?.from ?? null) : "(まだ空)",

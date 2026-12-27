@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { withSession } from "@/lib/db";
 import { OPS } from "@/lib/ops";
-import { NeedsConfirm, OpError, type CardDraft, type MapUse, type OpContext, type OpUser, type Seen, type UndoableOp } from "@/lib/ops/define";
+import { NeedsConfirm, OpError, topicsOf, type CardDraft, type MapUse, type OpContext, type OpUser, type Seen, type UndoableOp } from "@/lib/ops/define";
 import type { Pointed } from "@/lib/ops/picked";
 import { cardExpiry, draftOf, insertCard, OP_SELECT, recorder, toOperationCard, type CardOp, type SavedCard } from "./cards";
 import { MAX_CARDS_PER_RUN, MAX_CHANGES_PER_RUN, MAX_TOOL_RESULT_CHARS } from "./config";
@@ -107,8 +107,8 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
   if (op.risk !== "read" && !op.intents.some((i) => s.allowed.has(i))) {
     return fail(`「${op.label}」は頼まれていません。頼んだ人の文に無い変更はできません。必要なら、返事で聞いてください`);
   }
-  if (op.risk !== "read" && op.about && !s.about(op.about)) {
-    const topic = topicLabel(op.about);
+  if (op.risk !== "read" && op.about && !topicsOf(op.about).some((t) => s.about(t))) {
+    const topic = topicsOf(op.about).map(topicLabel).join("か");
     return fail(`「${op.label}」は頼まれていません。できないのではなく、${topic}のことか分からないだけです。返事で「${topic}のことですか？」と聞いてください`);
   }
   s.onStep(typeof op.step === "string" ? op.step : op.step(parsed.data));

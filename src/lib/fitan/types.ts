@@ -13,6 +13,8 @@ export type Viewing =
   | { kind: "place"; id: string }
   | { kind: "announcement"; id: string }
   | { kind: "anniversary"; id: string }
+  | { kind: "meetgreet"; id: string }
+  | { kind: "live"; id: string }
   | { kind: "clips"; ids: string[]; /** 画面で選んでいる数 (渡せる数を超えたとき) */ total?: number }
   | { kind: "page"; path: string }
   | StudioViewing;

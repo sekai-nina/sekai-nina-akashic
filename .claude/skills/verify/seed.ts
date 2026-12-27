@@ -112,8 +112,16 @@ async function main() {
   await db.videoSceneTask.update({ where: { id: "bamen" }, data: { result: { duration: 145, scenes } } });
 
   await db.dossierPlaceCandidate.create({ data: { dossierId: "kikaku_outing", placeId: "cafe", name: "見本カフェ" } });
-  await db.meetGreet.create({ data: { date: "2026-11-01", format: "online", label: "見本", dossierId: "kikaku_meetgreet", repoCollectionId: "sozairepo", createdById: "admin" } });
-  await db.live.create({ data: { name: "見本のライブ", dossierId: "kikaku_live", createdById: "admin" } });
+  await db.meetGreet.create({ data: { id: "mihonmg", date: "2026-11-01", format: "online", label: "見本", dossierId: "kikaku_meetgreet", repoCollectionId: "sozairepo", createdById: "admin" } });
+  // これからの回 (公開サイトに出る)
+  await db.dossier.create({ data: { id: "kikaku_tsugi", title: "次のミーグリ", ownerId: "admin", articleTemplate: "meetgreet" } });
+  await db.meetGreet.create({ data: { id: "mihonmg2", date: "2099-01-10", format: "real", label: "京都", venue: "見本会館", dossierId: "kikaku_tsugi", createdById: "admin" } });
+  await db.live.create({ data: { id: "mihonlive", name: "見本のライブ", dossierId: "kikaku_live", createdById: "admin", performances: { create: [{ id: "kouen1", date: "2026-11-03", venue: "見本アリーナ", sortOrder: 0, setlistSourceLabel: "見本のメモ" }, { id: "kouen2", date: "2026-11-04", venue: "見本アリーナ", label: "昼", sortOrder: 1 }] } } });
+  await db.song.createMany({ data: [1, 2].map((n) => ({ id: `kyoku${n}`, title: `見本の曲 ${n}`, normalizedTitle: `見本の曲${n}` })) });
+  await db.liveSetlistItem.createMany({ data: [1, 2].map((n) => ({ liveId: "mihonlive", performanceId: "kouen1", songId: `kyoku${n}`, position: n - 1, participated: n === 1 })) });
+  await db.liveSong.create({ data: { liveId: "mihonlive", performanceId: "kouen1", songId: "kyoku1", role: "performed" } });
+  // 進捗: 出演一覧に行が無い回 1 つ
+  await db.asset.create({ data: { id: "bangumi400", kind: "video", title: "日向坂で会いましょう【みほんの回】#400", canonicalDate: day(12) } });
 
   // 記事: kiji = 非公開で未 push、kokoa = 公開中で直しあり、yukidaruma = GitHub とずれた、mikakunin = AI の書きたて、
   // utsushi = 非公開で、見本のトークと同じ文がある (push が一度止まる)、futsuu1 = 公開中で直しあり
@@ -128,6 +136,7 @@ async function main() {
       { ...base, id: "a_futsuu", shortId: "futsuu1", path: "item/futsuu1.md", title: "見本の記事 (少し直した)", githubSha: blobSha("old"), publishedAt: day(18) },
     ],
   });
+  await db.article.create({ data: { id: "a_ichiran", shortId: "ichiran", path: "list/ichiran.md", title: "【8年目】日向坂で会いましょう出演一覧", date: day(1), dirty: false, githubSha: blobSha("old"), publishedAt: day(1), body: "| # | 放送日 | タイトル | 言動 | 補足 |\n|---|---|---|---|---|\n| 399 | 2026/11/5 | 前の回 | ○ |  |\n" } });
   await db.articleSource.createMany({
     data: ["a_kiji", "a_kokoa", "a_yuki", "a_mikakunin", "a_utsushi", "a_futsuu"].map((articleId) => ({ articleId, assetId: "mihonblog1", sourceNo: 1, status: "applied" as const, classification: "public" as const, label: "坂井新奈ブログ「見本の帽子」", url: `${BLOG}1`, date: day(16) })),
   });

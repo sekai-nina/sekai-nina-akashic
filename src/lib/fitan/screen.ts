@@ -3,6 +3,7 @@ import { accessibleClassifications } from "@/lib/classification";
 import { getEntityById } from "@/lib/domain/entities";
 import { announcementForAi } from "@/lib/ops/announcements";
 import { anniversaryForAi } from "@/lib/ops/anniversaries";
+import { eventForScreen } from "@/lib/ops/events";
 import { readClips } from "@/lib/ops/clips";
 import { placeForAi } from "@/lib/ops/places";
 import { dossierWhere, noteAsset } from "@/lib/ops/read";
@@ -10,7 +11,7 @@ import { emptySeen, type OpUser, type Seen } from "@/lib/ops/define";
 import type { ArticleTemplate } from "@prisma/client";
 import { getTemplate } from "@/lib/article-workflow/templates";
 import { MAX_SELECTED } from "./limits";
-import { readStudio, type StudioSession } from "./studio";
+import { EVENT, noteEvent, readStudio, type StudioSession } from "./studio";
 import type { Viewing } from "./types";
 
 /**
@@ -78,11 +79,12 @@ export async function readScreen(user: OpUser, viewing: Viewing | null): Promise
     }
     case "dossier": {
       const d = await withSession(user, (tx) =>
-        tx.dossier.findFirst({ where: { ...dossierWhere(user), id: viewing.id }, select: { id: true, title: true, articleTemplate: true, meetGreet: { select: { id: true } }, live: { select: { id: true } }, _count: { select: { items: true, articles: true } } } }),
+        tx.dossier.findFirst({ where: { ...dossierWhere(user), id: viewing.id }, select: { id: true, title: true, articleTemplate: true, meetGreet: { select: EVENT }, live: { select: { id: true, name: true } }, _count: { select: { items: true, articles: true } } } }),
       );
       if (!d) return hidden;
       seen.dossiers.set(d.id, { title: d.title });
-      return { label: `企画「${d.title}」`, data: { viewingDossier: { id: d.id, title: d.title, itemCount: d._count.items }, writing: writingNote(d._count.articles > 0, d.articleTemplate ?? (d.meetGreet ? "meetgreet" : d.live ? "live" : null)) }, seen };
+      const event = noteEvent(seen, d);
+      return { label: `企画「${d.title}」`, data: { viewingDossier: { id: d.id, title: d.title, itemCount: d._count.items, ...event }, writing: writingNote(d._count.articles > 0, d.articleTemplate ?? (d.meetGreet ? "meetgreet" : d.live ? "live" : null)) }, seen };
     }
     case "article": {
       const a = await withSession(user, (tx) =>
@@ -114,6 +116,12 @@ export async function readScreen(user: OpUser, viewing: Viewing | null): Promise
     case "anniversary": {
       const a = await anniversaryForAi(user, viewing.id, seen);
       return a ? { label: `記念日「${a.title}」`, data: { viewingAnniversary: a }, seen } : hidden;
+    }
+    case "meetgreet":
+    case "live": {
+      const e = await eventForScreen(user, viewing.kind, viewing.id, seen);
+      if (!e) return hidden;
+      return { label: viewing.kind === "live" ? `ライブ「${e.title}」` : e.title, data: { [viewing.kind === "live" ? "viewingLive" : "viewingMeetGreet"]: e.data }, seen };
     }
     case "entity": {
       const e = await getEntityById(viewing.id, user.clearance);

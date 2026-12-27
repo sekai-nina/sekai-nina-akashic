@@ -31,6 +31,10 @@ export interface Seen {
   clips: Map<string, { title: string }>;
   announcements: Map<string, { title: string }>;
   anniversaries: Map<string, { title: string }>;
+  meetGreets: Map<string, { title: string }>;
+  lives: Map<string, { title: string }>;
+  /** 記事化の進捗の 1 件 (`progress.ts` の `progressId`) */
+  progress: Map<string, { title: string }>;
   /** 動画から切り抜いた 1 本 (`VideoSceneFile` の ID) */
   scenes: Map<string, { title: string }>;
   /** 登録済みの聖地 */
@@ -192,12 +196,12 @@ interface OpBase<S extends z.ZodType> {
   /** 作業台で本文を書く頼みのときは渡さない (道具を増やすと費用が増え、選び違える) */
   notWhileWriting?: boolean;
   /** 何についての操作か。頼みの文 (か開いている画面) がその話だと分かるときだけ動かす (`isAbout`) */
-  about?: Topic;
+  about?: Topic | readonly Topic[];
   /**
    * その話のときだけ AI に渡す道具。無ければいつも渡す。道具が増えると、選び違えと費用が増えるため
    * (画面か頼みの文がその話のとき、または AI が `open_tools` で開いたとき。`fitan/areas.ts`)
    */
-  area?: Topic;
+  area?: Topic | readonly Topic[];
   /**
    * AI の入力を、サーバーが持っている値に置き換える (場所の座標など)。返したものがそのまま実行・確認カードに渡る。
    * ここで足した欄は道具の定義に無いので、AI からは渡せない
@@ -251,13 +255,16 @@ export function defineOp(op: unknown): unknown {
 }
 
 /** 題名だけを覚えるもの。足すときは `Seen` とここに書けば、会話の記録にも残る */
-export const TITLED_KINDS = ["dossiers", "articles", "words", "clips", "announcements", "anniversaries", "scenes"] as const;
+export const TITLED_KINDS = ["dossiers", "articles", "words", "clips", "announcements", "anniversaries", "scenes", "meetGreets", "lives", "progress"] as const;
 export type TitledKind = (typeof TITLED_KINDS)[number];
 
 export function emptySeen(): Seen {
   const titled = Object.fromEntries(TITLED_KINDS.map((k) => [k, new Map()])) as Pick<Seen, TitledKind>;
   return { ...titled, assets: new Map(), places: new Map(), spots: new Map(), moments: new Map(), opened: new Set(), web: new Map() };
 }
+
+/** `about` / `area` は 1 つでも並びでもよい (ミーグリとライブの両方で使う操作など) */
+export const topicsOf = (t: Topic | readonly Topic[] | undefined): readonly Topic[] => (t === undefined ? [] : typeof t === "string" ? [t] : t);
 
 /** 渡された ID は、この会話でサーバーが見せたものだけ */
 export function assertSeen(ctx: OpContext, kind: "assets" | "places" | TitledKind, ids: readonly string[]) {
@@ -275,4 +282,11 @@ export const ID = z.string().min(1).max(64);
 /** 題名の並び。多いときは先頭だけ */
 export function titleLines(titles: readonly string[], max = 8): string[] {
   return titles.length > max ? [...titles.slice(0, max), `ほか ${titles.length - max} 件`] : [...titles];
+}
+
+/** 鍵の順番によらない比べ方 (jsonb は鍵の順番を覚えない) */
+export function canonical(v: unknown): string {
+  return JSON.stringify(v, (_k, x: unknown) =>
+    x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x,
+  ) ?? "";
 }

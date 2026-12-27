@@ -15,6 +15,10 @@ import { deleteAnnouncementOp, listAnnouncementsOp, publishAnnouncementOp, saveA
 import { deleteAnniversaryOp, listAnniversariesOp, saveAnniversaryOp } from "./anniversaries";
 import { changeFoodOp, listDiscoveriesOp, reviewDiscoveryOp } from "./discoveries";
 import { cutScenesOp, listSceneVideosOp, readScenesOp, setSceneAbsentOp } from "./scenes";
+import { composeArticleOp, deleteEventOp } from "./events";
+import { readLivesOp, saveLiveOp, setSetlistOp } from "./lives";
+import { readMeetGreetsOp, saveMeetGreetOp } from "./meetgreets";
+import { addListRowOp, readProgressOp, setProgressOp, startQuoteOp } from "./progress";
 import { rebuildSiteOp } from "./site";
 import { addTagsOp, removeTagsOp } from "./tags";
 import { addAssetsOp, createClipOp, createDossierOp, removeAssetsOp } from "./write";
@@ -96,6 +100,17 @@ export const OPS: readonly Op[] = [
   setCandidatesOp,
   chooseExamplesOp,
   shapeWordOp,
+  readMeetGreetsOp,
+  saveMeetGreetOp,
+  readLivesOp,
+  saveLiveOp,
+  setSetlistOp,
+  composeArticleOp,
+  deleteEventOp,
+  readProgressOp,
+  setProgressOp,
+  startQuoteOp,
+  addListRowOp,
 ];
 
 export function findOp(name: string): Op | undefined {

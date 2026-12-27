@@ -1,5 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { OPS } from "@/lib/ops";
+import { topicsOf } from "@/lib/ops/define";
 import { aboutPlace, isAbout, topicLabel, type Previous, type Topic } from "./intents";
 
 /**
@@ -13,7 +14,7 @@ import { aboutPlace, isAbout, topicLabel, type Previous, type Topic } from "./in
  *
  * 足すのは見せる道具だけ。変えてよいかは、これまでどおり頼みの文で確かめる (`tools.ts`)。
  */
-export const AREAS: readonly Topic[] = [...new Set(OPS.flatMap((o) => (o.tool && o.area ? [o.area] : [])))];
+export const AREAS: readonly Topic[] = [...new Set(OPS.flatMap((o) => (o.tool ? topicsOf(o.area) : [])))];
 
 export const OPEN_TOOL = "open_tools";
 
