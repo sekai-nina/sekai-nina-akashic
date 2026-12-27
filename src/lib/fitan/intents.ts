@@ -195,6 +195,7 @@ const CHANGE = "(?:直[しすせ]|変え|変更|修正|書き直|書き換え|�
 const NAMED_OP = new RegExp(
   [
     String.raw`(?:お知らせ|記念日|聖地|辞典|企画|発見|食べ物)の?「」(?:の(?:題名|タイトル|名前|呼び名|日付|説明|意味|読み|本文|見出し|種類|リンク|住所|位置|分類|エリア|メモ|材料))?(?:を|から)(?!もと|元|参考|踏まえ|使|見|引用)[^。、\n]{0,20}?(?:消[しすせ]|削除|戻[しすせ]|公開|出し|確定|棄却|${CHANGE}|(?<=に)し[てと])`,
+    String.raw`お知らせ(?:「」)?(?:の中)?(?:の(?:最後|末尾|最初|先頭|後ろ))?に[^。、\n]{0,20}?(?:足[しす]|たし|追加|加え|入れ)`,
     String.raw`(?:食べ物|発見)の?「」を「」に(?:まとめ|統合|そろえ|揃え)`,
     String.raw`企画(?:「」)?[をは][^。、\n]{0,16}(?:見|編集)[^。、\n]{0,8}ように(?:し|変え|直)`,
     String.raw`企画(?:「」)?の(?:説明|メモ|題名|タイトル)を(?:「」に)?(?:${CHANGE}|消|し[てと])`,
@@ -243,7 +244,8 @@ export function isWriting(text: string, prev: Pick<Previous, "userText" | "choic
   if (/聖地|登録し|つな[いげ]/.test(t)) t = t.replace(PLACE_IN_ARTICLE, "");
   if (TWEET.test(t) && !TWEET_IN_BODY.test(t)) return false;
   if (SITE_OP.test(t) && !SITE_IN_BODY.test(t)) return false;
-  const named = t.replace(/「[^」]*」/g, "「」");
+  // お知らせの本文は、記事の本文ではない
+  const named = t.replace(/「[^」]*」/g, "「」").replace(/(お知らせ(?:「」)?)の本文(?=[にへの])/g, "$1の中");
   // 名指しの操作を除いた残りにも書く頼みがあれば (「企画の説明を変えて、本文も短くして」)、本文を書く回
   const others = named.replace(NAMED_OP, "");
   if (others !== named && !NAMED_IN_BODY.test(named) && !WRITING.test(others)) return false;

@@ -52,6 +52,10 @@ describe.skipIf(!ADMIN_URL)("企画の操作 (ローカル DB)", () => {
     expect((await ask("この写真の題名を「冬」に変えて", ["edit_dossier", { dossierId: "fuyu", title: "冬" }])).cards).toEqual([]);
     await ask("この企画のメモを消して", ["edit_dossier", { dossierId: "fuyu", memo: "" }]);
     expect(await dossier("fuyu")).toMatchObject({ title: "冬の帽子", summary: "" });
+    // 「説明」もメモのこと
+    await ask("この企画の説明を「冬の説明」にして", ["edit_dossier", { dossierId: "fuyu", memo: "冬の説明" }]);
+    expect(await dossier("fuyu")).toMatchObject({ summary: "冬の説明" });
+    expect((await ask("この写真の説明を「だめ」にして", ["edit_dossier", { dossierId: "fuyu", memo: "だめ" }])).results[1].error).toBe(true);
     // 見せきれない長いメモは、置き換えない
     await f.db.dossier.update({ where: { id: "fuyu" }, data: { summary: "長".repeat(700) } });
     expect((await ask("この企画のメモを「冬」に変えて", ["edit_dossier", { dossierId: "fuyu", memo: "冬" }])).results[1].error).toBe(true);
