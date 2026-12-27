@@ -7,11 +7,14 @@ import { changeTweetOp, listTweetsOp } from "./article-tweets";
 import type { Op } from "./define";
 import { addLinkOp, deleteDossierOp, editDossierOp, reorderDossierOp, setDossierClassificationOp, shareDossierOp } from "./dossiers";
 import { addWordOp, deleteWordOp, editPublishedWordOp, editWordOp, publishWordOp, searchWords } from "./dictionary";
+import { chooseExamplesOp, listWordCandidatesOp, readWordOp, setCandidatesOp, shapeWordOp } from "./dictionary-more";
+import { editAliasesOp, setCertaintyOp, unlinkPlaceOp } from "./places-more";
 import { deletePlaceOp, editPlaceOp, linkPlaceOp, registerPlaceOp, searchMapOp, searchPlacesOp } from "./places";
 import { listDossiers, readArticle, readAsset, readCaptions, readDossier, searchAssets, searchCaptions } from "./read";
 import { deleteAnnouncementOp, listAnnouncementsOp, publishAnnouncementOp, saveAnnouncementOp } from "./announcements";
 import { deleteAnniversaryOp, listAnniversariesOp, saveAnniversaryOp } from "./anniversaries";
 import { changeFoodOp, listDiscoveriesOp, reviewDiscoveryOp } from "./discoveries";
+import { cutScenesOp, listSceneVideosOp, readScenesOp, setSceneAbsentOp } from "./scenes";
 import { rebuildSiteOp } from "./site";
 import { addTagsOp, removeTagsOp } from "./tags";
 import { addAssetsOp, createClipOp, createDossierOp, removeAssetsOp } from "./write";
@@ -80,6 +83,19 @@ export const OPS: readonly Op[] = [
   saveAnniversaryOp,
   deleteAnniversaryOp,
   rebuildSiteOp,
+  // ここから下は、その話のときだけ渡す道具 (`area`)
+  listSceneVideosOp,
+  readScenesOp,
+  cutScenesOp,
+  setSceneAbsentOp,
+  editAliasesOp,
+  unlinkPlaceOp,
+  setCertaintyOp,
+  readWordOp,
+  listWordCandidatesOp,
+  setCandidatesOp,
+  chooseExamplesOp,
+  shapeWordOp,
 ];
 
 export function findOp(name: string): Op | undefined {

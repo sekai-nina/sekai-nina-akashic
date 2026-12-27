@@ -29,6 +29,8 @@ function media(f: { id: string; mimeType: string; fileSize: number | null }): Sc
   return { ...f, kind: f.mimeType.startsWith("image/") ? "image" : "video" };
 }
 
+export const SCENE_PAGE_SIZE = 25;
+
 export async function listSceneVideos(clearance: string, page: number, query: SceneVideoQuery) {
   return withClearance(clearance, (tx) => tx.asset.findMany({
     where: { ...videoWhere, AND: [{ OR: [
@@ -37,7 +39,7 @@ export async function listSceneVideos(clearance: string, page: number, query: Sc
       { videoSceneTasks: { some: {} } },
     ] }, sceneVideoKindWhere(query.kind), sceneVideoLengthWhere(query.length)] },
     orderBy: sceneVideoOrderBy(query.sort),
-    take: 25, skip: (page - 1) * 25,
+    take: SCENE_PAGE_SIZE, skip: (page - 1) * SCENE_PAGE_SIZE,
     select: { id: true, title: true, fileSize: true, durationSec: true, thumbnailUrl: true, canonicalDate: true, videoSceneTasks: {
       where: { kind: "analyze", requestKey: { startsWith: `${SCENE_VERSION}:` } },
       take: 1, select: taskSelect,

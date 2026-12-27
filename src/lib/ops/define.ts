@@ -31,6 +31,8 @@ export interface Seen {
   clips: Map<string, { title: string }>;
   announcements: Map<string, { title: string }>;
   anniversaries: Map<string, { title: string }>;
+  /** 動画から切り抜いた 1 本 (`VideoSceneFile` の ID) */
+  scenes: Map<string, { title: string }>;
   /** 登録済みの聖地 */
   places: Map<string, { title: string; meta: string }>;
   /** 地図の検索か、渡された URL で見つけた場所。**座標と住所はここからだけ取る** (AI には書かせない) */
@@ -192,6 +194,11 @@ interface OpBase<S extends z.ZodType> {
   /** 何についての操作か。頼みの文 (か開いている画面) がその話だと分かるときだけ動かす (`isAbout`) */
   about?: Topic;
   /**
+   * その話のときだけ AI に渡す道具。無ければいつも渡す。道具が増えると、選び違えと費用が増えるため
+   * (画面か頼みの文がその話のとき、または AI が `open_tools` で開いたとき。`fitan/areas.ts`)
+   */
+  area?: Topic;
+  /**
    * AI の入力を、サーバーが持っている値に置き換える (場所の座標など)。返したものがそのまま実行・確認カードに渡る。
    * ここで足した欄は道具の定義に無いので、AI からは渡せない
    */
@@ -244,11 +251,12 @@ export function defineOp(op: unknown): unknown {
 }
 
 /** 題名だけを覚えるもの。足すときは `Seen` とここに書けば、会話の記録にも残る */
-export const TITLED_KINDS = ["dossiers", "articles", "words", "clips", "announcements", "anniversaries"] as const;
+export const TITLED_KINDS = ["dossiers", "articles", "words", "clips", "announcements", "anniversaries", "scenes"] as const;
 export type TitledKind = (typeof TITLED_KINDS)[number];
 
 export function emptySeen(): Seen {
-  return { assets: new Map(), dossiers: new Map(), articles: new Map(), words: new Map(), clips: new Map(), announcements: new Map(), anniversaries: new Map(), places: new Map(), spots: new Map(), moments: new Map(), opened: new Set(), web: new Map() };
+  const titled = Object.fromEntries(TITLED_KINDS.map((k) => [k, new Map()])) as Pick<Seen, TitledKind>;
+  return { ...titled, assets: new Map(), places: new Map(), spots: new Map(), moments: new Map(), opened: new Set(), web: new Map() };
 }
 
 /** 渡された ID は、この会話でサーバーが見せたものだけ */

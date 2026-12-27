@@ -270,7 +270,7 @@ export async function adoptCandidate(user: Actor, id: string, onCreated?: OnEntr
 }
 
 /** 画面の操作を待たせないよう、数え直しは応答を返したあとに回す (失敗しても毎日の cron が拾う) */
-function recountLater(entryId: string) {
+export function recountLater(entryId: string) {
   runLater(async () => {
     try {
       // 画面は毎回描くので、ここで描き直しを頼まなくても次に開けば新しい数字が出る
@@ -451,9 +451,18 @@ const MAX_CAPTION_HITS = 100;
 export async function searchVideoCaptions(clearance: string, query: string): Promise<VideoCaptionHit[]> {
   const q = query.trim();
   if (!q) return [];
-  const rows = await withClearance(clearance, (tx) =>
+  return hitsIn(await loadCaptions(clearance), [q], MAX_CAPTION_HITS);
+}
+
+/** 分かっている動画の字幕から、どれかの言葉が出る所を全部返す (使用例に選んだ場面が本当にあるかを確かめる) */
+export async function findCaptionsIn(clearance: string, assetIds: string[], words: string[]): Promise<VideoCaptionHit[]> {
+  return hitsIn(await loadCaptions(clearance, assetIds), [...new Set(words)], Infinity);
+}
+
+const loadCaptions = (clearance: string, assetIds?: string[]) =>
+  withClearance(clearance, (tx) =>
     tx.videoCaption.findMany({
-      where: { error: null },
+      where: { error: null, ...(assetIds ? { assetId: { in: assetIds } } : {}) },
       select: {
         assetId: true,
         segments: true,
@@ -461,14 +470,18 @@ export async function searchVideoCaptions(clearance: string, query: string): Pro
       },
     }),
   );
+
+function hitsIn(rows: Awaited<ReturnType<typeof loadCaptions>>, words: string[], max: number): VideoCaptionHit[] {
   const hits: VideoCaptionHit[] = [];
   const sorted = rows.sort((a, b) => (b.asset.canonicalDate?.getTime() ?? 0) - (a.asset.canonicalDate?.getTime() ?? 0));
   for (const r of sorted) {
     const yt = r.asset.sourceRecords.map((x) => youtubeId(x.url)).find((v): v is string => !!v);
     if (!yt) continue;
-    for (const h of captionHits(readSegments(r.segments), q)) {
+    const segments = readSegments(r.segments);
+    // 1 本の動画から出す数は、一覧 (上限あり) のときだけ絞る
+    for (const h of words.flatMap((w) => (max === Infinity ? captionHits(segments, w, max) : captionHits(segments, w)))) {
       hits.push({ assetId: r.assetId, title: r.asset.title, at: r.asset.canonicalDate?.toISOString() ?? null, youtubeId: yt, ...h, text: captionExampleText(h) });
-      if (hits.length >= MAX_CAPTION_HITS) return hits;
+      if (hits.length >= max) return hits;
     }
   }
   return hits;

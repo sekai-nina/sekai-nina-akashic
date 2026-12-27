@@ -41,15 +41,16 @@ const SAME_SPOT_KM = 0.03;
 const NEAR_KM = 0.05;
 
 const href = (id: string) => `/places/${id}`;
+export { href as placeHref };
 const key = (s: string) => normalizeText(s).replace(/[\s・、,。.()（）「」\-‐－]/g, "");
 
 const PLACE = {
   id: true, entityId: true, latitude: true, longitude: true, googleMapsUrl: true, address: true, kind: true, area: true, classification: true,
   entity: { select: { canonicalName: true, description: true, aliases: true } },
 } as const satisfies Prisma.PlaceSelect;
-type PlaceRow = Prisma.PlaceGetPayload<{ select: typeof PLACE }>;
+export type PlaceRow = Prisma.PlaceGetPayload<{ select: typeof PLACE }>;
 
-const metaOf = (p: { address: string | null; kind: PlaceKind | null; area: string | null }) =>
+export const metaOf = (p: { address: string | null; kind: PlaceKind | null; area: string | null }) =>
   [p.area, p.kind && PLACE_KIND_LABELS[p.kind], p.address].filter(Boolean).join(" ・ ") || "聖地";
 const note = (seen: Seen, p: PlaceRow) => seen.places.set(p.id, { title: p.entity.canonicalName, meta: metaOf(p) });
 
@@ -82,7 +83,7 @@ export async function placeForAi(user: OpUser, seen: Seen, id: string) {
   });
 }
 
-async function findPlace(ctx: OpContext, tx: TransactionClient, id: string): Promise<PlaceRow> {
+export async function findPlace(ctx: OpContext, tx: TransactionClient, id: string): Promise<PlaceRow> {
   assertSeen(ctx, "places", [id]);
   const p = await tx.place.findUnique({ where: { id }, select: PLACE });
   if (!p) throw new OpError("その聖地は見つからないか、ここでは変えられません");
@@ -127,7 +128,7 @@ export const searchPlacesOp = defineOp({
 type Match = { kind: "same" | "samename" | "similar"; place: PlaceRow } | { kind: "hidden" } | null;
 
 /** 別名。API・画面から作った聖地では、JSON の文字列として入っている */
-function aliasesOf(p: PlaceRow): string[] {
+export function aliasesOf(p: PlaceRow): string[] {
   let raw: unknown = p.entity.aliases;
   try {
     if (typeof raw === "string") raw = JSON.parse(raw);
@@ -680,7 +681,7 @@ async function guardUnique<T>(run: () => Promise<T>): Promise<T> {
   }
 }
 
-async function lockPlace(tx: TransactionClient, id: string) {
+export async function lockPlace(tx: TransactionClient, id: string) {
   await tx.$queryRaw`SELECT id FROM "Place" WHERE id = ${id} FOR UPDATE`;
 }
 
@@ -756,7 +757,7 @@ async function articlesTouched(tx: TransactionClient, t: Targets, placeId?: stri
 }
 
 /** 開いている記事の画面は古い聖地の一覧を持ったままなので、あとの保存で消してしまう */
-function assertNotEditing(ctx: OpContext, shortIds: readonly string[]) {
+export function assertNotEditing(ctx: OpContext, shortIds: readonly string[]) {
   if (shortIds.some((id) => ctx.editing.includes(id))) {
     if (ctx.desk) throw new OpError("本文に保存していない変更があるので、まだつなげません。本文を保存してから、もう一度頼むよう伝え、同じ頼みを [[choice:〜して]] で付けてください");
     throw new OpError("その記事は、いま画面で直している途中です。本文を保存して編集画面を閉じてから頼み直すか、編集画面の「聖地」の欄で足すよう伝えてください");

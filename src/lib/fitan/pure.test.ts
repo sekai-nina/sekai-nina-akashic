@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { TIERS, canUseFitan, toAiUser } from "./config";
 import { MONTHLY_LIMIT_USD, RUN_LIMIT_MICRO_USD, callCostMicroUsd, monthlyLimitMicroUsd, worstCallCostMicroUsd } from "./cost";
 import { tokenBound } from "./agent";
+import { AREAS } from "./areas";
 import { aboutPlace, allowedIntents, isAbout, intentsForWriting, intentsOf, isWriting, namesOperation, webWish } from "./intents";
 import { monthKey, nextMonthStart, toBudgetView } from "./ledger";
 import { NOT_YET, STUDIO_PROMPT, SYSTEM_PROMPT, buildTools, buildUserTurn } from "./prompt";
@@ -306,16 +307,18 @@ describe("AI に渡す文", () => {
     // もう頼めるようになったもの
     for (const w of ["確認済み", "告知ツイート", "クリップ", "素材の削除", "OCR"]) expect(what, w).not.toContain(w);
     for (const n of NOT_YET) expect(SYSTEM_PROMPT).toContain(n.where);
-    // 聖地は登録できる。できないのは公開範囲とつながりを外すことだけ
-    expect(NOT_YET.filter((n) => /場所|聖地/.test(n.what)).map((n) => n.what).join()).toMatch(/公開範囲.*外す/);
+    // 聖地は登録も、つなぐ・外すもできる
+    expect(NOT_YET.filter((n) => /場所|聖地/.test(n.what)).map((n) => n.what).join()).toMatch(/公開範囲/);
   });
   it("viewer には変更の道具を見せない。道具の定義は毎回同じ", () => {
     expect(buildTools("viewer").map((t) => t.name)).not.toContain("add_to_dossier");
     expect(buildTools("viewer").map((t) => t.name).filter((n) => /push|hide|dictionary|tags/.test(n))).toEqual([]);
     expect(buildTools("member").map((t) => t.name).filter((n) => /push|hide/.test(n))).toEqual([]);
-    expect(buildTools("admin")).toHaveLength(59);
+    expect(buildTools("admin")).toHaveLength(60);
     // 指示と道具だけで、1 回に送れる量の半分を超えない
     expect(tokenBound(SYSTEM_PROMPT) + tokenBound(buildTools("admin"))).toBeLessThan(TIERS.light.maxInputBound / 2);
+    // 話ごとの道具を全部開いても、送れる量に会話の分が残る
+    expect(tokenBound(SYSTEM_PROMPT) + tokenBound(buildTools("admin", false, new Set(AREAS)))).toBeLessThan(TIERS.light.maxInputBound * 0.75);
     // 本文を書くときは、公開・辞典・タグ・聖地の道具を渡さない
     expect(buildTools("admin", true)).toHaveLength(14);
     expect(buildTools("admin", true).at(-1)?.name).toBe("propose_edits");

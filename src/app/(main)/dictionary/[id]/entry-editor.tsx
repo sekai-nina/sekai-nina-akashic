@@ -34,6 +34,19 @@ interface EntryProps {
 const OCC_PAGE = 30;
 const keyOf = (o: { assetId: string | null; text: string }) => `${o.assetId ?? ""}\n${o.text}`;
 
+const formOf = (entry: EntryProps) => ({
+  headword: entry.headword,
+  reading: entry.reading,
+  kind: entry.kind,
+  meaning: entry.meaning,
+  patterns: entry.patterns.join("\n"),
+  published: entry.published,
+  relatedIds: entry.relatedIds,
+  articleIds: entry.articleIds,
+});
+type Form = ReturnType<typeof formOf>;
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
 export function EntryEditor({
   entry,
   stats,
@@ -48,16 +61,15 @@ export function EntryEditor({
   canEdit: boolean;
 }) {
   const router = useRouter();
-  const [form, setForm] = useState({
-    headword: entry.headword,
-    reading: entry.reading,
-    kind: entry.kind,
-    meaning: entry.meaning,
-    patterns: entry.patterns.join("\n"),
-    published: entry.published,
-    relatedIds: entry.relatedIds,
-    articleIds: entry.articleIds,
-  });
+  const saved = formOf(entry);
+  const [form, setForm] = useState(saved);
+  // ふぃたんのペーンなど、この欄の外で保存された値に合わせる (古い値のまま「保存」すると元に戻してしまう)。
+  // 書きかけの欄はそのまま残す
+  const [base, setBase] = useState(saved);
+  if (!same(base, saved)) {
+    setBase(saved);
+    setForm((f) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, same(v, base[k as keyof Form]) ? saved[k as keyof Form] : v])) as Form);
+  }
   const [msg, setMsg] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -77,11 +89,15 @@ export function EntryEditor({
       setMsg(res.ok ? okMsg : `エラー: ${res.error}`);
     });
 
-  const save = () =>
+  const save = () => {
+    // 保存すると落ちる空白・空行を先に落とす (欄と保存した値がずれたままだと、書きかけに見える)
+    const clean = { ...form, headword: form.headword.trim(), reading: form.reading.trim(), meaning: form.meaning.trim(), patterns: form.patterns.split("\n").map((p) => p.trim()).filter(Boolean).join("\n") };
+    setForm(clean);
     run(
-      () => saveEntryAction(entry.id, { ...form, patterns: form.patterns.split("\n") }),
+      () => saveEntryAction(entry.id, { ...clean, patterns: clean.patterns.split("\n") }),
       "保存しました。数える書き方を変えたときは数秒後に数え直します (開き直すと出ます)。サイトにはサイトの次のビルドで出ます",
     );
+  };
 
   const occurrences = stats.occurrences.filter((o) => srcFilter === "all" || o.src === srcFilter).slice().reverse();
   const relatedShown = others.filter((o) => form.relatedIds.includes(o.id) || (relatedQuery && o.headword.includes(relatedQuery)));

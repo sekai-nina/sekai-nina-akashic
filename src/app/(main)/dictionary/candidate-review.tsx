@@ -17,6 +17,15 @@ type Decision = "adopt" | "later" | "dismissed";
 export function CandidateReview({ candidates, canEdit, tab }: { candidates: CandidateRow[]; canEdit: boolean; tab: "pending" | "later" }) {
   const [rows, setRows] = useState(candidates);
   const [index, setIndex] = useState(0);
+  // ふぃたんのペーンで決めた語も一覧から消す・元に戻した語は出す
+  const [given, setGiven] = useState(candidates);
+  if (given !== candidates) {
+    setGiven(candidates);
+    setRows(candidates);
+    // 開いている語が別の語にずれないように、位置を取り直す
+    const at = candidates.findIndex((c) => c.id === rows[Math.min(index, rows.length - 1)]?.id);
+    if (at >= 0) setIndex(at);
+  }
   const [msg, setMsg] = useState<{ text: string; entryId?: string } | null>(null);
   const [pending, startTransition] = useTransition();
   const cur = rows[Math.min(index, rows.length - 1)];

@@ -16,6 +16,7 @@ const WRITERS = ["admin", "member"] as const;
 const KINDS = Object.keys(DICTIONARY_KIND_LABELS) as [DictionaryKind, ...DictionaryKind[]];
 const KIND_NOTE = KINDS.map((k) => `${k}=${DICTIONARY_KIND_LABELS[k]}`).join("・");
 const href = (id: string) => `/dictionary/${id}`;
+export { href as wordHref };
 
 const MEANING = z.string().trim().max(2_000);
 const READING = z.string().trim().max(200);
@@ -23,13 +24,13 @@ const MEANING_NOTE = "meaning は頼んだ人が言ったことをもとに短�
 
 const ENTRY_KEYS = ["headword", "reading", "kind", "meaning", "patterns", "published", "relatedIds", "articleIds"] as const satisfies readonly (keyof EntryInput)[];
 /** 人が直せる欄だけ (回数は毎日数え直すので、変わっても「中身が変わった」とはみなさない) */
-function fieldsOf(e: DictionaryEntry): EntryInput {
+export function fieldsOf(e: DictionaryEntry): EntryInput {
   return Object.fromEntries(ENTRY_KEYS.map((k) => [k, e[k]])) as unknown as EntryInput;
 }
-const sameFields = (a: EntryInput, b: EntryInput) => ENTRY_KEYS.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
+export const sameFields = (a: EntryInput, b: EntryInput) => ENTRY_KEYS.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
 
 /** 辞典の入力の誤りは、AI に渡して直させてよい失敗 */
-async function guarded<T>(run: () => Promise<T>): Promise<T> {
+export async function guarded<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (e) {
@@ -39,14 +40,14 @@ async function guarded<T>(run: () => Promise<T>): Promise<T> {
 }
 
 /** 「ブログ 3 回・トーク 1 回。はじめては 2026-05-11。まだサイトには出ません」 */
-function countLine(e: { stats: Prisma.JsonValue; firstAt: Date | null }): string {
+export function countLine(e: { stats: Prisma.JsonValue; firstAt: Date | null }): string {
   const { bySource: s } = readStats(e.stats);
   const blog = s.blog ?? 0;
   const talk = (s.talk ?? 0) + (s.talk_voice ?? 0);
   return blog + talk === 0 ? "ブログ・トークには 0 回" : `ブログ ${blog} 回・トーク ${talk} 回。はじめては ${toJstDateOnly(e.firstAt) ?? "不明"}`;
 }
 
-async function findEntry(ctx: OpContext, id: string): Promise<DictionaryEntry> {
+export async function findEntry(ctx: OpContext, id: string): Promise<DictionaryEntry> {
   assertSeen(ctx, "words", [id]);
   const e = await withSession(ctx.user, (tx) => tx.dictionaryEntry.findUnique({ where: { id } }));
   if (!e) throw new OpError("その辞典の項目は見つかりません");
@@ -152,7 +153,7 @@ export const addWordOp = defineOp({
   },
 });
 
-async function lockEntry(tx: TransactionClient, id: string): Promise<DictionaryEntry> {
+export async function lockEntry(tx: TransactionClient, id: string): Promise<DictionaryEntry> {
   await tx.$queryRaw`SELECT id FROM "DictionaryEntry" WHERE id = ${id} FOR UPDATE`;
   const e = await tx.dictionaryEntry.findUnique({ where: { id } });
   if (!e) throw new OpError("この項目はもう辞典にありません");

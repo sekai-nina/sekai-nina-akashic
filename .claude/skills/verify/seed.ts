@@ -38,7 +38,7 @@ async function main() {
   const assets: (Prisma.AssetCreateManyInput & { id: string })[] = [
     ...Array.from({ length: 12 }, (_, i) => ({ id: `mihonphoto${i + 1}`, kind: "image" as const, title: `見本の写真 ${i + 1}`, thumbnailUrl: img(i + 1), classification: i < 3 ? ("public" as const) : ("internal" as const), canonicalDate: day(i + 1), ...(i === 5 ? { storageProvider: "gdrive" as const, storageKey: "mihon" } : {}) })),
     { id: "mihonvideo1", kind: "video", title: "見本の動画 1", thumbnailUrl: img(21), durationSec: 1800, canonicalDate: day(14) },
-    { id: "mihonvideo2", kind: "video", title: "見本の動画 2", thumbnailUrl: img(22), durationSec: 45, canonicalDate: day(15) },
+    { id: "mihonvideo2", kind: "video", title: "見本の動画 2", thumbnailUrl: img(22), durationSec: 145, storageProvider: "gdrive", storageKey: "mihon", canonicalDate: day(15) },
     { id: "mihonblog1", kind: "text", title: "坂井新奈ブログ「見本の帽子」", classification: "public", canonicalDate: day(16), mentionsNina: true },
     { id: "mihonblog2", kind: "text", title: "坂井新奈ブログ「見本の散歩」", classification: "public", canonicalDate: day(17), mentionsNina: true },
     { id: "mihontalk1", kind: "text", title: "見本のトーク", canonicalDate: day(18), messageBodyPreview: "見本のトークの文" },
@@ -105,6 +105,12 @@ async function main() {
       { ...clip, id: "clip4", assetId: "mihonphoto4", clipGroupId: "matome", sortOrder: 1 },
     ],
   });
+  // 動画の場面: 分析が済んだ動画 1 本 (場面 2 つ)
+  await db.videoSceneTask.create({ data: { id: "bamen", assetId: "mihonvideo2", requestKey: "scenes-v1:analyze:mihonvideo2", kind: "analyze", status: "ready", requestedById: "admin" } });
+  await db.videoSceneFile.createMany({ data: [1, 2].flatMap((n) => [{ id: `kirinuki${n}`, taskId: "bamen", slot: `video-${n}`, storageKey: `k${n}`, filename: `${n}.mp4`, mimeType: "video/mp4" }, { id: `hyoushi${n}`, taskId: "bamen", slot: `poster-${n}`, storageKey: `p${n}`, filename: `${n}.jpg`, mimeType: "image/jpeg" }]) });
+  const scenes = [[12, 31], [80, 104]].map(([start, end], i) => ({ id: `s${i + 1}`, start, end, videoFileId: `kirinuki${i + 1}`, posterFileId: `hyoushi${i + 1}`, shots: [{ fileId: `hyoushi${i + 1}`, time: start }] }));
+  await db.videoSceneTask.update({ where: { id: "bamen" }, data: { result: { duration: 145, scenes } } });
+
   await db.dossierPlaceCandidate.create({ data: { dossierId: "kikaku_outing", placeId: "cafe", name: "見本カフェ" } });
   await db.meetGreet.create({ data: { date: "2026-11-01", format: "online", label: "見本", dossierId: "kikaku_meetgreet", repoCollectionId: "sozairepo", createdById: "admin" } });
   await db.live.create({ data: { name: "見本のライブ", dossierId: "kikaku_live", createdById: "admin" } });

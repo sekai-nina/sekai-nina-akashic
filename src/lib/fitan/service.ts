@@ -6,6 +6,7 @@ import { TITLED_KINDS, type MapUse, type Seen, type SeenPage } from "@/lib/ops/d
 import type { Pointed } from "@/lib/ops/picked";
 import { MAX_MAP_SEARCHES, spotAsk } from "@/lib/ops/places";
 import { toJstDateOnly } from "@/lib/utils";
+import { areasFor } from "./areas";
 import { runAgent, tokenBound, type AgentInput, type AgentResult } from "./agent";
 import { canSearchWeb, FITAN_FEATURE, MAX_WEB_SEARCHES, RUN_DEADLINE_MS, TIERS, toAiUser, type FitanUser, type Tier } from "./config";
 import { RUN_LIMIT_MICRO_USD } from "./cost";
@@ -113,12 +114,14 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
     };
     /** 使った分。操作の回に渡したら 2 つになる */
     const used: { tier: Tier; result: AgentResult }[] = [];
+    const areas = new Set(areasFor(input.text, prev && fromWeb ? { ...prev, assistantText: "" } : prev, input.path));
     const runAs = async (tier: Tier, studio: StudioSession | null, messages: Anthropic.MessageParam[], limits: Pick<AgentInput, "limitMicroUsd" | "deadlineMs"> = {}) => {
       const r = await runAgent({
         ...limits,
         tier,
         system: studio ? `${SYSTEM_PROMPT}\n\n${STUDIO_PROMPT}` : SYSTEM_PROMPT,
-        tools: buildTools(user.role, !!studio),
+        tools: buildTools(user.role, !!studio, areas),
+        moreTools: () => buildTools(user.role, !!studio, areas),
         messages,
         // 足した知らせの分だけ増やす (前の回の実際の数に基づく)
         ...(resume ? { bound: resume.bound + tokenBound((messages.at(-1)!.content as Anthropic.ContentBlockParam[]).at(-1)) } : {}),
@@ -131,6 +134,7 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
           request: input.text,
           said: prev && isAnswer(input.text, prev) ? `${input.text}\n${prev.userText}` : input.text,
           about: (topic) => (topic === "place" ? place : isAbout(topic, input.text, prev && fromWeb ? { ...prev, assistantText: "" } : prev, input.path)),
+          areas,
           changed: 0,
           cards: 0,
           unsavedArticle: screen.unsavedArticle ?? null,

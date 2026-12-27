@@ -34,11 +34,15 @@ export const COVERAGE: Record<string, FileCoverage> = {
       createPlaceAction: "place.create",
       updatePlaceAction: "place.edit",
       deletePlaceAction: "place.delete",
+      // 別名を渡すのは聖地だけ。人・タグの別名は、素材の紐づけと検索の全体に効くので画面でする
+      updateEntityAliases: "place.aliases",
+      addEntityAlias: "place.aliases",
+      removeEntityAlias: "place.aliases",
     },
     read: "materialTextsAction materialCardsAction",
     undo:
       "createAsset quickCreateAsset updateAssetStatus addAssetRelation removeAssetRelation " +
-      "addAssetText updateAssetText addSourceRecord addAnnotation updateEntityAliases addEntityAlias removeEntityAlias updateEntityTagGroup " +
+      "addAssetText updateAssetText addSourceRecord addAnnotation updateEntityTagGroup " +
       "updateTestimonialCategory updateTestimonialTrait",
     confirm: "deleteAssetText deleteSourceRecord deleteAnnotation reviewTestimonial",
     never: "createUser updateUser deleteUser createInvitationAction deleteInvitationAction",
@@ -46,8 +50,8 @@ export const COVERAGE: Record<string, FileCoverage> = {
   "app/(main)/assets/[id]/nina-appearance-actions.ts": { op: { setAssetNinaAppearance: "asset.setNina", markUncheckedChildrenAbsent: "asset.setNina" } },
   "app/(main)/assets/[id]/ocr-actions.ts": { op: { ocrAsset: "asset.recognize", requestChildrenOcrAction: "asset.recognize" } },
   "app/(main)/assets/[id]/transcribe-actions.ts": { op: { transcribeAsset: "asset.recognize" } },
-  "app/(main)/gallery/actions.ts": { op: { markGalleryNinaAbsent: "asset.setNina", undoGalleryNinaAbsent: "asset.setNina" }, undo: "setGalleryClipNinaAbsent" },
-  "app/(main)/video-scenes/actions.ts": { confirm: "generateVideoScenes exportVideoScene" },
+  "app/(main)/gallery/actions.ts": { op: { markGalleryNinaAbsent: "asset.setNina", undoGalleryNinaAbsent: "asset.setNina", setGalleryClipNinaAbsent: "scene.setAbsent" } },
+  "app/(main)/video-scenes/actions.ts": { op: { generateVideoScenes: "scene.cut", exportVideoScene: "scene.cut" } },
   "app/(main)/faces/actions.ts": { never: "submitFaceReview submitFaceReviewAndNext" },
   "app/api/quick-create/route.ts": { undo: "POST" },
   "app/api/upload/route.ts": { never: "POST" },
@@ -64,6 +68,8 @@ export const COVERAGE: Record<string, FileCoverage> = {
       removeAssetFromDossierAction: "dossier.removeAssets",
       addPlaceCandidateAction: "place.link",
       adoptAssetPlaceAction: "place.link",
+      updatePlaceCandidateAction: "place.certainty",
+      removePlaceCandidateAction: "place.unlink",
       // 画面では 1 つの操作だが、共有 (dossier.setSharing) と機密 (dossier.setClassification) は分けてある
       updateDossierMetaAction: "dossier.edit",
       addExternalLinkAction: "dossier.addLink",
@@ -71,7 +77,7 @@ export const COVERAGE: Record<string, FileCoverage> = {
       deleteDossierAction: "dossier.delete",
     },
     read: "listAssetDossiersAction",
-    undo: "updateItemAction removeItemAction updatePlaceCandidateAction removePlaceCandidateAction",
+    undo: "updateItemAction removeItemAction",
     confirm: "promotePlaceCandidateAction",
     never: "updateCandidatePlaceClassificationAction",
   },
@@ -113,8 +119,9 @@ export const COVERAGE: Record<string, FileCoverage> = {
   "app/(main)/dictionary/actions.ts": {
     read: "searchVideoCaptionsAction previewTermAction",
     // saveEntryAction はサイトに出す・下げるも兼ねる。ふぃたんでは dictionary.edit (出ていないもの) / editPublished / publish に分けてある
-    op: { addTermAction: "dictionary.add", adoptCandidateAction: "dictionary.add", saveEntryAction: "dictionary.edit", deleteEntryAction: "dictionary.delete" },
-    undo: "setCandidateStatusAction toggleExampleAction addManualExampleAction removeExampleAction recountEntryAction",
+    op: { addTermAction: "dictionary.add", adoptCandidateAction: "dictionary.add", saveEntryAction: "dictionary.edit", deleteEntryAction: "dictionary.delete", setCandidateStatusAction: "dictionary.setCandidates", toggleExampleAction: "dictionary.examples", addManualExampleAction: "dictionary.examples", removeExampleAction: "dictionary.examples" },
+    // 数え直しは、数え方を変えたときと毎日の cron が自動でする
+    undo: "recountEntryAction",
   },
   "app/(main)/discoveries/actions.ts": {
     op: {

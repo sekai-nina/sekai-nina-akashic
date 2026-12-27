@@ -90,6 +90,17 @@ function reply(m) {
     const dossierId = all.match(/\bkikaku_\w+/)?.[0];
     return { tools: [["link_place", { placeId: JSON.parse(found).items[0].id, ...(studio ? { articleId: studio } : { dossierId }) }]] };
   }
+  // 話ごとの道具: 読んでから変える
+  if (result && !result.is_error && found.includes('"scenes"')) {
+    if (/切り出し/.test(asked)) return { tools: [["prepare_video_scenes", { assetIds: ["mihonvideo2"], start: 80, end: 105 }]] };
+    if (/写っていない/.test(asked)) return { tools: [["set_scene_clip_absent", { clipIds: [JSON.parse(found).scenes[1].clipId], absent: true }]] };
+    return { text: `場面は ${JSON.parse(found).total} つです。` };
+  }
+  if (result && !result.is_error && found.includes('"chosen"')) {
+    const w = JSON.parse(found);
+    if (/使用例/.test(asked)) return { tools: [["change_dictionary_examples", { id: w.id, remove: [w.chosen[0].exampleId] }]] };
+    return { tools: [["edit_dictionary_links", { id: w.id, word: asked.match(/「([^」]+)」に/)[1] }]] };
+  }
   if (result && found.includes('"mapCard"')) return { text: `つなぎました。${JSON.parse(found).mapCard}。` };
   if (result) {
     if (result.is_error) return { text: `できませんでした。${found.slice(0, 200)}` };
@@ -108,6 +119,11 @@ function reply(m) {
     }
     return { text: "しました。" };
   }
+  if (/場面|切り出し/.test(ask)) return { tools: [["read_video_scenes", { assetId: "mihonvideo2" }]] };
+  const viewed = (key) => text.match(new RegExp(`"${key}":\\{"id":"([^"]+)"`))?.[1];
+  if (/候補の/.test(ask)) return { tools: [["set_dictionary_candidates", { words: ["ほわほわココア"], status: "later" }]] };
+  if (viewed("viewingDictionaryWord")) return { tools: [["read_dictionary_word", { id: viewed("viewingDictionaryWord") }]] };
+  if (viewed("viewingPlace") && /別名/.test(ask)) return { tools: [["edit_place_aliases", { placeId: "cafe", add: ["みほんカフェ"] }]] };
   // サイトに出すもの
   const viewing = (key) => text.match(new RegExp(`"${key}":\\{"id":"([^"]+)"`))?.[1];
   const blog = viewing("viewingAsset");
