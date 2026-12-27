@@ -75,6 +75,7 @@ try {
 | 企画の素材の整理 | `/studio/kikaku_outing/materials` | 素材 3 つと場所の候補。企画を新しく作るのは `/dossiers/new` |
 | 記事 | `/articles` `/articles/kiji` | 非公開・未 push の印、出典の番号 |
 | 記事の関連メディア | `/articles/kanren` (下のほう)、`/articles/kanren/edit` の「プレビュー」 | 行の頭に種類の印 (画像・動画・音声・テキスト)。印の行に点が出ない。長い題名が印の下に回り込まない。【ブログ】【SHOWROOM】は文字のまま |
+| 公開サイトに合わせた変換 | `/articles/site`、`/articles/site/edit` の「プレビュー」 | 番号のリンクを押すと出典の吹き出し。表の下に注記。中央寄せ。Google マップの枠 (外への通信を止めているので、中の地図は出ない) |
 | push | `/articles/push` | 送れる 2・非公開 3 (うち未確認 1 は選べない)・衝突 1。`utsushi` (トークと同じ文) を選んで押すと、1 本も送らずに「直す / それでも出す」が出る。`kiji` と `kokoa` は番号が 7 字でないので、選んでもこの画面からは送れない。admin だけ (ほかの人は `/articles` へ移る) |
 | 辞典 | `/dictionary` `/dictionary/word1` | 候補 1、項目 2 |
 | クリップ | `/clips` | 3 枚 (1 枚は 2 件のまとまり) |

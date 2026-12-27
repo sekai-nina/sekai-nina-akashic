@@ -605,7 +605,7 @@ export function ArticleEditor({
             {preview && <FootnoteAuditWarnings audit={preview.audit} className="mb-2" />}
             {studio && activeNo != null && (
               // 作業台: 押した [n] を光らせる (本文の HTML は描画済みなので CSS で当てる)
-              <style>{`.studio-preview a.footnote-link[data-source-no="${activeNo}"]{background:#c7d2fe;border-radius:3px;outline:2px solid #818cf8}`}</style>
+              <style>{`.studio-preview a[data-source-no="${activeNo}"]{background:#c7d2fe;border-radius:3px;outline:2px solid #818cf8}`}</style>
             )}
             <div className={cn("bg-[#f8f7f4] border border-slate-200 rounded-lg p-5 min-h-[60vh]", studio && "studio-preview")}>
               {/* [n] を押すと公開サイトと同じ吹き出し (時刻つきなら「▶ 27:39 から見る」)。

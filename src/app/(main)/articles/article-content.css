@@ -93,6 +93,8 @@
 .article-content em,
 .article-content i { font-style: italic; }
 :where(.article-content) sup { font-size: 0.75em; vertical-align: super; line-height: 0; }
+/* 地図の上下の余白をサイトとそろえる (block だと前後の余白とまとまって狭くなる) */
+.article-content iframe { display: inline; vertical-align: baseline; }
 
 /* 公開サイトの BaseLayout.astro にあるリンクカード (```cardlink) の見た目。
    生成ファイルは記事ページの <style> しか拾わないので、ここに写す。サイト側を直したらこちらも直す */
