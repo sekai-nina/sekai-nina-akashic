@@ -233,6 +233,39 @@ describe.skipIf(!ADMIN_URL)("ミーグリ・ライブ・進捗 (ローカル DB)
     expect(await marks()).toEqual([]);
   });
 
+  it("進捗: 番組の回は、番組名・種類・回番号・権限が正確に合う動画だけから作る", async () => {
+    const { listShowProgress, setShowProgress } = await import("@/lib/domain/show-progress");
+    // 本物の PGroonga は全角半角の違いも当てる
+    await f.db.$executeRaw`CREATE OR REPLACE FUNCTION fake_match(text, text) RETURNS boolean LANGUAGE sql IMMUTABLE AS $$ SELECT strpos(normalize($1, NFKC), normalize($2, NFKC)) > 0 $$`;
+    try {
+      const at = (s: number) => new Date(Date.UTC(2026, 9, 1, 0, 0, s));
+      await f.db.asset.createMany({
+        data: [
+          { id: "ep38", title: "日向坂で会いましょう【三十八】#38\n" },
+          { id: "image", kind: "image" as const, title: "日向坂で会いましょう【画像】#39" },
+          { id: "nonumber", title: "日向坂で会いましょう【スタジオライブ】" },
+          { id: "secret", title: "日向坂で会いましょう【上の機密】#40", classification: "confidential" as const },
+          { id: "mada", title: "まだまだ！日向坂で会いましょう【延長】#41" },
+          { id: "han", title: "まだまだ!日向坂で会いましょう【半角】#42" },
+          { id: "n1", title: "日向坂になりましょう【本編】#14", createdAt: at(1) },
+          { id: "n2", title: "日向坂になりましょう【番外編 前半】#14", createdAt: at(2) },
+          { id: "n3", title: "日向坂になりましょう【番外編 後半】#14", createdAt: at(3) },
+        ].map((a) => ({ kind: "video" as const, classification: "internal" as const, ...a })),
+      });
+      const user = (clearance: "public" | "internal" | "confidential") => ({ id: "admin", clearance }) as never;
+      const eps = async (c: "public" | "internal" | "confidential", show: "hinaai" | "madamada") => (await listShowProgress(user(c), show)).map((r) => r.episode);
+      expect(await eps("internal", "hinaai")).toEqual([384, 383, 42, 38]);
+      expect(await eps("confidential", "hinaai")).toEqual([384, 383, 42, 40, 38]);
+      expect(await eps("public", "hinaai")).toEqual([]);
+      expect(await eps("internal", "madamada")).toEqual([41]);
+      expect((await listShowProgress(user("internal"), "hinanari"))[0]).toMatchObject({ title: "本編", videos: [{ assetId: "n1" }, { assetId: "n3" }, { assetId: "n2" }] });
+      await expect(setShowProgress(user("internal"), "hinaai", 40, "articles", "done")).rejects.toThrow("#40 の動画が Akashic にありません");
+      await expect(setShowProgress(user("internal"), "hinaai", 3, "articles", "done")).rejects.toThrow("#3 の動画が");
+    } finally {
+      await f.db.$executeRaw`CREATE OR REPLACE FUNCTION fake_match(text, text) RETURNS boolean LANGUAGE sql IMMUTABLE AS $$ SELECT strpos($1, $2) > 0 $$`;
+    }
+  });
+
   it("進捗: 言葉記事の企画を作って、戻せる。2 回目は同じ企画を返す", async () => {
     const quotes: Use = ["read_progress", { what: "quotes" }];
     const start: Use = ["start_quote_article", { assetId: "blog" }];
