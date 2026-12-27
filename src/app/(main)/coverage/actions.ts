@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath, updateTag } from "next/cache";
+import { refresh, revalidatePath, updateTag } from "next/cache";
 import { CoverageInputError, CoveragePermissionError } from "@/lib/coverage/collection";
 import { COVERAGE_LABELS } from "@/lib/utils";
 import { auth } from "@/lib/auth";
@@ -32,7 +32,8 @@ export async function setCollectedUntilAction(dataSourceKey: string, collectedUn
   const user = await requireEditor();
   try {
     await setCollectedUntil(dataSourceKey, collectedUntil, user.clearance, user.id);
-    revalidatePath("/coverage");
+    // revalidatePath だと、この画面で読んだ件数の控え (unstable_cache) まで捨てて、全ソースを数え直す
+    refresh();
     return { ok: true as const };
   } catch (e) {
     return { ok: false as const, error: e instanceof CoverageInputError || e instanceof CoveragePermissionError ? e.message : COVERAGE_LABELS.failed };

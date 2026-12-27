@@ -2,11 +2,14 @@
  * 進捗の問い合わせの書き換え (2026-12-27) で、出るものが変わっていないことを、本番と同じ RLS をかけた実 DB で確かめる。
  *
  * - トークのある日の一覧 (`deriveItems`)・日ごとのクリップの数 (`listMaterialClipProgress`) … 全件を JOIN する書き方と同じ
+ * - ソースごとの件数と最新日 (`getSourceItemStats`) … RLS 越しに導出して数えたものと同じ
+ * - 日ごとの画面の移動先 (`getAdjacentTalkDays`・`getNextUnfinishedTalkDay`) … 全期間の日を集めて選ぶ書き方と同じ
  * - 本人ブログの一覧 (`listBlogQuoteProgress`) … RLS 越しに条件を全部当てる書き方と同じ
  *
  * 動かし方は `src/lib/fitan/fitan.db.test.ts` と同じ (`FITAN_TEST_DATABASE_URL`)。
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { NINA_ENTITY_ID } from "@/lib/nina";
 import { MEMBER, openFitanDb, OWNER, type FitanDb } from "@/test/fitan-db";
 
 vi.mock("next/cache", () => ({ unstable_cache: (f: unknown) => f, revalidateTag: () => {}, revalidatePath: () => {}, updateTag: () => {} }));
@@ -28,6 +31,8 @@ describe.skipIf(!ADMIN_URL)("進捗の書き換えで出るものが変わらな
   let lib: typeof import("@/lib/db");
   let clips: typeof import("./material-clip-progress");
   let blogs: typeof import("./blog-quotes");
+  let coverage: typeof import("./coverage");
+  let talk: typeof import("./talk-day");
   const days = new Map<string, string[]>();
 
   beforeAll(async () => {
@@ -36,11 +41,13 @@ describe.skipIf(!ADMIN_URL)("進捗の書き換えで出るものが変わらな
     lib = await import("@/lib/db");
     clips = await import("./material-clip-progress");
     blogs = await import("./blog-quotes");
+    coverage = await import("./coverage");
+    talk = await import("./talk-day");
     const { db } = f;
     const r = rng(20261227);
     const pick = <T,>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)];
     await db.dataSource.createMany({ data: [{ id: "ds", key: "talk", name: "トーク", kind: "talk", itemRule: "talk_date", publisherPattern: "Talk (Sony Music)%", classification: "public" }] });
-    await db.entity.createMany({ data: [["nina", "person", "坂井新奈"], ["other", "person", "別の人"], ["tag", "tag", "坂井新奈"]].map(([id, type, name]) => ({ id, type: type as never, canonicalName: name, normalizedName: name })) });
+    await db.entity.createMany({ data: [["nina", "person", "坂井新奈"], [NINA_ENTITY_ID, "person", "本人"], ["other", "person", "別の人"], ["tag", "tag", "坂井新奈"]].map(([id, type, name]) => ({ id, type: type as never, canonicalName: name, normalizedName: name })) });
     // 90 日に 1,200 件。日本時間の 0 時の前後・日付なし・トークの無い日を混ぜる
     const start = Date.parse("2026-08-01T15:00:00Z");
     const assets = Array.from({ length: 1_200 }, (_, i) => {
@@ -54,6 +61,8 @@ describe.skipIf(!ADMIN_URL)("進捗の書き換えで出るものが変わらな
       data: assets.flatMap((a, i) => Array.from({ length: pick([0, 1, 1, 1, 2]) }, () => ({ assetId: a.id, sourceKind: "url" as const, publisher: a.gap ? "Lemino" : pick(PUBLISHERS), url: r() < 0.2 ? null : `${pick(URLS)}${i}` }))),
     });
     await db.assetEntity.createMany({ data: assets.flatMap((a) => (r() < 0.6 ? [{ assetId: a.id, entityId: pick(["nina", "nina", "other", "tag"]) }] : [])) });
+    await db.assetEntity.createMany({ data: assets.filter((_, i) => i % 23 === 0).map((a) => ({ assetId: a.id, entityId: NINA_ENTITY_ID })) });
+    await db.asset.updateMany({ where: { id: { in: assets.filter((_, i) => i % 31 === 0).map((a) => a.id) } }, data: { mentionsNina: true } });
     // 自分だけの企画・みんなが見られる企画。同じ素材を 2 回入れることもある
     await db.dossier.createMany({ data: ["private", "clearance"].map((viewMode) => ({ id: viewMode, title: viewMode, ownerId: OWNER.id, classification: "internal" as const, viewMode: viewMode as never })) });
     await db.dossierItem.createMany({ data: Array.from({ length: 400 }, (_, i) => ({ dossierId: pick(["private", "clearance"]), kind: "asset_ref" as const, assetId: pick(assets).id, createdById: OWNER.id, sortOrder: i })) });
@@ -95,5 +104,58 @@ describe.skipIf(!ADMIN_URL)("進捗の書き換えで出るものが変わらな
     const got = await blogs.listBlogQuoteProgress({ id: OWNER.id, clearance, role: "admin" });
     expect(want.length).toBeGreaterThan(5);
     expect(got.map((b) => b.assetId).sort()).toEqual(want.map((a) => a.id).sort());
+  });
+
+  it.each([...LEVELS, "unknown"])("ソースごとの件数と最新日: %s", async (clearance) => {
+    const base = { id: "x", titlePattern: null, active: true };
+    const sources = [
+      { ...base, key: "blog", itemRule: "blog_url" as const, publisherPattern: "日向坂46公式ブログ%" },
+      { ...base, key: "two", itemRule: "source_url" as const, publisherPattern: "Lemino%|日向坂46%" },
+      { ...base, key: "none", itemRule: "source_url" as const, publisherPattern: "SHOWROOM%" },
+      { ...base, key: "any", itemRule: "source_url" as const, publisherPattern: null },
+      { ...base, key: "titled", itemRule: "source_url" as const, publisherPattern: null, titlePattern: "%1'%|#_ %" },
+      { ...base, key: "talk", itemRule: "talk_date" as const, publisherPattern: "Talk (Sony Music)%" },
+      { ...base, key: "manual", itemRule: "manual" as const, publisherPattern: null },
+      { ...base, key: "off", itemRule: "source_url" as const, publisherPattern: null, active: false },
+    ];
+    const want: Record<string, { count: number; latestDate: string | null }> = {};
+    for (const s of sources.slice(0, 6)) {
+      const items = await lib.withClearance(clearance, (tx) => coverage.deriveItems(tx, s));
+      const dates = items.flatMap((i) => coverage.toDateOnlyString(i.itemDate) ?? []).sort();
+      want[s.key] = { count: items.length, latestDate: dates.at(-1) ?? null };
+    }
+    expect(await (await coverage.getSourceItemStats(sources, clearance)).latest).toEqual(want);
+    if (clearance !== "unknown") expect(want.any.count).toBeGreaterThan(50);
+  });
+
+  it.each(LEVELS)("日ごとの画面の移動先: %s", async (clearance) => {
+    const rows = await lib.withClearance(clearance, (tx) => tx.$queryRaw<{ day: string; focus: boolean }[]>`
+      SELECT (((a."canonicalDate" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Tokyo')::date)::text AS day,
+             bool_or(a."mentionsNina" OR EXISTS (SELECT 1 FROM "AssetEntity" ae WHERE ae."assetId" = a.id AND ae."entityId" = ${NINA_ENTITY_ID})) AS focus
+      FROM "Asset" a JOIN "SourceRecord" sr ON sr."assetId" = a.id
+      WHERE a."canonicalDate" IS NOT NULL AND sr.publisher LIKE 'Talk (Sony Music)%' GROUP BY 1 ORDER BY 1`);
+    const all = rows.map((x) => x.day);
+    const focus = rows.filter((x) => x.focus).map((x) => x.day);
+    expect(focus.length).toBeGreaterThan(5);
+    expect(focus.length).toBeLessThan(all.length);
+    // 済の日を、本人のいる日から 1 つおきに
+    const done = new Set(focus.filter((_, i) => i % 2));
+    await f.db.materialClipStatus.deleteMany({ where: { dataSourceKey: "talk" } });
+    await f.db.materialClipStatus.createMany({ data: [...done].map((itemKey) => ({ dataSourceKey: "talk", itemKey, done: true, classification: "public" as const })) });
+    for (const day of ["2026-07-01", ...all, "2026-12-31"]) {
+      expect({ day, ...(await talk.getAdjacentTalkDays(clearance, day)), nextUnfinished: await talk.getNextUnfinishedTalkDay(clearance, day) }).toEqual({
+        day,
+        newer: all.find((d) => d > day) ?? null,
+        older: all.filter((d) => d < day).at(-1) ?? null,
+        nextUnfinished: focus.filter((d) => d < day && !done.has(d)).at(-1) ?? null,
+      });
+    }
+    // 済が 1 つも無い・全部済
+    const mark = (itemKey: string) => ({ dataSourceKey: "talk", itemKey, done: true, classification: "public" as const });
+    await f.db.materialClipStatus.updateMany({ where: { dataSourceKey: "talk" }, data: { done: false } });
+    expect(await talk.getNextUnfinishedTalkDay(clearance, "2026-12-31")).toBe(focus.at(-1));
+    await f.db.materialClipStatus.createMany({ data: focus.filter((d) => !done.has(d)).map(mark) });
+    await f.db.materialClipStatus.updateMany({ where: { dataSourceKey: "talk" }, data: { done: true } });
+    expect(await talk.getNextUnfinishedTalkDay(clearance, "2026-12-31")).toBeNull();
   });
 });

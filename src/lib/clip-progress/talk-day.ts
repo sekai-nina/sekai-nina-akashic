@@ -22,20 +22,6 @@ export function talkSpeaker(title: string): string | null {
   return /^(.+?)トーク\s/.exec(title)?.[1] ?? null;
 }
 
-/** 全日の中で隣り合う日。`older` は一覧で下の行にあたる。 */
-export function adjacentTalkDays(days: string[], day: string): { newer: string | null; older: string | null } {
-  const sorted = [...new Set(days)].sort();
-  return {
-    newer: sorted.find((d) => d > day) ?? null,
-    older: sorted.filter((d) => d < day).at(-1) ?? null,
-  };
-}
-
-/** 一覧の順 (新しい日から古い日へ) で次に見る、まだ済でない日。 */
-export function nextUnfinishedTalkDay(focusDays: string[], doneDays: Set<string>, day: string): string | null {
-  return [...new Set(focusDays)].filter((d) => d < day && !doneDays.has(d)).sort().at(-1) ?? null;
-}
-
 /**
  * 言及の文脈。トークはメンバーごとの部屋なので、同じ話し手の前後のメッセージを返す。
  * `ordered` は時刻順。`before` も時刻順で、末尾が言及の直前。

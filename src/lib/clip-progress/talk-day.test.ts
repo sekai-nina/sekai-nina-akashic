@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adjacentTalkDays, isTalkDayKey, talkDaysBounds, nextUnfinishedTalkDay, talkSpeaker, talkThread } from "./talk-day";
+import { isTalkDayKey, talkDaysBounds, talkSpeaker, talkThread } from "./talk-day";
 
 describe("isTalkDayKey", () => {
   it("実在する日付だけを通す", () => {
@@ -27,22 +27,6 @@ describe("talkSpeaker", () => {
   it("タイトルから話し手を取る", () => {
     expect(talkSpeaker("大田美月トーク 2026.11.5 7:06")).toBe("大田美月");
     expect(talkSpeaker("別のタイトル")).toBeNull();
-  });
-});
-
-describe("adjacentTalkDays", () => {
-  it("抜けのある日付でも隣の日を返す", () => {
-    expect(adjacentTalkDays(["2026-11-05", "2026-11-01", "2026-11-03"], "2026-11-03"))
-      .toEqual({ newer: "2026-11-05", older: "2026-11-01" });
-    expect(adjacentTalkDays(["2026-11-05"], "2026-11-05")).toEqual({ newer: null, older: null });
-  });
-});
-
-describe("nextUnfinishedTalkDay", () => {
-  it("今の日より古く、済でない最も新しい日を返す", () => {
-    const days = ["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-04"];
-    expect(nextUnfinishedTalkDay(days, new Set(["2026-11-02"]), "2026-11-03")).toBe("2026-11-01");
-    expect(nextUnfinishedTalkDay(days, new Set(["2026-11-01"]), "2026-11-02")).toBeNull();
   });
 });
 

@@ -2,7 +2,7 @@
 
 import { Suspense, use, useRef, useState, useTransition, useEffect } from "react";
 import { COVERAGE_LABELS as L, formatDate, jstDayString } from "@/lib/utils";
-import type { CollectionSourceDTO, SourceItemStats } from "@/lib/domain/coverage";
+import type { CollectionSourceDTO, SourceStatsMap, SourceStatsView } from "@/lib/domain/coverage";
 import type { DataSourceKind, ItemRule } from "@prisma/client";
 import { setCollectedUntilAction, createDataSourceAction, updateDataSourceAction } from "./actions";
 
@@ -62,10 +62,13 @@ function freshnessClass(days: number): string {
 export function CoverageClient({
   sources,
   stats,
+  renderedAt,
   canEdit,
 }: {
   sources: Source[];
-  stats: Promise<Record<string, SourceItemStats>>;
+  stats: Promise<SourceStatsView>;
+  /** 描画ごとに変わる印。保存後の画面の更新が数え直しを待たないよう、件数の列を出し直すのに使う */
+  renderedAt: number;
   canEdit: boolean;
 }) {
   const [tab, setTab] = useState<"list" | "settings">("list");
@@ -82,7 +85,7 @@ export function CoverageClient({
       </div>
 
       {tab === "list" ? (
-        <SourceList sources={sources} stats={stats} canEdit={canEdit} />
+        <SourceList sources={sources} stats={stats} renderedAt={renderedAt} canEdit={canEdit} />
       ) : (
         <div className="max-w-2xl">
           <DataSourceSettings dataSources={sources} canEdit={canEdit} />
@@ -119,8 +122,8 @@ function TabButton({
 // 収集済みの日付（1 ソース 1 行）
 // ============================================================
 
-function SourceList({ sources, stats, canEdit }: {
-  sources: Source[]; stats: Promise<Record<string, SourceItemStats>>; canEdit: boolean;
+function SourceList({ sources, stats, renderedAt, canEdit }: {
+  sources: Source[]; stats: Promise<SourceStatsView>; renderedAt: number; canEdit: boolean;
 }) {
   const [openKey, setOpenKey] = useState<string | null>(null);
 
@@ -154,6 +157,7 @@ function SourceList({ sources, stats, canEdit }: {
                 key={s.id}
                 source={s}
                 stats={stats}
+                renderedAt={renderedAt}
                 canEdit={canEdit}
                 open={openKey === s.key}
                 onOpen={() => setOpenKey(s.key)}
@@ -171,8 +175,8 @@ function SourceList({ sources, stats, canEdit }: {
   );
 }
 
-function SourceRow({ source, stats, canEdit, open, onOpen, onClose, onDone }: {
-  source: Source; stats: Promise<Record<string, SourceItemStats>>; canEdit: boolean; open: boolean;
+function SourceRow({ source, stats, renderedAt, canEdit, open, onOpen, onClose, onDone }: {
+  source: Source; stats: Promise<SourceStatsView>; renderedAt: number; canEdit: boolean; open: boolean;
   onOpen: () => void; onClose: () => void; onDone: () => void;
 }) {
   const date = source.collectedUntil ? (
@@ -220,16 +224,33 @@ function SourceRow({ source, stats, canEdit, open, onOpen, onClose, onDone }: {
         )}
       </td>
       <td className="px-3 py-2 border-b border-slate-100 text-xs text-slate-500 whitespace-nowrap tabular-nums">
-        <Suspense fallback={<span className="text-slate-300">…</span>}>
-          <ItemStats stats={stats} sourceKey={source.key} />
-        </Suspense>
+        {source.itemRule === "manual" ? "—" : (
+          <Suspense key={renderedAt} fallback={<span className="text-slate-300">…</span>}>
+            <ItemStats stats={stats} sourceKey={source.key} />
+          </Suspense>
+        )}
       </td>
     </tr>
   );
 }
 
-function ItemStats({ stats, sourceKey }: { stats: Promise<Record<string, SourceItemStats>>; sourceKey: string }) {
-  const s = use(stats)[sourceKey];
+/** 前の値があればすぐ出し、数え直しが終わったら差し替える */
+function ItemStats({ stats, sourceKey }: { stats: Promise<SourceStatsView>; sourceKey: string }) {
+  const { previous, latest } = use(stats);
+  return (
+    <Suspense fallback={previous ? <StatsText stats={previous} sourceKey={sourceKey} /> : <span className="text-slate-300">…</span>}>
+      <LatestStats latest={latest} sourceKey={sourceKey} />
+    </Suspense>
+  );
+}
+
+function LatestStats({ latest, sourceKey }: { latest: SourceStatsView["latest"]; sourceKey: string }) {
+  const stats = use(latest);
+  return stats ? <StatsText stats={stats} sourceKey={sourceKey} /> : <span className="text-rose-600">{L.countFailed}</span>;
+}
+
+function StatsText({ stats, sourceKey }: { stats: SourceStatsMap; sourceKey: string }) {
+  const s = stats[sourceKey];
   if (!s) return "—";
   return (
     <>

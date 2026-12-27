@@ -9,7 +9,8 @@
 import { talkDaysBounds } from "@/lib/clip-progress/talk-day";
 import { ClearanceLevel, DataSourceKind, ItemRule, Prisma } from "@prisma/client";
 import { unstable_cache } from "next/cache";
-import { withClearance, type TransactionClient } from "@/lib/db";
+import { accessibleClassifications, classificationFilterSql } from "@/lib/classification";
+import { prismaInternal, withClearance, type TransactionClient } from "@/lib/db";
 import { logAudit } from "./audit";
 import {
   AUTO_SOURCE_MESSAGE,
@@ -20,7 +21,6 @@ import {
   heartbeatJobKey,
   parseCollectedUntil,
 } from "@/lib/coverage/collection";
-import { mapWithConcurrency } from "@/lib/async";
 
 // ============================================================
 // 日付正規化 (YYYY-MM-DD <-> Date(UTC 00:00))
@@ -411,7 +411,7 @@ export const DERIVED_ITEMS_TAG = "coverage-derived-items";
  *
  * ブログの導出は重い集約で、Postgres のキャッシュが冷えていると withClearance の
  * 既定 15s を超えうるため、導出は**キャッシュ付きの独立した小さいトランザクション**
- * （タイムアウト DERIVE_TX_TIMEOUT_MS）で実行し、呼び出し側（/progress・/coverage の件数表示）の tx には相乗りさせない。
+ * （タイムアウト DERIVE_TX_TIMEOUT_MS）で実行し、呼び出し側（/progress）の tx には相乗りさせない。
  * アイテム集合は素材の取り込みでしか変わらないので TTL（90秒）任せ。ソースの導出設定を変えたときは
  * DERIVED_ITEMS_TAG を revalidateTag する。
  * key は source×clearance（RLS の見え方が clearance で変わるため）。
@@ -516,21 +516,131 @@ export interface SourceItemStats {
   latestDate: string | null;
 }
 
-/** ソース導出の同時実行を接続プールの一部に制限する。 */
-const DERIVE_CONCURRENCY = 3;
+export type SourceStatsMap = Record<string, SourceItemStats>;
 
-/** 最新の取り込み日と件数（/coverage の参考表示）。導出はキャッシュ付きの getDerivedItems を使う。 */
+type StatsSource = DerivableSource & { key: string };
+
+/** 数え直しの問い合わせ 1 本の上限と、全ソースぶんのトランザクションの上限 */
+const STATS_STATEMENT_TIMEOUT = "30s";
+const STATS_TX_TIMEOUT_MS = 45_000;
+/** 数え直しが成功も失敗もせずに止まったとき (接続が切れたなど) に、次の数え直しを通すまでの長さ */
+const STATS_GIVE_UP_MS = 90_000;
+/** この秒数より新しい値は、そのまま使う */
+const STATS_FRESH_SECONDS = 90;
+/** 数え直しに失敗したとき、前の値を出し続けてよい長さ。過ぎたら「数え直せない」と出す */
+const STATS_MAX_STALE_MS = 60 * 60 * 1000;
+
+/**
+ * URL 系のソースの件数と最新日。`deriveItems` の結果を数えたものと同じ値を、1 行で返す。
+ * RLS 越しだと、どのソースでも URL のある出どころ (約 7 万件) を全部、権限の判定つきで読む。
+ * RLS をバイパスし、publisher の索引で候補を引いてから、親 Asset の区分で明示的に絞る (出どころの RLS と同じ条件)。
+ */
+async function countUrlItems(tx: Prisma.TransactionClient, ds: StatsSource, clearance: string): Promise<SourceItemStats> {
+  const conds = [
+    Prisma.sql`sr.url IS NOT NULL AND sr.url <> ''`,
+    ...sourcePatternConds(ds, { inline: true }),
+    classificationFilterSql(clearance),
+  ];
+  const [row] = await tx.$queryRaw<{ count: number; latest: string | null }[]>`
+    SELECT count(*)::int AS count, ((max(u.at) + interval '9 hours')::date)::text AS latest
+    FROM (
+      SELECT MIN(COALESCE(a."canonicalDate", sr."publishedAt")) AS at
+      FROM "SourceRecord" sr JOIN "Asset" a ON a.id = sr."assetId"
+      WHERE ${Prisma.join(conds, " AND ")}
+      GROUP BY sr.url
+    ) u
+  `;
+  return { count: row.count, latestDate: row.latest };
+}
+
+/** 全ソースを、接続 1 本で順番に数える */
+async function computeSourceStats(sources: StatsSource[], clearance: string): Promise<SourceStatsMap> {
+  if (accessibleClassifications(clearance as ClearanceLevel).length === 0) {
+    return Object.fromEntries(sources.map((s) => [s.key, { count: 0, latestDate: null }]));
+  }
+  const out: SourceStatsMap = {};
+  await prismaInternal.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('statement_timeout', ${STATS_STATEMENT_TIMEOUT}, true)`;
+    for (const s of sources.filter((x) => itemRuleIsUrl(x.itemRule))) out[s.key] = await countUrlItems(tx, s, clearance);
+  }, { timeout: STATS_TX_TIMEOUT_MS, maxWait: 10_000 });
+  // トークは日の一覧を索引で引けて軽い
+  for (const s of sources.filter((x) => x.itemRule === "talk_date")) {
+    const days = await withClearance(clearance, (tx) => deriveItems(tx, s));
+    out[s.key] = { count: days.length, latestDate: toDateOnlyString(days.at(-1)?.itemDate) };
+  }
+  return out;
+}
+
+function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("数え直しが終わらない")), ms);
+  });
+  return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
+}
+
+interface CountedStats { countedAt: number; stats: SourceStatsMap }
+
+/** 走っている数え直し。unstable_cache はリクエストをまたいで重複を防がないので、同じ数え直しはここで相乗りさせる */
+const countingStats = new Map<string, Promise<CountedStats>>();
+/** 権限が違っても、1 インスタンスで走る数え直しは 1 本だけにする (接続を 1 本しか使わない) */
+let statsLane: Promise<unknown> = Promise.resolve();
+
+function countSourceStats(id: string, sources: StatsSource[], clearance: string): Promise<CountedStats> {
+  const running = countingStats.get(id);
+  if (running) return running;
+  const started = statsLane
+    .then(() => withDeadline(computeSourceStats(sources, clearance), STATS_GIVE_UP_MS))
+    .then((stats) => ({ countedAt: Date.now(), stats }))
+    .finally(() => countingStats.delete(id));
+  statsLane = started.catch(() => {});
+  countingStats.set(id, started);
+  return started;
+}
+
+export interface SourceStatsView {
+  /** すぐ出せる前の値 */
+  previous: SourceStatsMap | null;
+  /** 数え直した値。数え直しが要らなければ前の値のまま。失敗して、前の値も古すぎれば null */
+  latest: Promise<SourceStatsMap | null>;
+}
+
+/**
+ * 最新の取り込み日と件数（/coverage の参考表示）。失敗しても投げない（画面ごと落とさない）。
+ *
+ * 前はソースごとに unstable_cache を分けて「同時に 3 本まで」にしていたが、期限切れの unstable_cache は
+ * 古い値をすぐ返して裏で作り直すので上限が効かず、11 ソースぶんの導出が一斉に走って接続 10 本を使い切り、
+ * すぐ開き直した画面が接続待ち 10 秒で落ちていた (2026-12-27)。控えは全ソースで 1 つにする。
+ */
 export async function getSourceItemStats(
-  sources: { key: string; itemRule: ItemRule; active: boolean }[],
+  all: (StatsSource & { active: boolean })[],
   clearance: string
-): Promise<Map<string, SourceItemStats>> {
-  const derivable = sources.filter((s) => s.active && s.itemRule !== "manual");
-  const lists = await mapWithConcurrency(derivable, DERIVE_CONCURRENCY, (s) => getDerivedItems(s.key, clearance));
-  return new Map(derivable.map((s, i) => {
-    let latest: Date | null = null;
-    for (const item of lists[i]) if (item.itemDate && (!latest || item.itemDate > latest)) latest = item.itemDate;
-    return [s.key, { count: lists[i].length, latestDate: toDateOnlyString(latest) }];
-  }));
+): Promise<SourceStatsView> {
+  const sources = all
+    .filter((s) => s.active && s.itemRule !== "manual")
+    .map(({ id, key, itemRule, publisherPattern, titlePattern }) => ({ id, key, itemRule, publisherPattern, titlePattern }))
+    .sort((a, b) => (a.key < b.key ? -1 : 1));
+  // 導出の設定も鍵に入れる。設定を変えたあとに、変える前の数え直しへ相乗りしない
+  const id = JSON.stringify([clearance, sources]);
+  try {
+    const cached = await unstable_cache(
+      () => countSourceStats(id, sources, clearance),
+      ["coverage-source-stats", id],
+      { revalidate: STATS_FRESH_SECONDS, tags: [DERIVED_ITEMS_TAG] }
+    )();
+    // 期限切れなら、上の呼び出しが裏で数え直しを始めている
+    const recount = countingStats.get(id);
+    const tooOld = Date.now() - cached.countedAt > STATS_MAX_STALE_MS;
+    return {
+      previous: cached.stats,
+      latest: recount
+        ? recount.then((r) => r.stats, () => (tooOld ? null : cached.stats))
+        : Promise.resolve(cached.stats),
+    };
+  } catch (error) {
+    console.error("coverage stats failed", error instanceof Error ? error.name : "unknown");
+    return { previous: null, latest: Promise.resolve(null) };
+  }
 }
 
 /**
