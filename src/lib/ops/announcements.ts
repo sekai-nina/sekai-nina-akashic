@@ -1,3 +1,4 @@
+import { intentsOf } from "@/lib/fitan/intents";
 import * as z from "zod";
 import type { Announcement } from "@prisma/client";
 import { prisma, withSession, type TransactionClient } from "@/lib/db";
@@ -212,6 +213,13 @@ export const saveAnnouncementOp = defineOp({
   },
 });
 
+/** 「2027-01-05T12:00」(日本時間)。暦に無ければ null */
+function atOf(s: string): Date | null {
+  const d = new Date(`${s}:00+09:00`);
+  return !Number.isNaN(d.getTime()) && jstTime(d) === s.replace("T", " ") ? d : null;
+}
+const jstTime = (d: Date) => new Date(d.getTime() + 9 * 3_600_000).toISOString().slice(0, 16).replace("T", " ");
+
 const snapshot = (a: Announcement) => ({ ...fieldsOf(a), publishedAt: a.publishedAt?.toISOString() ?? null });
 /** カードを出したときの中身のままか */
 const unchanged = (a: Announcement, draft: CardDraft) => JSON.stringify(snapshot(a)) === JSON.stringify((draft.state as { now: object }).now);
@@ -222,24 +230,38 @@ export const publishAnnouncementOp = defineOp({
   label: "お知らせを公開する・下書きに戻す",
   risk: "confirm",
   roles: WRITERS,
-  intents: ["publish", "hide"],
+  intents: ["publish", "hide", "edit"],
   about: "announcement",
   notWhileWriting: true,
   step: "お知らせを確かめています",
-  description: "お知らせを公開サイトに出す (publish: true)・下書きに戻してサイトから下げる (publish: false) 確認カードを出す。1 回に 1 件。",
-  input: z.object({ id: ID, publish: z.boolean() }),
+  description: "お知らせを公開サイトに出す (publish: true)・下書きに戻してサイトから下げる (publish: false) 確認カードを出す。at を渡すと、その日時 (日本時間) に公開する予約や、公開日時の変更になる。言われたときだけ渡す。1 回に 1 件。",
+  input: z
+    .object({ id: ID, publish: z.boolean(), at: z.string().regex(/^20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}$/).optional().describe("公開する日時 (日本時間)。例 2027-01-05T12:00。時刻が言われていなければ聞く") })
+    .refine((i) => i.publish || !i.at, "下書きに戻すときは at を渡せません")
+    .refine((i) => !i.at || atOf(i.at) !== null, "暦にない日時です"),
+  async resolve(ctx, i) {
+    const asked = intentsOf(ctx.said);
+    // 「文を直して」だけの頼みで、公開のカードを出さない (日時の変更は「直して」でもよい)
+    if (!i.at && !asked.has("publish") && !asked.has("hide")) throw new OpError("公開する・下書きに戻すことは頼まれていません");
+    return i;
+  },
   async prepare(ctx, i): Promise<CardDraft> {
     const a = await withSession(ctx.user, (tx) => find(tx, ctx, i.id));
-    if (i.publish ? isLive(a) : !a.publishedAt) throw new OpError(`もう${i.publish ? "公開しています" : "下書きです"}`);
+    const at = i.at ? atOf(i.at)! : null;
+    if (at && a.publishedAt?.getTime() === at.getTime()) throw new OpError("もう、その日時になっています");
+    if (!at && (i.publish ? isLive(a) : !a.publishedAt)) throw new OpError(`もう${i.publish ? "公開しています" : "下書きです"}`);
+    const later = !!at && at > new Date();
     return {
-      title: i.publish ? "このお知らせを公開しますか？" : isLive(a) ? "このお知らせをサイトから下げますか？" : "公開の予約を取り消しますか？",
-      button: i.publish ? "公開する" : "下書きに戻す",
+      title: at && a.publishedAt ? "お知らせの公開日時を変えますか？" : later ? "このお知らせの公開を予約しますか？" : i.publish ? "このお知らせを公開しますか？" : isLive(a) ? "このお知らせをサイトから下げますか？" : "公開の予約を取り消しますか？",
+      button: at && a.publishedAt ? "変える" : later ? "予約する" : i.publish ? "公開する" : "下書きに戻す",
       rows: [
         { label: "見出し", lines: [a.title], strong: true },
-        { label: "今", lines: [stateOf(a)] },
+        { label: "今", lines: [stateOf(a), ...(a.publishedAt ? [`公開日時: ${jstTime(a.publishedAt)}`] : [])] },
+        ...(at ? [{ label: "公開日時", lines: [`${jstTime(at)}（日本時間）`], strong: true }] : []),
+        ...(at && isLive(a) && later ? [{ label: "気をつけること", lines: ["その日時まで、サイトから消えます"], warn: true }] : []),
         ...(i.publish ? [{ label: "本文", lines: bodyLines(a.body), warn: !a.body }, { label: "種類", lines: [ANNOUNCEMENT_KIND_LABELS[a.kind]] }, ...(a.url ? [{ label: "リンク", lines: [a.url] }] : [])] : []),
       ],
-      note: i.publish ? "押すと数分で、公開サイトのトップと「お知らせ」に出ます。" : "サイトには出なくなり、文は Akashic に下書きで残ります。公開し直すと、公開日はその日になります。",
+      note: later ? "その日時を過ぎると、数分で公開サイトのトップと「お知らせ」に出ます。取り消すときは「下書きに戻して」と頼んでください。" : i.publish ? "押すと数分で、公開サイトのトップと「お知らせ」に出ます。" : "サイトには出なくなり、文は Akashic に下書きで残ります。公開し直すと、公開日はその日になります。",
       href: hrefOf(a.id),
       state: { now: snapshot(a) },
     };
@@ -248,10 +270,11 @@ export const publishAnnouncementOp = defineOp({
     await withSession(ctx.user, async (tx) => {
       const a = await find(tx, ctx, i.id, true);
       if (!unchanged(a, draft)) throw new CardStale();
-      await tx.announcement.update({ where: { id: a.id }, data: { publishedAt: i.publish ? new Date() : null } });
+      await tx.announcement.update({ where: { id: a.id }, data: { publishedAt: i.at ? atOf(i.at) : i.publish ? new Date() : null } });
       await tx.auditLog.create({ data: { actorId: ctx.user.id, action: "announcement.update", targetType: "Announcement", targetId: a.id, metadata: { title: a.title, published: i.publish, via: "fitan" } } });
     });
-    return { title: i.publish ? "お知らせを公開にしました" : "お知らせを下書きに戻しました", rows: draft.rows.slice(0, 1), note: i.publish ? "サイトには数分で出ます。" : GONE, href: draft.href };
+    const later = !!i.at && atOf(i.at)! > new Date();
+    return { title: later ? "お知らせの公開を予約しました" : i.publish ? "お知らせを公開にしました" : "お知らせを下書きに戻しました", rows: draft.rows.slice(0, 1), note: later ? `${jstTime(atOf(i.at!)!)} を過ぎると、数分でサイトに出ます。` : i.publish ? "サイトには数分で出ます。" : GONE, href: draft.href };
   },
 });
 

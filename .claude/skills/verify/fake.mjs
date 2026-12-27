@@ -64,6 +64,20 @@ function github(path, method, body, json) {
 }
 
 /** 頼みの言葉ごとの台本。道具は本物が動く */
+// 読んでから変える頼み: [頼みの文, 読む道具, 変える道具]
+const TWO_STEPS = [
+  [/未選別のレポを全部却下/, ["read_reports", { collectionId: "sozairepo" }], ["set_report_status", { collectionId: "sozairepo", allOf: "undecided", status: "reject" }]],
+  [/レポを採用/, ["read_reports", { collectionId: "sozairepo", status: "undecided" }], (f) => ["set_report_status", { collectionId: "sozairepo", reportIds: [f.reports[0].id], status: "keep" }]],
+  [/レポの収集を消して/, ["read_reports", {}], ["prepare_report_delete", { collectionId: "sozairepo" }]],
+  [/監視を止めて/, ["read_mentions", {}], ["prepare_mention_watch", { id: "kanshi1", enabled: false }]],
+  [/参加にして/, ["read_songs", { q: "見本" }], ["edit_song", { ids: ["kyoku2"], participation: "member" }]],
+  [/統合して/, ["read_songs", { q: "見本" }], ["prepare_song_merge", { sourceId: "kyoku2", targetId: "kyoku1" }]],
+  [/口コミの分類/, ["read_testimonials", {}], ["edit_testimonial", { ids: ["kuchikomi1"], category: "relationship" }]],
+  [/口コミを承認/, ["read_testimonials", {}], ["prepare_testimonial_review", { ids: ["kuchikomi1"], decision: "approved" }]],
+  [/下書きをやり直/, ["list_discoveries", {}], ["prepare_discovery_retry", { assetId: "mihonblog3" }]],
+  [/まで集めた/, ["read_collection_dates", {}], ["set_collection_date", { keys: ["mihonzasshi"], date: "2026-11-20" }]],
+];
+
 function reply(m) {
   const last = m.messages.at(-1).content;
   const blocks = Array.isArray(last) ? last : [{ type: "text", text: last }];
@@ -75,6 +89,10 @@ function reply(m) {
   const all = JSON.stringify(m.messages.filter((x) => x.role === "user"));
   const asked = (all.match(/<request>([\s\S]*?)<\/request>/g) ?? []).at(-1) ?? "";
   const onScreen = all.match(/\\"shortId\\":\\"([^"\\]+)\\"/)?.[1];
+
+  const two = TWO_STEPS.find(([re]) => re.test(asked));
+  if (two && !result) return { tools: [two[1]] };
+  if (two && !result.is_error && m.messages.at(-2).content.some?.((b) => b.name === two[1][0])) return { tools: [typeof two[2] === "function" ? two[2](JSON.parse(found)) : two[2]] };
 
   if (m.tools?.some((t) => t.name === "propose_edits")) {
     if (!result) return { tools: [["read_asset", { id: "mihonblog1" }]] };
@@ -125,6 +143,11 @@ function reply(m) {
     }
     return { text: "しました。" };
   }
+  if (/レポを.*集めて/.test(ask)) return { tools: [["prepare_report_fetch", { tags: ["坂井新奈"], startDate: "2026-11-01", endDate: "2026-11-02" }]] };
+  if (/監視して/.test(ask)) return { tools: [["prepare_mention_watch", { query: "にいなちゃん" }]] };
+  if (/言及を今すぐ/.test(ask)) return { tools: [["prepare_mention_run", {}]] };
+  if (/発見を足して/.test(ask)) return { tools: [["prepare_discovery_review", { assetId: "mihonblog1", action: "confirm", adds: [{ heading: "ココアは二回まぜる", excerpt: "ココアは二回まぜるとおいしいです。", isFood: true, ingredients: ["ココア"], confidence: "certain" }] }]] };
+  if (/お知らせを.*時に公開/.test(ask)) return { tools: [["prepare_announcement_publish", { id: "oshirase1", publish: true, at: "2099-01-05T12:00" }]] };
   if (/場面|切り出し/.test(ask)) return { tools: [["read_video_scenes", { assetId: "mihonvideo2" }]] };
   const mg = text.match(/"(?:viewingMeetGreet|meetGreet)":\{"id":"([^"]+)"/)?.[1];
   const live = text.match(/"(?:viewingLive|live)":\{"id":"([^"]+)"/)?.[1];

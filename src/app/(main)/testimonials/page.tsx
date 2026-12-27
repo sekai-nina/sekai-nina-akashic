@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import type { TestimonialStatus } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { listTestimonials } from "@/lib/domain/testimonials";
+import { TESTIMONIAL_STATUS_LABELS } from "@/lib/utils";
 import { TestimonialList } from "./testimonial-list";
 import Link from "next/link";
 
@@ -63,7 +64,7 @@ export default async function TestimonialsPage({
                 : "bg-slate-100 text-slate-600 hover:bg-slate-200"
             }`}
           >
-            {s === "pending" ? "未レビュー" : s === "approved" ? "承認済" : s === "rejected" ? "却下" : "全て"}
+            {s in TESTIMONIAL_STATUS_LABELS ? TESTIMONIAL_STATUS_LABELS[s as TestimonialStatus] : "全て"}
           </Link>
         ))}
       </div>

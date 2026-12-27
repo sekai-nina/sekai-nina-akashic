@@ -13,12 +13,17 @@ import { deletePlaceOp, editPlaceOp, linkPlaceOp, registerPlaceOp, searchMapOp, 
 import { listDossiers, readArticle, readAsset, readCaptions, readDossier, searchAssets, searchCaptions } from "./read";
 import { deleteAnnouncementOp, listAnnouncementsOp, publishAnnouncementOp, saveAnnouncementOp } from "./announcements";
 import { deleteAnniversaryOp, listAnniversariesOp, saveAnniversaryOp } from "./anniversaries";
-import { changeFoodOp, listDiscoveriesOp, reviewDiscoveryOp } from "./discoveries";
+import { changeFoodOp, listDiscoveriesOp, retryDiscoveryOp, reviewDiscoveryOp } from "./discoveries";
 import { cutScenesOp, listSceneVideosOp, readScenesOp, setSceneAbsentOp } from "./scenes";
 import { composeArticleOp, deleteEventOp } from "./events";
 import { readLivesOp, saveLiveOp, setSetlistOp } from "./lives";
 import { readMeetGreetsOp, saveMeetGreetOp } from "./meetgreets";
 import { addListRowOp, readProgressOp, setProgressOp, startQuoteOp } from "./progress";
+import { readCollectedOp, setCollectedOp } from "./collected";
+import { changeWatchOp, excludeUsersOp, readMentionsOp, runMentionsOp } from "./mentions";
+import { deleteReportsOp, fetchReportsOp, pickReportsOp, readReportsOp, renameReportsOp } from "./reports";
+import { editSongOp, mergeSongsOp, readSongsOp } from "./songs";
+import { editTestimonialOp, readTestimonialsOp, reviewTestimonialsOp } from "./testimonials";
 import { rebuildSiteOp } from "./site";
 import { addTagsOp, removeTagsOp } from "./tags";
 import { addAssetsOp, createClipOp, createDossierOp, removeAssetsOp } from "./write";
@@ -111,6 +116,24 @@ export const OPS: readonly Op[] = [
   setProgressOp,
   startQuoteOp,
   addListRowOp,
+  readReportsOp,
+  pickReportsOp,
+  renameReportsOp,
+  fetchReportsOp,
+  deleteReportsOp,
+  readMentionsOp,
+  changeWatchOp,
+  excludeUsersOp,
+  runMentionsOp,
+  readSongsOp,
+  editSongOp,
+  mergeSongsOp,
+  readTestimonialsOp,
+  editTestimonialOp,
+  reviewTestimonialsOp,
+  readCollectedOp,
+  setCollectedOp,
+  retryDiscoveryOp,
 ];
 
 export function findOp(name: string): Op | undefined {

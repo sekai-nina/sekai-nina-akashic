@@ -27,6 +27,8 @@ const Body = z.object({
       z.object({ kind: z.literal("anniversary"), id: ID }),
       z.object({ kind: z.literal("meetgreet"), id: ID }),
       z.object({ kind: z.literal("live"), id: ID }),
+      z.object({ kind: z.literal("song"), id: ID }),
+      z.object({ kind: z.literal("repo"), id: ID }),
       z.object({ kind: z.literal("clips"), ids: z.array(ID).min(1).max(MAX_SELECTED), total: z.number().int().min(1).max(1_000).optional() }),
       z.object({ kind: z.literal("page"), path: z.string().max(300) }),
       z.object({

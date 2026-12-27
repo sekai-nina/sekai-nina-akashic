@@ -2,6 +2,7 @@
 
 import { useOptimistic, useRef, useState, useTransition } from "react";
 import { reviewTestimonial, updateTestimonialCategory, updateTestimonialTrait } from "@/lib/actions";
+import { TESTIMONIAL_CATEGORY_LABELS } from "@/lib/utils";
 
 interface Testimonial {
   id: string;
@@ -15,11 +16,7 @@ interface Testimonial {
   confidence: number;
 }
 
-const CATEGORY_LABELS: Record<string, string> = {
-  personality: "人柄",
-  performance: "パフォーマンス",
-  relationship: "関係性",
-};
+const CATEGORY_LABELS: Record<string, string> = TESTIMONIAL_CATEGORY_LABELS;
 
 const CATEGORIES = Object.keys(CATEGORY_LABELS);
 

@@ -29,6 +29,11 @@ export function refreshAfter(ops: Iterable<string>): void {
   }
   // ライブを登録すると、イベントの項目もできる
   if (kinds.has("live")) invalidateEntities();
+  if (kinds.has("repo")) for (const p of ["/repo", "/meetgreets", "/lives", "/studio"]) revalidatePath(p, "layout");
+  if (kinds.has("song")) for (const p of ["/songs", "/lives"]) revalidatePath(p, "layout");
+  if (kinds.has("mention")) revalidatePath("/mentions");
+  if (kinds.has("testimonial")) revalidatePath("/testimonials");
+  if (kinds.has("collected")) revalidatePath("/coverage");
   if (kinds.has("discovery")) revalidatePath("/discoveries");
   if (kinds.has("announcement")) revalidatePath("/announcements", "layout");
   if (kinds.has("anniversary")) revalidatePath("/anniversaries", "layout");

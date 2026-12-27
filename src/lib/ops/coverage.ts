@@ -38,13 +38,15 @@ export const COVERAGE: Record<string, FileCoverage> = {
       updateEntityAliases: "place.aliases",
       addEntityAlias: "place.aliases",
       removeEntityAlias: "place.aliases",
+      updateTestimonialCategory: "testimonial.edit",
+      updateTestimonialTrait: "testimonial.edit",
+      reviewTestimonial: "testimonial.review",
     },
     read: "materialTextsAction materialCardsAction",
     undo:
       "createAsset quickCreateAsset updateAssetStatus addAssetRelation removeAssetRelation " +
-      "addAssetText updateAssetText addSourceRecord addAnnotation updateEntityTagGroup " +
-      "updateTestimonialCategory updateTestimonialTrait",
-    confirm: "deleteAssetText deleteSourceRecord deleteAnnotation reviewTestimonial",
+      "addAssetText updateAssetText addSourceRecord addAnnotation updateEntityTagGroup",
+    confirm: "deleteAssetText deleteSourceRecord deleteAnnotation",
     never: "createUser updateUser deleteUser createInvitationAction deleteInvitationAction",
   },
   "app/(main)/assets/[id]/nina-appearance-actions.ts": { op: { setAssetNinaAppearance: "asset.setNina", markUncheckedChildrenAbsent: "asset.setNina" } },
@@ -131,9 +133,10 @@ export const COVERAGE: Record<string, FileCoverage> = {
       setFoodCategoryAction: "discovery.changeFood",
       renameFoodAction: "discovery.changeFood",
       rebuildSiteAction: "site.rebuild",
+      retryGivenUpAction: "discovery.retry",
     },
     // アイコンは OpenAI の画像生成 (費用がかかり、出来は目で見て決める)
-    confirm: "regenerateFoodIconAction retryGivenUpAction",
+    confirm: "regenerateFoodIconAction",
   },
   "app/(main)/announcements/actions.ts": {
     // updateAnnouncementAction は公開・下書きに戻すも兼ねる。ふぃたんでは announcement.save / publish に分けてある
@@ -142,16 +145,17 @@ export const COVERAGE: Record<string, FileCoverage> = {
   "app/(main)/anniversaries/actions.ts": {
     op: { createAnniversaryAction: "anniversary.save", updateAnniversaryAction: "anniversary.save", deleteAnniversaryAction: "anniversary.delete" },
   },
-  "app/(main)/songs/actions.ts": { undo: "updateSongAction", confirm: "mergeSongsAction" },
+  "app/(main)/songs/actions.ts": { op: { updateSongAction: "song.edit", mergeSongsAction: "song.merge" } },
 
   // --- ライブ・ミーグリ ---
   "app/(main)/lives/actions.ts": {
     op: {
       createLiveAction: "live.save", updateLiveAction: "live.save", loadSuSetlistAction: "live.setlist", replacePerformanceSetlistAction: "live.setlist",
       applyMaterialsAction: "dossier.addAssets", previewArticleAction: "event.article", saveArticleAction: "event.article", deleteLiveAction: "event.delete",
+      refetchReportsAction: "repo.fetch",
     },
     undo: "applyExcerptsAction restoreExclusionsAction",
-    confirm: "refetchReportsAction proposeExcerptsAction",
+    confirm: "proposeExcerptsAction",
     // 共通披露曲・追加曲の手入力 (replaceSetlistAction) は、公演ごとのセットリスト (live.setlist) に置き換わっている
     // スケッチは、写真の切り抜きと出来を目で見て決める
     never: "replaceSetlistAction saveSketchCropsAction saveExtraSketchPromptAction selectSketchAction generateSketchAction",
@@ -160,9 +164,10 @@ export const COVERAGE: Record<string, FileCoverage> = {
     op: {
       createMeetGreetAction: "meetgreet.save", updateMeetGreetAction: "meetgreet.save", setMeetGreetPreviewAction: "meetgreet.save", setPreviewsFromAssetAction: "meetgreet.save",
       applyMaterialsAction: "dossier.addAssets", previewArticleAction: "event.article", saveArticleAction: "event.article", deleteMeetGreetAction: "event.delete",
+      refetchReportsAction: "repo.fetch",
     },
     undo: "updateReportSearchAction linkReportCollectionAction saveReportPresetAction applyExcerptsAction restoreExclusionsAction linkArticlesAction",
-    confirm: "refetchReportsAction deleteReportPresetAction proposeExcerptsAction importMeetGreetsAction",
+    confirm: "deleteReportPresetAction proposeExcerptsAction importMeetGreetsAction",
     // スケッチは目で見て決める。サイトに出すファンのレポは、人が 1 件ずつ読んで選ぶ
     never: "saveSketchCropsAction saveExtraSketchPromptAction selectSketchAction generateSketchAction setReportFeaturedAction",
   },
@@ -172,11 +177,16 @@ export const COVERAGE: Record<string, FileCoverage> = {
   // --- 集める ---
   "app/(main)/repo/actions.ts": {
     read: "exportCollectionAction",
-    undo: "setTweetStatusAction bulkSetStatusAction renameCollectionAction",
-    confirm: "createCollectionAction fetchCollectionAction deleteCollectionAction",
+    op: { setTweetStatusAction: "repo.pick", bulkSetStatusAction: "repo.pick", renameCollectionAction: "repo.rename", createCollectionAction: "repo.fetch", fetchCollectionAction: "repo.fetch", deleteCollectionAction: "repo.delete" },
   },
-  "app/(main)/mentions/actions.ts": { confirm: "createWatchAction updateWatchAction deleteWatchAction setExcludedUsernamesAction runNowAction backfillAction" },
-  "app/(main)/coverage/actions.ts": { undo: "setCollectedUntilAction", confirm: "createDataSourceAction updateDataSourceAction" },
+  "app/(main)/mentions/actions.ts": {
+    op: { createWatchAction: "mention.watch", updateWatchAction: "mention.watch", deleteWatchAction: "mention.watch", setExcludedUsernamesAction: "mention.exclude", runNowAction: "mention.run", backfillAction: "mention.run" },
+  },
+  "app/(main)/coverage/actions.ts": {
+    op: { setCollectedUntilAction: "collected.set" },
+    // 何を素材と数えるかの規則まで変えるので、画面でする
+    never: "createDataSourceAction updateDataSourceAction",
+  },
 
   // --- 分析・運用・管理 ---
   "app/(main)/analysis/actions.ts": { read: "analyzeWords analyzeVolume" },

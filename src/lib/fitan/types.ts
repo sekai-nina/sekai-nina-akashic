@@ -15,6 +15,8 @@ export type Viewing =
   | { kind: "anniversary"; id: string }
   | { kind: "meetgreet"; id: string }
   | { kind: "live"; id: string }
+  | { kind: "song"; id: string }
+  | { kind: "repo"; id: string }
   | { kind: "clips"; ids: string[]; /** 画面で選んでいる数 (渡せる数を超えたとき) */ total?: number }
   | { kind: "page"; path: string }
   | StudioViewing;

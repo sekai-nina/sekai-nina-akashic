@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { TIERS, canUseFitan, toAiUser } from "./config";
 import { MONTHLY_LIMIT_USD, RUN_LIMIT_MICRO_USD, callCostMicroUsd, monthlyLimitMicroUsd, worstCallCostMicroUsd } from "./cost";
 import { tokenBound } from "./agent";
-import { AREAS } from "./areas";
+import { AREAS, areasFor, MAX_AREAS } from "./areas";
 import { aboutPlace, allowedIntents, isAbout, intentsForWriting, intentsOf, isWriting, namesOperation, webWish } from "./intents";
 import { monthKey, nextMonthStart, toBudgetView } from "./ledger";
 import { NOT_YET, STUDIO_PROMPT, SYSTEM_PROMPT, buildTools, buildUserTurn } from "./prompt";
@@ -151,6 +151,28 @@ describe("頼みの言葉", () => {
   it("今日の発見・お知らせ・記念日・サイト", () => {
     for (const t of ["この発見を確定して", "このブログの発見を棄却して", "この下書きは見送って", "今日の発見を確定", "この発見を確認待ちに戻して", "これで確定でいいよ", "確定していいよ", "確定させて", "この発見は載せないで", "発見なしにして"]) expect(i(t), t).toContain("settle");
     for (const t of ["確定済みの発見を見せて", "まだ確定しないで", "棄却したブログを見せて", "棄却しないで", "確定した発見はどれ？", "花火を見送っている写真"]) expect(i(t), t).not.toContain("settle");
+    for (const t of ["このレポを採用にして", "2 件目を却下して", "この口コミを承認", "未選別に戻して", "承認済みにして"]) expect(i(t), t).toContain("judge");
+    for (const t of ["採用したレポを見せて", "却下した口コミはどれ？", "承認しないで", "採用しているレポは何件？", "未選別のレポを見せて", "承認済みの口コミを探して"]) expect(i(t), t).not.toContain("judge");
+    for (const t of ["「にいな」を監視して", "監視をやめて", "@abc を除外して", "監視対象に入れて"]) expect(i(t), t).toContain("watch");
+    for (const t of ["監視している言葉は？", "監視語を見せて", "監視しないで", "除外ユーザーはだれ？"]) expect(i(t), t).not.toContain("watch");
+    for (const t of ["今すぐ言及を確認して", "言及監視を今すぐ実行して", "レポを集め直して"]) expect(i(t), t).toContain("fetch");
+    for (const t of ["最近の言及を見せて", "集めたレポを見せて", "言及を確認した日はいつ？", "収集しないで"]) expect(i(t), t).not.toContain("fetch");
+    for (const t of ["ひなあいは何日まで集めた", "ひなあいは 12 月 20 日まで集めた？", "20 日まで集めたレポを見せて"]) expect(i(t), t).not.toContain("edit");
+    // 取り消す・聞くだけ・言い切り
+    for (const t of ["採用を取り消して", "採用から外して", "却下していいよ", "これ採用で"]) expect(i(t), t).toContain("judge");
+    for (const t of ["採用するならどれがいい？", "採用する基準は？", "何件採用"]) expect(i(t), t).not.toContain("judge");
+    expect(i("予約を取り消して")).toContain("hide");
+    expect(i("1月5日の12時に出して")).toContain("publish");
+    for (const t of ["「にいな」の監視を停止して", "監視を一旦止めて", "@abc の除外をやめて"]) expect(i(t), t).toContain("watch");
+    for (const t of ["監視対象は？", "監視を止めたのはどれ？", "除外に入れた人を見せて"]) expect(i(t), t).not.toContain("watch");
+    for (const t of ["今すぐ実行", "今すぐ監視を走らせて", "X で「かわいい」を検索して"]) expect(i(t), t).toContain("fetch");
+    for (const t of ["レポを検索して", "最近の言及を確認して"]) expect(i(t), t).not.toContain("fetch");
+    expect(i("曲「A」と「B」を統合して")).toContain("unify");
+    for (const t of ["曲をシングルごとにまとめて", "曲の一覧を表にまとめて"]) expect(i(t), t).not.toContain("unify");
+    for (const t of ["ひなあいは12月20日まで集めました", "ひなあいは 12/20まで集めた", "先週まで集めたよ", "今日まで収集済み"]) expect([i(t).includes("edit"), isAbout("collected", t, null, "/search")], t).toEqual([true, true]);
+    expect(aboutPlace("曲を登録して", null)).toBe(false);
+    for (const t of ["下書きをやり直して", "もう一度下書きして"]) expect(i(t), t).toContain("retry");
+    for (const t of ["やり直したブログはどれ？", "やり直さないで"]) expect(i(t), t).not.toContain("retry");
     for (const t of ["サイトを更新して", "公開サイトを作り直して", "サイトを再ビルドして", "サイトの更新をお願い"]) expect(i(t), t).toContain("rebuild");
     for (const t of ["サイトの更新日はいつ？", "サイトを更新しないで", "再ビルドしないで", "サイトの更新はいつ？", "サイトの記事を更新して", "この記事をサイトに出して", "サイトを更新したのはいつ？", "ブログの更新を教えて"]) expect(i(t), t).not.toContain("rebuild");
     for (const t of ["「チーズ」を乳製品にして", "リンゴをりんごに統合して", "リンゴをりんごにそろえて", "リンゴをりんごにして", "「リンゴ」を「りんご」にまとめて"]) expect(i(t), t).toContain("unify");
@@ -317,8 +339,12 @@ describe("AI に渡す文", () => {
     expect(buildTools("admin")).toHaveLength(60);
     // 指示と道具だけで、1 回に送れる量の半分を超えない
     expect(tokenBound(SYSTEM_PROMPT) + tokenBound(buildTools("admin"))).toBeLessThan(TIERS.light.maxInputBound / 2);
-    // 話ごとの道具を全部開いても、送れる量に会話の分が残る
-    expect(tokenBound(SYSTEM_PROMPT) + tokenBound(buildTools("admin", false, new Set(AREAS)))).toBeLessThan(TIERS.light.maxInputBound * 0.75);
+    // 話ごとの道具を、重いものから開けるだけ開いても、送れる量に会話の分が残る
+    const heavy = [...AREAS].sort((a, b) => tokenBound(buildTools("admin", false, new Set([b]))) - tokenBound(buildTools("admin", false, new Set([a])))).slice(0, MAX_AREAS);
+    expect(tokenBound(SYSTEM_PROMPT) + tokenBound(buildTools("admin", false, new Set(heavy)))).toBeLessThan(TIERS.light.maxInputBound * 0.75);
+    const many = "ミーグリとライブの曲とレポと口コミと言及と収集日と進捗と辞典と聖地と場面";
+    expect(areasFor(many, null, "/songs")).toHaveLength(MAX_AREAS);
+    expect(areasFor(many, null, "/songs")[0]).toBe("song");
     // 本文を書くときは、公開・辞典・タグ・聖地の道具を渡さない
     expect(buildTools("admin", true)).toHaveLength(14);
     expect(buildTools("admin", true).at(-1)?.name).toBe("propose_edits");

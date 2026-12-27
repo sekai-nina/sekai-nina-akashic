@@ -16,7 +16,7 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { withClearance, prisma, prismaInternal } from "@/lib/db";
 import { DISCOVERY_CONFIDENCES, FOOD_CATEGORIES, type FoodCategoryValue } from "@/lib/discoveries/core";
-import { AUTO_DRAFT_MAX_ATTEMPTS, DISCOVERY_TAG_NAME, type DiscoveryView } from "./discoveries";
+import { AUTO_DRAFT_MAX_ATTEMPTS, AUTO_DRAFT_WINDOW_DAYS, DISCOVERY_TAG_NAME, type DiscoveryView } from "./discoveries";
 import { getR2PublicUrl } from "@/lib/r2";
 import { loadSendableFoodNames } from "./discovery-icons";
 import { toJstDateOnly } from "@/lib/utils";
@@ -47,7 +47,7 @@ export interface ReviewBlog {
 }
 
 /** 今日の発見のブログか (今日の発見タグ付きの text アセット)。下書きの対象 (`draftTargetWhere`) と同じ条件 */
-const discoveryBlogWhere = {
+export const discoveryBlogWhere = {
   kind: "text" as const,
   entities: { some: { entity: { type: "tag" as const, canonicalName: DISCOVERY_TAG_NAME } } },
 };
@@ -267,6 +267,8 @@ export interface GivenUpBlog {
   title: string;
   attempts: number;
   lastError: string | null;
+  /** 自動の下書きが拾う日数のうちか。過ぎていれば、試し直させても下書きされない */
+  inWindow: boolean;
 }
 
 /** cron があきらめたブログ (試した回数が上限以上で、発見の行が無い) */
@@ -280,12 +282,13 @@ export async function listGivenUpBlogs(clearance: string): Promise<GivenUpBlog[]
           entities: { some: { entity: { type: "tag", canonicalName: DISCOVERY_TAG_NAME } } },
         },
       },
-      select: { assetId: true, attempts: true, lastError: true, asset: { select: { title: true } } },
+      select: { assetId: true, attempts: true, lastError: true, asset: { select: { title: true, createdAt: true } } },
       orderBy: { lastTriedAt: "desc" },
       take: 50,
     }),
   );
-  return rows.map((r) => ({ assetId: r.assetId, title: r.asset.title, attempts: r.attempts, lastError: r.lastError }));
+  const from = Date.now() - AUTO_DRAFT_WINDOW_DAYS * 86_400_000;
+  return rows.map((r) => ({ assetId: r.assetId, title: r.asset.title, attempts: r.attempts, lastError: r.lastError, inWindow: r.asset.createdAt.getTime() >= from }));
 }
 
 /** cron にもう一度試させる (試した記録を消す) */

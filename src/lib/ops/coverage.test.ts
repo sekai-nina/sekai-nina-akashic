@@ -119,10 +119,10 @@ describe("画面の操作と API が、ふぃたんにどう扱わせるか決�
 describe("渡している操作", () => {
   it("外に出る・戻せない操作 (公開・push・隠す・削除) は、必ず確認カードになる", () => {
     const outside = OPS.filter((o) => /delete|publish|push|hide|visibility/i.test(o.name) && o.risk !== "read");
-    expect(outside.map((o) => o.name).sort()).toEqual(["anniversary.delete", "announcement.delete", "announcement.publish", "article.hide", "article.push", "asset.delete", "clip.delete", "dictionary.delete", "dictionary.editPublished", "dictionary.publish", "dossier.delete", "event.delete", "place.delete"]);
+    expect(outside.map((o) => o.name).sort()).toEqual(["anniversary.delete", "announcement.delete", "announcement.publish", "article.hide", "article.push", "asset.delete", "clip.delete", "dictionary.delete", "dictionary.editPublished", "dictionary.publish", "dossier.delete", "event.delete", "place.delete", "repo.delete"]);
     for (const o of outside) expect(o.risk, o.name).toBe("confirm");
     // X に出る告知・人が読んだ印・企画まで変わる「出典を外す」・費用のかかる処理・機密も
-    for (const name of ["asset.recognize", "asset.setClassification", "dossier.setClassification", "tweet.change", "article.review", "article.removeSources", "discovery.review", "discovery.changeFood", "anniversary.save", "site.rebuild"]) expect(OPS.find((o) => o.name === name)?.risk, name).toBe("confirm");
+    for (const name of ["asset.recognize", "asset.setClassification", "dossier.setClassification", "tweet.change", "article.review", "article.removeSources", "discovery.review", "discovery.changeFood", "anniversary.save", "site.rebuild", "repo.fetch", "mention.watch", "mention.exclude", "mention.run", "song.merge", "testimonial.review", "discovery.retry"]) expect(OPS.find((o) => o.name === name)?.risk, name).toBe("confirm");
   });
 
   it("確認カードの操作には、カードの作り方・実行・頼みの言葉の条件がある。記事を外に出すのは admin だけ", () => {
