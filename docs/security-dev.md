@@ -65,6 +65,7 @@ const clearance = auth.clearance;
 | ユーザーがデータを作成/更新/削除する | `withClearance(clearance, ...)` |
 | CLI ツール・Bot（内部処理） | `prismaInternal` |
 | 統計集計（全体カウント等） | `prismaInternal` |
+| 候補の ID だけを速く引き、`withClearance` の中で引き直す（`src/lib/domain/blog-quotes.ts` の `ownBlogAssetIds`） | 1 段目だけ `prismaInternal`。引き直す前の ID・件数は画面・API・ログに出さない |
 | User / Entity / Article / Job / JobRun / StatusCheckState の操作 | `prisma`（保護対象外テーブル） |
 | Entity を一覧・検索でユーザーに返す | `listEntities` / `searchEntities` / `getEntityById`（`entityClearanceWhere` を通す） |
 | 生 SQL で Entity を一致条件に使う（返さなくても） | `e."type" <> 'place' OR EXISTS (SELECT 1 FROM "Place" p WHERE p."entityId" = e."id")` を入れる（`withClearance` の中でだけ有効。`src/lib/search/index.ts` の `visibleEntity`。#345） |

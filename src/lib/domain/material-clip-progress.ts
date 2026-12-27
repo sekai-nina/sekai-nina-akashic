@@ -2,7 +2,7 @@ import { unstable_cache } from "next/cache";
 import { Prisma, type DataSource } from "@prisma/client";
 import { withClearance, withSession, type TransactionClient } from "@/lib/db";
 import { assertClearance, isAboveClearance } from "@/lib/classification";
-import { deriveItems, getDerivedItems, sourcePatternConds, TALK_DAY_SQL, talkDaysSql, toDateOnlyString, type DerivedItem } from "./coverage";
+import { assetFromSourceSql, deriveItems, getDerivedItems, sourcePatternConds, TALK_DAY_SQL, talkDaysSql, toDateOnlyString, type DerivedItem } from "./coverage";
 import { getSourceAuthorKeys, getSourceMentionKeys } from "./coverage-items";
 import { logAudit } from "./audit";
 import {
@@ -202,6 +202,58 @@ async function assetsForItems(tx: TransactionClient, source: DataSource, items: 
   return result;
 }
 
+/** 一覧の 1 行に出す、素材のクリップの数とリンク先のアセット */
+interface RowAssets { clipCount: number; assetId: string | null }
+
+/**
+ * トークの行。1 ページ 50 日で 1 万件近いアセットがあり、全部を読んで数えると 3〜4 秒かかるので、
+ * 企画に入っているアセット (全体で千件あまり) の側から数える。
+ */
+async function talkRowAssets(tx: TransactionClient, source: DataSource, days: string[]): Promise<Map<string, RowAssets>> {
+  if (!days.length) return new Map();
+  const isTalk = assetFromSourceSql(source);
+  const counts = await tx.$queryRaw<{ day: string; n: number }[]>`
+    WITH clipped AS MATERIALIZED (
+      SELECT "assetId", count(*) AS n FROM "DossierItem"
+      WHERE kind = 'asset_ref' AND "assetId" IS NOT NULL GROUP BY "assetId"
+    )
+    SELECT ${TALK_DAY_SQL}::text AS day, sum(c.n)::int AS n
+    FROM clipped c JOIN "Asset" a ON a.id = c."assetId"
+    WHERE ${talkDaysSql(days)} AND ${isTalk}
+    GROUP BY 1
+  `;
+  // その日の最初の 1 件。本文を優先する
+  const first = (cond: Prisma.Sql) => Prisma.sql`(
+    SELECT a.id FROM "Asset" a
+    WHERE a."canonicalDate" >= d.day::date::timestamp - interval '9 hours'
+      AND a."canonicalDate" < d.day::date::timestamp + interval '15 hours'
+      AND ${cond} AND ${isTalk}
+    ORDER BY a."canonicalDate", a.id LIMIT 1
+  )`;
+  const assets = await tx.$queryRaw<{ day: string; id: string | null }[]>`
+    SELECT d.day, COALESCE(${first(Prisma.sql`a.kind = 'text'`)}, ${first(Prisma.sql`TRUE`)}) AS id
+    FROM unnest(${days}::text[]) AS d(day)
+  `;
+  const countOf = new Map(counts.map((c) => [c.day, c.n]));
+  return new Map(assets.map((a) => [a.day, { clipCount: countOf.get(a.day) ?? 0, assetId: a.id }]));
+}
+
+async function rowAssets(tx: TransactionClient, source: DataSource, items: MaterialItem[]): Promise<Map<string, RowAssets>> {
+  if (source.itemRule === "talk_date") return talkRowAssets(tx, source, items.map((i) => i.itemKey));
+  const assets = await assetsForItems(tx, source, items);
+  const assetIds = [...new Set([...assets.values()].flatMap((a) => a.map((a) => a.id)))];
+  // プールだけでなく移動先も数える。非公開ドシエは所有者 RLS に従う。
+  const counts = assetIds.length ? await tx.dossierItem.groupBy({
+    by: ["assetId"], where: { assetId: { in: assetIds }, kind: "asset_ref" }, _count: { _all: true },
+  }) : [];
+  const countByAsset = new Map(counts.map((c) => [c.assetId, c._count._all]));
+  return new Map([...assets].map(([key, list]) => [key, {
+    clipCount: list.reduce((n, a) => n + (countByAsset.get(a.id) ?? 0), 0),
+    // 行のリンク先。ブログは本文と画像が別アセットなので本文を優先する
+    assetId: (list.find((a) => a.kind === "text") ?? list[0])?.id ?? null,
+  }]));
+}
+
 export async function listMaterialClipProgress(
   user: Actor, sourceKey: string, options: { page?: number; author?: MaterialAuthorFilter } = {},
 ): Promise<MaterialProgressResult> {
@@ -232,22 +284,13 @@ export async function listMaterialClipProgress(
   const page = Math.max(1, Math.min(Math.max(1, Math.ceil(selected.length / pageSize)), requestedPage));
   const pageItems = selected.slice((page - 1) * pageSize, page * pageSize);
   const rows = await withSession(user, async (tx) => {
-    const assets = await assetsForItems(tx, source, pageItems);
-    const assetIds = [...new Set([...assets.values()].flatMap((a) => a.map((a) => a.id)))];
-    // プールだけでなく移動先も数える。非公開ドシエは所有者 RLS に従う。
-    const counts = assetIds.length ? await tx.dossierItem.groupBy({
-      by: ["assetId"], where: { assetId: { in: assetIds }, kind: "asset_ref" }, _count: { _all: true },
-    }) : [];
-    const countByAsset = new Map(counts.map((c) => [c.assetId, c._count._all]));
+    const assets = await rowAssets(tx, source, pageItems);
     return pageItems.map((item): MaterialProgressRow => {
       const status = byKey.get(item.itemKey);
-      const itemAssets = assets.get(item.itemKey) ?? [];
+      const { clipCount = 0, assetId = null } = assets.get(item.itemKey) ?? {};
       return {
         ...item, done: status?.done ?? false, included: status?.included ?? false,
-        automatic: automatic.has(item.itemKey),
-        clipCount: itemAssets.reduce((n, a) => n + (countByAsset.get(a.id) ?? 0), 0),
-        // 行のリンク先。ブログは本文と画像が別アセットなので本文を優先する
-        assetId: (itemAssets.find((a) => a.kind === "text") ?? itemAssets[0])?.id ?? null,
+        automatic: automatic.has(item.itemKey), clipCount, assetId,
       };
     });
   }, { timeout: 30_000 });

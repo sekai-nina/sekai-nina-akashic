@@ -204,6 +204,7 @@ async function main() {
     ],
   });
   await db.dataSource.create({ data: { key: "mihonzasshi", name: "見本の雑誌", kind: "other", public: true, classification: "public", collectedUntil: new Date("2026-11-01T00:00:00Z") } });
+  await db.dataSource.create({ data: { key: "talk", name: "見本のトーク", kind: "talk", itemRule: "talk_date", titlePattern: "Talk", classification: "public" } });
   await db.asset.create({ data: { id: "mihonblog3", kind: "text", title: "坂井新奈ブログ「冬の手袋」", classification: "public", canonicalDate: day(18), mentionsNina: true } });
   await db.assetEntity.create({ data: { assetId: "mihonblog3", entityId: "taghakken" } });
   await db.discoveryDraftAttempt.create({ data: { assetId: "mihonblog3", attempts: 3, lastError: "AI の返事が読めませんでした" } });

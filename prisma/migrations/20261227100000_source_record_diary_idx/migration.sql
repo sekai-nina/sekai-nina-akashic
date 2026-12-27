@@ -1,0 +1,13 @@
+-- 本人ブログを探すための部分索引 (/progress/blog)。
+--
+-- 言葉記事の進捗は、坂井新奈に紐づく素材 (約 8,000 件) からブログ (URL に /diary/detail/ を含む、130 本ほど) を選ぶ。
+-- 今までは 1 件ずつ SourceRecord の行を読んで URL を確かめていて、DB のメモリに載っていないと 6〜7 秒かかった。
+-- ブログの出どころだけの小さい索引 (約 1.9 万行) にすると、ブログでない素材は索引を見るだけで外せる。
+-- 使う側 (src/lib/domain/blog-quotes.ts の ownBlogAssetIds) は、この条件と同じ文字列リテラルで書く。
+--
+-- 書き込みを止めないよう CONCURRENTLY で張る。トランザクションの中では動かないので、このファイルには
+-- 1 文だけを置く (2 文以上だと Postgres がまとめて 1 つのトランザクションにする)。
+-- 途中で失敗すると無効な索引が残るので、そのときは DROP INDEX CONCURRENTLY してからやり直す。
+-- schema.prisma では部分索引を書けないので migration だけで張る。`migrate diff` に DROP が出ても捨てる。
+-- 新しいテーブルではないので GRANT は要らない。
+CREATE INDEX CONCURRENTLY "SourceRecord_diary_assetId_idx" ON "SourceRecord"("assetId") WHERE url LIKE '%/diary/detail/%';

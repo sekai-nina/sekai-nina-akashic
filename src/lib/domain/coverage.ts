@@ -255,6 +255,50 @@ export function talkDaysSql(days: string[]): Prisma.Sql {
     AND ${TALK_DAY_SQL}::text = ANY(${days})`;
 }
 
+/** パターンに合う出どころがあるアセットか (Asset 別名 a を前提) */
+export function assetFromSourceSql(ds: { publisherPattern: string | null; titlePattern: string | null }): Prisma.Sql {
+  return Prisma.sql`EXISTS (
+    SELECT 1 FROM "SourceRecord" sr WHERE ${Prisma.join([Prisma.sql`sr."assetId" = a.id`, ...sourcePatternConds(ds)], " AND ")}
+  )`;
+}
+
+/** 指定した日のうち、トークのある日。範囲が狭いので、当たる行をまとめて読んでよい */
+function talkDaysOnlySql(ds: DerivableSource, days: string[]): Prisma.Sql {
+  return Prisma.sql`
+    SELECT ${TALK_DAY_SQL}::text AS "itemKey", ${TALK_DAY_SQL} AS "itemDate", NULL::text AS "itemTitle"
+    FROM "Asset" a
+    JOIN "SourceRecord" sr ON sr."assetId" = a.id
+    WHERE ${Prisma.join([Prisma.sql`a."canonicalDate" IS NOT NULL`, ...sourcePatternConds(ds), talkDaysSql(days)], " AND ")}
+    GROUP BY ${TALK_DAY_SQL}
+  `;
+}
+
+/**
+ * トークのある日の全部。新しい日から「その日より前で、いちばん新しいトーク」を 1 件ずつ拾う。
+ * 全件を JOIN して日ごとにまとめると、約 12 万件の素材と出どころを 1 件ずつ (RLS の判定つきで) 読み、
+ * DB のメモリに載っていないと 11〜22 秒かかる。欲しいのは日の一覧だけなので、`canonicalDate` の索引で
+ * 1 日 1 件だけ読めば足りる (657 日で 20 ミリ秒ほど)。
+ * トークが 1 件も見えない人では索引を最後までたどるが、RLS で先に落ちるので出どころは読まない。
+ * 新しい順にたどるのは、時刻の無い素材が 0:00 に固まっていて、古い順だと読み飛ばす行が増えるため。
+ */
+function allTalkDaysSql(ds: DerivableSource): Prisma.Sql {
+  const isTalk = assetFromSourceSql(ds);
+  return Prisma.sql`
+    WITH RECURSIVE latest AS (
+      (SELECT a."canonicalDate" AS at FROM "Asset" a
+       WHERE a."canonicalDate" IS NOT NULL AND ${isTalk}
+       ORDER BY a."canonicalDate" DESC LIMIT 1)
+      UNION ALL
+      SELECT (SELECT a."canonicalDate" FROM "Asset" a
+              WHERE a."canonicalDate" < date_trunc('day', l.at + interval '9 hours') - interval '9 hours' AND ${isTalk}
+              ORDER BY a."canonicalDate" DESC LIMIT 1)
+      FROM latest l WHERE l.at IS NOT NULL
+    )
+    SELECT (at + interval '9 hours')::date::text AS "itemKey", (at + interval '9 hours')::date AS "itemDate", NULL::text AS "itemTitle"
+    FROM latest WHERE at IS NOT NULL
+  `;
+}
+
 /**
  * DataSource のアイテムを導出する（itemRule 別）。withClearance の tx 経由で呼ぶこと
  * （Asset/SourceRecord の RLS が効く）。返り値は itemDate 昇順（null は末尾）でソート済み。
@@ -281,17 +325,7 @@ export async function deriveItems(
   // 保存されているため、素の ::date（=UTC日付）だと JST 0〜9時のデータが前日に落ちる
   // （実測: トーク26,794件中1,515件≒5.7%がずれる）。AT TIME ZONE で JST の壁時計に直してから date 化する。
   if (ds.itemRule === "talk_date") {
-    const conds: Prisma.Sql[] = [Prisma.sql`a."canonicalDate" IS NOT NULL`, ...sourcePatternConds(ds)];
-    if (onlyKeys) conds.push(talkDaysSql(onlyKeys));
-    rows = await tx.$queryRaw<DerivedItem[]>`
-      SELECT (((a."canonicalDate" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Tokyo')::date)::text AS "itemKey",
-             ((a."canonicalDate" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Tokyo')::date         AS "itemDate",
-             NULL::text                                                                       AS "itemTitle"
-      FROM "Asset" a
-      JOIN "SourceRecord" sr ON sr."assetId" = a.id
-      WHERE ${Prisma.join(conds, " AND ")}
-      GROUP BY ((a."canonicalDate" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Tokyo')::date
-    `;
+    rows = await tx.$queryRaw<DerivedItem[]>(onlyKeys ? talkDaysOnlySql(ds, onlyKeys) : allTalkDaysSql(ds));
     for (const r of rows) r.itemTitle = `トーク ${r.itemKey}`;
   } else {
     // blog_url / source_url — SourceRecord を url で distinct
@@ -343,8 +377,8 @@ interface SerializedDerivedItem {
 }
 
 /**
- * 導出 tx のタイムアウト。温まっていればトークでも ~1s だが、本番で Postgres の
- * キャッシュが冷えていると 22s かかって既定 15s の P2028 になった（2026-09-23）。
+ * 導出 tx のタイムアウト。ブログなど URL 系の導出は全件の JOIN で、本番で Postgres の
+ * キャッシュが冷えていると既定 15s を超えうる（トークは allTalkDaysSql で軽くした。2026-12-27）。
  */
 const DERIVE_TX_TIMEOUT_MS = 30_000;
 
@@ -375,7 +409,7 @@ export const DERIVED_ITEMS_TAG = "coverage-derived-items";
 /**
  * ソースの導出アイテムをキャッシュ付きで返す（v2.2 P2028 対策）。
  *
- * ブログ・トーク導出は重い集約で、Postgres のキャッシュが冷えていると withClearance の
+ * ブログの導出は重い集約で、Postgres のキャッシュが冷えていると withClearance の
  * 既定 15s を超えうるため、導出は**キャッシュ付きの独立した小さいトランザクション**
  * （タイムアウト DERIVE_TX_TIMEOUT_MS）で実行し、呼び出し側（/progress・/coverage の件数表示）の tx には相乗りさせない。
  * アイテム集合は素材の取り込みでしか変わらないので TTL（90秒）任せ。ソースの導出設定を変えたときは

@@ -26,6 +26,7 @@ vi.mock("./coverage", async () => {
     TALK_DAY_SQL: Prisma.sql`(((a."canonicalDate" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Tokyo')::date)`,
     talkDaysSql: () => Prisma.sql`TRUE`,
     sourcePatternConds: () => [],
+    assetFromSourceSql: () => Prisma.sql`TRUE`,
   };
 });
 vi.mock("./coverage-items", () => ({ getSourceAuthorKeys: mocks.authors, getSourceMentionKeys: mocks.mentions }));
