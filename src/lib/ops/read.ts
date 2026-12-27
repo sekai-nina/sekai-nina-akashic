@@ -105,6 +105,9 @@ async function listNewest(
 /** 記事の出典を一度に渡す数 */
 const MAX_SOURCES = 60;
 
+/** 番組の略称 → 題名に入っている正式な名前 */
+const SHOW_TITLES = new Map([["ひなあい", "日向坂で会いましょう"], ["ひななり", "日向坂になりましょう"], ["ひなちゃんねる", "日向坂ちゃんねる"]]);
+
 export const searchAssets = defineOp({
   name: "asset.search",
   tool: "search_assets",
@@ -115,10 +118,12 @@ export const searchAssets = defineOp({
   description:
     "Akashic の素材 (写真・動画・ブログ・トークなど) を全文検索する。題名・本文・OCR・文字起こしが対象。" +
     "q は空白で分割されない 1 つの語。似た言い方をまとめて探すときは「猫/ネコ/ねこ」のように / でつなぐ。文ではなく短い語で探す。" +
+    "/ は「どれか」なので、番組名と中身の語をつながない。番組の回を内容で探すときは、番組名を inTitle、中身の語を q に入れる (例: inTitle「ひなあい」・q「料理/クッキング/お菓子」)。" +
     "「いちばん新しいブログの写真」のように種類だけで探すなら、q は「坂井新奈ブログ」「坂井新奈トーク」とし kinds で絞る (ほかの人の分も入っているので、だれのと言われなければ坂井新奈の分を探す。だれでもよければ「ブログ」)。期間を付けなければ最近の分だけを新しい順に返す (searched に出る)。もっと前が要るときは dateFrom・dateTo を付ける。語で探した結果は、題名に一致したものが先、その中で新しい順。" +
     "people を付けない検索が 1 ページに収まらないときは、坂井新奈の分を nina に分けて返す (items は全員の分の先頭だけなので、坂井新奈のものがあるかは nina で見る)。",
   input: z.object({
     q: z.string().max(200).default("").describe("探す語。絞り込みだけなら空でよい"),
+    inTitle: z.string().trim().min(2).max(50).optional().describe("題名にこの語が入ったものだけ。番組名は略称でよい"),
     kinds: z.array(z.enum(["image", "video", "audio", "text", "document", "other"])).max(6).optional(),
     people: z.array(z.string().max(50)).max(5).optional().describe("この人物・タグ・場所が紐づくもの (いずれか)。名前で書く"),
     dateFrom: DATE.optional().describe("YYYY-MM-DD"),
@@ -139,7 +144,8 @@ export const searchAssets = defineOp({
     const undated = !i.dateFrom && !i.dateTo;
     const searched = (from: string) => ({ searched: `${from} から${i.dateTo ?? "今日"}まで。もっと前は探していない` });
 
-    const broad = broadSearch(i.q);
+    const titleIncludes = i.inTitle && (SHOW_TITLES.get(i.inTitle) ?? i.inTitle);
+    const broad = titleIncludes ? null : broadSearch(i.q);
     if (broad) {
       const list = (from: string) => listNewest(user, { nina: broad.nina, words: broad.words, kinds: i.kinds ?? broad.kinds, entityIds, from, to: i.dateTo, page: i.page });
       const back = (days: number) => (i.dateTo ? toJstDateOnly(new Date((parseDateOnly(i.dateTo) ?? new Date()).getTime() - days * 86_400_000))! : daysAgo(days));
@@ -170,6 +176,7 @@ export const searchAssets = defineOp({
       search(
         {
           q: i.q,
+          titleIncludes,
           kinds: i.kinds,
           entityIds: nina ? [NINA_ENTITY_ID] : entityIds,
           dateFrom: from ? (parseDateOnly(from) ?? undefined) : undefined,

@@ -102,6 +102,16 @@ describe.skipIf(!ADMIN_URL)("レポ・言及・曲・口コミ・収集日 (ロ�
     expect(r.items.map((i: { sec: number }) => i.sec).sort((a: number, b: number) => a - b)).toEqual([10, 90]);
   });
 
+  it("番組の回は、題名で絞ってから中身の語で探せる (略称でもよい)", async () => {
+    await f.db.asset.createMany({ data: [
+      { id: "cook", kind: "video", title: "日向坂で会いましょう【リレークッキング】#325", classification: "internal" },
+      { id: "sing", kind: "video", title: "日向坂で会いましょう【歌】#326", classification: "internal" },
+      { id: "other", kind: "video", title: "日向坂になりましょう【料理】#21", classification: "internal" },
+    ] });
+    const r = last(await ask("ひなあいで料理をした回はどれ？", "/search", ["search_assets", { inTitle: "ひなあい", q: "料理/クッキング" }]));
+    expect(r.items.map((i: { id: string }) => i.id)).toEqual(["cook"]);
+  });
+
   it("レポを集める: 額と上限を出し、押すまで X を呼ばない。言っていない言葉では集めない", async () => {
     const make: Use = ["prepare_report_fetch", { tags: ["坂井新奈"], startDate: "2026-12-20", endDate: "2026-12-21" }];
     const r = await ask("#坂井新奈 のレポを 12 月 20 日から 21 日まで集めて", "/repo", make);
