@@ -104,7 +104,8 @@ export function FitanPane({ role }: { role: string }) {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="hidden h-full w-12 shrink-0 flex-col items-center gap-3 border-l border-slate-200 bg-white pt-4 text-xs font-semibold text-indigo-800 hover:bg-indigo-50 md:flex"
+          // pr-px は左の線 1px との釣り合い。無いと中が 47px になり、36px の顔が 0.5px ずれた位置に描かれる
+          className="hidden h-full w-12 shrink-0 flex-col items-center gap-3 border-l border-slate-200 bg-white pr-px pt-4 text-xs font-semibold text-indigo-800 hover:bg-indigo-50 md:flex"
         >
           <FitanFace />
           <span className="[writing-mode:vertical-rl]">ふぃたんに頼む</span>
