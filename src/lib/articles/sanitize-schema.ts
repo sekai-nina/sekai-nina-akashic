@@ -40,6 +40,9 @@ const ALLOWED_CLASSES = [
   "callout-note", "callout-tip", "callout-info", "callout-warning", "callout-danger",
   "callout-success", "callout-question", "callout-quote", "callout-example",
   "callout-abstract", "callout-todo", "callout-failure", "callout-bug",
+  // media-badge.ts
+  "media-item", "media-item--image", "media-item--video", "media-item--audio", "media-item--text",
+  "media-badge", "media-badge--image", "media-badge--video", "media-badge--audio", "media-badge--text",
   // table-wrapper.ts
   "table-wrapper",
   // tweets.ts
@@ -93,6 +96,11 @@ export const articleSanitizeSchema: SanitizeSchema = {
     "summary",
     "figure",    // 図と説明
     "figcaption",
+    // media-badge.ts のアイコン。形を描く要素だけ (リンク・スクリプト・外部の読み込みを持てるものは入れない)
+    "svg",
+    "path",
+    "rect",
+    "circle",
   ],
 
   attributes: {
@@ -115,6 +123,11 @@ export const articleSanitizeSchema: SanitizeSchema = {
     figure: [CLASS_RULE],
     figcaption: [CLASS_RULE],
     sup: [CLASS_RULE],
+    li: [[...CLASS_RULE, "task-list-item"]], // task-list-item は defaultSchema が元から許可しているもの
+    svg: ["viewBox", "ariaHidden", "focusable"],
+    path: ["d", ["fill", "currentColor"]],
+    rect: ["x", "y", "rx"],
+    circle: ["cx", "cy", "r"],
     table: [...withoutClassRule(defaultSchema.attributes?.table), CLASS_RULE],
   } as SanitizeSchema["attributes"],
 };

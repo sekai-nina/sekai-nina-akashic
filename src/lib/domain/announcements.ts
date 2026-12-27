@@ -110,6 +110,7 @@ export async function deleteAnnouncement(id: string, actorId?: string | null) {
 /**
  * 本文の Markdown を公開サイトに載せる HTML にする。記事と同じ描画 (サニタイズ込み) で、
  * [[記事名]] は公開サイトの記事 URL (/articles/<shortId>) になる。
+ * 関連メディアの種類の印だけは付けない (/news に印の CSS が無く、サイトの変換も通らない)。
  * 一覧で何件も描くときはタイトル索引を 1 回だけ引いて使い回す。
  */
 export async function renderAnnouncementBodies(rows: AnnouncementRow[]): Promise<Map<string, string>> {
@@ -118,7 +119,7 @@ export async function renderAnnouncementBodies(rows: AnnouncementRow[]): Promise
   const titleIndex = await getArticleTitleIndex();
   await Promise.all(
     rows.map(async (r) => {
-      out.set(r.id, r.body ? await renderArticleBody(r.body, { wikilinks: titleIndex }) : "");
+      out.set(r.id, r.body ? await renderArticleBody(r.body, { wikilinks: titleIndex, mediaBadges: false }) : "");
     })
   );
   return out;

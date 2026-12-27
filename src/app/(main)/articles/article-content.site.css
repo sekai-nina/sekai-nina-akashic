@@ -3,6 +3,33 @@
    sekai-nina-site の src/pages/articles/[...slug].astro の <style> から本文まわりだけを抜き出したもの。
    akashic 側の調整 (変数・Tailwind preflight の打ち消し) は article-content.css に書く。 */
 
+/* 最後の更新で足した・書き換えたところ。この記事で特別な 1 種類の淡いミント地だけで示し、
+   帯や枠は付けない(A2 / A3)。印は remark-update-diff が付ける */
+.article-content[data-show-updates] [data-updated] {
+  background: rgba(90, 154, 146, 0.16);
+  border-radius: var(--radius-sm);
+}
+
+.article-content[data-show-updates] :is(p, h2, h3, h4, pre)[data-updated] {
+  padding: 0.25rem 0.5rem;
+  margin-left: -0.5rem;
+  margin-right: -0.5rem;
+}
+
+/* リスト項目は文だけを蛍光ペンのように塗る(入れ子の子項目まで面に入れない: A6) */
+.article-content[data-show-updates] span[data-updated] {
+  padding: 0.1em 0.25em;
+  margin: 0 -0.25em;
+  border-radius: var(--radius-sm);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* 飛んだ先が sticky ヘッダーに隠れないように */
+.article-content #first-update {
+  scroll-margin-top: 6rem;
+}
+
 /* 一覧テーブルの並び替えトグル（JS動的生成なので :global で当てる・ピル型） */
 .article-content .table-sort-controls {
   display: flex;
@@ -83,6 +110,55 @@
 
 .article-content li {
   margin-bottom: 0.5rem;
+}
+
+/* 関連メディアの行。点の代わりに種類の印（remark-media-badge）を行の頭に置く。
+   印の幅だけ左を空けて印をそこへ戻すので、題名が折り返しても印の下に回り込まない */
+.article-content li.media-item {
+  --media-badge-width: 3.8rem;
+  list-style: none;
+  margin-left: -1.5rem;
+  padding-left: calc(var(--media-badge-width) + 0.5rem);
+}
+.article-content li.media-item--text {
+  --media-badge-width: 5.4rem;
+}
+.article-content .media-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  box-sizing: border-box;
+  width: var(--media-badge-width);
+  margin-left: calc(-1 * (var(--media-badge-width) + 0.5rem));
+  margin-right: 0.5rem;
+  padding: 0.25rem 0;
+  border-radius: 999px;
+  font-size: var(--fs-label);
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  vertical-align: -0.08em;
+  color: var(--text);
+  background: rgba(45, 74, 82, 0.09);
+}
+.article-content .media-badge svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.article-content .media-badge--image {
+  color: var(--media-image-ink);
+  background: rgba(90, 154, 146, 0.18);
+}
+.article-content .media-badge--video {
+  color: var(--media-video-ink);
+  background: rgba(217, 121, 89, 0.2);
 }
 
 .article-content code {
@@ -271,6 +347,14 @@
   padding: 0.5rem 0.8rem;
   border-bottom: 1px solid var(--border);
   vertical-align: top;
+}
+
+/* 表の直後に空行なしで書いた行（共通披露曲など）。表の行にせず表の下に添える */
+.article-content .table-note {
+  margin-top: -0.75rem;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  line-height: 1.8;
 }
 
 .article-content tbody tr:hover {
@@ -716,6 +800,38 @@
 
 .tt-action--article:hover {
   background: rgba(45, 74, 82, 0.15);
+}
+
+/* 時刻つき脚注: その秒から YouTube を開くボタン。吹き出しの中で一番目立つ (C1)。指で押せる高さ 44px */
+.footnote-play {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  margin: 0.1rem 0 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.footnote-scene {
+  margin-bottom: 0.4rem;
+  color: var(--muted);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* PC: 押して固定した吹き出しの「出典セクションへ ↓」 */
+.footnote-tooltip-goto {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  margin-top: 0.3rem;
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--brand-teal-ink);
+  text-decoration: none;
+}
+
+.footnote-tooltip-goto:hover {
+  text-decoration: underline;
 }
 
 /* モバイル ポップアップ */

@@ -137,8 +137,15 @@ async function main() {
     ],
   });
   await db.article.create({ data: { id: "a_ichiran", shortId: "ichiran", path: "list/ichiran.md", title: "【8年目】日向坂で会いましょう出演一覧", date: day(1), dirty: false, githubSha: blobSha("old"), publishedAt: day(1), body: "| # | 放送日 | タイトル | 言動 | 補足 |\n|---|---|---|---|---|\n| 399 | 2026/11/5 | 前の回 | ○ |  |\n" } });
+  // kanren = 関連メディアの行ひととおり (種類の印が付く 4 種類・出どころを残す行・文字のままの行・折り返す長い題名・入れ子)
+  const media = [
+    "【トーク・画像】坂井新奈トーク 2026.11.16 9:16^[1]", "【トーク・動画】坂井新奈トーク 2026.11.16 16:47^[1@1:02]", "【トーク・音声】坂井新奈トーク 2026.11.13 8:00", "【トーク・テキスト】坂井新奈トーク 2026.11.13 20:51",
+    "【ブログ・画像】坂井新奈ブログ「見本の帽子を選んだ日のことを、朝から夜まで順番に書いた、とても長い題名のブログ」 (1/9)^[1]", "【見本の日記・画像】花火でも見に行く？ (1/4)", "【動画】[見本の配信](https://example.com/)\n  - 【画像】入れ子の行",
+    "【ブログ】坂井新奈ブログ「見本の帽子」", "【SHOWROOM】見本の配信",
+  ];
+  await db.article.create({ data: { ...base, id: "a_kanren", shortId: "kanren", path: "item/kanren.md", title: "見本の記事 (関連メディア)", dirty: false, githubSha: blobSha("old"), publishedAt: day(18), body: `${base.body}\n## 関連メディア\n\n${media.map((m) => `- ${m}`).join("\n")}\n` } });
   await db.articleSource.createMany({
-    data: ["a_kiji", "a_kokoa", "a_yuki", "a_mikakunin", "a_utsushi", "a_futsuu"].map((articleId) => ({ articleId, assetId: "mihonblog1", sourceNo: 1, status: "applied" as const, classification: "public" as const, label: "坂井新奈ブログ「見本の帽子」", url: `${BLOG}1`, date: day(16) })),
+    data: ["a_kanren", "a_kiji", "a_kokoa", "a_yuki", "a_mikakunin", "a_utsushi", "a_futsuu"].map((articleId) => ({ articleId, assetId: "mihonblog1", sourceNo: 1, status: "applied" as const, classification: "public" as const, label: "坂井新奈ブログ「見本の帽子」", url: `${BLOG}1`, date: day(16) })),
   });
   await db.articleSource.create({ data: { articleId: "a_utsushi", assetId: "mihontalk1", status: "pending", classification: "internal", label: "見本のトーク" } });
   await db.articleTweet.createMany({ data: [

@@ -797,7 +797,7 @@ API キーからは **引き上げしかできない。** `PATCH /assets/:id` / 
 ```
 
 - `kind` は `feature`（機能）/ `article`（記事）/ `info`（運営）
-- `body` は Markdown、`bodyHtml` は記事と同じ描画（`renderArticleBody`。サニタイズ済み、`[[記事名]]` は `/articles/<shortId>` になる）。サイトは `bodyHtml` をそのまま入れる
+- `body` は Markdown、`bodyHtml` は記事と同じ描画（関連メディアの種類の印だけは付けない）（`renderArticleBody`。サニタイズ済み、`[[記事名]]` は `/articles/<shortId>` になる）。サイトは `bodyHtml` をそのまま入れる
 - `url` は「詳しく →」の飛び先。`/` で始まるサイト内パスか絶対 URL
 
 ### POST /announcements

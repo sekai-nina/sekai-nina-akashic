@@ -13,6 +13,7 @@ import { remarkCardLink } from "./remark/cardlink";
 import { remarkObsidianCallouts } from "./remark/obsidian-callouts";
 import { remarkFigureCaption } from "./remark/figure-caption";
 import { remarkQuoteMarkers } from "./remark/quote-markers";
+import { remarkMediaBadge } from "./remark/media-badge";
 import { remarkFootnoteRefs } from "./remark/footnote-refs";
 import { remarkTweets } from "./remark/tweets";
 import { remarkWikilinks } from "./remark/wikilinks";
@@ -35,6 +36,7 @@ import { articleSanitizeSchema } from "./sanitize-schema";
 function buildProcessor(
   resolveWikilink: (title: string) => string | undefined,
   sourceUrls: ReadonlySet<string>,
+  mediaBadges: boolean,
 ) {
   return unified()
     .use(remarkParse)
@@ -49,6 +51,9 @@ function buildProcessor(
     .use(remarkFigureCaption)
     .use(remarkBreaks)
     .use(remarkQuoteMarkers)
+    // 関連メディアの行の頭の【トーク・画像】をアイコンつきの印にする。題名の文字を見て決めるので、
+    // ^[n] や [[ ]] を置き換える前 (公開サイトと同じ所) に置く
+    .use(mediaBadges ? [remarkMediaBadge] : [])
     // akashic 独自: ^[n] を出典一覧へのアンカーにする
     .use(remarkFootnoteRefs)
     // akashic 独自: [[記事名]] を記事へのリンクにする
@@ -80,6 +85,11 @@ export interface RenderOptions {
    * ほぼ確定 (`certainty: likely`) の印と理由を出す (#333)。公開サイトでは Astro が frontmatter を渡す
    */
   locations?: { place_id: string; certainty?: string; certainty_note?: string }[];
+  /**
+   * 関連メディアの種類の印 (既定で付ける)。お知らせは false: HTML がそのまま公開サイトの /news に載り、
+   * そこには印の CSS が無い (アイコンが大きく出てしまう)
+   */
+  mediaBadges?: boolean;
 }
 
 export async function renderArticleBody(
@@ -87,7 +97,7 @@ export async function renderArticleBody(
   opts: RenderOptions = {},
 ): Promise<string> {
   const sourceUrls = new Set([...(opts.sourceUrls ?? [])].filter((u): u is string => !!u));
-  const processor = buildProcessor((title) => opts.wikilinks?.get(title), sourceUrls);
+  const processor = buildProcessor((title) => opts.wikilinks?.get(title), sourceUrls, opts.mediaBadges ?? true);
   // remark-cardlink は公開サイトと同じく file.data.astro.frontmatter から locations を読む
   const file = await processor.process({ value: markdown, data: { astro: { frontmatter: { locations: opts.locations ?? [] } } } });
   return String(file);
