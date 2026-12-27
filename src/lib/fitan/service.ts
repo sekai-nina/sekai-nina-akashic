@@ -10,7 +10,7 @@ import { areasFor } from "./areas";
 import { runAgent, tokenBound, type AgentInput, type AgentResult } from "./agent";
 import { canSearchWeb, FITAN_FEATURE, MAX_WEB_SEARCHES, RUN_DEADLINE_MS, TIERS, toAiUser, type FitanUser, type Tier } from "./config";
 import { RUN_LIMIT_MICRO_USD } from "./cost";
-import { aboutPlace, allowedIntents, isAbout, isAnswer, intentsForWriting, isWriting, namesOperation, webWish } from "./intents";
+import { aboutPlace, allowedIntents, isAbout, isAnswer, intentsForWriting, isWriting, namesOperation, webWish, type Topic } from "./intents";
 import { readBudget, settleRun } from "./ledger";
 import { callClaude, type CallModel } from "./model";
 import { newDesk } from "./place-card";
@@ -114,7 +114,9 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
     };
     /** 使った分。操作の回に渡したら 2 つになる */
     const used: { tier: Tier; result: AgentResult }[] = [];
-    const areas = new Set(areasFor(input.text, prev && fromWeb ? { ...prev, assistantText: "" } : prev, input.path));
+    // ミーグリ・ライブの画面か、その企画を開いているなら、「この回」がその話だと分かる
+    const here = new Set<Topic>([...(screen.seen.meetGreets.size ? (["meetgreet"] as const) : []), ...(screen.seen.lives.size ? (["live"] as const) : [])]);
+    const areas = new Set([...areasFor(input.text, prev && fromWeb ? { ...prev, assistantText: "" } : prev, input.path), ...here]);
     const runAs = async (tier: Tier, studio: StudioSession | null, messages: Anthropic.MessageParam[], limits: Pick<AgentInput, "limitMicroUsd" | "deadlineMs"> = {}) => {
       const r = await runAgent({
         ...limits,
@@ -133,7 +135,7 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
           allowed: writing && (studio || !(place || namesOperation(input.text))) ? intentsForWriting(input.text, allowed) : allowed,
           request: input.text,
           said: prev && isAnswer(input.text, prev) ? `${input.text}\n${prev.userText}` : input.text,
-          about: (topic) => (topic === "place" ? place : isAbout(topic, input.text, prev && fromWeb ? { ...prev, assistantText: "" } : prev, input.path)),
+          about: (topic) => here.has(topic) || (topic === "place" ? place : isAbout(topic, input.text, prev && fromWeb ? { ...prev, assistantText: "" } : prev, input.path)),
           areas,
           changed: 0,
           cards: 0,

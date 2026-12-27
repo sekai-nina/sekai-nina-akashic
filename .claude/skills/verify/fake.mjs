@@ -101,6 +101,12 @@ function reply(m) {
     if (/使用例/.test(asked)) return { tools: [["change_dictionary_examples", { id: w.id, remove: [w.chosen[0].exampleId] }]] };
     return { tools: [["edit_dictionary_links", { id: w.id, word: asked.match(/「([^」]+)」に/)[1] }]] };
   }
+  if (result && !result.is_error && found.includes('"listRow"')) {
+    const row = JSON.parse(found).items[0];
+    if (/出演一覧/.test(asked)) return { tools: [["prepare_list_row", { show: "hinaai", assetId: row.videos[0].assetId, gendou: true }]] };
+    return { tools: [["set_progress", { what: "hinaai", keys: [row.key], target: "articles", status: "done" }]] };
+  }
+  if (result && !result.is_error && found.includes('"performances"') && /セトリ|セットリスト/.test(asked)) return { tools: [["set_live_setlist", { liveId: "mihonlive", performanceId: "kouen1", from: "edit", edit: [{ no: 2, participated: true }] }]] };
   if (result && found.includes('"mapCard"')) return { text: `つなぎました。${JSON.parse(found).mapCard}。` };
   if (result) {
     if (result.is_error) return { text: `できませんでした。${found.slice(0, 200)}` };
@@ -120,6 +126,15 @@ function reply(m) {
     return { text: "しました。" };
   }
   if (/場面|切り出し/.test(ask)) return { tools: [["read_video_scenes", { assetId: "mihonvideo2" }]] };
+  const mg = text.match(/"(?:viewingMeetGreet|meetGreet)":\{"id":"([^"]+)"/)?.[1];
+  const live = text.match(/"(?:viewingLive|live)":\{"id":"([^"]+)"/)?.[1];
+  if (/(?:回|ライブ|ミーグリ)の記事を/.test(ask)) return { tools: [["prepare_event_article", mg ? { meetGreetId: mg } : { liveId: live }]] };
+  if (/登録を消して/.test(ask)) return { tools: [["prepare_event_delete", mg ? { meetGreetId: mg } : { liveId: live }]] };
+  if (/ミーグリを登録/.test(ask)) return { tools: [["save_meetgreet", { date: "2026-10-05", format: "online", single: "見本のシングル" }]] };
+  if (mg && /会場/.test(ask)) return { tools: [["save_meetgreet", { id: mg, venue: "見本メッセ" }]] };
+  if (live && /公演を足/.test(ask)) return { tools: [["save_live", { id: live, addPerformances: [{ date: "2026-11-05", venue: "見本ホール" }] }]] };
+  if (live && /セトリ/.test(ask)) return { tools: [["read_lives", { id: live }]] };
+  if (/ひなあい|出演一覧/.test(ask)) return { tools: [["read_progress", { what: "hinaai" }]] };
   const viewed = (key) => text.match(new RegExp(`"${key}":\\{"id":"([^"]+)"`))?.[1];
   if (/候補の/.test(ask)) return { tools: [["set_dictionary_candidates", { words: ["ほわほわココア"], status: "later" }]] };
   if (viewed("viewingDictionaryWord")) return { tools: [["read_dictionary_word", { id: viewed("viewingDictionaryWord") }]] };

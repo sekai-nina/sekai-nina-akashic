@@ -571,7 +571,8 @@ export type SaveArticleResult =
       /** 反映できなかった出典 (本文の ^[n] が宛先を失っている可能性がある) */
       failed: string[];
     }
-  | { ok: false; error: string };
+  /** `changed` = 見せたあとで中身が変わった (何も書いていない)。ほかの失敗は、もう一度見せても直らない */
+  | { ok: false; error: string; changed?: true };
 
 /**
  * 既存の出典を読む。
@@ -845,6 +846,7 @@ export async function saveArticle(
       return {
         ok: false,
         error: "内容が変わりました (素材が増減したか、TikTok の解決結果が変わりました)。もう一度差分を見てください",
+        changed: true,
       };
     }
     const today = todayJst();
@@ -1018,6 +1020,7 @@ export async function saveArticle(
     return {
       ok: false,
       error: "内容が変わりました (素材が増減したか、記事が他で編集されました)。もう一度差分を見てください",
+      changed: true,
     };
   }
 

@@ -269,24 +269,8 @@ export interface AddListRowResult {
   push: "pushed" | "pending_edits" | "not_configured" | "skipped" | "conflict" | "blocked" | "talk_copies" | "db_error" | "failed";
 }
 
-/**
- * 回の動画 1 本ぶんの行を年度別の出演一覧に足し、動画を出典にする (Discord の 📤 と同じことを画面から)。
- *
- * - 年度の記事は `pickYearArticle`、行の形は表の見出しから (`src/lib/progress/list-row.ts`)
- * - 題は `cells["タイトル"]` (画面で直したもの) → Lemino の企画名 → アセットの題の【】の中
- * - 本文の置き換えと出典の追加は `appendToArticle` で 1 トランザクション (bot の append と同じ経路)
- * - `publish` なら続けてその記事 1 本だけ push する。書く前から push 待ちだった記事 (人の編集が残っている) は
- *   bot と同じく push せず人に任せる
- *
- * `Asset` は保護テーブルなので withClearance。`Article` は非保護なので素の prisma。
- */
-export async function addShowListRow(
-  user: ActingUser,
-  showKey: ShowKey,
-  assetId: string,
-  cells: Record<string, string>,
-  publish: boolean
-): Promise<AddListRowResult> {
+/** 足す行の下書き。書き込みはしない (ふぃたんの確認カードが、足す行をそのまま見せるのに使う) */
+export async function planShowListRow(user: ActingUser, showKey: ShowKey, assetId: string, cells: Record<string, string>) {
   const show = SHOWS[showKey];
   const asset = await withClearance(user.clearance, (tx) =>
     tx.asset.findUnique({
@@ -334,6 +318,34 @@ export async function addShowListRow(
   } catch (e) {
     throw new ProgressInputError(`「${target.title}」に行を足せません: ${(e as Error).message}`);
   }
+  const before = new Set(target.body.split("\n"));
+  return {
+    target, body, date, title, url: lemino?.url ?? null, assetTitle: asset.title.trim(), label: `${episode}${suffix}`,
+    /** 足した行 (表の 1 行) */
+    line: body.split("\n").find((l) => !before.has(l)) ?? "",
+  };
+}
+
+/**
+ * 回の動画 1 本ぶんの行を年度別の出演一覧に足し、動画を出典にする (Discord の 📤 と同じことを画面から)。
+ *
+ * - 年度の記事は `pickYearArticle`、行の形は表の見出しから (`src/lib/progress/list-row.ts`)
+ * - 題は `cells["タイトル"]` (画面で直したもの) → Lemino の企画名 → アセットの題の【】の中
+ * - 本文の置き換えと出典の追加は `appendToArticle` で 1 トランザクション (bot の append と同じ経路)
+ * - `publish` なら続けてその記事 1 本だけ push する。書く前から push 待ちだった記事 (人の編集が残っている) は
+ *   bot と同じく push せず人に任せる
+ *
+ * `Asset` は保護テーブルなので withClearance。`Article` は非保護なので素の prisma。
+ */
+export async function addShowListRow(
+  user: ActingUser,
+  showKey: ShowKey,
+  assetId: string,
+  cells: Record<string, string>,
+  publish: boolean
+): Promise<AddListRowResult> {
+  const show = SHOWS[showKey];
+  const { target, body, date, title, url, assetTitle, label } = await planShowListRow(user, showKey, assetId, cells);
 
   const res = await appendToArticle(
     {
@@ -341,7 +353,7 @@ export async function addShowListRow(
       expectedUpdatedAt: target.updatedAt,
       body,
       articleUpdatedAt: todayJst(),
-      sources: [{ assetId, url: lemino?.url ?? null, label: asset.title.trim(), date }],
+      sources: [{ assetId, url, label: assetTitle, date }],
       actor: { id: user.id },
       // 出典は public で公開リポジトリに載る。アセットを人が選ぶ UI の apply と違い、ここは回から暗黙に決まるので
       // API キー経路と同じ上限にする (confidential 以上の動画を気づかずに公開しない)
@@ -360,7 +372,6 @@ export async function addShowListRow(
     throw new ProgressInputError(messages[res.reason]);
   }
 
-  const label = `${episode}${suffix}`;
   let push: AddListRowResult["push"] = "skipped";
   if (publish) {
     if (res.hadPendingEdits) push = "pending_edits";

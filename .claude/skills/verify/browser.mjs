@@ -64,8 +64,9 @@ export async function open({ size = "pc", as = "admin" } = {}) {
       await page.waitForTimeout(500);
       if (!(await input.isVisible())) await opener.first().click();
       await input.waitFor();
-      // 作業台では、本文がペーンにつながるまで待つ (先に送ると、本文を書く頼みにならない)
-      if (/^\/studio\/[^/]+$/.test(new URL(page.url()).pathname)) await page.getByText("この企画と本文").first().waitFor();
+      // 作業台では、本文がペーンにつながるまで待つ (先に送ると、本文を書く頼みにならない)。
+      // ミーグリ・ライブの記事の前は本文の欄が無く、つながらないまま使うので、待ちきれなくても進む
+      if (/^\/studio\/[^/]+$/.test(new URL(page.url()).pathname)) await page.getByText("この企画と本文").first().waitFor({ timeout: 8_000 }).catch(() => {});
       // 会話は本人ごとに DB に残り、前の返事が出たままになる。会話が空なら押せない
       const fresh = page.getByRole("button", { name: "新しい会話" });
       await page.waitForTimeout(500);

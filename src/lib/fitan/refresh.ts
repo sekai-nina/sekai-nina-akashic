@@ -22,6 +22,13 @@ export function refreshAfter(ops: Iterable<string>): void {
     revalidatePath("/studio", "layout");
   }
   if (kinds.has("scene")) revalidatePath("/video-scenes", "layout");
+  // どれも企画・レポの収集・曲・記事に写る
+  if (kinds.has("meetgreet") || kinds.has("live") || kinds.has("event") || kinds.has("progress")) {
+    invalidateDossiers();
+    for (const p of ["/meetgreets", "/lives", "/progress", "/songs", "/repo", "/studio", "/articles"]) revalidatePath(p, "layout");
+  }
+  // ライブを登録すると、イベントの項目もできる
+  if (kinds.has("live")) invalidateEntities();
   if (kinds.has("discovery")) revalidatePath("/discoveries");
   if (kinds.has("announcement")) revalidatePath("/announcements", "layout");
   if (kinds.has("anniversary")) revalidatePath("/anniversaries", "layout");

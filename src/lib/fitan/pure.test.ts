@@ -303,9 +303,9 @@ describe("AI に渡す文", () => {
   });
   it("まだできないことと場所の案内が入っている", () => {
     const what = NOT_YET.map((n) => n.what).join("\n");
-    for (const w of ["反映済み", "ミーグリ", "ライブ", "進み具合", "レポ", "曲", "口コミ", "収集日", "顔の確認", "利用者"]) expect(what, w).toContain(w);
+    for (const w of ["反映済み", "ミーグリ", "スケッチ", "名言集", "レポ", "曲", "口コミ", "収集日", "顔の確認", "利用者"]) expect(what, w).toContain(w);
     // もう頼めるようになったもの
-    for (const w of ["確認済み", "告知ツイート", "クリップ", "素材の削除", "OCR"]) expect(what, w).not.toContain(w);
+    for (const w of ["進み具合", "確認済み", "告知ツイート", "クリップを", "素材の削除", "OCR"]) expect(what, w).not.toContain(w);
     for (const n of NOT_YET) expect(SYSTEM_PROMPT).toContain(n.where);
     // 聖地は登録も、つなぐ・外すもできる
     expect(NOT_YET.filter((n) => /場所|聖地/.test(n.what)).map((n) => n.what).join()).toMatch(/公開範囲/);

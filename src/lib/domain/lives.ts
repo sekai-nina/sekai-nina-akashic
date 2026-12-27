@@ -286,7 +286,7 @@ function dateRange(performances: { date: string }[]): { first: string; last: str
 }
 
 /** ハッシュタグの入力を整える (前後の空白と `#` を落とし、空と重複を除く) */
-function cleanReportTags(tags: readonly string[]): string[] {
+export function cleanReportTags(tags: readonly string[]): string[] {
   const out: string[] = [];
   for (const raw of tags) {
     const t = raw.trim().replace(/^#/, "").trim();

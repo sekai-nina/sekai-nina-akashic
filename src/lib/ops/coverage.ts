@@ -94,9 +94,9 @@ export const COVERAGE: Record<string, FileCoverage> = {
     confirm: "studioAssistAction",
   },
   "app/(main)/quotes/actions.ts": { undo: "setQuotePassageAction" },
-  "app/(main)/progress/material-actions.ts": { undo: "setMaterialClipProgressAction" },
-  "app/(main)/progress/show-actions.ts": { undo: "setShowProgressAction addShowListRowAction" },
-  "app/(main)/progress/blog/actions.ts": { undo: "startBlogQuoteAction setBlogQuoteExcludedAction" },
+  "app/(main)/progress/material-actions.ts": { op: { setMaterialClipProgressAction: "progress.set" } },
+  "app/(main)/progress/show-actions.ts": { op: { setShowProgressAction: "progress.set", addShowListRowAction: "progress.listRow" } },
+  "app/(main)/progress/blog/actions.ts": { op: { startBlogQuoteAction: "progress.quote", setBlogQuoteExcludedAction: "progress.set" } },
 
   // --- 記事 ---
   "app/(main)/articles/actions.ts": {
@@ -146,20 +146,25 @@ export const COVERAGE: Record<string, FileCoverage> = {
 
   // --- ライブ・ミーグリ ---
   "app/(main)/lives/actions.ts": {
-    read: "loadSuSetlistAction previewArticleAction",
-    undo:
-      "createLiveAction updateLiveAction replaceSetlistAction replacePerformanceSetlistAction applyMaterialsAction applyExcerptsAction " +
-      "saveSketchCropsAction saveExtraSketchPromptAction selectSketchAction restoreExclusionsAction",
-    confirm: "deleteLiveAction refetchReportsAction proposeExcerptsAction generateSketchAction saveArticleAction",
+    op: {
+      createLiveAction: "live.save", updateLiveAction: "live.save", loadSuSetlistAction: "live.setlist", replacePerformanceSetlistAction: "live.setlist",
+      applyMaterialsAction: "dossier.addAssets", previewArticleAction: "event.article", saveArticleAction: "event.article", deleteLiveAction: "event.delete",
+    },
+    undo: "applyExcerptsAction restoreExclusionsAction",
+    confirm: "refetchReportsAction proposeExcerptsAction",
+    // 共通披露曲・追加曲の手入力 (replaceSetlistAction) は、公演ごとのセットリスト (live.setlist) に置き換わっている
+    // スケッチは、写真の切り抜きと出来を目で見て決める
+    never: "replaceSetlistAction saveSketchCropsAction saveExtraSketchPromptAction selectSketchAction generateSketchAction",
   },
   "app/(main)/meetgreets/actions.ts": {
-    read: "previewArticleAction",
-    undo:
-      "createMeetGreetAction updateMeetGreetAction applyMaterialsAction updateReportSearchAction linkReportCollectionAction saveReportPresetAction " +
-      "applyExcerptsAction saveSketchCropsAction saveExtraSketchPromptAction selectSketchAction restoreExclusionsAction linkArticlesAction " +
-      "setMeetGreetPreviewAction setPreviewsFromAssetAction setReportFeaturedAction",
-    confirm:
-      "refetchReportsAction deleteReportPresetAction deleteMeetGreetAction proposeExcerptsAction generateSketchAction importMeetGreetsAction saveArticleAction",
+    op: {
+      createMeetGreetAction: "meetgreet.save", updateMeetGreetAction: "meetgreet.save", setMeetGreetPreviewAction: "meetgreet.save", setPreviewsFromAssetAction: "meetgreet.save",
+      applyMaterialsAction: "dossier.addAssets", previewArticleAction: "event.article", saveArticleAction: "event.article", deleteMeetGreetAction: "event.delete",
+    },
+    undo: "updateReportSearchAction linkReportCollectionAction saveReportPresetAction applyExcerptsAction restoreExclusionsAction linkArticlesAction",
+    confirm: "refetchReportsAction deleteReportPresetAction proposeExcerptsAction importMeetGreetsAction",
+    // スケッチは目で見て決める。サイトに出すファンのレポは、人が 1 件ずつ読んで選ぶ
+    never: "saveSketchCropsAction saveExtraSketchPromptAction selectSketchAction generateSketchAction setReportFeaturedAction",
   },
   "app/api/lives/[id]/sketch-refs/route.ts": { never: "POST DELETE" },
   "app/api/meetgreets/[id]/sketch-refs/route.ts": { never: "POST DELETE" },

@@ -92,7 +92,31 @@ const OWN_BLOG_SELECT = {
   sourceRecords: { select: { url: true, publishedAt: true } },
 } satisfies Prisma.AssetSelect;
 
-async function findOwnBlog(user: ActingUser, assetId: string): Promise<OwnBlog> {
+/** 本人のブログをまとめて引く。違うもの・見えないものは入らない */
+export async function findOwnBlogs(user: ActingUser, assetIds: readonly string[]): Promise<Map<string, OwnBlog>> {
+  const rows = await withClearance(user.clearance, (tx) =>
+    tx.asset.findMany({ where: { id: { in: [...assetIds] }, ...OWN_BLOG_WHERE }, select: OWN_BLOG_SELECT })
+  );
+  return new Map(rows.flatMap((a) => { const b = toOwnBlog(a); return b ? [[b.id, b] as const] : []; }));
+}
+
+/** このブログの言葉記事 (一覧と同じ決め方: 出典のアセットか、URL のブログの番号) */
+export async function findQuoteArticle(user: ActingUser, blog: OwnBlog): Promise<{ shortId: string; title: string } | null> {
+  const no = blogNo(blog.url);
+  const rows = await withClearance(user.clearance, (tx) =>
+    tx.articleSource.findMany({
+      where: {
+        article: { type: "quote", title: { startsWith: "ブログ「" } },
+        OR: [{ assetId: blog.id }, ...(no ? [{ url: { contains: `/diary/detail/${no}` } }] : [])],
+      },
+      select: { assetId: true, url: true, article: { select: { shortId: true, title: true } } },
+    })
+  );
+  return rows.find((r) => r.assetId === blog.id || (!!no && !!r.url && blogNo(r.url) === no))?.article ?? null;
+}
+
+/** 本人のブログ。`url` が進捗の行のキー (`ArticleProgress.materialKey`) */
+export async function findOwnBlog(user: ActingUser, assetId: string): Promise<OwnBlog> {
   const asset = await withClearance(user.clearance, (tx) =>
     tx.asset.findFirst({ where: { id: assetId, ...OWN_BLOG_WHERE }, select: OWN_BLOG_SELECT })
   );

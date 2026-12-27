@@ -1,7 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { TransactionClient } from "@/lib/db";
 import { nothingPointed } from "@/lib/ops/picked";
-import { emptySeen, OpError, type CardDraft, type CardResult, type Change, type ConfirmOp, type OpContext, type UndoableOp, type WriteContext } from "@/lib/ops/define";
+import { canonical, emptySeen, OpError, type CardDraft, type CardResult, type Change, type ConfirmOp, type OpContext, type UndoableOp, type WriteContext } from "@/lib/ops/define";
 import { CARD_TTL_MS, UNDO_DAYS, type FitanUser, toAiUser } from "./config";
 import type { OperationCard, OperationStatus } from "./types";
 
@@ -74,13 +74,6 @@ export const json = (v: object) => v as Prisma.InputJsonValue;
 
 export function savedCard(before: Prisma.JsonValue): SavedCard | null {
   return (before as { card?: SavedCard } | null)?.card ?? null;
-}
-
-/** 鍵の順番によらない比べ方 (jsonb は鍵の順番を覚えない) */
-export function canonical(v: unknown): string {
-  return JSON.stringify(v, (_k, x: unknown) =>
-    x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x,
-  ) ?? "";
 }
 
 /** 人が見たカードと、今の中身で作り直したカードの違い。同じなら null */
