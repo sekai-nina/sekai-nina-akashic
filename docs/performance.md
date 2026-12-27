@@ -57,6 +57,9 @@ Next 16 では、Server Action の中で `revalidatePath()` / `updateTag()` / `r
 - Client Component に渡す props はそのままブラウザに送られる。全文を渡さない
 - `ILIKE` / `contains` / `mode: "insensitive"` を保護テーブルに当てない (RLS 下では必ず全件走査。CLAUDE.md の PGroonga の節)。並び替えに使う列には索引を張る
   - 題名の一致は PGroonga の `&@` で ID を引いてから主キーで読み、正確な一致は TypeScript で確かめる (前例: `src/lib/domain/show-progress.ts` の `loadEpisodes`)。LIKE の全件走査は、表が DB のメモリに載っている間は 0.3 秒でも、載っていないと 8〜15 秒かかる。**手元で続けて測ると速く見える** ので、`EXPLAIN` で `Seq Scan` が無いことを確かめる (2026-12-27、`/progress/hinaai`)
+- **日の一覧・種類の一覧だけが欲しいときに、全件を JOIN して `GROUP BY` しない。** 索引をたどって 1 つにつき 1 件だけ読む (再帰 CTE で「その日より前で、いちばん新しいもの」を拾う)。トークのある 657 日を出すのに約 12 万件を読んで 11〜22 秒かかっていたのが、20 ミリ秒ほどになった (前例: `src/lib/domain/coverage.ts` の `allTalkDaysSql`)
+- **行の件数を足すために、行に属するアセットを全部読まない。** 数えたいもの (企画に入っている千件あまり) の側から引く (前例: `material-clip-progress.ts` の `talkRowAssets`。50 日ぶん 1 万件近くを読んで 3〜4 秒かかっていた)
+- **人物に紐づく素材 (坂井新奈で約 8,000 件) から少しだけ選ぶとき**、RLS 越しに関係の条件を重ねると 1 件ずつ素材と出どころを読む。候補の ID を `prismaInternal` + 部分索引で引き、`withClearance` の中で主キーで引き直す (見えないものはそこで落ちる。前例: `blog-quotes.ts` の `ownBlogAssetIds`)
 
 **生 SQL で日付の列を比べるときは `${date}::timestamp` と書く。** Prisma は `Date` を timestamptz で送る。列 (timestamp) との比較が leakproof でなくなり、RLS の下では日付の索引が使われず、`Asset` 16 万件を全部読む (2026-12-27。`dateRangeCondition` の期間の絞り込みとふぃたんの新しい順の検索がこれだった)。
 

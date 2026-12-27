@@ -13,7 +13,7 @@
  */
 
 import type { ClearanceLevel, Prisma } from "@prisma/client";
-import { prisma, withClearance, withSession } from "@/lib/db";
+import { prisma, prismaInternal, withClearance, withSession } from "@/lib/db";
 import { canEditDossier } from "@/lib/auth/dossier-permissions";
 import { assertClearance } from "@/lib/classification";
 import { normalizeSourceUrl } from "@/lib/article-workflow/render";
@@ -125,32 +125,57 @@ export async function findOwnBlog(user: ActingUser, assetId: string): Promise<Ow
   return blog;
 }
 
-export async function listBlogQuoteProgress(user: ActingUser): Promise<BlogQuoteRow[]> {
-  // 出典と進捗はブログの一覧に依存しないので、ブログを引くのと並べて走らせる
-  const sourcesPromise = withClearance(user.clearance, (tx) =>
-    tx.articleSource.findMany({
-      where: { article: { type: "quote", title: { startsWith: "ブログ「" } } },
-      select: { assetId: true, url: true, articleId: true },
-    })
-  );
-  const progressPromise = withClearance(user.clearance, (tx) =>
-    tx.articleProgress.findMany({ where: PROGRESS_KEY, select: { materialKey: true, status: true, note: true } })
-  );
+/**
+ * 本人ブログの本文・画像のアセットの id (`OWN_BLOG_WHERE` の人物と URL の条件)。**見える・見えないは分けていない**ので、
+ * 呼び出し側は必ず `withClearance` で引き直す (見えないものはそこで落ちる)。本文だけに絞るのもそのとき
+ * (ここで `Asset` と JOIN すると、本文のアセット 6 万件を読む計画になることがある)。
+ *
+ * RLS 越しに `OWN_BLOG_WHERE` で探すと、坂井新奈の素材 約 8,000 件 (ブログは 130 本ほど) の
+ * 1 件ずつに素材と出どころを読みに行き、DB のメモリに載っていないと 6〜7 秒かかる。
+ * ブログの URL は部分索引 (`SourceRecord_diary_assetId_idx`) で引く。索引の条件と同じ文字列リテラルで
+ * 書かないと使われないので、バインド変数にしない。
+ */
+async function ownBlogAssetIds(): Promise<string[]> {
+  const rows = await prismaInternal.$queryRaw<{ id: string }[]>`
+    WITH mine AS MATERIALIZED (
+      SELECT ae."assetId" FROM "AssetEntity" ae JOIN "Entity" e ON e.id = ae."entityId"
+      WHERE e.type = 'person' AND e."canonicalName" = ${MEETGREET_PERSON_NAME}
+    )
+    SELECT DISTINCT sr."assetId" AS id FROM mine JOIN "SourceRecord" sr ON sr."assetId" = mine."assetId"
+    WHERE sr.url LIKE '%/diary/detail/%'
+  `;
+  return rows.map((r) => r.id);
+}
+
+/** 本人のブログ全部と、それを入れた言葉記事用の企画のアイテム */
+async function loadBlogsAndDossiers(user: ActingUser) {
+  const candidates = await ownBlogAssetIds();
   const assets = await withClearance(user.clearance, (tx) =>
-    tx.asset.findMany({ where: OWN_BLOG_WHERE, select: OWN_BLOG_SELECT })
+    tx.asset.findMany({ where: { id: { in: candidates }, kind: OWN_BLOG_WHERE.kind }, select: OWN_BLOG_SELECT })
   );
   const blogs = assets.flatMap((a) => toOwnBlog(a) ?? []);
-  const ids = blogs.map((b) => b.id);
+  const items = await withSession(user, (tx) =>
+    tx.dossierItem.findMany({
+      where: { assetId: { in: blogs.map((b) => b.id) }, dossier: { articleTemplate: "quote_blog" } },
+      select: { assetId: true, excerpt: true, dossierId: true, dossier: { select: { _count: { select: { articles: true } } } } },
+    })
+  );
+  return { blogs, items };
+}
 
-  const [sources, progress, items] = await Promise.all([
-    sourcesPromise,
-    progressPromise,
-    withSession(user, (tx) =>
-      tx.dossierItem.findMany({
-        where: { assetId: { in: ids }, dossier: { articleTemplate: "quote_blog" } },
-        select: { assetId: true, excerpt: true, dossierId: true, dossier: { select: { _count: { select: { articles: true } } } } },
+export async function listBlogQuoteProgress(user: ActingUser): Promise<BlogQuoteRow[]> {
+  // 出典と進捗はブログの一覧に依存しないので、ブログ → 企画を引くのと並べて走らせる
+  const [sources, progress, { blogs, items }] = await Promise.all([
+    withClearance(user.clearance, (tx) =>
+      tx.articleSource.findMany({
+        where: { article: { type: "quote", title: { startsWith: "ブログ「" } } },
+        select: { assetId: true, url: true, articleId: true },
       })
     ),
+    withClearance(user.clearance, (tx) =>
+      tx.articleProgress.findMany({ where: PROGRESS_KEY, select: { materialKey: true, status: true, note: true } })
+    ),
+    loadBlogsAndDossiers(user),
   ]);
 
   const articleIdByBlog = new Map<string, string>();
