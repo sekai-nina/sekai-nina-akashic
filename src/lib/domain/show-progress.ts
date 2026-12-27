@@ -84,15 +84,20 @@ function leminoKikaku(records: { url: string | null; metadata: unknown }[]): str
 /** `only` を渡すとその回の動画だけを読む (ボタン 1 回ごとに全回を読まない) */
 async function loadEpisodes(user: ActingUser, showKey: ShowKey, only?: number): Promise<Map<number, Episode>> {
   const show = SHOWS[showKey];
-  const assets = await withClearance(user.clearance, (tx) =>
-    tx.asset.findMany({
-      where: {
-        kind: "video",
-        title: { contains: show.titleMarker },
-        ...(show.excludeMarker ? { NOT: { title: { contains: show.excludeMarker } } } : {}),
-        // 題の末尾に改行が付いたものがあるので endsWith ではなく contains (回番号は下で照合)
-        ...(only === undefined ? {} : { AND: [{ title: { contains: `#${only}` } }] }),
-      },
+  const assets = await withClearance(user.clearance, async (tx) => {
+    // `title: { contains }` (LIKE) は leakproof でないので RLS の下で索引が使えず、Asset を全件読む
+    // (DB のメモリに載っていないと 7〜15 秒)。PGroonga の `&@` で候補を引く。`&@` は全角半角などの違いを
+    // 無視して広めに当たるので、番組名と回番号は episodeOf が正確に確かめる
+    const hits = await tx.$queryRaw<{ id: string; title: string }[]>`
+      SELECT id, title FROM "Asset" WHERE kind = 'video' AND title &@ ${show.titleMarker}
+    `;
+    const wanted = hits.filter((h) => {
+      const n = episodeOf(show, h.title);
+      return n !== null && (only === undefined || n === only);
+    });
+    if (!wanted.length) return [];
+    return tx.asset.findMany({
+      where: { id: { in: wanted.map((h) => h.id) } },
       select: {
         id: true,
         title: true,
@@ -100,12 +105,14 @@ async function loadEpisodes(user: ActingUser, showKey: ShowKey, only?: number): 
         classification: true,
         sourceRecords: { select: { url: true, metadata: true } },
       },
-    })
-  );
+      // 同じ回に動画が 2 本あるときの並びと題を、引き方によらず同じにする
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+  });
   const episodes = new Map<number, Episode>();
   for (const a of assets) {
     const n = episodeOf(show, a.title);
-    if (n === null || (only !== undefined && n !== only)) continue;
+    if (n === null) continue;
     const ep = episodes.get(n) ?? {
       episode: n,
       date: null,

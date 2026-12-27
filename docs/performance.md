@@ -56,6 +56,7 @@ Next 16 では、Server Action の中で `revalidatePath()` / `updateTag()` / `r
 - `findMany` には `take` を付ける。件数が増え続ける表 (ツイート・ヒット・ジョブ履歴) はページングする
 - Client Component に渡す props はそのままブラウザに送られる。全文を渡さない
 - `ILIKE` / `contains` / `mode: "insensitive"` を保護テーブルに当てない (RLS 下では必ず全件走査。CLAUDE.md の PGroonga の節)。並び替えに使う列には索引を張る
+  - 題名の一致は PGroonga の `&@` で ID を引いてから主キーで読み、正確な一致は TypeScript で確かめる (前例: `src/lib/domain/show-progress.ts` の `loadEpisodes`)。LIKE の全件走査は、表が DB のメモリに載っている間は 0.3 秒でも、載っていないと 8〜15 秒かかる。**手元で続けて測ると速く見える** ので、`EXPLAIN` で `Seq Scan` が無いことを確かめる (2026-12-27、`/progress/hinaai`)
 
 **生 SQL で日付の列を比べるときは `${date}::timestamp` と書く。** Prisma は `Date` を timestamptz で送る。列 (timestamp) との比較が leakproof でなくなり、RLS の下では日付の索引が使われず、`Asset` 16 万件を全部読む (2026-12-27。`dateRangeCondition` の期間の絞り込みとふぃたんの新しい順の検索がこれだった)。
 
