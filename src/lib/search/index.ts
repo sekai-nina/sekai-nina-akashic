@@ -6,6 +6,8 @@ import { buildSnippets } from "./snippets";
 
 export interface SearchQuery {
   q: string;
+  /** 題名にこの語が入ったものだけ。`q` は `/` でつなぐと「どれか」になるので、番組名と中身の語を両方満たすものはこれで絞る */
+  titleIncludes?: string;
   target?: "all" | "assets" | "texts";
   kind?: AssetKind;
   /** Match assets of any of these kinds (OR semantics). Merged with `kind`. */
@@ -377,6 +379,7 @@ export async function search(query: SearchQuery, clearance: string, opts: { stat
       Prisma.sql`a."kind" IN (${Prisma.join(kinds.map((k) => Prisma.sql`${k}::"AssetKind"`))})`
     );
   }
+  if (query.titleIncludes?.trim()) assetWhereConditions.push(Prisma.sql`a."title" &@ ${query.titleIncludes.trim()}`);
   if (query.status) assetWhereConditions.push(Prisma.sql`a."status" = ${query.status}::"AssetStatus"`);
   if (query.trustLevel) assetWhereConditions.push(Prisma.sql`a."trustLevel" = ${query.trustLevel}::"TrustLevel"`);
   if (query.sourceType) assetWhereConditions.push(Prisma.sql`a."sourceType" = ${query.sourceType}::"SourceType"`);

@@ -130,7 +130,7 @@ function reply(m) {
     if (result.is_error) return { text: `できませんでした。${found.slice(0, 200)}` };
     if (found.includes("cardShown")) return { text: "確認カードを出しました。中身を見て、よければボタンを押してください。" };
     if (found.includes('"items"') && /出典に/.test(asked)) return { tools: [["add_article_sources", { shortId: onScreen, assetIds: [found.match(/\bmihonphoto\d+\b/)[0]] }]] };
-    if (found.includes('"items"')) return { text: `見つかりました。\n${[...new Set(found.match(/\b(?:mihon(?:photo|blog)|sozai[a-z]+)\d+\b/g) ?? [])].slice(0, 3).map((i) => `[[asset:${i}]]`).join("\n")}` };
+    if (found.includes('"items"')) return { text: `見つかりました。\n${[...new Set(found.match(/\b(?:mihon(?:photo|blog)|sozai[a-z]+|bangumi)\d+\b/g) ?? [])].slice(0, 3).map((i) => `[[asset:${i}]]`).join("\n")}` };
     if (found.includes('"waiting"') && /短く/.test(asked)) {
       const [t] = JSON.parse(found).waiting;
       return { tools: [["prepare_tweet_change", { shortId: t.shortId, action: "edit", text: `新しい記事です。\n${t.text.match(/https?:\S+/)[0]}` }]] };
@@ -157,6 +157,7 @@ function reply(m) {
   if (mg && /会場/.test(ask)) return { tools: [["save_meetgreet", { id: mg, venue: "見本メッセ" }]] };
   if (live && /公演を足/.test(ask)) return { tools: [["save_live", { id: live, addPerformances: [{ date: "2026-11-05", venue: "見本ホール" }] }]] };
   if (live && /セトリ/.test(ask)) return { tools: [["read_lives", { id: live }]] };
+  if (/回はどれ/.test(ask)) return { tools: [["search_assets", { inTitle: "ひなあい", q: "みほん" }], ["search_captions", { q: "みほん/見本" }]] };
   if (/ひなあい|出演一覧/.test(ask)) return { tools: [["read_progress", { what: "hinaai" }]] };
   const viewed = (key) => text.match(new RegExp(`"${key}":\\{"id":"([^"]+)"`))?.[1];
   if (/候補の/.test(ask)) return { tools: [["set_dictionary_candidates", { words: ["ほわほわココア"], status: "later" }]] };
