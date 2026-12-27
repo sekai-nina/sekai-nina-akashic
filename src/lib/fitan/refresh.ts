@@ -21,6 +21,7 @@ export function refreshAfter(ops: Iterable<string>): void {
     revalidatePath("/articles", "layout");
     revalidatePath("/studio", "layout");
   }
+  if (kinds.has("scene")) revalidatePath("/video-scenes", "layout");
   if (kinds.has("discovery")) revalidatePath("/discoveries");
   if (kinds.has("announcement")) revalidatePath("/announcements", "layout");
   if (kinds.has("anniversary")) revalidatePath("/anniversaries", "layout");

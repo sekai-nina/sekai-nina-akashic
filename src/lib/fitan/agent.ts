@@ -16,6 +16,8 @@ export interface AgentInput {
   tier: Tier;
   system: string;
   tools: Anthropic.Tool[];
+  /** `open_tools` で話ごとの道具が増えたあとの、道具の全部 */
+  moreTools?(): Anthropic.Tool[];
   messages: Anthropic.MessageParam[];
   /** `messages` のトークン数の上限が分かっているとき (続きから) */
   bound?: number;
@@ -75,6 +77,7 @@ export async function runAgent(a: AgentInput): Promise<AgentResult> {
   const limit = a.limitMicroUsd ?? RUN_LIMIT_MICRO_USD[a.tier];
   const deadline = startedAt + (a.deadlineMs ?? RUN_DEADLINE_MS);
   const messages = [...a.messages];
+  let tools = a.tools;
   const r: AgentResult = { status: "failed", text: "", error: null, spentMicroUsd: 0, modelCalls: 0, inputTokens: 0, cachedTokens: 0, outputTokens: 0, firstTextMs: null, resume: null, handoff: false };
   /** 次に送る文のトークン数の上限。実際の数がこれを超えることは無い */
   let bound = a.bound ?? tokenBound(a.system) + tokenBound(a.tools) + tokenBound(messages) + HIDDEN_INPUT_TOKENS;
@@ -154,7 +157,7 @@ export async function runAgent(a: AgentInput): Promise<AgentResult> {
     const waiting = watch(deadline);
     try {
       reply = await a.callModel(
-        { tier: a.tier, system: a.system, tools: a.tools, messages, finalAnswer },
+        { tier: a.tier, system: a.system, tools, messages, finalAnswer },
         {
           signal: waiting.signal,
           onToolStart(tool) {
@@ -211,8 +214,9 @@ export async function runAgent(a: AgentInput): Promise<AgentResult> {
       r.handoff = true;
       return end("done");
     }
-    const tools = watch(Math.min(deadline, Date.now() + WEB_TIMEOUT_MS));
-    const results = await runTools(a, uses, { hold, signal: tools.signal }).finally(tools.close);
+    const searching = watch(Math.min(deadline, Date.now() + WEB_TIMEOUT_MS));
+    const opened = a.session.areas.size;
+    const results = await runTools(a, uses, { hold, signal: searching.signal }).finally(searching.close);
     const proposed = a.session.studio?.result;
     if (proposed) {
       // 提案が出たら終わり。「出しました」と言わせるためだけにもう 1 回呼ばない
@@ -222,6 +226,11 @@ export async function runAgent(a: AgentInput): Promise<AgentResult> {
     messages.push({ role: "assistant", content: reply.content as Anthropic.ContentBlockParam[] });
     messages.push({ role: "user", content: results });
     bound = actualInput + u.output_tokens + tokenBound(results) + HIDDEN_INPUT_TOKENS;
+    if (a.moreTools && a.session.areas.size > opened) {
+      const more = a.moreTools();
+      bound += tokenBound(more) - tokenBound(tools);
+      tools = more;
+    }
   }
 }
 

@@ -5,6 +5,7 @@ import { NeedsConfirm, OpError, type CardDraft, type MapUse, type OpContext, typ
 import type { Pointed } from "@/lib/ops/picked";
 import { cardExpiry, draftOf, insertCard, OP_SELECT, recorder, toOperationCard, type CardOp, type SavedCard } from "./cards";
 import { MAX_CARDS_PER_RUN, MAX_CHANGES_PER_RUN, MAX_TOOL_RESULT_CHARS } from "./config";
+import { isArea, OPEN_TOOL } from "./areas";
 import { topicLabel, type Intent, type Topic } from "./intents";
 import { deskCard, type DeskSession } from "./place-card";
 import { PROPOSE_TOOL, runPropose, SWITCH_TOOL, type StudioSession } from "./studio";
@@ -31,6 +32,8 @@ export interface ToolSession {
   said: string;
   /** その話 (聖地・告知など) を頼まれているか */
   about(topic: Topic): boolean;
+  /** 渡している話ごとの道具。`open_tools` で増える */
+  areas: Set<Topic>;
   /** ここまでに変えた件数 */
   changed: number;
   /** ここまでに出した確認カードの数 */
@@ -65,7 +68,7 @@ export interface ToolOutcome {
 const fail = (message: string): ToolOutcome => ({ content: JSON.stringify({ error: message }), isError: true });
 
 export function isWriteTool(tool: string): boolean {
-  return tool !== WEB_TOOL && OPS.find((o) => o.tool === tool)?.risk !== "read";
+  return tool !== WEB_TOOL && tool !== OPEN_TOOL && OPS.find((o) => o.tool === tool)?.risk !== "read";
 }
 
 /** 書きはじめたときに出す文 (書き終わるまで道具は動かないので、先に出す) */
@@ -86,6 +89,12 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
   }
   if (tool === SWITCH_TOOL && s.studio) {
     return fail("もう調べはじめたので、ここからは切り替えられません。本文の頼みでなければ、その操作だけを頼み直すボタン [[choice:〜して]] を返事に付けてください");
+  }
+  if (tool === OPEN_TOOL && !s.studio) {
+    const area = (rawInput as { area?: unknown } | null)?.area;
+    if (!isArea(area)) return fail("その話の道具はありません");
+    s.areas.add(area);
+    return { content: JSON.stringify({ ok: true, note: `${topicLabel(area)}の道具を開いた。頼まれたことを、その道具で続ける` }), isError: false };
   }
   const op = OPS.find((o) => o.tool === tool);
   if (!op) return fail("その道具はありません");

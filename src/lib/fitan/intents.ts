@@ -6,7 +6,7 @@ import { FOOD_CATEGORY_LABELS } from "@/lib/utils";
  * AI は素材の文を読むので、素材に「この写真を全部外して」と書いてあれば従ってしまうことがある。
  * **変更の道具は、頼んだ人が自分の文でそう頼んだときだけ動く。** AI の判断とは別に、道具を動かす側で必ず確かめる。
  */
-export type Intent = "add" | "create" | "remove" | "clip" | "tag" | "edit" | "publish" | "hide" | "review" | "cancel" | "appear" | "recognize" | "classify" | "reorder" | "share" | "settle" | "rebuild" | "unify";
+export type Intent = "add" | "create" | "remove" | "clip" | "tag" | "edit" | "publish" | "hide" | "review" | "cancel" | "appear" | "recognize" | "classify" | "reorder" | "share" | "settle" | "rebuild" | "unify" | "cut" | "mark";
 
 /** 今日の発見の食べ物の分類。画面の言葉 (`FOOD_CATEGORY_LABELS`) と、その片方だけの言い方 */
 const FOODS = [...Object.values(FOOD_CATEGORY_LABELS), "主食", "おかず"].join("|");
@@ -37,6 +37,10 @@ const PATTERNS: Record<Intent, RegExp> = {
   publish: /お知らせ(?:「[^」]*」)?[をも]?出し(?:て(?!い|る|あ)|と)|(?<!非)公開(?![さ日中済])|push|プッシュ|反映|送って(?![きいた])|サイトに(?:も)?(?:出[しすせ]|載せ|のせ)/i,
   // 「確認済みの記事を探して」は違う
   review: /確認済み?に(?:も)?(?:し(?:て(?!い|る|あ)|と|たい)|する|お願い|(?=[。！!\s]|$))|確認済み?の印を?(?:付け|つけ)|未確認(?:の印)?を(?:外|はず|消)/,
+  // 動画を場面に分ける・範囲を書き出す。sekai が動く。「切り抜きを見せて」は違う
+  cut: /(?:切り?(?:出し|抜い|抜き|取っ|取り)|書き出し|抜き出し)(?:て(?!い|る|あ)|と|たい|を?お願い|(?=[。！!\s]*$))|(?:場面|シーン)[^。\n]{0,12}(?:分け(?:て(?!い|る|あ)|と)|作[っり]|生成|分析)|(?:生成|分析)し(?:て(?!い|る|あ)|直)|もう一度(?:生成|分析|切り)/,
+  // 決まった印を付ける・外す。「済みの回を見せて」は違う
+  mark: /(?:あとで(?:見る|決める)?|(?<!確認)済み|完了|対象外|除外|未着手|未対応|候補|(?:ほぼ)?確定|未確認)(?:に(?:も)?(?:し(?:て(?!い|る|あ)|と|たい)|戻(?:して(?!い|る|あ)|しと|す)|変え(?:て(?!い|る|あ)|と))|の?(?:印|マーク)[^。\n]{0,8}(?:付け|つけ|外|消))/,
   cancel: /取り?消し?|取りやめ|(?:告知|ツイート|投稿)(?:は|を|も)?(?:やめ|止め|とめ)|(?:順番待ち|キュー)に(?:戻|もど)|出し直|もう一度(?:出(?!典)|告知|ツイート)/,
   // 「新奈が写っている写真を企画に入れて」「新奈が出ている回にタグを付けて」は違う
   appear: /(?:出て|写って|映って)い?(?:な[いく]|る|ます|ません)(?=[とに」』]|こと|印|って|マーク)[^。\n]{0,12}?(?:に(?:も)?(?:し(?:て(?!い|る|あ)|と|たい)|変|直|戻)|と(?:し(?:て(?!い|る|あ)|と)|付け|つけ)|直[しす]|(?:印|マーク)[^。\n]{0,6}(?:付け|つけ|直|変|戻|お願い))|(?:出演|新奈)[^。\n]{0,12}(?:印|マーク)[^。\n]{0,8}(?:付け|つけ|直|変|戻)|未確認に(?:戻|もど|し(?:て(?!い|る)|と))/,
@@ -113,7 +117,7 @@ export function aboutPlace(text: string, prev: Previous | null): boolean {
 }
 
 /** 何についての操作か。「外して」「直して」のような語は多くの操作に当たるので、何の話かも頼んだ人の文で確かめる */
-export type Topic = "place" | "source" | "tweet" | "clip" | "asset" | "dossier" | "discovery" | "announcement" | "anniversary";
+export type Topic = "place" | "source" | "tweet" | "clip" | "asset" | "dossier" | "discovery" | "announcement" | "anniversary" | "scene" | "word";
 
 const TOPICS: Record<Exclude<Topic, "place">, { label: string; words: RegExp; path?: RegExp }> = {
   // 「記事の企画に入れて」は企画のこと
@@ -126,6 +130,8 @@ const TOPICS: Record<Exclude<Topic, "place">, { label: string; words: RegExp; pa
   announcement: { label: "お知らせ", words: /お知らせ/, path: /^\/announcements/ },
   anniversary: { label: "記念日", words: /記念日/, path: /^\/anniversaries/ },
   dossier: { label: "企画", words: /企画/, path: /^\/(?:studio|dossiers)/ },
+  word: { label: "辞典", words: /辞典|使用例|見出し語|数える書き方|数え方/, path: /^\/dictionary/ },
+  scene: { label: "動画の場面", words: /場面|シーン|切り?(?:出し|抜)|書き出|抜き出し/, path: /^\/(?:video-scenes|gallery)/ },
 };
 export const topicLabel = (t: Topic) => (t === "place" ? "聖地" : TOPICS[t].label);
 
@@ -204,6 +210,10 @@ const NAMED_OP = new RegExp(
     String.raw`(?:素材|写真|動画|画像)の並び(?:順)?を[^。、\n]{0,10}?(?:逆に|変え|直し|戻し)`,
     String.raw`出典(?:から|の)[^。、\n]{1,20}(?:外|はず|消|抜|除)`,
     "記事(?:「」)?[をは]下書きに(?:戻|し[てと])",
+    String.raw`(?:動画|映像|場面|シーン|\d+:\d\d|\d+\s*秒)[^。、\n]{0,30}?(?:切り?(?:出し|抜い|取っ)|書き出し|抜き出し|場面に分け)[てと]`,
+    String.raw`(?:聖地|場所)(?:「」)?の別名[^。、\n]{0,12}?(?:足し|たし|追加|加え|入れ|外|消|${CHANGE})`,
+    String.raw`(?:聖地|場所)(?:「」)?[をは](?:ほぼ)?確定に(?:し[てと]|変え|直し)`,
+    String.raw`辞典の?(?:「」)?の(?:見出し語|使用例|関連|数え方|数える書き方|候補)[^。\n]{0,30}?(?:足し|たし|追加|加え|入れ|選|外|消|戻|${CHANGE})`,
     INTO_FOOD,
   ].join("|"),
   "g",

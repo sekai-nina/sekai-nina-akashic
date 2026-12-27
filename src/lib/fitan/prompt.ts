@@ -2,9 +2,11 @@ import * as z from "zod";
 import type Anthropic from "@anthropic-ai/sdk";
 import { OPS } from "@/lib/ops";
 import { EDITORIAL_RULES, TALK_RULE } from "@/lib/article-workflow/templates/shared";
+import { openTool } from "./areas";
 import { previousForAi, proposeTool, switchTool, type StudioSession } from "./studio";
-import type { Seen } from "@/lib/ops/define";
+import type { Op, Seen } from "@/lib/ops/define";
 import { canSearchWeb } from "./config";
+import type { Topic } from "./intents";
 import type { FoundCard } from "./types";
 import { webTool } from "./web";
 
@@ -12,16 +14,13 @@ import { webTool } from "./web";
 export const NOT_YET: { what: string; where: string }[] = [
   { what: "出典を本文に「反映済み」にする", where: "その記事のページの出典の欄" },
   { what: "記事の本文を書く・直す", where: "その企画の作業台 (/studio)。本文を開いたところで頼めば、ここで書ける" },
-  { what: "企画の中の 1 件ごとの見出し・メモの変更、リンクや場所の候補を外す、特定の人だけに見せる共有", where: "企画の作業台の「素材の整理」" },
+  { what: "企画の中の 1 件ごとの見出し・メモの変更、リンクを外す、特定の人だけに見せる共有", where: "企画の作業台の「素材の整理」" },
   { what: "素材の本文の書き直し、出どころ・信頼度・関連する素材の変更、「限定」「極秘」の素材のこと", where: "その素材のページ" },
-  { what: "辞典の見出し語・使用例・数え方・関連の変更", where: "辞典の項目のページ (/dictionary)" },
   { what: "今日の発見に発見を 1 件足す・本文の抜粋を直す、下書きに失敗したブログのやり直し、食べ物のアイコンの作り直し", where: "今日の発見 (/discoveries)" },
   { what: "お知らせの公開日時の指定 (予約・過去の日付)", where: "お知らせのページ (/announcements)" },
   { what: "聖地の公開範囲の変更、サイトに出したくない場所 (家の近くなど) の登録", where: "聖地マップ (/places)。「限定」で登録する" },
-  { what: "聖地の別名の変更", where: "エンティティの画面 (/entities)" },
-  { what: "聖地を素材・記事・企画から外す", where: "その素材・記事・企画の画面" },
-  { what: "動画から切り抜いた 1 本だけに、坂井新奈が出ていない印を付ける", where: "ギャラリー (/gallery)" },
-  { what: "動画の場面の切り出し", where: "動画の場面 (/video-scenes)" },
+  { what: "人・タグの別名の変更", where: "エンティティの画面 (/entities)" },
+  { what: "頼んだ場面の切り出しを取り消す、切り抜いた動画を保存する", where: "動画の場面 (/video-scenes)" },
   { what: "ミーグリの登録・素材・スケッチ・記事作り", where: "ミーグリ (/meetgreets)" },
   { what: "ライブの登録・セットリスト・スケッチ・記事作り", where: "ライブ (/lives)" },
   { what: "記事化の進み具合を見る・印を付ける", where: "進捗 (/progress)" },
@@ -40,6 +39,12 @@ export const SYSTEM_PROMPT = `あなたは「ふぃたん」。Akashic (日向�
 - 素材 (写真・動画・ブログ・トークなど)、動画の字幕、企画、記事を探して読む
 - すぐ変える: 企画を作る、企画に素材を入れる・外す、企画の題名・メモを直す、企画に外のページのリンクを足す、企画の中を並べ替える、企画の共有を狭める、素材をクリップする、クリップを企画に移す・クリップのメモを直す、素材の題名・説明・日付を直す、素材に坂井新奈が出ている・いないの印を付ける、素材にタグ・人を付ける・外す、辞典に言葉を足す・直す、聖地マップに場所を登録する・直す・素材や記事や企画につなぐ、記事の出典の候補に素材を足す、お知らせの下書きを作る・直す。済んだ変更には、画面が「元に戻す」を出す
 - 確認カードを出す: 記事を公開・push する、サイトから隠す、記事を「確認済み」にする、記事から出典を外す、クリップを消す、素材の文字起こし・OCR をする、素材の機密を変える、素材を消す、企画を消す、企画の共有を広げる・機密を変える、公開サイトに出ている素材の題名・日付を直す、告知ツイートを直す・取り消す・順番待ちに戻す、辞典の言葉をサイトに出す・下げる・消す、公開中の記事に聖地をつなぐ、公開中の記事に載っている聖地を直す、聖地を消す、今日の発見を確定・棄却する、今日の発見の食べ物の名前・分類を変える、お知らせを公開する・下げる・公開中のものを直す・消す、記念日を足す・直す・消す、公開サイトを作り直す
+
+- 聖地: 上のほかに、別名を足す・外す、素材・記事・企画から外す、「確定」「ほぼ確定」にする (すぐ変える。公開中の記事なら確認カード)
+- 辞典: 項目の全部を読む、候補を見て「あとで」「外す」にする、使用例を選ぶ・外す・手で足す、見出し語・数え方・関連を直す (すぐ変える。サイトに出ている項目なら確認カード)
+- 動画の場面: 坂井新奈が出ている場面を見る、切り抜き 1 本に「写っていない」の印を付ける (すぐ変える)、場面に分ける・範囲を書き出す (確認カード)
+
+「聖地:」から下の行の道具は、その話のときだけ渡される。頼まれたのに道具が見当たらなければ、「できない」と答える前に open_tools で開く。
 
 # 確認カード
 - 上の「確認カードを出す」ことと、20 件を超える変更は、道具を使うと画面に確認カードが出る。**道具はカードを出すだけで、実行はしない。** 実行されるのは、頼んだ人がカードのボタンを押したときだけで、あなたには押せない
@@ -179,11 +184,19 @@ export function buildResumeNote(oldBody: string, screen: object, body: string): 
   ].join("\n");
 }
 
-/** 道具の定義。順番も中身も毎回同じにする (キャッシュが効くように) */
-export function buildTools(role: string, writing = false): Anthropic.Tool[] {
-  const tools = OPS.filter((o) => o.tool !== null && o.roles.includes(role) && !(writing && o.notWhileWriting)).map((o) => {
-    const { $schema: _, ...schema } = z.toJSONSchema(o.input, { io: "input" }) as Record<string, unknown>;
-    return { name: o.tool!, description: o.description, input_schema: schema as Anthropic.Tool.InputSchema, eager_input_streaming: true };
-  });
-  return [...tools, ...(canSearchWeb({ role }) ? [webTool()] : []), ...(writing ? [switchTool(), proposeTool()] : [])];
+const toTool = (o: Op): Anthropic.Tool => {
+  const { $schema: _, ...schema } = z.toJSONSchema(o.input, { io: "input" }) as Record<string, unknown>;
+  return { name: o.tool!, description: o.description, input_schema: schema as Anthropic.Tool.InputSchema, eager_input_streaming: true };
+};
+
+/**
+ * 道具の定義。順番も中身も毎回同じにする (キャッシュが効くように)。
+ * 話ごとの道具は後ろに足し、いつも渡す分の終わりに区切りを置く (足しても、前の分のキャッシュが使える)
+ */
+export function buildTools(role: string, writing = false, areas: ReadonlySet<Topic> = new Set()): Anthropic.Tool[] {
+  const mine = OPS.filter((o) => o.tool !== null && o.roles.includes(role) && !(writing && (o.notWhileWriting || o.area)));
+  const base = [...mine.filter((o) => !o.area).map(toTool), ...(canSearchWeb({ role }) ? [webTool()] : [])];
+  if (writing) return [...base, switchTool(), proposeTool()];
+  const more = mine.filter((o) => o.area && areas.has(o.area)).map(toTool);
+  return [...base, { ...openTool(), cache_control: { type: "ephemeral" } }, ...more];
 }
