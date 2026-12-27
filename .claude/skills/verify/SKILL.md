@@ -74,6 +74,7 @@ try {
 | 作業台のほかの一覧 | `/studio/kikaku_meetgreet` の「候補」「感想」「レポ」、`/studio/kikaku_sozai` の「検索」「クリップ」 | 題名だけの行が無いか。候補は開催日から 10 日のトーク 4 件、レポは 2 件 |
 | 企画の素材の整理 | `/studio/kikaku_outing/materials` | 素材 3 つと場所の候補。企画を新しく作るのは `/dossiers/new` |
 | 記事 | `/articles` `/articles/kiji` | 非公開・未 push の印、出典の番号 |
+| 記事の関連メディア | `/articles/kanren` (下のほう)、`/articles/kanren/edit` の「プレビュー」 | 行の頭に種類の印 (画像・動画・音声・テキスト)。印の行に点が出ない。長い題名が印の下に回り込まない。【ブログ】【SHOWROOM】は文字のまま |
 | push | `/articles/push` | 送れる 2・非公開 3 (うち未確認 1 は選べない)・衝突 1。`utsushi` (トークと同じ文) を選んで押すと、1 本も送らずに「直す / それでも出す」が出る。`kiji` と `kokoa` は番号が 7 字でないので、選んでもこの画面からは送れない。admin だけ (ほかの人は `/articles` へ移る) |
 | 辞典 | `/dictionary` `/dictionary/word1` | 候補 1、項目 2 |
 | クリップ | `/clips` | 3 枚 (1 枚は 2 件のまとまり) |
