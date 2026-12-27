@@ -23,8 +23,11 @@ import {
   type PlaceKind,
   type PlaceCertainty,
   type ReleaseKind,
+  type RepoTweetStatus,
   type SongParticipation,
   type StatusLevel,
+  type TestimonialCategory,
+  type TestimonialStatus,
   type TiktokVideoStatus,
 } from "@prisma/client";
 
@@ -314,6 +317,13 @@ export const MEETGREET_FORMAT_SHORT_LABELS: Record<MeetGreetFormat, string> = {
   online: "オンミ",
   real: "リアミ",
 };
+
+/** 集めたレポの選別 */
+export const REPO_STATUS_LABELS: Record<RepoTweetStatus, string> = { undecided: "未選別", keep: "採用", reject: "却下" };
+
+/** 口コミの確認と分類 */
+export const TESTIMONIAL_STATUS_LABELS: Record<TestimonialStatus, string> = { pending: "未レビュー", approved: "承認済", rejected: "却下" };
+export const TESTIMONIAL_CATEGORY_LABELS: Record<TestimonialCategory, string> = { personality: "人柄", performance: "パフォーマンス", relationship: "関係性" };
 
 /** 曲マスタ: 坂井新奈の参加楽曲か (#167) */
 export const SONG_PARTICIPATION_LABELS: Record<SongParticipation, string> = {

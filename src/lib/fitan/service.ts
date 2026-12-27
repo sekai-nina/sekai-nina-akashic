@@ -6,7 +6,7 @@ import { TITLED_KINDS, type MapUse, type Seen, type SeenPage } from "@/lib/ops/d
 import type { Pointed } from "@/lib/ops/picked";
 import { MAX_MAP_SEARCHES, spotAsk } from "@/lib/ops/places";
 import { toJstDateOnly } from "@/lib/utils";
-import { areasFor } from "./areas";
+import { areasFor, MAX_AREAS } from "./areas";
 import { runAgent, tokenBound, type AgentInput, type AgentResult } from "./agent";
 import { canSearchWeb, FITAN_FEATURE, MAX_WEB_SEARCHES, RUN_DEADLINE_MS, TIERS, toAiUser, type FitanUser, type Tier } from "./config";
 import { RUN_LIMIT_MICRO_USD } from "./cost";
@@ -116,7 +116,7 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
     const used: { tier: Tier; result: AgentResult }[] = [];
     // ミーグリ・ライブの画面か、その企画を開いているなら、「この回」がその話だと分かる
     const here = new Set<Topic>([...(screen.seen.meetGreets.size ? (["meetgreet"] as const) : []), ...(screen.seen.lives.size ? (["live"] as const) : [])]);
-    const areas = new Set([...areasFor(input.text, prev && fromWeb ? { ...prev, assistantText: "" } : prev, input.path), ...here]);
+    const areas = new Set([...new Set([...here, ...areasFor(input.text, prev && fromWeb ? { ...prev, assistantText: "" } : prev, input.path)])].slice(0, MAX_AREAS));
     const runAs = async (tier: Tier, studio: StudioSession | null, messages: Anthropic.MessageParam[], limits: Pick<AgentInput, "limitMicroUsd" | "deadlineMs"> = {}) => {
       const r = await runAgent({
         ...limits,

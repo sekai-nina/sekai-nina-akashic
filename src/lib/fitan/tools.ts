@@ -5,7 +5,7 @@ import { NeedsConfirm, OpError, topicsOf, type CardDraft, type MapUse, type OpCo
 import type { Pointed } from "@/lib/ops/picked";
 import { cardExpiry, draftOf, insertCard, OP_SELECT, recorder, toOperationCard, type CardOp, type SavedCard } from "./cards";
 import { MAX_CARDS_PER_RUN, MAX_CHANGES_PER_RUN, MAX_TOOL_RESULT_CHARS } from "./config";
-import { isArea, OPEN_TOOL } from "./areas";
+import { isArea, MAX_AREAS, OPEN_TOOL } from "./areas";
 import { topicLabel, type Intent, type Topic } from "./intents";
 import { deskCard, type DeskSession } from "./place-card";
 import { PROPOSE_TOOL, runPropose, SWITCH_TOOL, type StudioSession } from "./studio";
@@ -93,6 +93,7 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
   if (tool === OPEN_TOOL && !s.studio) {
     const area = (rawInput as { area?: unknown } | null)?.area;
     if (!isArea(area)) return fail("その話の道具はありません");
+    if (!s.areas.has(area) && s.areas.size >= MAX_AREAS) return fail("1 回の頼みで開ける話の数を超えました。ここまでの分を答えて、残りは分けて頼んでもらってください");
     s.areas.add(area);
     return { content: JSON.stringify({ ok: true, note: `${topicLabel(area)}の道具を開いた。頼まれたことを、その道具で続ける` }), isError: false };
   }

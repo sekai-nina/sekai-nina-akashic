@@ -28,6 +28,8 @@ const JOB_INTERVAL_SEC = 86_400;
 /** 1 監視語 1 回あたりのページ上限 (100 件/ページ)。読み取り枠の暴走防止 */
 const MAX_PAGES = 2;
 const PAGE_SIZE = 100;
+/** 1 監視語 1 回で取る投稿の上限 */
+export const MAX_HITS_PER_WATCH = MAX_PAGES * PAGE_SIZE;
 /** 初回 (since_id が無い) に遡る幅 */
 const FIRST_RUN_WINDOW_MS = 24 * 60 * 60 * 1000;
 /** recent search が遡れる幅 */
@@ -45,7 +47,7 @@ const DISCORD_GAP_MS = 500;
  * 1 回の実行で送る上限。実行時間を抑えるため。超えた分は notifiedAt が立たないまま残り、
  * 次回に続きから送る (異常ではないので job は ok のまま、残り件数だけ伝える)
  */
-const MAX_NOTIFY_PER_RUN = 60;
+export const MAX_NOTIFY_PER_RUN = 60;
 /** Discord に流してよい classification。上位機密に上げたヒットは保存だけして外に出さない */
 const NOTIFIABLE_CLASSIFICATIONS = ["public", "internal"] as const;
 

@@ -4,6 +4,8 @@ import { getEntityById } from "@/lib/domain/entities";
 import { announcementForAi } from "@/lib/ops/announcements";
 import { anniversaryForAi } from "@/lib/ops/anniversaries";
 import { eventForScreen } from "@/lib/ops/events";
+import { collectionForAi } from "@/lib/ops/reports";
+import { songForAi } from "@/lib/ops/songs";
 import { readClips } from "@/lib/ops/clips";
 import { placeForAi } from "@/lib/ops/places";
 import { dossierWhere, noteAsset } from "@/lib/ops/read";
@@ -122,6 +124,14 @@ export async function readScreen(user: OpUser, viewing: Viewing | null): Promise
       const e = await eventForScreen(user, viewing.kind, viewing.id, seen);
       if (!e) return hidden;
       return { label: viewing.kind === "live" ? `ライブ「${e.title}」` : e.title, data: { [viewing.kind === "live" ? "viewingLive" : "viewingMeetGreet"]: e.data }, seen };
+    }
+    case "song": {
+      const s = await songForAi(user, viewing.id, seen);
+      return s ? { label: `曲「${s.title}」`, data: { viewingSong: s }, seen } : hidden;
+    }
+    case "repo": {
+      const c = await collectionForAi(user, viewing.id, seen);
+      return c ? { label: `レポ「${c.name}」`, data: { viewingReportCollection: c }, seen } : hidden;
     }
     case "entity": {
       const e = await getEntityById(viewing.id, user.clearance);

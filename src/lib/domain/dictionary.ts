@@ -443,15 +443,16 @@ export interface VideoCaptionHit {
 }
 
 const MAX_CAPTION_HITS = 100;
+const HITS_PER_VIDEO = 4;
 
 /**
  * YouTube の字幕から語を探す。字幕のある動画は数十本・数十万字なので、全部読んで空白・全角半角を無視して比べる
  * (字幕は語の途中に空白が入ることがあり、LIKE では取りこぼす)。新しい動画から最大 100 か所
  */
-export async function searchVideoCaptions(clearance: string, query: string): Promise<VideoCaptionHit[]> {
-  const q = query.trim();
-  if (!q) return [];
-  return hitsIn(await loadCaptions(clearance), [q], MAX_CAPTION_HITS);
+export async function searchVideoCaptions(clearance: string, query: string | readonly string[]): Promise<VideoCaptionHit[]> {
+  const words = [...new Set([query].flat().map((q) => q.trim()).filter(Boolean))];
+  if (!words.length) return [];
+  return hitsIn(await loadCaptions(clearance), words, MAX_CAPTION_HITS);
 }
 
 /** 分かっている動画の字幕から、どれかの言葉が出る所を全部返す (使用例に選んだ場面が本当にあるかを確かめる) */
@@ -478,8 +479,10 @@ function hitsIn(rows: Awaited<ReturnType<typeof loadCaptions>>, words: string[],
     const yt = r.asset.sourceRecords.map((x) => youtubeId(x.url)).find((v): v is string => !!v);
     if (!yt) continue;
     const segments = readSegments(r.segments);
-    // 1 本の動画から出す数は、一覧 (上限あり) のときだけ絞る
-    for (const h of words.flatMap((w) => (max === Infinity ? captionHits(segments, w, max) : captionHits(segments, w)))) {
+    // 1 本の動画から出す数は、一覧 (上限あり) のときだけ絞る。いくつかの語を一度に探すときは、1 本で埋まらないように数か所まで
+    const found = words.flatMap((w) => (max === Infinity ? captionHits(segments, w, max) : captionHits(segments, w)));
+    const many = max !== Infinity && words.length > 1;
+    for (const h of many ? [...new Map(found.map((x) => [x.sec, x])).values()].sort((a, b) => a.sec - b.sec).slice(0, HITS_PER_VIDEO) : found) {
       hits.push({ assetId: r.assetId, title: r.asset.title, at: r.asset.canonicalDate?.toISOString() ?? null, youtubeId: yt, ...h, text: captionExampleText(h) });
       if (hits.length >= max) return hits;
     }

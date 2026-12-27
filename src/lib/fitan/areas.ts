@@ -16,13 +16,22 @@ import { aboutPlace, isAbout, topicLabel, type Previous, type Topic } from "./in
  */
 export const AREAS: readonly Topic[] = [...new Set(OPS.flatMap((o) => (o.tool ? topicsOf(o.area) : [])))];
 
+/** 1 回の頼みで渡す話の数。全部を開くと、AI に渡す文が上限の大半を占める */
+export const MAX_AREAS = 6;
+
 export const OPEN_TOOL = "open_tools";
 
 const isTopic = (t: Topic, text: string, prev: Previous | null, path: string) => (t === "place" ? path.startsWith("/places") || aboutPlace(text, prev) : isAbout(t, text, prev, path));
 
 /** 初めから足す話。「参加にして」のように続きの頼みには語が出ないので、直前の頼みの文も見る */
 export function areasFor(text: string, prev: Previous | null, path: string): Topic[] {
-  return AREAS.filter((t) => isTopic(t, text, prev, path) || (!!prev && isTopic(t, prev.userText, null, "")));
+  const now = AREAS.filter((t) => isTopic(t, text, prev, path));
+  const before = prev ? AREAS.filter((t) => !now.includes(t) && isTopic(t, prev.userText, null, "")) : [];
+  // 開いている画面の話は落とさない
+  const here = now.filter((t) => isTopic(t, "", null, path));
+  // 前の頼みの分で埋めない。言葉で分からなかった話を open_tools で開く場所を残す
+  const mine = [...new Set([...here, ...now])].slice(0, MAX_AREAS);
+  return [...mine, ...before.slice(0, Math.max(0, MAX_AREAS - 2 - mine.length))];
 }
 
 /** いつも渡す。中身は毎回同じ (キャッシュが効くように) */

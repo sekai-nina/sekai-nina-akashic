@@ -9,7 +9,7 @@ export const DISCOVERY_BLOG = "このブログの発見";
 /** 一覧や別の機能のページで、ID ではない所 */
 const NOT_ID = new Set(["new", "push", "tweets", "import"]);
 
-const DETAIL: { path: RegExp; kind: "asset" | "dossier" | "article" | "entity" | "word" | "place" | "announcement" | "anniversary" | "meetgreet" | "live"; label: string }[] = [
+const DETAIL: { path: RegExp; kind: "asset" | "dossier" | "article" | "entity" | "word" | "place" | "announcement" | "anniversary" | "meetgreet" | "live" | "song" | "repo"; label: string }[] = [
   { path: /^\/(?:assets|video-scenes)\/([\w-]+)/, kind: "asset", label: "このアセット" },
   { path: /^\/studio\/([\w-]+)/, kind: "dossier", label: "この企画" },
   { path: /^\/articles\/([\w-]+)/, kind: "article", label: "この記事" },
@@ -20,6 +20,8 @@ const DETAIL: { path: RegExp; kind: "asset" | "dossier" | "article" | "entity" |
   { path: /^\/anniversaries\/([\w-]+)/, kind: "anniversary", label: "この記念日" },
   { path: /^\/meetgreets\/([\w-]+)/, kind: "meetgreet", label: "このミーグリ" },
   { path: /^\/lives\/([\w-]+)/, kind: "live", label: "このライブ" },
+  { path: /^\/songs\/([\w-]+)/, kind: "song", label: "この曲" },
+  { path: /^\/repo\/([\w-]+)/, kind: "repo", label: "この収集" },
 ];
 
 /** いま見ているもの。渡すのは種類と ID だけ (中身はサーバーが権限を見て読み直す)。label が空なら画面の名前だけを渡す */

@@ -156,6 +156,9 @@ async function main() {
   await db.wordCandidate.create({ data: { term: "ほわほわココア", pattern: "ほわほわココア", kind: "phrase", score: 5, count: 4, docCount: 3, otherCount: 0, otherMembers: 0, monthly: { "2026-11": 4 }, computedAt: day(20) } });
   // 今日の発見: 確認待ち 1・確定済み 1。お知らせ: 下書き 1・公開中 1。記念日 2
   await db.entity.create({ data: { id: "taghakken", type: "tag", canonicalName: "今日の発見", normalizedName: "今日の発見" } });
+  // 発見を足す頼みは、この文にある抜粋だけを受け付ける
+  const found = "きょうの発見は、プリンにきなこをかけるとわらび餅になることです。\n帽子は赤がいちばん似合うかもしれません。\nココアは二回まぜるとおいしいです。";
+  await db.assetText.create({ data: { assetId: "mihonblog1", textType: "extracted", content: found, normalizedContent: normalizeText(found) } });
   await db.assetEntity.createMany({ data: ["mihonblog1", "mihonblog2"].map((assetId) => ({ assetId, entityId: "taghakken" })) });
   await db.discovery.createMany({
     data: [
@@ -177,6 +180,18 @@ async function main() {
       { id: "kinenbi2", date: "2025-11-17", title: "見本の散歩の日", classification: "internal" },
     ],
   });
+  // X 言及監視・口コミ・収集日・下書きに失敗したブログ
+  await db.xMentionWatch.create({ data: { id: "kanshi1", query: '"見本の言葉"', hits: { create: { tweetId: "2000000000000000001", authorUsername: "mihon_x", authorName: "見本の投稿者", text: "見本の言葉の話です。", url: "https://x.com/mihon_x/status/2000000000000000001", tweetedAt: day(18) } } } });
+  await db.testimonial.createMany({
+    data: [
+      { id: "kuchikomi1", assetId: "mihonblog2", entityId: NINA, quote: "いつも笑わせてくれる", trait: "面白い", speakerName: "見本メンバー", confidence: 0.9 },
+      { id: "kuchikomi2", assetId: "mihonblog2", entityId: NINA, quote: "だれより優しい", trait: "優しい", speakerName: "見本メンバー", status: "approved", confidence: 0.8 },
+    ],
+  });
+  await db.dataSource.create({ data: { key: "mihonzasshi", name: "見本の雑誌", kind: "other", public: true, classification: "public", collectedUntil: new Date("2026-11-01T00:00:00Z") } });
+  await db.asset.create({ data: { id: "mihonblog3", kind: "text", title: "坂井新奈ブログ「冬の手袋」", classification: "public", canonicalDate: day(18), mentionsNina: true } });
+  await db.assetEntity.create({ data: { assetId: "mihonblog3", entityId: "taghakken" } });
+  await db.discoveryDraftAttempt.create({ data: { assetId: "mihonblog3", attempts: 3, lastError: "AI の返事が読めませんでした" } });
   await db.$disconnect();
 }
 

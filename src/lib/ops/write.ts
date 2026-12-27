@@ -334,7 +334,7 @@ export const createClipOp = defineOp({
   },
   async run(ctx, i) {
     assertSeen(ctx, "assets", i.assetIds);
-    const auditMetadata = { via: "fitan", operationId: ctx.operationId };
+    const auditMetadata = { via: "fitan", ...(ctx.operationId ? { operationId: ctx.operationId } : {}) };
     if (i.quote) {
       if (i.assetIds.length !== 1) throw new OpError("抜き出しは素材 1 件ずつです");
       const texts = await withSession(ctx.user, (tx) => tx.assetText.findMany({ where: { assetId: i.assetIds[0] }, select: { content: true } }));
@@ -382,9 +382,9 @@ export async function assertStillEditable(tx: TransactionClient, user: OpUser, i
   if (!canEditDossier(user, d)) throw new OpError("この企画を変える権限がありません");
 }
 
-/** 今までどおり本人の操作として残し、ふぃたん経由の印と操作の番号を足す */
-export async function audit(tx: TransactionClient, ctx: WriteContext, action: string, targetType: string, targetId: string, metadata: object) {
+/** 画面と同じ記録を本人の操作として残し、ふぃたん経由の印と操作の番号を足す。確認カードから押したものは `confirm.ts` も記録するので、`operationId` は無くてよい */
+export async function audit(tx: TransactionClient, ctx: OpContext & { operationId?: string }, action: string, targetType: string, targetId: string, metadata: object) {
   await tx.auditLog.create({
-    data: { actorId: ctx.user.id, action, targetType, targetId, metadata: { ...metadata, via: "fitan", operationId: ctx.operationId } },
+    data: { actorId: ctx.user.id, action, targetType, targetId, metadata: { ...metadata, via: "fitan", ...(ctx.operationId ? { operationId: ctx.operationId } : {}) } },
   });
 }

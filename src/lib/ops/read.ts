@@ -231,11 +231,11 @@ export const searchCaptions = defineOp({
   roles: ALL_ROLES,
   step: (i) => `動画の字幕で「${stepWord(i.q)}」を探しています`,
   description:
-    "YouTube の動画の字幕から、その語を話している場所 (秒) を探す。1 語ずつ探す (空白・全角半角の違いは無視する)。" +
-    "当たらなければ別の言い方 (ひらがな・漢字・似た語) で探し直す。動画の題名・番組名・企画名は字幕に無いので、search_assets (kinds: video) で探す。",
-  input: z.object({ q: z.string().min(1).max(60) }),
+    "YouTube の動画の字幕から、その語を話している場所 (秒) を探す。空白・全角半角の違いは無視する。" +
+    "字幕は聞こえたとおりなので、言い方の違い (ひらがな・漢字・似た語) は、初めから「料理/クッキング/お菓子作り」のように / で 5 つまでつないで 1 回で探す。動画の題名・番組名・企画名は字幕に無いので、search_assets (kinds: video) で探す。",
+  input: z.object({ q: z.string().min(1).max(100) }),
   async run({ user, seen }, i) {
-    const hits = await searchVideoCaptions(user.clearance, i.q);
+    const hits = await searchVideoCaptions(user.clearance, i.q.split("/").slice(0, 5));
     const shown = hits.slice(0, CAPTION_LIMIT);
     for (const h of shown) {
       seen.assets.set(h.assetId, { title: h.title || "(題名なし)", meta: assetMeta("video", h.at ? new Date(h.at) : null) });

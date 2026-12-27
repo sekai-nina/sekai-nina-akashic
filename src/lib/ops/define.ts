@@ -37,6 +37,16 @@ export interface Seen {
   progress: Map<string, { title: string }>;
   /** 動画から切り抜いた 1 本 (`VideoSceneFile` の ID) */
   scenes: Map<string, { title: string }>;
+  /** X のレポの収集と、その中のポスト */
+  collections: Map<string, { title: string }>;
+  reports: Map<string, { title: string }>;
+  /** X 言及監視の監視語 */
+  watches: Map<string, { title: string }>;
+  songs: Map<string, { title: string }>;
+  /** 口コミ */
+  testimonials: Map<string, { title: string }>;
+  /** 収集日を見る相手 (`DataSource.key`) */
+  sources: Map<string, { title: string }>;
   /** 登録済みの聖地 */
   places: Map<string, { title: string; meta: string }>;
   /** 地図の検索か、渡された URL で見つけた場所。**座標と住所はここからだけ取る** (AI には書かせない) */
@@ -255,7 +265,7 @@ export function defineOp(op: unknown): unknown {
 }
 
 /** 題名だけを覚えるもの。足すときは `Seen` とここに書けば、会話の記録にも残る */
-export const TITLED_KINDS = ["dossiers", "articles", "words", "clips", "announcements", "anniversaries", "scenes", "meetGreets", "lives", "progress"] as const;
+export const TITLED_KINDS = ["dossiers", "articles", "words", "clips", "announcements", "anniversaries", "scenes", "meetGreets", "lives", "progress", "collections", "reports", "watches", "songs", "testimonials", "sources"] as const;
 export type TitledKind = (typeof TITLED_KINDS)[number];
 
 export function emptySeen(): Seen {

@@ -108,6 +108,8 @@ export async function setExcludedUsernames(input: string, clearance: string, use
 export async function listRecentHits(clearance: string, limit = 100): Promise<HitView[]> {
   const rows = await withClearance(clearance, (tx) =>
     tx.xMentionHit.findMany({
+      // 監視語のほうが機密が上なら、その言及も出さない (監視語を読めず、一覧ごと失敗する)
+      where: { watch: { is: {} } },
       orderBy: [{ tweetedAt: "desc" }, { createdAt: "desc" }],
       take: limit,
       include: { watch: { select: { query: true } } },

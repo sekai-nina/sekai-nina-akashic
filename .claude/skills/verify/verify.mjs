@@ -86,6 +86,7 @@ async function up() {
       ANTHROPIC_API_KEY: "mihon",
       FITAN_PANE_ENABLED: "1",
       ARTICLES_GITHUB_TOKEN: "mihon",
+      X_BEARER_TOKEN: "mihon", // カードを見るため。押しても外への通信は止まる
       ARTICLES_GITHUB_REPO: "mihon/articles",
       VERIFY_FAKE: `http://127.0.0.1:${fake}`,
       NODE_OPTIONS: `--require ${JSON.stringify(join(HERE, "local-only.cjs"))}`,
