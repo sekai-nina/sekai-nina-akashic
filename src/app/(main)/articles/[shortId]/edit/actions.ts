@@ -276,14 +276,16 @@ export async function previewArticleAction(
       tx.articleSource.findMany({ where: { article: { shortId } }, select: { sourceNo: true, url: true } }),
     ),
   ]);
+  const sourceNos = [...sources.map((s) => s.sourceNo), ...reservedSourceNos.filter((n) => Number.isInteger(n))];
   const html = await renderArticleBody(normalized, {
     wikilinks: titleIndex,
     sourceUrls: sources.map((s) => s.url),
+    sourceNos,
     locations: toRenderLocations(places.map((p) => ({ ...p, certaintyNote: String(p.certaintyNote ?? "").slice(0, 300) }))),
   });
   const audit = auditFootnotes(
     normalized,
-    [...sources.map((s) => s.sourceNo), ...reservedSourceNos.filter((n) => Number.isInteger(n))],
+    sourceNos,
     new Set(titleIndex.keys()),
   );
   return { html, audit };
@@ -320,6 +322,7 @@ export async function getArticlePeekAction(targetShortId: string): Promise<Artic
   const html = await renderArticleBody(article.body, {
     wikilinks: titleIndex,
     sourceUrls: article.sources.map((s) => s.url),
+    sourceNos: article.sources.map((s) => s.sourceNo),
     locations: toRenderLocations(visits.map((v) => ({ ...v, placeId: v.id }))),
   });
   return {

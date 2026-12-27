@@ -12,14 +12,26 @@ import { replaceOutsideTags } from "./html-text";
  * 解決は「記事タイトル -> shortId」のマップで行う。見つからない記事
  * (未作成のリンク) はリンクにせず、それと分かる装いで表示する。
  * `internal-link` / `broken-link` は公開サイトと同じ class (見た目を揃える)。
+ *
+ * `[[4|題名]]` のように宛先が数字だけのものは、公開サイトと同じく出典 4 へのリンクにする
+ * (題名が数字だけの記事より優先)。出典の番号 (`sourceNos`) を渡さなければ、記事名として扱う。
  */
 const WIKILINK = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
 
 const escapeHtml = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-export function remarkWikilinks(resolve: (title: string) => string | undefined) {
+export function remarkWikilinks(
+  resolve: (title: string) => string | undefined,
+  sourceNos?: ReadonlySet<number>,
+) {
   const toHtml = (title: string, label: string) => {
+    if (sourceNos && /^\d+$/.test(title)) {
+      const no = parseInt(title, 10);
+      return sourceNos.has(no)
+        ? `<a class="source-ref-link" href="#src-${no}" data-source-no="${no}">${label}</a>`
+        : `<span class="wikilink wikilink-missing broken-link" title="この番号の出典がありません">${label}</span>`;
+    }
     const shortId = resolve(title);
     return shortId
       ? `<a class="wikilink internal-link" href="/articles/${escapeHtml(shortId)}">${label}</a>`

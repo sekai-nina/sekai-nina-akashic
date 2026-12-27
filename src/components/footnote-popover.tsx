@@ -19,7 +19,7 @@ interface Open {
 }
 
 /**
- * 本文の脚注 `[n]` を押すと、その場に小さな吹き出しを出す (公開サイトの脚注の吹き出しに合わせる)。
+ * 本文の脚注 `[n]` (と、番号で出典を指すリンク `[[4|題名]]`) を押すと、その場に小さな吹き出しを出す (公開サイトの脚注の吹き出しに合わせる)。
  * 時刻つきの脚注 (`^[n@27:39]`) で出典が YouTube なら「▶ 27:39 から見る」(`&t=` 付き) を出し、
  * 下までスクロールせずに動画のその場面へ飛べる。
  *
@@ -48,7 +48,7 @@ export function FootnotePopover({
         return;
       }
       const t = e.target as HTMLElement;
-      if (t.closest("[data-footnote-popover]") || t.closest("a.footnote-link")) return;
+      if (t.closest("[data-footnote-popover]") || t.closest("a[data-source-no]")) return;
       setOpen(null);
     };
     document.addEventListener("mousedown", close);
@@ -67,7 +67,7 @@ export function FootnotePopover({
       ref={wrap}
       className="relative"
       onClick={(e) => {
-        const link = (e.target as HTMLElement).closest<HTMLElement>("a.footnote-link[data-source-no]");
+        const link = (e.target as HTMLElement).closest<HTMLElement>("a[data-source-no]");
         if (!link || !wrap.current) return;
         e.preventDefault();
         const no = Number(link.dataset.sourceNo);

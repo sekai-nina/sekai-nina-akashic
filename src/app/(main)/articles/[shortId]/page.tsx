@@ -79,6 +79,7 @@ export default async function ArticleDetailPage({
   const bodyHtml = await renderArticleBody(article.body, {
     wikilinks: titleIndex,
     sourceUrls: article.sources.map((s) => s.url),
+    sourceNos: article.sources.map((s) => s.sourceNo),
     locations: toRenderLocations(visits.map((v) => ({ ...v, placeId: v.id }))),
   });
   const hasTweets = bodyHtml.includes('class="twitter-tweet"');

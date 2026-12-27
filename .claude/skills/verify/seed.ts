@@ -144,8 +144,16 @@ async function main() {
     "【ブログ】坂井新奈ブログ「見本の帽子」", "【SHOWROOM】見本の配信",
   ];
   await db.article.create({ data: { ...base, id: "a_kanren", shortId: "kanren", path: "item/kanren.md", title: "見本の記事 (関連メディア)", dirty: false, githubSha: blobSha("old"), publishedAt: day(18), body: `${base.body}\n## 関連メディア\n\n${media.map((m) => `- ${m}`).join("\n")}\n` } });
+  // site = 公開サイトに合わせた変換ひととおり (Google マップ・中央寄せ・番号で出典を指すリンク・表の直後の注記)
+  const siteBody = [
+    "## 番号で指す出典\n\n[[1|坂井新奈ブログ「見本の帽子」]]によると、赤い帽子を選んだ。出典の無い番号は[[9|見本の題名]]。",
+    "## 表の直後の注記\n\n| 日付 | 会場 | 備考 |\n| --- | --- | --- |\n| 2026/7/15 | 見本アリーナ | 赤い帽子 |\n共通披露曲：見本の曲 1 / 見本の曲 2 / 見本の曲 3 / とても長い題名の見本の曲 4 / 見本の曲 5",
+    '## 中央寄せ\n\n<div style="text-align: center;">\n一行目の見本。<br />\n二行目の見本の文。\n</div>',
+    '## 地図\n\n<iframe src="https://maps.google.com/maps?q=35.6586,139.7454&z=17&output=embed" width="600" height="450" style="border:0;" allowfullscreen="" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>\n\n地図の下の文。',
+  ].join("\n\n");
+  await db.article.create({ data: { ...base, id: "a_site", shortId: "site", path: "item/site.md", title: "見本の記事 (サイトの変換)", dirty: false, githubSha: blobSha("old"), publishedAt: day(18), body: `${siteBody}\n` } });
   await db.articleSource.createMany({
-    data: ["a_kanren", "a_kiji", "a_kokoa", "a_yuki", "a_mikakunin", "a_utsushi", "a_futsuu"].map((articleId) => ({ articleId, assetId: "mihonblog1", sourceNo: 1, status: "applied" as const, classification: "public" as const, label: "坂井新奈ブログ「見本の帽子」", url: `${BLOG}1`, date: day(16) })),
+    data: ["a_kanren", "a_site", "a_kiji", "a_kokoa", "a_yuki", "a_mikakunin", "a_utsushi", "a_futsuu"].map((articleId) => ({ articleId, assetId: "mihonblog1", sourceNo: 1, status: "applied" as const, classification: "public" as const, label: "坂井新奈ブログ「見本の帽子」", url: `${BLOG}1`, date: day(16) })),
   });
   await db.articleSource.create({ data: { articleId: "a_utsushi", assetId: "mihontalk1", status: "pending", classification: "internal", label: "見本のトーク" } });
   await db.articleTweet.createMany({ data: [
