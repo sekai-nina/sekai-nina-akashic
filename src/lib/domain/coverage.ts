@@ -599,8 +599,6 @@ function countSourceStats(id: string, sources: StatsSource[], clearance: string)
 }
 
 export interface SourceStatsView {
-  /** 描画ごとに変わる印。画面の更新が数え直しを待たないよう、前の値から出し直すのに使う */
-  renderedAt: number;
   /** すぐ出せる前の値 */
   previous: SourceStatsMap | null;
   /** 数え直した値。数え直しが要らなければ前の値のまま。失敗して、前の値も古すぎれば null */
@@ -634,7 +632,6 @@ export async function getSourceItemStats(
     const recount = countingStats.get(id);
     const tooOld = Date.now() - cached.countedAt > STATS_MAX_STALE_MS;
     return {
-      renderedAt: Date.now(),
       previous: cached.stats,
       latest: recount
         ? recount.then((r) => r.stats, () => (tooOld ? null : cached.stats))
@@ -642,7 +639,7 @@ export async function getSourceItemStats(
     };
   } catch (error) {
     console.error("coverage stats failed", error instanceof Error ? error.name : "unknown");
-    return { renderedAt: Date.now(), previous: null, latest: Promise.resolve(null) };
+    return { previous: null, latest: Promise.resolve(null) };
   }
 }
 

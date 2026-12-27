@@ -23,7 +23,7 @@ export default async function CoveragePage() {
         <Link href="/progress" className="text-sm text-sky-700 hover:underline">{L.progressLink}</Link>
       </div>
 
-      <CoverageClient sources={sources} stats={stats} canEdit={canEdit} />
+      <CoverageClient sources={sources} stats={stats} renderedAt={Date.now()} canEdit={canEdit} />
     </div>
   );
 }
