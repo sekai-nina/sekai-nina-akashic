@@ -57,7 +57,7 @@ export const editDossierOp = defineOp({
     assertDossierAsked(ctx, i.dossierId);
     // 「企画に入れて」「この写真の題名を変えて」の回に、企画の題名やメモを変えさせない
     const t = askedPart(ctx.said);
-    if ((i.title !== undefined && !/題名|タイトル|名前/.test(t)) || (i.memo !== undefined && !/メモ|概要/.test(t)) || (!/企画/.test(t) && /素材|写真|画像|動画|音声|トーク|ブログ|記事|クリップ/.test(t))) {
+    if ((i.title !== undefined && !/題名|タイトル|名前/.test(t)) || (i.memo !== undefined && !/メモ|概要|説明/.test(t)) || (!/企画/.test(t) && /素材|写真|画像|動画|音声|トーク|ブログ|記事|クリップ/.test(t))) {
       throw new OpError("企画の題名・メモを変えることは頼まれていません");
     }
     return i;
