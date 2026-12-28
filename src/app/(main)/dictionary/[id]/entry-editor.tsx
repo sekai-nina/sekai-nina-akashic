@@ -2,15 +2,18 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import type { DictionaryKind } from "@prisma/client";
+import { lookupWords, mergeSenses, placeOf, senseMark, SUPPLEMENT, type Sense } from "@/lib/dictionary/senses";
 import { DICTIONARY_SOURCE_LABELS, type DictionarySource } from "@/lib/dictionary/text";
 import type { ChosenExample, EntryStats } from "@/lib/domain/dictionary";
 import { formatTime } from "@/lib/video/watch";
 import { DICTIONARY_KIND_LABELS, formatDate } from "@/lib/utils";
-import { deleteEntryAction, recountEntryAction, removeExampleAction, saveEntryAction, toggleExampleAction } from "../actions";
+import { deleteEntryAction, placeExampleAction, recountEntryAction, removeExampleAction, saveEntryAction, toggleExampleAction } from "../actions";
 import { ManualExampleForm } from "./manual-example-form";
 import { MonthlyBars } from "../monthly-bars";
+import { SenseFields } from "./sense-fields";
+import { SitePreview } from "./site-preview";
 import { VideoCaptionSearch } from "./video-caption-search";
 
 interface EntryProps {
@@ -24,6 +27,13 @@ interface EntryProps {
   published: boolean;
   relatedIds: string[];
   articleIds: string[];
+  readingUnconfirmed: boolean;
+  partOfSpeech: string | null;
+  /** ②以降の語釈。①は meaning */
+  moreSenses: Sense[];
+  supplement: string;
+  aliases: string[];
+  symbolName: string | null;
   firstAt: string | null;
   statsAt: string | null;
   examples: ChosenExample[];
@@ -32,6 +42,8 @@ interface EntryProps {
 }
 
 const OCC_PAGE = 30;
+const PARTS_OF_SPEECH = ["名詞", "代名詞", "動詞", "形容詞", "形容動詞", "副詞", "感動詞", "助詞", "接尾語", "連語", "記号", "品詞未詳"];
+const toLines = (s: string) => s.split("\n").map((p) => p.trim()).filter(Boolean);
 const keyOf = (o: { assetId: string | null; text: string }) => `${o.assetId ?? ""}\n${o.text}`;
 
 const formOf = (entry: EntryProps) => ({
@@ -43,6 +55,12 @@ const formOf = (entry: EntryProps) => ({
   published: entry.published,
   relatedIds: entry.relatedIds,
   articleIds: entry.articleIds,
+  readingUnconfirmed: entry.readingUnconfirmed,
+  partOfSpeech: entry.partOfSpeech ?? "",
+  moreSenses: entry.moreSenses,
+  supplement: entry.supplement,
+  aliases: entry.aliases.join("\n"),
+  symbolName: entry.symbolName ?? "",
 });
 type Form = ReturnType<typeof formOf>;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -68,7 +86,10 @@ export function EntryEditor({
   const [base, setBase] = useState(saved);
   if (!same(base, saved)) {
     setBase(saved);
-    setForm((f) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, same(v, base[k as keyof Form]) ? saved[k as keyof Form] : v])) as Form);
+    setForm((f) => ({
+      ...(Object.fromEntries(Object.entries(f).map(([k, v]) => [k, same(v, base[k as keyof Form]) ? saved[k as keyof Form] : v])) as Form),
+      moreSenses: mergeSenses(base.moreSenses, saved.moreSenses, f.moreSenses),
+    }));
   }
   const [msg, setMsg] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -77,7 +98,20 @@ export function EntryEditor({
   const [srcFilter, setSrcFilter] = useState<"all" | DictionarySource>("all");
   const [relatedQuery, setRelatedQuery] = useState("");
   const chosen = useMemo(() => new Set(entry.examples.map(keyOf)), [entry.examples]);
-  const [pane, setPane] = useState<"text" | "video">("text");
+  const [pane, setPane] = useState<"text" | "video" | "site">("text");
+  const paneRef = useRef<HTMLElement>(null);
+
+  // 使用例を付ける先。語釈を足していない項目では①しか無く、選ぶ欄は出さない
+  const places: { id: string | null; name: string }[] = [
+    { id: null, name: senseMark(1) },
+    ...entry.moreSenses.map((s, i) => ({ id: s.id, name: senseMark(i + 2) })),
+    ...(entry.supplement ? [{ id: SUPPLEMENT, name: "補説" }] : []),
+  ];
+  const split = places.length > 1;
+  const [picked, setPicked] = useState<string | null>(null);
+  const target = placeOf(picked, entry);
+  const examples = split ? places.flatMap((p) => entry.examples.filter((x) => placeOf(x.senseId, entry) === p.id)) : entry.examples;
+  const words = lookupWords({ headword: form.headword.trim(), patterns: toLines(form.patterns), aliases: toLines(form.aliases) });
 
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }));
   const toggleIn = (k: "relatedIds" | "articleIds", id: string) =>
@@ -91,10 +125,21 @@ export function EntryEditor({
 
   const save = () => {
     // 保存すると落ちる空白・空行を先に落とす (欄と保存した値がずれたままだと、書きかけに見える)
-    const clean = { ...form, headword: form.headword.trim(), reading: form.reading.trim(), meaning: form.meaning.trim(), patterns: form.patterns.split("\n").map((p) => p.trim()).filter(Boolean).join("\n") };
+    const clean = {
+      ...form,
+      headword: form.headword.trim(),
+      reading: form.reading.trim(),
+      meaning: form.meaning.trim(),
+      patterns: toLines(form.patterns).join("\n"),
+      partOfSpeech: form.partOfSpeech.trim(),
+      moreSenses: form.moreSenses.map((s) => ({ ...s, text: s.text.trim() })).filter((s) => s.text),
+      supplement: form.supplement.trim(),
+      aliases: [...new Set(toLines(form.aliases))].filter((a) => a !== form.headword.trim()).join("\n"),
+      symbolName: form.symbolName.trim(),
+    };
     setForm(clean);
     run(
-      () => saveEntryAction(entry.id, { ...clean, patterns: clean.patterns.split("\n") }),
+      () => saveEntryAction(entry.id, { ...clean, patterns: clean.patterns.split("\n"), aliases: toLines(clean.aliases), partOfSpeech: clean.partOfSpeech || null, symbolName: clean.symbolName || null }),
       "保存しました。数える書き方を変えたときは数秒後に数え直します (開き直すと出ます)。サイトにはサイトの次のビルドで出ます",
     );
   };
@@ -118,9 +163,13 @@ export function EntryEditor({
           <Field label="見出し語">
             <input className={inputCls} value={form.headword} onChange={(e) => set("headword", e.target.value)} disabled={!canEdit} />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="読み (ひらがな。サイトの五十音の並びに使う)">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <Field label="読み (ひらがな)">
               <input className={inputCls} value={form.reading} onChange={(e) => set("reading", e.target.value)} disabled={!canEdit} />
+              <label className="mt-1 flex items-center gap-1.5 py-1 text-xs text-slate-600">
+                <input type="checkbox" checked={form.readingUnconfirmed} onChange={(e) => set("readingUnconfirmed", e.target.checked)} disabled={!canEdit} />
+                読みは未確認
+              </label>
             </Field>
             <Field label="種類">
               <select className={inputCls} value={form.kind} onChange={(e) => set("kind", e.target.value as DictionaryKind)} disabled={!canEdit}>
@@ -131,11 +180,42 @@ export function EntryEditor({
                 ))}
               </select>
             </Field>
+            <Field label="品詞 (任意)">
+              <input className={inputCls} aria-label="品詞" list="parts-of-speech" placeholder="例: 感動詞" maxLength={40} value={form.partOfSpeech} onChange={(e) => set("partOfSpeech", e.target.value)} disabled={!canEdit} />
+              <datalist id="parts-of-speech">
+                {PARTS_OF_SPEECH.map((p) => (
+                  <option key={p} value={p} />
+                ))}
+              </datalist>
+            </Field>
           </div>
-          <Field label="意味 (サイトに出す説明)">
-            <textarea className={`${inputCls} min-h-32`} value={form.meaning} onChange={(e) => set("meaning", e.target.value)} disabled={!canEdit} />
-          </Field>
-          <Field label="数える書き方 (1 行に 1 つ。正規表現。表記ゆれは行を足す)">
+          <SenseFields
+            meaning={form.meaning}
+            more={form.moreSenses}
+            savedIds={entry.moreSenses.map((s) => s.id)}
+            onMeaning={(v) => set("meaning", v)}
+            onMore={(v) => set("moreSenses", v)}
+            disabled={!canEdit}
+          />
+
+          <details className="rounded-md border border-slate-200 px-3 py-2" open={!!entry.supplement || entry.aliases.length > 0 || !!entry.symbolName}>
+            <summary className="cursor-pointer text-xs text-slate-600">補説・検索だけに使う言葉・記号の読み上げ用の名前 (要るときだけ)</summary>
+            <div className="mt-3 space-y-3">
+              <Field label="補説 (語源など、意味とは別に添える説明)">
+                <textarea aria-label="補説" className={`${inputCls} min-h-16`} value={form.supplement} onChange={(e) => set("supplement", e.target.value)} disabled={!canEdit} />
+                {entry.supplement && !form.supplement.trim() && <p className="text-xs text-slate-500">空で保存すると、補説に付けた使用例は①に移ります</p>}
+              </Field>
+              <Field label="検索だけに使う言葉 (1 行に 1 つ。回数には数えない)">
+                <textarea aria-label="検索だけに使う言葉" className={`${inputCls} min-h-16`} value={form.aliases} onChange={(e) => set("aliases", e.target.value)} disabled={!canEdit} />
+                <p className="mt-1 break-all text-xs text-slate-500">見出し語のほかに、サイトで引ける言葉: {words.length ? words.join("、") : "なし"}</p>
+              </Field>
+              <Field label="記号・顔文字の読み上げ用の名前 (画面には出ません)">
+                <input aria-label="読み上げ用の名前" className={inputCls} placeholder="例: 笑った顔の顔文字" maxLength={60} value={form.symbolName} onChange={(e) => set("symbolName", e.target.value)} disabled={!canEdit} />
+              </Field>
+            </div>
+          </details>
+
+          <Field label="数える書き方 (1 行に 1 つ。正規表現。表記ゆれは行を足す。ふつうの文字ならサイトの検索でも引ける)">
             <textarea className={`${inputCls} min-h-16 font-mono text-xs`} value={form.patterns} onChange={(e) => set("patterns", e.target.value)} disabled={!canEdit} />
           </Field>
 
@@ -174,11 +254,29 @@ export function EntryEditor({
               <p className="text-xs text-slate-400">まだありません。右の「例に選ぶ」「使用例に足す」か、下の「使用例を手で足す」で足します</p>
             ) : (
               <ul className="divide-y divide-slate-100">
-                {entry.examples.map((x) => (
-                  <li key={x.id} className="flex items-start gap-2 py-1.5">
+                {examples.map((x) => (
+                  <li key={x.id} className="flex flex-wrap items-start gap-2 py-1.5 sm:flex-nowrap">
+                    {split && (
+                      <select
+                        aria-label="付ける語釈"
+                        className="shrink-0 rounded border border-slate-300 bg-white px-1 py-0.5 text-xs"
+                        value={placeOf(x.senseId, entry) ?? ""}
+                        disabled={!canEdit || pending}
+                        onChange={(e) => {
+                          const to = e.target.value || null;
+                          run(() => placeExampleAction(entry.id, x.id, to), `使用例を${places.find((p) => p.id === to)?.name}に付けました`);
+                        }}
+                      >
+                        {places.map((p) => (
+                          <option key={p.id ?? ""} value={p.id ?? ""}>
+                            {p.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     <ExampleBadge x={x} />
                     <span className="shrink-0 text-xs text-slate-500">{x.at ? formatDate(x.at) : ""}</span>
-                    <span className="min-w-0 flex-1 break-all text-slate-800">
+                    <span className="order-last w-full min-w-0 break-all text-slate-800 sm:order-none sm:w-auto sm:flex-1">
                       {x.manual && x.title && <span className="mr-1 text-xs text-slate-500">{x.title}:</span>}
                       {x.text}
                     </span>
@@ -187,7 +285,7 @@ export function EntryEditor({
                         type="button"
                         disabled={pending}
                         onClick={() => run(() => removeExampleAction(entry.id, x.id), "例から外しました")}
-                        className="shrink-0 rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                        className="ml-auto shrink-0 rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50"
                       >
                         外す
                       </button>
@@ -198,12 +296,22 @@ export function EntryEditor({
             )}
           </div>
 
-          {canEdit && <ManualExampleForm entryId={entry.id} />}
+          {canEdit && <ManualExampleForm entryId={entry.id} senseId={target} placeName={split ? places.find((p) => p.id === target)!.name : null} />}
 
           {canEdit && (
             <div className="flex flex-wrap gap-2 pt-2">
               <button type="button" onClick={save} disabled={pending} className="rounded-lg bg-teal-600 px-4 py-2 font-medium text-white hover:bg-teal-700 disabled:opacity-50">
                 保存
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPane("site");
+                  paneRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-slate-700 hover:bg-slate-50"
+              >
+                見え方を確かめる
               </button>
               <button
                 type="button"
@@ -246,12 +354,13 @@ export function EntryEditor({
         </section>
 
         {/* 右: 数え (本人の文) と、動画の字幕から探す */}
-        <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 text-sm">
-          <div className="flex gap-1 text-xs">
+        <section ref={paneRef} className="min-w-0 scroll-mt-4 space-y-4 rounded-lg border border-slate-200 bg-white p-4 text-sm">
+          <div className="flex flex-wrap gap-1 text-xs">
             {(
               [
                 ["text", "本人の文 (ブログ・トーク)"],
                 ["video", "動画の字幕から探す"],
+                ["site", "サイトでの見え方"],
               ] as const
             ).map(([k, label]) => (
               <button
@@ -264,8 +373,20 @@ export function EntryEditor({
               </button>
             ))}
           </div>
-          {pane === "video" ? (
-            <VideoCaptionSearch entryId={entry.id} headword={entry.headword} chosen={chosen} canEdit={canEdit} />
+          {split && canEdit && pane !== "site" && (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600" role="group" aria-label="例を付ける先">
+              例を付ける先:
+              {places.map((p) => (
+                <Chip key={p.id ?? ""} on={p.id === target} onClick={() => setPicked(p.id)}>
+                  {p.name}
+                </Chip>
+              ))}
+            </div>
+          )}
+          {pane === "site" ? (
+            <SitePreview form={form} examples={entry.examples} total={stats.total} />
+          ) : pane === "video" ? (
+            <VideoCaptionSearch entryId={entry.id} headword={entry.headword} chosen={chosen} senseId={target} canEdit={canEdit} />
           ) : (
           <>
           <dl className="grid grid-cols-3 gap-3">
@@ -328,7 +449,7 @@ export function EntryEditor({
                         <button
                           type="button"
                           disabled={pending}
-                          onClick={() => run(() => toggleExampleAction(entry.id, { assetId: o.assetId, text: o.text, at: o.at }, !on), on ? "例から外しました" : "例に選びました")}
+                          onClick={() => run(() => toggleExampleAction(entry.id, { assetId: o.assetId, text: o.text, at: o.at, senseId: target }, !on), on ? "例から外しました" : "例に選びました")}
                           className={`ml-auto rounded px-2 py-0.5 ${on ? "bg-teal-600 text-white" : "border border-slate-300 bg-white text-slate-600"}`}
                         >
                           {on ? "例に選んだ" : "例に選ぶ"}

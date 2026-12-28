@@ -15,12 +15,15 @@ export function VideoCaptionSearch({
   entryId,
   headword,
   chosen,
+  senseId,
   canEdit,
 }: {
   entryId: string;
   headword: string;
   /** 選んだ使用例の `assetId\ntext` */
   chosen: Set<string>;
+  /** 足すときに付ける先 (null = ①) */
+  senseId: string | null;
   canEdit: boolean;
 }) {
   const [query, setQuery] = useState(headword);
@@ -40,7 +43,7 @@ export function VideoCaptionSearch({
 
   const toggle = (h: VideoCaptionHit, on: boolean) =>
     startTransition(async () => {
-      const res = await toggleExampleAction(entryId, { assetId: h.assetId, text: h.text, at: h.at, sec: h.sec }, on);
+      const res = await toggleExampleAction(entryId, { assetId: h.assetId, text: h.text, at: h.at, sec: h.sec, senseId }, on);
       setMsg(res.ok ? (on ? "使用例に足しました" : "使用例から外しました") : `エラー: ${res.error}`);
     });
 

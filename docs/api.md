@@ -2940,6 +2940,15 @@ for item in results["items"]:
         { "kind": "video", "at": "2026-11-03T…", "title": "…", "url": "https://www.youtube.com/watch?v=XXXXXXXXXXX&t=754s", "text": "…どめまして〜 坂井新奈です", "sec": 754, "manual": false },
         { "kind": "other", "at": "2026-01-10T…", "title": "ラジオ「…」", "url": null, "text": "…", "sec": null, "manual": true }
       ],
+      "partOfSpeech": "感動詞",
+      "senses": [
+        { "text": "…", "examples": [{ "kind": "blog", "…": "examples の 1 件と同じ形" }] },
+        { "text": "…", "examples": [] }
+      ],
+      "supplement": { "text": "…", "examples": [] },
+      "readingUnconfirmed": false,
+      "aliases": ["にどめまして", "さんどめまして"],
+      "symbolName": null,
       "related": ["Xy7…"],
       "articles": [{ "shortId": "…", "title": "…" }]
     }
@@ -2955,7 +2964,13 @@ for item in results["items"]:
 | `frequency` | よく使う度 1〜5（`total` が 100 以上で 5、30 以上 4、15 以上 3、7 以上 2）。`total` が 0（本人のブログ・トークに見つからず、使用例を手で足した項目）なら `0`。サイトは回数・月ごとのグラフを出さず「記録なし」と出す |
 | `stats.monthly` | JST の月 → 回数。使っていない月は入らない |
 | `first` | はじめて使ったところ。`source: "talk"` のときは `at` だけで、`title` / `url` / `text` は `null`。手で足した使用例の日付が数えた最初より前なら、その使用例を `source: "video"`（`url` は時刻つき・`sec` は秒）か `source: "other"`（`title` は出典の名前・`url` は無いことがある）で返し、`stats.firstAt` もその日付になる |
-| `examples` | 人が選んだ使用例（選んだ順）。`kind: "blog"` は公式ブログの文（前後 30 字ほど・`sec: null`）。`kind: "video"` は YouTube の字幕から人が確かめて足したもので、`url` はその時刻から始まる YouTube の URL（`&t=<秒>s`）、`sec` は秒（サイトは「▶ 12:34」と出す）、`text` は前後の字幕を少し付けた行。`kind: "other"` は手で足したその他の出典（ラジオ・雑誌など。`title` が出典の名前、`url` は無いことがある、`sec: null`）。`manual: true` は手で足した使用例で、回数（`stats`）には入っていない（手で足した動画も `kind: "video"`。YouTube でなければ `url` に時刻は付かない）。トークの使用例は返さない |
+| `examples` | 人が選んだ使用例（選んだ順）。`kind: "blog"` は公式ブログの文（前後 30 字ほど・`sec: null`）。`kind: "video"` は YouTube の字幕から人が確かめて足したもので、`url` はその時刻から始まる YouTube の URL（`&t=<秒>s`）、`sec` は秒（サイトは「▶ 12:34」と出す）、`text` は前後の字幕を少し付けた行。`kind: "other"` は手で足したその他の出典（ラジオ・雑誌など。`title` が出典の名前、`url` は無いことがある、`sec: null`）。`manual: true` は手で足した使用例で、回数（`stats`）には入っていない（手で足した動画も `kind: "video"`。YouTube でなければ `url` に時刻は付かない）。トークの使用例は返さない。**どの語釈・補説に付けたものも全部入る**ので、`senses` があるときは `senses` と `supplement` の使用例だけを出せばよい（両方出すと重なる） |
+| `partOfSpeech` | 品詞。人が書いた文字列（「感動詞」「品詞未詳」など）。書いていなければ `null` |
+| `senses` | 語釈（①②…の順）。`text` と、その語釈に付けた使用例 `examples`（形は上の `examples` と同じ）。**1 つめの `text` は `meaning` と同じ文。** 意味がまだ空なら `[]` で、そのときは `examples` をそのまま並べる |
+| `supplement` | 補説。`text` と、補説に付けた使用例。無ければ `null` |
+| `readingUnconfirmed` | 読みが未確認なら `true` |
+| `aliases` | 見出し語のほかに引ける言葉。「数える書き方」のうちふつうの文字のもの（正規表現の記号を使うものは入らない）と、検索だけに使う言葉。見出し語そのものは入らない |
+| `symbolName` | 記号・顔文字を読み上げるときの名前。無ければ `null` |
 | `related` | 関連する項目の `shortId`（「サイトに出す」の項目だけ） |
 | `articles` | この語が出てくる記事（人が選んだもの。下書きは除く） |
 ## Sekai Nina Archive (Archive)

@@ -5,9 +5,10 @@ import { addManualExampleAction } from "../actions";
 
 /**
  * 使用例を手で足す (Akashic の文に無いもの)。動画は URL と時刻、その他は出典の名前・日付・URL (任意)・ひとこと。
+ * `senseId` は付ける語釈・補説 (null = ①)。`placeName` は、分ける先があるときだけ渡す。
  * 手で足した使用例は回数には入らない。日付が数えた最初より前なら「はじめて」になる
  */
-export function ManualExampleForm({ entryId }: { entryId: string }) {
+export function ManualExampleForm({ entryId, senseId, placeName }: { entryId: string; senseId: string | null; placeName: string | null }) {
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<"video" | "other">("video");
   const [form, setForm] = useState({ url: "", time: "", date: "", source: "", text: "" });
@@ -24,6 +25,7 @@ export function ManualExampleForm({ entryId }: { entryId: string }) {
         date: form.date || null,
         source: form.source,
         text: form.text,
+        senseId,
       });
       if (res.ok) {
         setForm({ url: "", time: "", date: "", source: "", text: "" });
@@ -108,7 +110,7 @@ export function ManualExampleForm({ entryId }: { entryId: string }) {
       )}
       <div className="flex items-center gap-2">
         <button type="button" onClick={submit} disabled={pending} className="rounded-lg bg-teal-600 px-3 py-1.5 text-sm text-white hover:bg-teal-700 disabled:opacity-50">
-          足す
+          {placeName ? `${placeName}に足す` : "足す"}
         </button>
         {msg && <span className={`text-xs ${msg.ok ? "text-teal-700" : "text-rose-700"}`}>{msg.text}</span>}
       </div>

@@ -10,6 +10,7 @@ import {
   addTerm,
   adoptCandidate,
   deleteEntry,
+  placeExample,
   previewTerm,
   removeExample,
   saveEntry,
@@ -65,7 +66,17 @@ const EntrySchema = z.object({
   published: z.boolean(),
   relatedIds: z.array(z.string().max(50)).max(50),
   articleIds: z.array(z.string().max(50)).max(50),
+  readingUnconfirmed: z.boolean(),
+  partOfSpeech: z.string().max(40).nullable(),
+  /** ②以降。id は画面が付ける */
+  moreSenses: z.array(z.object({ id: z.string().regex(/^[\w-]{1,40}$/), text: z.string().max(5000) })).max(19),
+  supplement: z.string().max(5000),
+  aliases: z.array(z.string().max(100)).max(50),
+  symbolName: z.string().max(60).nullable(),
 });
+
+/** 使用例を付ける先 (null = ①) */
+const Place = z.string().max(40).nullable();
 
 export async function saveEntryAction(id: string, input: unknown) {
   const user = await requireMember();
@@ -87,6 +98,7 @@ const OccSchema = z.object({
   at: z.string().max(40).nullable(),
   /** 動画の使用例の秒 (字幕から足すとき) */
   sec: z.number().int().min(0).max(86_400).nullable().optional(),
+  senseId: Place.optional(),
 });
 
 /** 動画の字幕から語を探す (使用例に足す候補。回数には入れない) */
@@ -124,6 +136,7 @@ const ManualSchema = z.object({
     .nullable(),
   source: z.string().max(200),
   text: z.string().max(1000),
+  senseId: Place.optional(),
 });
 
 /** 使用例を手で足す (動画の URL と時刻・その他の出典)。回数には入らない */
@@ -139,6 +152,20 @@ export async function addManualExampleAction(entryId: string, input: unknown) {
   }
   try {
     await addManualExample(user, entryId, { ...rest, sec });
+    revalidatePath(`/dictionary/${entryId}`);
+    return { ok: true as const };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** 選んだ使用例を、ほかの語釈・補説に付け替える */
+export async function placeExampleAction(entryId: string, exampleId: string, senseId: string | null) {
+  const user = await requireMember();
+  const place = Place.safeParse(senseId);
+  if (!place.success) return { ok: false as const, error: "付ける先が正しくありません" };
+  try {
+    await placeExample(user, entryId, exampleId, place.data);
     revalidatePath(`/dictionary/${entryId}`);
     return { ok: true as const };
   } catch (e) {

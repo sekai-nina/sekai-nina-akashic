@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import * as z from "zod";
 import type { DictionaryEntry, DictionaryKind, Prisma } from "@prisma/client";
 import { withSession, type TransactionClient } from "@/lib/db";
-import { addTerm, deleteEntry, DictionaryInputError, MAX_TERM_LENGTH, readStats, saveEntry, type EntryInput } from "@/lib/domain/dictionary";
+import { addTerm, checkEntryInput, deleteEntry, DictionaryInputError, MAX_TERM_LENGTH, readStats, saveEntry, type EntryInput } from "@/lib/domain/dictionary";
+import { readSenses, senseMark } from "@/lib/dictionary/senses";
 import { DICTIONARY_KIND_LABELS, toJstDateOnly } from "@/lib/utils";
 import { assertNoCopy } from "./copy";
 import { assertSeen, CardStale, defineOp, ID, NeedsConfirm, OpError, type CardDraft, type CardResult, type OpContext } from "./define";
@@ -22,12 +24,67 @@ const MEANING = z.string().trim().max(2_000);
 const READING = z.string().trim().max(200);
 const MEANING_NOTE = "meaning は頼んだ人が言ったことをもとに短く書く。頼まれていない説明は足さない。トーク (有料のメッセージ) の文を写さない。reading はひらがな。";
 
-const ENTRY_KEYS = ["headword", "reading", "kind", "meaning", "patterns", "published", "relatedIds", "articleIds"] as const satisfies readonly (keyof EntryInput)[];
+/**
+ * 辞典らしく組むための欄 (13)。書いていない項目はどれも空。
+ * 受けるのは辞典の話のときだけ渡す `dictionary.shape`。いつも渡す add / edit に足すと、道具の定義が重くなる
+ */
+export const EXTRA = {
+  partOfSpeech: z.string().trim().max(40).optional().describe("品詞 (感動詞・名詞・連語など。分からなければ「品詞未詳」)。空文字で消す"),
+  senses: z
+    .array(z.object({ no: z.number().int().min(2).max(20), text: MEANING }))
+    .max(19)
+    .optional()
+    .describe("②以降の語釈。①は meaning。no は語釈の番号で、今ある番号なら直し、今の最後の次の番号なら足し、text が空文字なら消す"),
+  supplement: MEANING.optional().describe("補説 (語源など)。空文字で消す"),
+  readingUnconfirmed: z.boolean().optional().describe("読みが未確認の印"),
+  symbolName: z.string().trim().max(60).optional().describe("記号・顔文字を読み上げるときの名前。空文字で消す"),
+  searchWords: z.array(z.string().trim().min(1).max(40)).max(50).optional().describe("検索だけに使う言葉 (回数には数えない) の全部。今のものと入れ替わる"),
+};
+type Extra = z.output<z.ZodObject<typeof EXTRA>>;
+type Given = Extra & Partial<Pick<EntryInput, "reading" | "kind" | "meaning">>;
+
+const ENTRY_KEYS = [
+  "headword", "reading", "kind", "meaning", "patterns", "published", "relatedIds", "articleIds",
+  "readingUnconfirmed", "partOfSpeech", "moreSenses", "supplement", "aliases", "symbolName",
+] as const satisfies readonly (keyof EntryInput)[];
+/** 欄が増える前に残した記録 (元に戻す・確認カード) には無い欄。そのときは、どの項目でもこの値だった */
+const BEFORE_EXTRA = { readingUnconfirmed: false, partOfSpeech: null, moreSenses: [], supplement: "", aliases: [], symbolName: null } satisfies Partial<EntryInput>;
 /** 人が直せる欄だけ (回数は毎日数え直すので、変わっても「中身が変わった」とはみなさない) */
 export function fieldsOf(e: DictionaryEntry): EntryInput {
-  return Object.fromEntries(ENTRY_KEYS.map((k) => [k, e[k]])) as unknown as EntryInput;
+  return { ...(Object.fromEntries(ENTRY_KEYS.map((k) => [k, e[k]])) as unknown as EntryInput), moreSenses: readSenses(e.moreSenses) };
 }
-export const sameFields = (a: EntryInput, b: EntryInput) => ENTRY_KEYS.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
+export const sameFields = (a: EntryInput, b: EntryInput) => {
+  const [x, y] = [{ ...BEFORE_EXTRA, ...a }, { ...BEFORE_EXTRA, ...b }];
+  return ENTRY_KEYS.every((k) => JSON.stringify(x[k]) === JSON.stringify(y[k]));
+};
+
+/** 頼まれた欄だけを今の値に重ねる */
+export function applyGiven(now: EntryInput, given: Given): EntryInput {
+  const { senses, searchWords, ...rest } = given;
+  const next: EntryInput = { ...now, ...rest, partOfSpeech: rest.partOfSpeech ?? now.partOfSpeech, symbolName: rest.symbolName ?? now.symbolName, aliases: searchWords ?? now.aliases };
+  if (senses) {
+    const list = [...now.moreSenses];
+    for (const { no, text } of [...senses].sort((a, b) => a.no - b.no)) {
+      const i = no - 2;
+      if (i > list.length) throw new OpError(`語釈は今 ${now.moreSenses.length + 1} つです。足すなら、次の番号 ${list.length + 2} から順に入れてください`);
+      list[i] = { id: list[i]?.id ?? randomUUID().slice(0, 8), text };
+    }
+    next.moreSenses = list;
+  }
+  try {
+    return checkEntryInput("", next);
+  } catch (e) {
+    // カードを作る所からも呼ぶので、ここで AI に直させる失敗にする
+    if (e instanceof DictionaryInputError) throw new OpError(e.message);
+    throw e;
+  }
+}
+
+/** トーク・ネットのページの写しを見る文 (サイトに出る、AI が書いた文の全部) */
+export const written = (i: Extra) => [...(i.senses ?? []).map((s) => s.text), i.supplement, i.partOfSpeech, i.symbolName, ...(i.searchWords ?? [])].filter(Boolean).join("\n") || undefined;
+
+/** ② から先もあれば番号を付ける */
+export const senseLines = (e: Pick<EntryInput, "meaning" | "moreSenses">) => (e.moreSenses.length ? [e.meaning, ...e.moreSenses.map((s) => s.text)].map((t, n) => `${senseMark(n + 1)} ${t}`) : [e.meaning].filter(Boolean));
 
 /** 辞典の入力の誤りは、AI に渡して直させてよい失敗 */
 export async function guarded<T>(run: () => Promise<T>): Promise<T> {
@@ -75,12 +132,26 @@ export const searchWords = defineOp({
     for (const e of entries) seen.words.set(e.id, { title: e.headword });
     return {
       entries: entries.map((e) => ({
-        id: e.id, word: e.headword, reading: e.reading, kind: DICTIONARY_KIND_LABELS[e.kind], meaning: e.meaning.slice(0, 300), onSite: e.published, used: countLine(e),
+        id: e.id, word: e.headword, reading: e.reading, kind: DICTIONARY_KIND_LABELS[e.kind], meaning: e.meaning.slice(0, 300), ...extraOf(e, 300), onSite: e.published, used: countLine(e),
       })),
       candidates,
     };
   },
 });
+
+/** AI に見せる、書いてある欄だけ。`max` で切った文には「…（続きあり）」を付ける (切れた文をもとに書き直すと、後ろが消える) */
+export function extraOf(e: DictionaryEntry | (EntryInput & { moreSenses: unknown }), max = Infinity) {
+  const cut = (t: string) => (t.length > max ? `${t.slice(0, max)}…（続きあり。直す前に read_dictionary_word で全部を読む）` : t);
+  const senses = readSenses(e.moreSenses);
+  return {
+    ...(senses.length ? { senses: senses.map((s, n) => ({ no: n + 2, text: cut(s.text) })) } : {}),
+    ...(e.partOfSpeech ? { partOfSpeech: e.partOfSpeech } : {}),
+    ...(e.supplement ? { supplement: cut(e.supplement) } : {}),
+    ...(e.readingUnconfirmed ? { readingUnconfirmed: true } : {}),
+    ...(e.symbolName ? { symbolName: e.symbolName } : {}),
+    ...(e.aliases.length ? { searchWords: e.aliases } : {}),
+  };
+}
 
 const Snapshot = z.object({ entryId: z.string(), exampleIds: z.array(z.string()), fields: z.custom<EntryInput>() });
 
@@ -104,8 +175,7 @@ export const addWordOp = defineOp({
     const id = await guarded(() =>
       addTerm(ctx.user, i.word, async (tx, created, candidate) => {
         const { word: _, ...given } = i;
-        if (given.reading && !/^[\p{sc=Hiragana}ー・\s]+$/u.test(given.reading)) throw new DictionaryInputError("読みはひらがなで書いてください");
-        const entry = Object.keys(given).length ? await tx.dictionaryEntry.update({ where: { id: created.id }, data: given }) : created;
+        const entry = Object.keys(given).length ? await tx.dictionaryEntry.update({ where: { id: created.id }, data: applyGiven(fieldsOf(created), given) }) : created;
         const examples = await tx.dictionaryExample.findMany({ where: { entryId: entry.id }, select: { id: true } });
         detail = countLine(entry);
         await ctx.record(tx, {
@@ -166,18 +236,29 @@ const EDIT_INPUT = z
 type EditInput = z.infer<typeof EDIT_INPUT>;
 
 function edited(e: DictionaryEntry, { id: _, ...given }: EditInput): EntryInput {
-  const next = { ...fieldsOf(e), ...given };
+  const next = applyGiven(fieldsOf(e), given);
   if (sameFields(next, fieldsOf(e))) throw new OpError(`「${e.headword}」は、もうその内容です`);
   return next;
 }
 
 /** 直す前と後。変わる欄だけ */
-function changeRows(before: EntryInput, after: EntryInput) {
-  const show = (v: string) => v || "（空）";
+export function changeRows(before: EntryInput, after: EntryInput) {
+  const show = (v: string | null) => v || "（空）";
+  const showAll = (v: string[]) => (v.length ? v : ["（空）"]);
+  const [was, now] = [senseLines(before), senseLines(after)];
+  const line = (label: string, a: string, b: string) => (a !== b ? [{ label, lines: [`${show(a)} → ${show(b)}`] }] : []);
   return [
-    ...(before.reading !== after.reading ? [{ label: "読み", lines: [`${show(before.reading)} → ${show(after.reading)}`] }] : []),
-    ...(before.kind !== after.kind ? [{ label: "種類", lines: [`${DICTIONARY_KIND_LABELS[before.kind]} → ${DICTIONARY_KIND_LABELS[after.kind]}`] }] : []),
-    ...(before.meaning !== after.meaning ? [{ label: "今の意味", lines: [show(before.meaning)] }, { label: "直した意味", lines: [show(after.meaning)] }] : []),
+    ...line("読み", before.reading, after.reading),
+    ...line("読みの印", before.readingUnconfirmed ? "未確認" : "確認済み", after.readingUnconfirmed ? "未確認" : "確認済み"),
+    ...line("種類", DICTIONARY_KIND_LABELS[before.kind], DICTIONARY_KIND_LABELS[after.kind]),
+    ...line("品詞", before.partOfSpeech ?? "", after.partOfSpeech ?? ""),
+    ...(JSON.stringify(was) !== JSON.stringify(now) ? [{ label: "今の意味", lines: showAll(was) }, { label: "直した意味", lines: showAll(now) }] : []),
+    ...line("補説", before.supplement, after.supplement),
+    ...line("読み上げ用の名前", before.symbolName ?? "", after.symbolName ?? ""),
+    ...line("検索だけに使う言葉", before.aliases.join("、"), after.aliases.join("、")),
+    ...(before.moreSenses.some((s) => !after.moreSenses.some((x) => x.id === s.id)) || (before.supplement && !after.supplement)
+      ? [{ label: "使用例", lines: ["消した語釈・補説に付いていた使用例は、①に移ります"] }]
+      : []),
   ];
 }
 
@@ -229,7 +310,7 @@ export const editWordOp = defineOp({
   notWhileWriting: true,
   step: "辞典の項目を直しています",
   description:
-    "辞典の項目の意味・読み・種類を直す。入れた欄だけが変わる。サイトに出ている項目なら、直さずに確認カードが出る。id は search_dictionary で確かめたもの。" + MEANING_NOTE,
+    "辞典の項目の意味 (①の語釈)・読み・種類を直す。入れた欄だけが変わる。サイトに出ている項目なら、直さずに確認カードが出る。id は search_dictionary で確かめたもの。" + MEANING_NOTE,
   input: EDIT_INPUT,
   count: () => 1,
   async run(ctx, i) {
@@ -280,7 +361,16 @@ export const editWordOp = defineOp({
 });
 
 const changedNames = (a: DictionaryEntry, b: DictionaryEntry) =>
-  [a.meaning !== b.meaning && "意味", a.reading !== b.reading && "読み", a.kind !== b.kind && "種類"].filter(Boolean).join("・");
+  changeRows(fieldsOf(a), fieldsOf(b)).filter((r) => r.label !== "今の意味").map((r) => r.label.replace("直した", "")).join("・");
+
+/** サイトに出る欄のうち、書いてあるもの */
+const siteRows = (e: EntryInput) => [
+  ...(e.partOfSpeech ? [{ label: "品詞", lines: [e.partOfSpeech] }] : []),
+  ...(e.supplement ? [{ label: "補説", lines: [e.supplement] }] : []),
+  ...(e.readingUnconfirmed ? [{ label: "読み", lines: [`${e.reading || "（空）"}（未確認と出ます）`] }] : []),
+  ...(e.symbolName ? [{ label: "読み上げ用の名前", lines: [e.symbolName] }] : []),
+  ...(e.aliases.length ? [{ label: "検索だけに使う言葉", lines: [e.aliases.join("、")] }] : []),
+];
 
 export const publishWordOp = defineOp({
   name: "dictionary.publish",
@@ -304,7 +394,8 @@ export const publishWordOp = defineOp({
         { label: "今", lines: [i.publish ? "サイトに出ていない → 出る" : "サイトに出ている → 出ない"] },
         ...(i.publish
           ? [
-              e.meaning ? { label: "意味", lines: [e.meaning] } : { label: "意味", lines: ["まだ書かれていません。空のまま出ます"], warn: true },
+              e.meaning ? { label: "意味", lines: senseLines(fieldsOf(e)) } : { label: "意味", lines: ["まだ書かれていません。空のまま出ます"], warn: true },
+              ...siteRows(fieldsOf(e)),
               { label: "回数", lines: [countLine(e)] },
             ]
           : [{ label: "残るもの", lines: ["意味・使用例は Akashic に残ります"] }]),
@@ -346,7 +437,7 @@ export const deleteWordOp = defineOp({
       rows: [
         { label: "言葉", lines: [e.headword], strong: true },
         { label: "今", lines: [e.published ? "サイトに出ている → 消える" : "サイトには出ていない"], ...(e.published ? { warn: true } : {}) },
-        { label: "消えるもの", lines: [`意味: ${e.meaning || "（空）"}`, `選んだ使用例 ${examples} 件`] },
+        { label: "消えるもの", lines: [`意味: ${senseLines(fieldsOf(e)).join(" ") || "（空）"}`, ...siteRows(fieldsOf(e)).map((r) => `${r.label}: ${r.lines.join(" ")}`), `選んだ使用例 ${examples} 件`] },
         { label: "候補", lines: ["「外した」になり、次の候補には出ません"] },
       ],
       note: "消すと「元に戻す」はできません。",

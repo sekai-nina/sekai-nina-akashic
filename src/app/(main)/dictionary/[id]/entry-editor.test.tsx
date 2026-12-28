@@ -11,7 +11,7 @@ import { EntryEditor } from "./entry-editor";
 type Entry = Parameters<typeof EntryEditor>[0]["entry"];
 const ENTRY: Entry = {
   id: "w", shortId: "w1", headword: "まえの語", reading: "まえのご", kind: "phrase", meaning: "まえの意味", patterns: ["まえの語"], published: false,
-  relatedIds: [], articleIds: [], firstAt: null, statsAt: null, examples: [], first: null,
+  relatedIds: [], articleIds: [], readingUnconfirmed: false, partOfSpeech: null, moreSenses: [], supplement: "", aliases: [], symbolName: null, firstAt: null, statsAt: null, examples: [], first: null,
 };
 const STATS = { total: 0, monthly: {}, occurrences: [], articles: [], bySource: {} } as unknown as Parameters<typeof EntryEditor>[0]["stats"];
 
@@ -31,6 +31,8 @@ afterEach(async () => {
   host.remove();
 });
 
+Element.prototype.scrollIntoView = () => {};
+
 it("ふぃたんが変えた欄は新しい値になり、書きかけの欄は残る", async () => {
   await draw(ENTRY);
   await act(async () => {
@@ -40,4 +42,25 @@ it("ふぃたんが変えた欄は新しい値になり、書きかけの欄は�
   await draw({ ...ENTRY, headword: "あとの語", patterns: ["まえの語", "あとの語"] });
   expect(headword().value).toBe("あとの語");
   expect(meaning().value).toBe("書きかけ");
+});
+
+const button = (name: string) => [...host.querySelectorAll("button")].find((b) => b.textContent!.includes(name));
+const type = (el: HTMLTextAreaElement, v: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(el, v);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+it("ふだんは意味の欄 1 つだけ。「語釈を足す」で②が出て、見え方に番号が付く", async () => {
+  const example = { id: "x", assetId: "a", text: "見本の文", at: null, sec: null, kind: "blog" as const, manual: false, title: "見本", url: null, senseId: null };
+  await draw({ ...ENTRY, examples: [example, { ...example, id: "t", text: "トークの文", kind: "talk" }] });
+  expect(host.querySelector("[aria-label='意味']")).toBeTruthy();
+  expect(host.querySelector("select[aria-label='付ける語釈']")).toBeNull();
+  await act(async () => button("語釈を足す")!.click());
+  await type(host.querySelector("[aria-label='②の語釈']")!, "ふたつめ");
+  await act(async () => button("見え方を確かめる")!.click());
+  const site = host.querySelector("[aria-label='サイトでの見え方']")!.textContent!;
+  expect(site).toContain("①まえの意味「見本の文」");
+  expect(site).toContain("②ふたつめ");
+  expect(site).not.toContain("トークの文");
 });

@@ -19,6 +19,7 @@ import { Prisma } from "@prisma/client";
 import { prismaInternal } from "@/lib/db";
 import { ARCHIVE_VOLUMES, archiveRange, jstDay, type ArchiveRange } from "@/lib/archive/config";
 import { redactTalkItem, TALK_SOURCE_TYPE } from "@/lib/archive/talk";
+import { readSenses } from "@/lib/dictionary/senses";
 import { NINA_ENTITY_ID } from "@/lib/nina";
 
 const argv = process.argv.slice(2);
@@ -172,9 +173,9 @@ async function newWords(r: ArchiveRange): Promise<Section> {
   const rows = await prismaInternal.dictionaryEntry.findMany({
     where: { createdAt: { gte: r.start, lt: r.end } },
     orderBy: { createdAt: "asc" },
-    select: { headword: true, reading: true, meaning: true },
+    select: { headword: true, reading: true, meaning: true, moreSenses: true },
   });
-  return { title: `坂井新奈辞典に足した語 (${rows.length} 語)`, body: rows.map((w) => `- ${w.headword}${w.reading ? ` (${w.reading})` : ""}: ${squeeze(w.meaning) || "(意味は未記入)"}`).join("\n") };
+  return { title: `坂井新奈辞典に足した語 (${rows.length} 語)`, body: rows.map((w) => `- ${w.headword}${w.reading ? ` (${w.reading})` : ""}: ${[w.meaning, ...readSenses(w.moreSenses).map((s) => s.text)].map(squeeze).filter(Boolean).join(" / ") || "(意味は未記入)"}`).join("\n") };
 }
 
 async function main() {
