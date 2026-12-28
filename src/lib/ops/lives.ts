@@ -7,6 +7,7 @@ import { listSongParticipation } from "@/lib/domain/songs";
 import { MAX_LIVE_NAME, MAX_LIVE_NOTE, MAX_PERFORMANCE_LABEL, MAX_PERFORMANCE_NOTE, MAX_REPORT_TAG_LENGTH, MAX_REPORT_TAGS, MAX_SONG_TITLE, MAX_VENUE } from "@/lib/live/config";
 import { jsonStringArray } from "@/lib/meetgreet/config";
 import { MAX_SETLIST_ITEMS, SETLIST_SECTIONS } from "@/lib/live/setlist";
+import { isAutoReportSearch } from "@/lib/live/report-query";
 import { normalizeSongTitle } from "@/lib/songs/normalize";
 import { formatJpDate, isValidDateString, normalizeText } from "@/lib/utils";
 import { assertSeen, canonical, defineOp, ID, OpError, type CardDraft, type OpContext, type WriteContext } from "./define";
@@ -79,7 +80,7 @@ async function snapshot(tx: Tx, id: string) {
       performances: { orderBy: { id: "asc" }, select: { id: true, date: true, venue: true, label: true, note: true, sortOrder: true, setlistSourceLabel: true, setlistSourceUrl: true } },
       songs: { orderBy: [{ performanceId: "asc" }, { role: "asc" }, { sortOrder: "asc" }, { songId: "asc" }], select: { performanceId: true, songId: true, role: true, sortOrder: true } },
       setlistItems: { orderBy: [{ performanceId: "asc" }, { position: "asc" }], select: { performanceId: true, songId: true, position: true, section: true, participated: true, center: true } },
-      repoCollection: { select: { id: true, groups: true, groupOp: true, query: true, startDate: true, endDate: true } },
+      repoCollection: { select: { id: true, groups: true, groupOp: true, query: true, extra: true, startDate: true, endDate: true } },
     },
   });
   if (!l) throw new OpError("そのライブは見つかりません");
@@ -101,6 +102,9 @@ async function restore(tx: Tx, id: string, s: Snapshot) {
     await tx.repoCollection.updateMany({ where: { id: collectionId }, data: { ...rest, groups: groups as Prisma.InputJsonValue } });
   }
 }
+
+/** レポを集める条件が、人の手直しのままか (タグを直しても変わらない) */
+const handEditedSearch = (l: LiveDetail) => !!l.repoCollection && !isAutoReportSearch(l.repoCollection, jsonStringArray(l.reportTags));
 
 /** DB とこちらの時計のずれを見込む */
 const justNow = () => new Date(Date.now() - 3_000);
@@ -216,7 +220,7 @@ export const saveLiveOp = defineOp({
         ...(next ? [() => replaceSetlist(ctx.user, l, { performances: next, commonSongs: l.commonSongs })] : []),
         ...(Object.keys(meta).length ? [() => updateLive(ctx.user, l.id, meta)] : []),
       ],
-      (now) => [...(i.name ? [`名前: ${now.name}`] : []), ...(i.note !== undefined ? [`メモ: ${now.note || "なし"}`] : []), ...(i.hashtags ? [`ハッシュタグ: ${jsonStringArray(now.reportTags).join("、") || "なし"}`] : []), ...(next ? [`公演: ${linesOf(now).join("、")}`] : [])],
+      (now) => [...(i.name ? [`名前: ${now.name}`] : []), ...(i.note !== undefined ? [`メモ: ${now.note || "なし"}`] : []), ...(i.hashtags ? [`ハッシュタグ: ${jsonStringArray(now.reportTags).join("、") || "なし"}${handEditedSearch(now) ? "（レポを集める条件は手直しされているので、変えていません）" : ""}`] : []), ...(next ? [`公演: ${linesOf(now).join("、")}`] : [])],
     );
   },
   async undo(tx, _user, saved) {

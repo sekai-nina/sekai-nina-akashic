@@ -90,6 +90,8 @@ export const UpdateLiveSchema = z
     note: z.string().max(MAX_LIVE_NOTE).optional(),
     /** X レポ収集のハッシュタグ (#150)。`#` は付けても付けなくてもよい */
     reportTags: z.array(z.string().max(MAX_REPORT_TAG_LENGTH)).max(MAX_REPORT_TAGS).optional(),
+    /** 手直しした収集の条件を捨てて、ハッシュタグから組み直す */
+    rebuildReportQuery: z.boolean().optional(),
     extraSketchPrompt: z.string().max(MAX_EXTRA_SKETCH_PROMPT).optional(),
   })
   .strict()
@@ -130,7 +132,7 @@ export function projectLive(live: LiveSummary | LiveDetail) {
         }
       : null,
     dossierId: live.dossierId,
-    /** X レポ収集のハッシュタグ (坂井新奈 AND 各タグ、タグ間 OR) */
+    /** X レポ収集のハッシュタグ (名前か呼び名のどれか AND タグのどれか) */
     reportTags: jsonStringArray(live.reportTags),
     repoCollection: live.repoCollection
       ? {

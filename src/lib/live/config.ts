@@ -5,9 +5,6 @@
  * と同じ値を使う。ここにはライブで違うものだけを置く。
  */
 
-import type { HashtagGroup } from "@/lib/twitter/x-search";
-import { MEETGREET_PERSON_NAME } from "@/lib/meetgreet/config";
-
 /**
  * 本文にこれが含まれるブログ / トークを初期チェック済みにする。
  * ライブ名・会場名は回ごとに違うので、呼び出し側 (`liveKeywords`) が足す。
@@ -44,16 +41,6 @@ export function liveKeywords(live: { name: string; venues: string[] }): string[]
     add(base);
   }
   return [...out];
-}
-
-/**
- * X レポ収集のハッシュタグ条件。**坂井新奈 AND 各タグ**、タグ間は OR。
- * タグが無ければ坂井新奈だけ (リアルミーグリの `#坂井新奈` 単独と同じ)
- */
-export function liveReportTagGroups(tags: readonly string[]): HashtagGroup[] {
-  const clean = [...new Set(tags.map((t) => t.trim().replace(/^#/, "")).filter(Boolean))];
-  if (clean.length === 0) return [{ tags: [MEETGREET_PERSON_NAME], op: "and" }];
-  return clean.map((t) => ({ tags: [MEETGREET_PERSON_NAME, t], op: "and" }));
 }
 
 // --- 入力の上限 (画面・REST 共通)。**クライアント部品からも読むので zod を持ち込まない** ---

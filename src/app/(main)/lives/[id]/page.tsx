@@ -21,12 +21,14 @@ import {
   applyMaterialsAction,
   generateSketchAction,
   proposeExcerptsAction,
+  countReportsAction,
   refetchReportsAction,
   saveExtraSketchPromptAction,
   saveSketchCropsAction,
   selectSketchAction,
 } from "../actions";
 import { MetaForm } from "./meta-form";
+import { describeReportSearch, isAutoReportSearch } from "@/lib/live/report-query";
 import { ReportTagsForm } from "./report-tags-form";
 import { PerformanceSetlistForm } from "./performance-setlist-form";
 import { SetlistForm } from "./setlist-form";
@@ -175,9 +177,16 @@ export default async function LiveDetailPage({ params }: Props) {
           ) : null
         }
       >
-        {live.repoCollection && <ReportTagsForm liveId={live.id} tags={jsonStringArray(live.reportTags)} />}
+        {live.repoCollection && (
+          <ReportTagsForm
+            liveId={live.id}
+            tags={jsonStringArray(live.reportTags)}
+            description={describeReportSearch(jsonStringArray(live.reportTags))}
+            editedQuery={isAutoReportSearch(live.repoCollection, jsonStringArray(live.reportTags)) ? null : live.repoCollection.query}
+          />
+        )}
         <p className="text-xs text-slate-500 mb-3">
-          期間は初日〜最終日{REPORT_WINDOW_DAYS === 1 ? "の翌日" : `+${REPORT_WINDOW_DAYS} 日`} (公演を直すと追随)。
+          期間は公演ごとに当日〜{REPORT_WINDOW_DAYS === 1 ? "翌日" : `${REPORT_WINDOW_DAYS} 日後`} (公演を直すと追随)。
           {live.repoCollection?.lastFetchedAt
             ? "公演のたびに再収集すると、その週の投稿を拾えます。"
             : "まだ収集していません。X の全期間検索で取るので、終わって日が経ったライブも取得できます。"}
@@ -186,6 +195,7 @@ export default async function LiveDetailPage({ params }: Props) {
         <ReportsStep
           kind="live"
           onRefetch={refetchReportsAction.bind(null, live.id)}
+          onCount={countReportsAction.bind(null, live.id)}
           hasCollection={!!live.repoCollectionId}
           fetched={!!live.repoCollection?.lastFetchedAt}
           keeps={keeps}

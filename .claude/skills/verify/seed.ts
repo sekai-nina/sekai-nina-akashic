@@ -120,7 +120,9 @@ async function main() {
   // これからの回 (公開サイトに出る)
   await db.dossier.create({ data: { id: "kikaku_tsugi", title: "次のミーグリ", ownerId: "admin", articleTemplate: "meetgreet" } });
   await db.meetGreet.create({ data: { id: "mihonmg2", date: "2099-01-10", format: "real", label: "京都", venue: "見本会館", dossierId: "kikaku_tsugi", createdById: "admin" } });
-  await db.live.create({ data: { id: "mihonlive", name: "見本のライブ", dossierId: "kikaku_live", createdById: "admin", performances: { create: [{ id: "kouen1", date: "2026-11-03", venue: "見本アリーナ", sortOrder: 0, setlistSourceLabel: "見本のメモ" }, { id: "kouen2", date: "2026-11-04", venue: "見本アリーナ", label: "昼", sortOrder: 1 }] } } });
+  // 条件を手直しした収集 (ハッシュタグを保存しても変わらない)
+  await db.repoCollection.create({ data: { id: "liverepo", name: "見本のライブのレポ", groups: [{ tags: ["坂井新奈", "見本ツアー"], op: "and" }], query: "(坂井新奈 OR ((新奈 OR にーたん) #見本ツアー)) lang:ja -is:retweet", startDate: "2026-11-03", endDate: "2026-11-05" } });
+  await db.live.create({ data: { id: "mihonlive", name: "見本のライブ", dossierId: "kikaku_live", createdById: "admin", repoCollectionId: "liverepo", reportTags: ["見本ツアー"], performances: { create: [{ id: "kouen1", date: "2026-11-03", venue: "見本アリーナ", sortOrder: 0, setlistSourceLabel: "見本のメモ" }, { id: "kouen2", date: "2026-11-04", venue: "見本アリーナ", label: "昼", sortOrder: 1 }] } } });
   await db.song.createMany({ data: [1, 2].map((n) => ({ id: `kyoku${n}`, title: `見本の曲 ${n}`, normalizedTitle: `見本の曲${n}` })) });
   await db.liveSetlistItem.createMany({ data: [1, 2].map((n) => ({ liveId: "mihonlive", performanceId: "kouen1", songId: `kyoku${n}`, position: n - 1, participated: n === 1 })) });
   await db.liveSong.create({ data: { liveId: "mihonlive", performanceId: "kouen1", songId: "kyoku1", role: "performed" } });

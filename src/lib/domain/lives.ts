@@ -32,16 +32,23 @@ import {
 import { classifyCandidates, type CandidateGroup } from "@/lib/meetgreet/candidates";
 import {
   liveKeywords,
-  liveReportTagGroups,
   MAX_PERFORMANCES,
   MAX_REPORT_TAG_LENGTH,
   MAX_REPORT_TAGS,
   MAX_SONG_TITLE,
   MAX_SONGS_PER_LIST,
 } from "@/lib/live/config";
+import {
+  isAutoReportSearch,
+  liveReportSearch,
+  MAX_ARCHIVE_QUERY,
+  userExtraOf,
+  type ReportSearch,
+} from "@/lib/live/report-query";
 import { normalizeSongTitle } from "@/lib/songs/normalize";
 import { deriveLiveSongs, MAX_SETLIST_ITEMS, SETLIST_SECTIONS } from "@/lib/live/setlist";
 import { logAudit } from "./audit";
+import { countCollection } from "./repo";
 import {
   applyMaterialsToDossier,
   assertContainersFree,
@@ -303,37 +310,50 @@ export function cleanReportTags(tags: readonly string[]): string[] {
 
 /**
  * X レポ収集の条件と期間をライブに追随させる (#150)。
- * 公演を直したとき (初日 / 最終日が動く) とハッシュタグを変えたときに呼ぶ。
- * 収集が見えない (機密を上げられた / 消された) ときは何もしない
+ * 公演を直したとき (初日 / 最終日が動く)とハッシュタグを変えたときに呼ぶ。
+ * 収集が見えない (機密を上げられた / 消された) ときは何もしない。
+ *
+ * **人が手直しした条件は変えない** (期間だけ合わせる)。`savedTags` は、今の条件を組んだときのタグ
+ * (タグを変えるときは変える前のもの)。`rebuild` なら手直しを捨ててタグから組み直す
  */
-async function syncReportCollection(tx: TransactionClient, liveId: string): Promise<void> {
+async function syncReportCollection(
+  tx: TransactionClient,
+  liveId: string,
+  opts: { savedTags?: readonly string[]; rebuild?: boolean } = {}
+): Promise<void> {
   const live = await tx.live.findUnique({
     where: { id: liveId },
     select: {
-      repoCollectionId: true,
       reportTags: true,
       performances: { select: { date: true } },
+      repoCollection: {
+        select: { id: true, groups: true, groupOp: true, query: true, extra: true, excludeRetweets: true, langJa: true },
+      },
     },
   });
-  if (!live?.repoCollectionId || live.performances.length === 0) return;
-  // 既にある収集を紐づけた場合に、その収集側の設定 (RT 除外・日本語・追加条件) は壊さない
-  const collection = await tx.repoCollection.findUnique({
-    where: { id: live.repoCollectionId },
-    select: { id: true, excludeRetweets: true, langJa: true, extra: true },
-  });
-  if (!collection) return;
-  const groups = liveReportTagGroups(jsonStringArray(live.reportTags));
+  const collection = live?.repoCollection;
+  if (!live || !collection || live.performances.length === 0) return;
+  const tags = jsonStringArray(live.reportTags);
   const range = dateRange(live.performances);
+  const auto = opts.rebuild || isAutoReportSearch(collection, opts.savedTags ?? tags);
   await tx.repoCollection.update({
     where: { id: collection.id },
     data: {
-      groups: groups as unknown as Prisma.InputJsonValue,
-      groupOp: "or",
-      query: buildQuery(groups, "or", collection.excludeRetweets, collection.langJa, collection.extra),
+      // 既にある収集を紐づけた場合に、その収集側の設定 (RT 除外・日本語・追加条件) は壊さない
+      ...(auto ? searchData(liveReportSearch(tags, opts.rebuild ? "" : userExtraOf(collection.extra)), collection) : {}),
       startDate: range.first,
       endDate: addDaysToDateString(range.last, REPORT_WINDOW_DAYS),
     },
   });
+}
+
+/** 条件を収集の列にする。X の長さの上限を超えるなら、保存する前に止める */
+function searchData(search: ReportSearch, flags: { excludeRetweets: boolean; langJa: boolean }) {
+  const query = buildQuery(search.groups, search.groupOp, flags.excludeRetweets, flags.langJa, search.extra);
+  if ([...query].length > MAX_ARCHIVE_QUERY) {
+    throw new LiveInputError(`検索の条件が長すぎます (${MAX_ARCHIVE_QUERY} 文字まで)。ハッシュタグを減らしてください`);
+  }
+  return { groups: search.groups as unknown as Prisma.InputJsonValue, groupOp: search.groupOp, extra: search.extra, query };
 }
 
 /** 一覧・詳細の見出しに出す公演期間 (「2025年9月20日〜11月21日」)。公演が無ければその旨 */
@@ -412,20 +432,16 @@ export async function createLive(user: ActingUser, input: CreateLiveInput): Prom
           },
           select: { id: true },
         });
-    const groups = liveReportTagGroups([]);
     const collection = input.repoCollectionId
       ? { id: input.repoCollectionId }
       : await tx.repoCollection.create({
           data: {
             name: collectionNameFor(name),
-            groups: groups as unknown as Prisma.InputJsonValue,
-            groupOp: "or",
-            query: buildQuery(groups, "or", true, true, ""),
+            ...searchData(liveReportSearch([]), { excludeRetweets: true, langJa: true }),
             startDate: range.first,
             endDate: addDaysToDateString(range.last, REPORT_WINDOW_DAYS),
             excludeRetweets: true,
             langJa: true,
-            extra: "",
             // Live と同じ機密にする (既定の internal のままだと上位機密のライブ名が /repo に出る)
             classification,
           },
@@ -460,7 +476,7 @@ export async function createLive(user: ActingUser, input: CreateLiveInput): Prom
       live.performances.map((row, i) => ({ ...setlist.performances[i], id: row.id })),
       setlist.commonSongs
     );
-    // 既にある収集を紐づけたときも、条件と期間はこのライブに合わせる (作り直しと同じ扱い)
+    // 既にある収集を紐づけたときは期間をこのライブに合わせる。その収集に作ってあった条件は変えない
     if (input.repoCollectionId) await syncReportCollection(tx, live.id);
     return { liveId: live.id, dossierId: dossier.id, collectionId: collection.id, entityId };
   });
@@ -485,7 +501,12 @@ export async function createLive(user: ActingUser, input: CreateLiveInput): Prom
 
 const listInclude = {
   entity: { select: { id: true, canonicalName: true } },
-  repoCollection: { select: { id: true, name: true, lastFetchedAt: true } },
+  repoCollection: {
+    select: {
+      id: true, name: true, lastFetchedAt: true,
+      groups: true, groupOp: true, query: true, extra: true, excludeRetweets: true, langJa: true,
+    },
+  },
   article: { select: { id: true, shortId: true, title: true, draft: true, dirty: true, lastPushedAt: true } },
   createdBy: { select: { id: true, name: true } },
   performances: {
@@ -652,6 +673,8 @@ export interface UpdateLiveInput {
   note?: string;
   /** X レポ収集のハッシュタグ (#150)。変えると収集の条件も追随する */
   reportTags?: string[];
+  /** 手直しした収集の条件を捨てて、ハッシュタグから組み直す */
+  rebuildReportQuery?: boolean;
   extraSketchPrompt?: string;
 }
 
@@ -670,6 +693,7 @@ export async function updateLive(user: ActingUser, id: string, input: UpdateLive
   }
 
   const row = await withClearance(user.clearance, async (tx) => {
+    const before = await tx.live.findUnique({ where: { id }, select: { reportTags: true } });
     const updated = await tx.live.update({
       where: { id },
       data: {
@@ -680,7 +704,12 @@ export async function updateLive(user: ActingUser, id: string, input: UpdateLive
       },
       select: { id: true, name: true, note: true, repoCollectionId: true },
     });
-    if (reportTags !== undefined) await syncReportCollection(tx, id);
+    if (reportTags !== undefined || input.rebuildReportQuery) {
+      await syncReportCollection(tx, id, {
+        savedTags: jsonStringArray(before?.reportTags),
+        rebuild: input.rebuildReportQuery,
+      });
+    }
     return updated;
   });
   await logAudit({
@@ -969,10 +998,24 @@ export async function applyMaterials(
 /** X レポを (再) 収集する (作成時には走らせないので、ここが最初の収集にもなる) */
 export async function refetchReports(
   user: ActingUser,
-  live: { id: string; repoCollectionId: string | null }
+  live: { id: string; repoCollectionId: string | null },
+  maxTweets?: number
 ): Promise<ReportFetchOutcome> {
   if (!live.repoCollectionId) return { ok: false, error: "X レポ収集が紐づいていません" };
-  return refetchCollection(live.repoCollectionId, user.clearance);
+  return refetchCollection(live.repoCollectionId, user.clearance, maxTweets);
+}
+
+/** 集めずに、条件に当たる件数だけを X に聞く (期間 1 つにつき約 $0.01) */
+export async function countReports(
+  user: ActingUser,
+  live: { id: string; repoCollectionId: string | null }
+): Promise<{ ok: true; count: number } | { ok: false; error: string }> {
+  if (!live.repoCollectionId) return { ok: false, error: "X レポ収集が紐づいていません" };
+  try {
+    return { ok: true, count: await countCollection(live.repoCollectionId, user.clearance) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
 }
 
 /** 抜粋の提案 / 反映 (excerpts.ts) に渡す器の情報。LLM にはライブ名と公演期間・会場を伝える */

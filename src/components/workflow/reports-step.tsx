@@ -4,25 +4,29 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { ExternalLink, RefreshCw } from "lucide-react";
 import type { MeetGreetKeeps } from "@/lib/domain/meetgreet-reports";
+import { DEFAULT_ARCHIVE_MAX_TWEETS, MIN_REPORT_FETCH, usd, X_COUNT_USD, xReadUsd } from "@/lib/twitter/x-cost";
 import { formatDate } from "@/lib/utils";
 import { Lightbox } from "@/components/lightbox";
 import { WORKFLOW_OWNER_NOUN, type WorkflowOwnerKind } from "./owner";
 
 /** 再収集の Server Action の返り (ミーグリ / ライブで同じ形) */
 export type RefetchResult =
-  | { ok: true; fetched: number; added: number; truncated?: boolean }
+  | { ok: true; fetched: number; added: number; truncated?: boolean; stoppedBy?: string }
   | { ok: false; error: string };
 
 export function ReportsStep({
   kind,
   onRefetch,
+  onCount,
   hasCollection,
   fetched,
   keeps,
 }: {
   kind: WorkflowOwnerKind;
   /** 器ごとの再収集 (Server Action を bind したもの) */
-  onRefetch: () => Promise<RefetchResult>;
+  onRefetch: (max?: number) => Promise<RefetchResult>;
+  /** 集める前に件数だけ数える。渡すと「件数を数える」と上限の欄が出る */
+  onCount?: () => Promise<{ ok: true; count: number } | { ok: false; error: string }>;
   hasCollection: boolean;
   /** 一度でも収集したか。まだなら「収集する」を主導線にする */
   fetched: boolean;
@@ -32,20 +36,38 @@ export function ReportsStep({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
+  const [max, setMax] = useState(String(DEFAULT_ARCHIVE_MAX_TWEETS));
   const [zoom, setZoom] = useState<{ url: string; alt: string } | null>(null);
 
   if (!hasCollection) return null;
 
+  function count() {
+    if (!onCount) return;
+    setMsg("数えています…");
+    startTransition(async () => {
+      const res = await onCount().catch(() => ({ ok: false as const, error: "通信に失敗しました" }));
+      if (!res.ok) return setMsg(`エラー: ${res.error}`);
+      const { low, high } = xReadUsd(Math.min(res.count, DEFAULT_ARCHIVE_MAX_TWEETS));
+      const over = res.count > DEFAULT_ARCHIVE_MAX_TWEETS ? `。1 回に集めるのは ${DEFAULT_ARCHIVE_MAX_TWEETS} 件まで` : "";
+      setMsg(`約 ${res.count.toLocaleString("ja-JP")} 件。集めると約 ${usd(low)}〜${usd(high)}${over}`);
+    });
+  }
+
   function refetch() {
+    const limit = onCount ? Number(max) : DEFAULT_ARCHIVE_MAX_TWEETS;
+    if (!Number.isInteger(limit) || limit < MIN_REPORT_FETCH || limit > DEFAULT_ARCHIVE_MAX_TWEETS) {
+      setMsg(`上限は ${MIN_REPORT_FETCH}〜${DEFAULT_ARCHIVE_MAX_TWEETS} 件で入れてください`);
+      return;
+    }
     setMsg("収集中… 1 分ほどかかることがあります");
     startTransition(async () => {
-      const res = await onRefetch().catch((e: unknown) => ({
+      const res = await (onCount ? onRefetch(limit) : onRefetch()).catch((e: unknown) => ({
         ok: false as const,
         error: e instanceof Error ? e.message : "通信に失敗しました",
       }));
       setMsg(
         res.ok
-          ? `${res.fetched} 件取得、${res.added} 件追加${res.truncated ? "（上限 1000 件で打ち切り。古い側が欠けています）" : ""}`
+          ? `${res.fetched} 件取得、${res.added} 件追加${res.truncated ? `（上限 ${limit} 件で打ち切り。古い側が欠けています）` : ""}${res.stoppedBy ? `（X のエラーで途中まで。古い側が欠けています: ${res.stoppedBy}）` : ""}`
           : `エラー: ${res.error}`
       );
       router.refresh();
@@ -56,7 +78,7 @@ export function ReportsStep({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
           onClick={refetch}
@@ -71,6 +93,32 @@ export function ReportsStep({
           <RefreshCw size={12} className={pending ? "animate-spin" : ""} />
           {fetched ? "再収集" : "X を収集する"}
         </button>
+        {onCount && (
+          <>
+            <label className="inline-flex items-center gap-1 text-xs text-slate-600">
+              上限
+              <input
+                type="number"
+                inputMode="numeric"
+                min={MIN_REPORT_FETCH}
+                max={DEFAULT_ARCHIVE_MAX_TWEETS}
+                value={max}
+                onChange={(e) => setMax(e.target.value)}
+                disabled={pending}
+                className="h-8 w-20 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-900"
+              />
+              件
+            </label>
+            <button
+              type="button"
+              onClick={count}
+              disabled={pending}
+              className="h-8 px-3 rounded-md border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            >
+              件数だけ数える（約 {usd(X_COUNT_USD)}〜）
+            </button>
+          </>
+        )}
         {msg && (
           <span role="status" className="text-xs text-slate-500">
             {msg}

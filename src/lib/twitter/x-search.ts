@@ -56,12 +56,6 @@ export class XApiError extends Error {
 // recent search の 1 回の収集で辿るページ数の上限（100件/ページ）。暴走防止。
 export const DEFAULT_MAX_PAGES = 10;
 
-/**
- * full-archive search の 1 回の収集で取るポスト数の上限。暴走と課金の上限。
- * recent 時代の 10 ページ × 100 件と同じ件数。500 件/ページなので 2 リクエスト。
- */
-export const DEFAULT_ARCHIVE_MAX_TWEETS = 1000;
-
 /** full-archive search が遡れる最古の時刻。start_time を省くと API は「30 日前」にするので明示する */
 export const ARCHIVE_START = "2006-03-21T00:00:00Z";
 
@@ -94,8 +88,8 @@ function buildGroup(tags: string[], op: "and" | "or"): string {
 /**
  * グループの配列を groupOp (AND/OR) で結合。例: ((#A #B) OR #C)
  *
- * AND は OR より結合が強いため、複数グループのときは全体を括弧で包み、
- * lang:ja / -is:retweet が全条件に掛かるようにする。
+ * X は 2026-12-04 から OR を AND より先に結びつける (前は逆)。どちらでも同じ意味になるよう、
+ * 複数のものを結合したら必ず括弧で包む。`extra` に OR を書くときも、呼び出し側が括弧で包む。
  */
 export function buildQuery(
   groups: HashtagGroup[],
@@ -211,6 +205,16 @@ const ENDPOINTS: Record<SearchEndpoint, { path: string; pageSize: number; minInt
   all: { path: "/tweets/search/all", pageSize: 500, minIntervalMs: 1100 },
 };
 
+const lastRequestAt: Record<SearchEndpoint, number> = { recent: 0, all: 0 };
+
+/** 前のリクエストから決まった間をあける。期間を分けて続けて呼ぶので、呼び出しをまたいで覚える */
+async function waitTurn(endpoint: SearchEndpoint) {
+  const { minIntervalMs } = ENDPOINTS[endpoint];
+  const wait = Math.min(minIntervalMs, lastRequestAt[endpoint] + minIntervalMs - Date.now());
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  lastRequestAt[endpoint] = Date.now();
+}
+
 /**
  * recent search を maxPages 分ページングして取得。
  * 写真は url、動画/GIF は preview_image_url（サムネ）を画像として扱う。
@@ -240,6 +244,36 @@ export async function xSearchArchive(
   return xSearch("all", query, startTime, endTime, maxTweets, ARCHIVE_MAX_REQUESTS, opts);
 }
 
+/**
+ * full-archive で、条件に当たるポストの数だけを数える (ポストは取らない。1 リクエスト約 $0.01)。
+ * 31 日を超える期間は続きのページがあるので、その分リクエストが増える
+ */
+export async function xCountArchive(
+  query: string,
+  startTime: string,
+  endTime: string,
+  opts: Pick<XSearchOptions, "bearerToken"> = {}
+): Promise<number> {
+  const bearerToken = opts.bearerToken ?? process.env.X_BEARER_TOKEN ?? "";
+  if (!bearerToken) throw new XApiError(500, "X_BEARER_TOKEN が未設定です (.env を確認)");
+  let total = 0;
+  let nextToken: string | undefined;
+  for (let i = 0; i < ARCHIVE_MAX_REQUESTS; i++) {
+    await waitTurn("all");
+    const params = new URLSearchParams({ query, start_time: startTime, end_time: endTime, granularity: "day" });
+    if (nextToken) params.set("next_token", nextToken);
+    const resp = await fetch(`${BASE_URL}/tweets/counts/all?${params}`, { headers: { Authorization: `Bearer ${bearerToken}` } });
+    if (!resp.ok) {
+      throw new XApiError(resp.status, `X で件数を数えられませんでした (${resp.status}): ${(await resp.text()).slice(0, 300)}`);
+    }
+    const data = await resp.json();
+    total += data.meta?.total_tweet_count ?? 0;
+    nextToken = data.meta?.next_token;
+    if (!nextToken) return total;
+  }
+  throw new XApiError(400, "期間が長すぎて、件数を数えきれませんでした");
+}
+
 async function xSearch(
   endpoint: SearchEndpoint,
   query: string,
@@ -249,7 +283,7 @@ async function xSearch(
   maxRequests: number,
   opts: XSearchOptions
 ): Promise<XSearchResult> {
-  const { path, pageSize, minIntervalMs } = ENDPOINTS[endpoint];
+  const { path, pageSize } = ENDPOINTS[endpoint];
   const bearerToken = opts.bearerToken ?? process.env.X_BEARER_TOKEN ?? "";
   if (!bearerToken) {
     throw new XApiError(500, "X_BEARER_TOKEN が未設定です (.env を確認)");
@@ -270,7 +304,6 @@ async function xSearch(
 
   const tweets: XTweet[] = [];
   let nextToken: string | undefined;
-  let lastRequestAt = 0;
   let requests = 0;
   let truncated = false;
 
@@ -285,11 +318,7 @@ async function xSearch(
     params.set("max_results", String(Math.min(pageSize, Math.max(10, remaining))));
     if (nextToken) params.set("next_token", nextToken);
 
-    const sinceLast = Date.now() - lastRequestAt;
-    if (minIntervalMs > 0 && sinceLast < minIntervalMs) {
-      await new Promise((r) => setTimeout(r, minIntervalMs - sinceLast));
-    }
-    lastRequestAt = Date.now();
+    await waitTurn(endpoint);
     requests += 1;
     const resp = await fetch(`${BASE_URL}${path}?${params.toString()}`, {
       headers,

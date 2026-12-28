@@ -157,9 +157,13 @@ export type ReportFetchOutcome =
   | { ok: false; error: string };
 
 /** X レポを (再) 収集する。失敗は投げずに結果で返す (画面がそのまま出す) */
-export async function refetchCollection(collectionId: string, clearance: string): Promise<ReportFetchOutcome> {
+export async function refetchCollection(
+  collectionId: string,
+  clearance: string,
+  maxTweets?: number
+): Promise<ReportFetchOutcome> {
   try {
-    const result = await fetchCollection(collectionId, clearance);
+    const result = await fetchCollection(collectionId, clearance, maxTweets);
     return { ok: true, result };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
