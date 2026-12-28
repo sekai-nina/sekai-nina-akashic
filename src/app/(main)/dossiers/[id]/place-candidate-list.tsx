@@ -142,12 +142,13 @@ export function PlaceCandidateList({
   function promote(c: Candidate) {
     startTransition(async () => {
       try {
-        await promotePlaceCandidateAction(
+        const { takedownError } = await promotePlaceCandidateAction(
           c.id,
           dossierId,
           classifications.length > 0 ? promoteClassification : undefined
         );
         setPromotingId(null);
+        if (takedownError) setCardError({ id: c.id, message: takedownError });
       } catch (e) {
         setCardError({ id: c.id, message: `聖地に登録できませんでした: ${e instanceof Error ? e.message : String(e)}` });
       }
@@ -171,7 +172,8 @@ export function PlaceCandidateList({
     setCardError(null);
     startTransition(async () => {
       try {
-        await updateCandidatePlaceClassificationAction(placeId, dossierId, level);
+        const { takedownError } = await updateCandidatePlaceClassificationAction(placeId, dossierId, level);
+        if (takedownError) setCardError({ id: c.id, message: takedownError });
       } catch (e) {
         setCardError({ id: c.id, message: `公開範囲を変えられませんでした: ${e instanceof Error ? e.message : String(e)}` });
       }
@@ -257,6 +259,7 @@ export function PlaceCandidateList({
                         </p>
                       )
                     )}
+                    {!c.placeId && <p className="text-[11px] text-amber-800">聖地に登録するまで、サイトには出ません</p>}
                     {c.address && <p className="text-[11px] text-slate-500 truncate">{c.address}</p>}
                     {c.note && <p className="text-[11px] text-slate-600 mt-1">{c.note}</p>}
                     {!hidden && <CandidateCertainty dossierId={dossierId} candidate={c} editable={editable} />}

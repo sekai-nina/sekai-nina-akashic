@@ -5,6 +5,7 @@ import {
   renderArticleMarkdown,
   toArticleColumns,
   type ArticleColumns,
+  type ArticleFrontmatterInput,
   type ArticlePlaceRow,
   type ArticleSourceRow,
 } from "./frontmatter";
@@ -148,18 +149,27 @@ export interface ImportDirtyDecision {
  * push (`renderArticlesForPush`) が public クリアランスで読む行と同じ集合になる。
  * `places` は取り込み後の ArticlePlace のうち push が読む行 (Place が public / internal)。
  * name は聖地の正式名 (push と同じ)
+ * `hiddenPlaces` / `publishedPlaces` は push と同じもの。限定の聖地・未登録の場所の座標や地図のカードがファイルに残っていれば、
+ * 聖地の差分として dirty にする (本文が変わるが、取りこぼしではない)
  */
 export function dirtyAfterImport(
   fileRaw: string,
   cols: Omit<ArticleColumns, "sources" | "places">,
   rows: ArticleSourceRow[],
   places: ArticlePlaceRow[],
+  redact: Pick<ArticleFrontmatterInput, "hiddenPlaces" | "publishedPlaces"> = {},
 ): ImportDirtyDecision {
-  const { markdown, blocked } = renderArticleMarkdown({ ...cols, sources: rows, places });
+  const { markdown, blocked } = renderArticleMarkdown({ ...cols, sources: rows, places, ...redact });
   if (blocked.length) {
     // 取り込みの行は public 固定なのでここには来ないはず。来たら取り込み側の規則が壊れている
     // (黙って dirty=false にすると、push 時に blocked で止まる記事を「同期済み」と表示してしまう)
     throw new Error(`取り込みの行に非 public の出典があります (${cols.path})`);
+  }
+  if (fileRaw !== markdown) {
+    const whole = renderArticleMarkdown({ ...cols, sources: rows, places }).markdown;
+    if (whole !== markdown && compareArticle(fileRaw, whole, cols.path).verdict !== "changed") {
+      return { dirty: true, verdict: "places", notes: ["サイトに出さない場所 (限定の聖地・未登録) の座標か地図のカードが残っている"] };
+    }
   }
   const { verdict, notes } = compareArticle(fileRaw, markdown, cols.path);
   return { dirty: verdict === "normalized" || verdict === "ref_added" || verdict === "places", verdict, notes };

@@ -165,7 +165,7 @@ describe("案内は本文に入らない", () => {
 
 describe("場所のカード (おでかけ)", () => {
   const spot = (name: string, over: object = {}) => ({ name, placeId: null, lat: 35, lng: 139, address: null, googleMapsUrl: null, ...over });
-  const facts = { ...FACTS, places: [spot("みんみん亭"), spot("どこかの海"), spot("名前だけの店", { lat: null, lng: null })], hiddenPlaces: 1 };
+  const facts = { ...FACTS, places: [spot("みんみん亭", { placeId: "p1" }), spot("どこかの海", { placeId: "p2" }), spot("名前だけの店", { placeId: "p3", lat: null, lng: null })], hiddenPlaces: 1 };
   const plan = () => [...host.querySelectorAll('[aria-label="場所のカードが入る所"] p')].map((p) => p.textContent);
   const BODY = "## 餃子\n\n- みんみん亭で食べた";
 
@@ -185,6 +185,11 @@ describe("場所のカード (おでかけ)", () => {
     await click(buttons("保存（記事を作る）")[0]);
     expect(save.mock.calls[0][4].body).toBe(BODY);
     expect(save.mock.calls[0][7]).toEqual({ shown: ["みんみん亭", "どこかの海", "名前だけの店"], skip: ["どこかの海"] });
+  });
+
+  it("聖地に登録していない場所にだけ、サイトに出ないことを添える", async () => {
+    await render(draft("outing", { ...facts, places: [facts.places[0], spot("登録していない店")] }));
+    expect(plan().map((t) => t!.includes("聖地に登録するまで、サイトには出ません"))).toEqual([false, true]);
   });
 
   it("本文から消したカードの行は、自動で戻さない。動かしただけなら置いた所のまま", async () => {

@@ -907,7 +907,7 @@ function registerWriteTools(server: McpServer, { user, baseUrl }: ToolContext) {
           },
         });
 
-        return ok(toPlaceSummary(place, baseUrl));
+        return ok({ ...toPlaceSummary(place, baseUrl), ...(place.takedown ? { takedown: place.takedown } : {}) });
       } catch (err) {
         return toToolError(err, "聖地の更新に失敗しました。");
       }

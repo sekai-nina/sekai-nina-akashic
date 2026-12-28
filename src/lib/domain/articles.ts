@@ -31,6 +31,7 @@ import {
 } from "@/lib/articles/edit";
 import { mergeArticleEditPatch, type ArticleEditPatch } from "@/lib/articles/patch";
 import { parseFrontmatterDate, renderArticleMarkdown, type ArticlePlaceRow } from "@/lib/articles/frontmatter";
+import type { PlaceIdentity } from "@/lib/articles/place-redact";
 import { buildCommitMessage, planPush, type PushPlan, type RenderedArticle } from "@/lib/articles/push";
 import { gitBlobSha } from "@/lib/github/blob";
 import { todayJst } from "@/lib/utils";
@@ -1783,6 +1784,20 @@ export const PUSH_CLEARANCE = ClearanceLevel.public;
 const PLACE_PUSH_CLEARANCE = ClearanceLevel.internal;
 const PUBLISHABLE_PLACE_CLEARANCES = [ClearanceLevel.public, ClearanceLevel.internal] as const;
 
+/** 記事に書かれた場所と突き合わせるための、聖地の値 */
+export const PLACE_IDENTITY_SELECT = {
+  id: true,
+  googleMapsUrl: true,
+  latitude: true,
+  longitude: true,
+  address: true,
+  entity: { select: { canonicalName: true } },
+} satisfies Prisma.PlaceSelect;
+
+export function toPlaceIdentity(p: Prisma.PlaceGetPayload<{ select: typeof PLACE_IDENTITY_SELECT }>): PlaceIdentity {
+  return { id: p.id, name: p.entity.canonicalName, googleMapsUrl: p.googleMapsUrl, latitude: p.latitude, longitude: p.longitude, address: p.address };
+}
+
 export type { RenderedArticle } from "@/lib/articles/push";
 
 /**
@@ -1854,18 +1869,19 @@ export async function renderArticlesForPush(
           sortOrder: true,
           certainty: true,
           certaintyNote: true,
-          place: { select: { classification: true, entity: { select: { canonicalName: true } } } },
+          place: { select: { ...PLACE_IDENTITY_SELECT, classification: true } },
         },
       }),
-      // frontmatterExtra.locations に残った place_id を書き出してよいか (allowlist = fail-closed)
+      // 記事に直書きされた場所・本文のカードを書き出してよいか (allowlist = fail-closed。未登録の候補は出さない)
       tx.place.findMany({
         where: { classification: { in: [...PUBLISHABLE_PLACE_CLEARANCES] } },
-        select: { id: true },
+        select: PLACE_IDENTITY_SELECT,
       }),
     ]),
   );
-  const publishablePlaceIds = new Set(publishablePlaces.map((p) => p.id));
+  const publishedPlaces = publishablePlaces.map(toPlaceIdentity);
   const placesByArticle = new Map<string, ArticlePlaceRow[]>();
+  const linkedByArticle = new Map<string, PlaceIdentity[]>();
   for (const row of placeRows) {
     const item: ArticlePlaceRow = {
       placeId: row.placeId,
@@ -1878,9 +1894,10 @@ export async function renderArticlesForPush(
     const list = placesByArticle.get(row.articleId);
     if (list) list.push(item);
     else placesByArticle.set(row.articleId, [item]);
+    linkedByArticle.set(row.articleId, [...(linkedByArticle.get(row.articleId) ?? []), toPlaceIdentity(row.place)]);
   }
 
-  const [blockedRows, totals] = await withClearance(ClearanceLevel.restricted, (tx) =>
+  const [blockedRows, totals, hiddenRows] = await withClearance(ClearanceLevel.restricted, (tx) =>
     Promise.all([
       tx.articleSource.findMany({
         where: {
@@ -1896,8 +1913,14 @@ export async function renderArticlesForPush(
         where: { articleId: { in: ids }, status: { not: ArticleSourceStatus.pending } },
         _count: { _all: true },
       }),
+      // サイトに出さない聖地。記事に ID なしで書かれた座標・カードを突き合わせて落とす (書き出しには出ない)
+      tx.place.findMany({
+        where: { classification: { notIn: [...PUBLISHABLE_PLACE_CLEARANCES] } },
+        select: PLACE_IDENTITY_SELECT,
+      }),
     ]),
   );
+  const hiddenPlaces = hiddenRows.map(toPlaceIdentity);
   const blockedByArticle = new Map<string, (number | null)[]>();
   for (const row of blockedRows) {
     const list = blockedByArticle.get(row.articleId);
@@ -1934,7 +1957,9 @@ export async function renderArticlesForPush(
       ...article,
       draft,
       places: placesByArticle.get(article.id) ?? [],
-      publishablePlaceIds,
+      publishedPlaces,
+      hiddenPlaces,
+      linkedPlaces: linkedByArticle.get(article.id) ?? [],
     });
     // PUSH_CLEARANCE が public なら RLS が先に落とすので、ここに非 public 行が
     // 残っているのは RLS が効いていない証拠。上と同じくバッチ全体を止める
@@ -1952,7 +1977,7 @@ export async function renderArticleForPush(shortId: string): Promise<RenderedArt
 }
 
 /** GitHub の先頭と tree をまとめて読む (計画と実行で同じ形を使う) */
-async function readUpstream(): Promise<{ head: BranchHead; tree: Map<string, string> }> {
+export async function readUpstream(): Promise<{ head: BranchHead; tree: Map<string, string> }> {
   const head = await getBranchHead();
   return { head, tree: await getTreeBlobs(head.treeSha) };
 }
@@ -2109,7 +2134,7 @@ type PushedItem = { id: string; updatedAt: Date; blobSha: string };
  *
  * Article は非保護テーブルなので素の prisma でよい。2 文は 1 トランザクションにまとめる。
  */
-async function markPushed(pushed: PushedItem[], unchanged: PushedItem[]): Promise<void> {
+export async function markPushed(pushed: PushedItem[], unchanged: PushedItem[]): Promise<void> {
   const values = (items: PushedItem[]) =>
     Prisma.join(items.map((i) => Prisma.sql`(${i.id}, ${i.updatedAt}::timestamp(3), ${i.blobSha})`));
   const now = new Date();

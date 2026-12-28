@@ -7,10 +7,11 @@ import type { ClearanceLevel } from "@prisma/client";
 import { PlacesMap } from "./places-map";
 import { buildPlaceMapData, NEW_PLACE_DAYS } from "@/lib/places/map";
 
-export default async function PlacesPage() {
+export default async function PlacesPage({ searchParams }: { searchParams: Promise<{ takedown?: string }> }) {
   const session = await auth();
   if (!session?.user) notFound();
 
+  const { takedown } = await searchParams;
   const places = await getCachedPlaces(session.user.clearance as ClearanceLevel);
   // NEW の判定はキャッシュの外で行う (キャッシュに入れると最大 60 秒ぶん古い「今」で切られる)
   const data = buildPlaceMapData(places);
@@ -40,6 +41,15 @@ export default async function PlacesPage() {
           新規登録
         </Link>
       </div>
+      {takedown === "failed" && (
+        <p className="border-b border-red-200 bg-red-50 px-4 py-2 text-sm text-red-800">
+          聖地は消しましたが、サイトからはまだ消せていません。
+          <Link href="/articles/push" className="underline">
+            記事の push
+          </Link>
+          で送ると消えます。
+        </p>
+      )}
       <PlacesMap data={data} />
     </div>
   );

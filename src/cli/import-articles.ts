@@ -75,6 +75,8 @@ import { hasChanged } from "@/lib/articles/changes";
 import { demotableSources, reconcileSources } from "@/lib/articles/reconcile";
 import { articlesDirFromArgs, compareCheckoutWithRemote, listArticleFiles } from "@/lib/articles/files";
 import { dirtyAfterImport } from "@/lib/articles/verify";
+import { keepUnshownLocations, redactBody } from "@/lib/articles/place-redact";
+import { PLACE_IDENTITY_SELECT, toPlaceIdentity } from "@/lib/domain/articles";
 import { gitBlobSha } from "@/lib/github/blob";
 import {
   addCandidate,
@@ -218,7 +220,7 @@ async function main() {
   const placeIndex = new Map(
     (
       await prisma.place.findMany({
-        select: { id: true, classification: true, entity: { select: { canonicalName: true } } },
+        select: { ...PLACE_IDENTITY_SELECT, classification: true },
       })
     ).map((pl) => [pl.id, pl]),
   );
@@ -242,6 +244,11 @@ async function main() {
       }
     }
   }
+  // push が落とす聖地 (座標の直書き・地図のカード)。push と同じものを渡す
+  const redact = {
+    hiddenPlaces: [...placeIndex.values()].filter((pl) => !isPublishablePlace(pl)).map(toPlaceIdentity),
+    publishedPlaces: [...placeIndex.values()].filter(isPublishablePlace).map(toPlaceIdentity),
+  };
   /** 取り込み後の ArticlePlace。name は聖地の正式名 (push が書く名前) */
   const placeRowsOf = (file: ParsedFile): ArticlePlaceRow[] =>
     file.places.map((e, i) => {
@@ -331,6 +338,14 @@ async function main() {
     },
   });
   const existingByShortId = new Map(existing.map((a) => [a.shortId, a]));
+  // サイトに出さない場所 (限定の聖地・未登録の候補) のカードと座標は DB にだけあり、ファイルには無いのが正しい。
+  // 違いがそれだけなら DB のものを残す (ファイルで上書きすると、公開・登録したときに出なくなる)
+  for (const p of parsed) {
+    const row = existingByShortId.get(p.shortId);
+    if (!row) continue;
+    if (row.body !== p.body && redactBody(row.body, redact.hiddenPlaces, redact.publishedPlaces) === p.body) p.body = row.body;
+    p.frontmatterExtra = keepUnshownLocations(row.frontmatterExtra, p.frontmatterExtra, redact.hiddenPlaces, redact.publishedPlaces) ?? p.frontmatterExtra;
+  }
   /** 記事出典 (#320) の参照先を引くため。同じ取り込みで新しく作る記事は次の取り込みで埋まる */
   const articleIdByShortId = new Map(existing.map((a) => [a.shortId, a.id]));
 
@@ -386,7 +401,7 @@ async function main() {
   const decideDirty = (file: ParsedFile, resolutions: Resolution[]) => {
     const { sources: _sources, places: _places, raw, blobSha: _sha, ...cols } = file;
     const wanted = resolutions.map((r, i) => toArticleSourceRow(r.entry, r, i));
-    return { wanted, decision: dirtyAfterImport(raw, cols, wanted, placeRowsOf(file)) };
+    return { wanted, decision: dirtyAfterImport(raw, cols, wanted, placeRowsOf(file), redact) };
   };
   const plan = parsed.map((p) => {
     const resolutions = p.sources.map(resolve);

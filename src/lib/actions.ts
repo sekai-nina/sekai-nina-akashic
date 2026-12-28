@@ -718,9 +718,10 @@ export async function deletePlaceAction(id: string) {
   const user = await requireRole(["admin", "member"]);
 
   const { deletePlace } = await import("@/lib/domain/places");
-  await deletePlace(id, user.clearance);
+  const takedown = await deletePlace(id, user.clearance);
 
   invalidatePlaces();
   revalidatePath("/places");
-  redirect("/places");
+  // 聖地の画面はもう無いので、サイトから消せなかったことは一覧で知らせる
+  redirect(takedown.state === "failed" ? "/places?takedown=failed" : "/places");
 }

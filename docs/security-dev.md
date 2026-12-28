@@ -251,14 +251,19 @@ RLS はここでは「public 行が返ってくる」方向にも頼っている
 
 記事↔聖地の正は `ArticlePlace`（#283）。frontmatter の `locations` のうち `place_id` の要素はここから組み立て、座標を直書きした要素だけが `frontmatterExtra.locations` に残ります。
 
-不変条件は「**`locations` に載る = 紐づく `Place` が `public` / `internal`**」。公開サイトの聖地マップが `internal` のキーで `GET /places` を読み、`internal` の聖地を公開しているので、出典（`public` だけ）と線が違います。`confidential` 以上は「公開サイトに出したくないが、どの記事・アセットに出てくるかは akashic で持ちたい」聖地（生活圏など）で、紐づけは DB にだけ残ります。
+不変条件は「**`locations` と本文の地図のカードに載る = 登録済みで `public` / `internal` の `Place`**」。聖地に登録していない企画の候補は、記事を公開してもサイトに出しません。公開サイトの聖地マップが `internal` のキーで `GET /places` を読み、`internal` の聖地を公開しているので、出典（`public` だけ）と線が違います。`confidential` 以上は「公開サイトに出したくないが、どの記事・アセットに出てくるかは akashic で持ちたい」聖地（生活圏など）で、紐づけは DB にだけ残ります。
 
 1. **読み出しは固定のクリアランス + 明示条件** — `renderArticlesForPush` は `ArticlePlace` を操作者ではなく `internal` で `withClearance` し、さらに `place.classification in (public, internal)` で絞る
 2. **組み立て側でも絞る** — `buildFrontmatter` は `classification` を必須にした `ArticlePlaceRow` しか受け取らず、`isPublishablePlace` で絞る（落とした行は黙って除外してよい。本文の `^[n]` のような参照は無い）
+3. **ID の無い写しも落とす** — 企画の候補が聖地になる前に記事を作ると、店の名前・座標・URL が `frontmatterExtra.locations` に直書きで、本文に地図のカード（```` ```cardlink ````）で入る。どちらも公開範囲を持たないので、聖地と URL・名前・座標で突き合わせ、登録済みで公開の聖地と合うものだけを書き出す（`src/lib/articles/place-redact.ts` の `isShownPlace`。push は `hiddenPlaces` / `publishedPlaces` を必ず渡す）。限定の聖地と、まだ登録していない候補は落ちる。DB の記事は変えないので、公開に戻す・聖地に登録すると、その記事に `dirty` が立ち（`markWrittenArticles`）、次の push で出る。名前の無い `locations` の要素はサイトが読み飛ばすので、限定の聖地と合わない限りそのまま書く
+
+**限定にした・消した聖地は、push を待たずにその場で公開リポジトリから取り除きます**（`src/lib/domain/place-takedown.ts`）。`dirty` を立てるだけだと、人が push するまでサイトに残り続けるためです。Akashic の本文を送るのではなく、GitHub の今のファイルからサイトに出さない場所（登録済みで公開の聖地と合わないもの）だけを抜いて送るので、書きかけの変更・衝突・非公開の記事でも余計なものは出ません。告知ツイートと `updated_at`（更新マーク）は動かさず、コミットの文に聖地の名前を書きません。結果は監査ログ `place.takedown` に残り、聖地の画面に出ます。失敗したら「保存」でやり直せます。聖地の公開範囲を変える・聖地を消す・限定の聖地を記事につなぐ経路を足したら、**コミットのあとに** `takeDownIfHidden` / `takeDownRemovedPlace` を呼んでください。全件の点検は `pnpm cli:takedown-places`（既定は下見。公開リポジトリの記事も全部見る）、記事 1 本ずつの取り除きは `--article <shortId> --apply`。過去のコミットには残ります。
 
 聖地の正式名・classification・削除で push の出力が変わるときは、`updatePlace` / `deletePlace` が紐づく記事に `dirty` / `editedAt` を立てます。記事の編集画面で聖地を付け外ししたときは、公開範囲の並びが変わったときだけ立てます（`saveArticlePlaces`）。取り込み（`cli:import-articles`）が置き換えるのも公開範囲の行だけで、`confidential` 以上の行はファイルに無いのが正しいので残します。
 
-**本文は守らない。** 紐づけを伏せても、本文に店名や住所を書けば公開されます（非公開にしたい場所は本文に書かない運用）。おでかけ記事の AI には、非公開の聖地の名前・座標を渡しません（ID だけで紐づける）。
+聖地の名前・URL・位置を直すと、本文のカードも新しい値に合わせて `dirty` を立てます（`rewritePlaceCopies`）。こちらは push で出ます。
+
+**本文の文章は守らない。** 紐づけを伏せても、地の文や手で貼った地図の埋め込み（`<iframe>`）に書いたものは公開されます。限定にする目的は「どこにあるか」を隠すことなので、取り除いたあとに地図の URL・住所・座標が残っている記事は、聖地の画面に赤字で出します（`placeTraces`）。名前だけが出てくる記事は、小さく添えるだけです。おでかけ記事の AI には、非公開の聖地の名前・座標を渡しません（ID だけで紐づける）。
 
 DB から生成した Markdown と実ファイルの突き合わせは `pnpm cli:verify-article-push --dir <articles>` で行えます。
 

@@ -5,8 +5,10 @@ import { isPublishablePlace } from "@/lib/articles/frontmatter";
 import { normalizeText } from "@/lib/utils";
 import { withAssetCount } from "@/lib/cache";
 import type { AreaHint } from "@/lib/places/area-hints";
+import { dropExtraLocation, hasInlineLocation, redactBody, syncCards, type PlaceIdentity } from "@/lib/articles/place-redact";
 import { logAudit } from "./audit";
 import { countAssetsByEntityType, countEntityAssets } from "./entities";
+import { articlesCarrying, findCarryingArticleIds, takeDownPlace, type TakedownResult } from "./place-takedown";
 
 export interface CreatePlaceData {
   canonicalName: string;
@@ -47,6 +49,21 @@ export function normalizeArea(area: string | null | undefined): string | null | 
  */
 export async function markArticlesForPlace(tx: Prisma.TransactionClient, placeId: string) {
   await tx.article.updateMany({ where: articlesOfPlace(placeId), data: { dirty: true, editedAt: new Date() } });
+  await markWrittenArticles(tx, placeId);
+}
+
+/**
+ * 聖地とつながっていなくても、同じ場所が直書き・本文のカードで入っている記事を push 待ちにする
+ * (公開の聖地に登録すると出るようになり、限定にすると出なくなる)。記事の中身は変えていないので、開いている編集画面を
+ * 「ほかで変わった」にしないよう `updatedAt` は動かさない
+ */
+async function markWrittenArticles(tx: Prisma.TransactionClient, placeId: string) {
+  const row = await tx.place.findUnique({ where: { id: placeId }, include: { entity: true } });
+  if (!row) return;
+  const place = identityOf(row);
+  const articles = await tx.article.findMany({ where: { AND: [articlesCarrying(place), { dirty: false }] }, select: { id: true, body: true, frontmatterExtra: true } });
+  const ids = articles.filter((a) => hasInlineLocation(a.frontmatterExtra, place) || redactBody(a.body, [place]) !== a.body).map((a) => a.id);
+  if (ids.length) await tx.$executeRaw`UPDATE "Article" SET dirty = true, "editedAt" = now() WHERE id IN (${Prisma.join(ids)})`;
 }
 
 /** 聖地が載っている記事 */
@@ -58,6 +75,40 @@ export function articlesOfPlace(placeId: string): Prisma.ArticleWhereInput {
       { frontmatterExtra: { path: ["locations"], array_contains: [{ place_id: placeId }] } },
     ],
   };
+}
+
+type PlaceRow = Prisma.PlaceGetPayload<{ include: { entity: true } }>;
+
+const identityOf = (p: PlaceRow): PlaceIdentity & { address: string | null } => ({
+  id: p.id,
+  name: p.entity.canonicalName,
+  googleMapsUrl: p.googleMapsUrl,
+  latitude: p.latitude,
+  longitude: p.longitude,
+  address: p.address,
+});
+
+/**
+ * 聖地の名前・URL・位置が変わった (`after`)・聖地を消す (`after` が null) とき、記事に書かれた写しを合わせる。
+ * 写しは本文の地図のカードと、`frontmatterExtra.locations` の ID なしの直書き。放っておくと、前の値がサイトに
+ * 残り続けるうえ、新しい値では突き合わせられなくなって、あとで限定にしても消せない。地の文には触らない
+ */
+async function rewritePlaceCopies(tx: Prisma.TransactionClient, before: PlaceRow, after: PlaceRow | null) {
+  const from = identityOf(before);
+  const articles = await tx.article.findMany({
+    where: articlesCarrying(from),
+    select: { id: true, body: true, frontmatterExtra: true, places: { where: { placeId: before.id }, select: { id: true } } },
+  });
+  for (const a of articles) {
+    const body = after ? syncCards(a.body, from, identityOf(after)) : redactBody(a.body, [from]);
+    // 聖地とつながっている記事だけ、直書きを外す (つながりの方が書き出される)
+    const extra = !after || a.places.length ? dropExtraLocation(a.frontmatterExtra, from) : null;
+    if (body === a.body && !extra) continue;
+    await tx.article.update({
+      where: { id: a.id },
+      data: { body, ...(extra ? { frontmatterExtra: extra as Prisma.InputJsonObject } : {}), dirty: true, editedAt: new Date() },
+    });
+  }
 }
 
 export type PlaceWithEntity = Awaited<ReturnType<typeof getPlaceById>> & {};
@@ -81,7 +132,7 @@ export async function insertPlace(tx: Prisma.TransactionClient, data: CreatePlac
     },
   });
 
-  return tx.place.create({
+  const place = await tx.place.create({
     data: {
       entityId: entity.id,
       latitude: data.latitude,
@@ -94,6 +145,9 @@ export async function insertPlace(tx: Prisma.TransactionClient, data: CreatePlac
     },
     include: { entity: true },
   });
+  // 候補のまま記事に入っていた場所は、登録すると次の push で出る
+  if (isPublishablePlace(place)) await markWrittenArticles(tx, place.id);
+  return place;
 }
 
 export async function createPlace(data: CreatePlaceData, clearance: string) {
@@ -105,6 +159,8 @@ export async function createPlace(data: CreatePlaceData, clearance: string) {
     targetId: place.id,
     metadata: { canonicalName: data.canonicalName },
   });
+  // 公開中の記事に、座標の直書きやカードでもう載っていることがある
+  if (!isPublishablePlace(place)) await takeDownPlace(identityOf(place));
 
   // 既存のエンティティを upsert で拾ったときはアセットが紐づいていることがある
   return withEntityAssetCount(place, await countEntityAssets(place.entityId, clearance));
@@ -149,7 +205,7 @@ export async function applyPlaceUpdate(tx: Prisma.TransactionClient, id: string,
     });
   }
 
-  return tx.place.update({
+  const updated = await tx.place.update({
     where: { id },
     data: {
       ...(data.latitude !== undefined ? { latitude: data.latitude } : {}),
@@ -162,8 +218,14 @@ export async function applyPlaceUpdate(tx: Prisma.TransactionClient, id: string,
     },
     include: { entity: true },
   });
+  if (JSON.stringify(identityOf(existing)) !== JSON.stringify(identityOf(updated))) await rewritePlaceCopies(tx, existing, updated);
+  return updated;
 }
 
+/**
+ * 聖地を直す。**サイトに出ない公開範囲で保存したら、公開リポジトリからもその場で取り除く** (`takedown` が結果)。
+ * もう限定の聖地でも、保存し直せばやり直す
+ */
 export async function updatePlace(id: string, data: UpdatePlaceData, clearance: string) {
   const place = await withClearance(clearance, (tx) => applyPlaceUpdate(tx, id, data));
 
@@ -174,10 +236,17 @@ export async function updatePlace(id: string, data: UpdatePlaceData, clearance: 
     metadata: data as unknown as Record<string, unknown>,
   });
 
-  return withEntityAssetCount(place, await countEntityAssets(place.entityId, clearance));
+  const [assets, takedown] = await Promise.all([
+    countEntityAssets(place.entityId, clearance),
+    data.classification !== undefined && !isPublishablePlace(place) ? takeDownPlace(identityOf(place)) : null,
+  ]);
+  return { ...withEntityAssetCount(place, assets), takedown };
 }
 
-/** 聖地を消す (Entity ごと。素材・記事とのつながりも消える)。監査ログは呼び出し側 */
+/**
+ * 聖地を消す (Entity ごと。素材・記事とのつながりも消える)。監査ログは呼び出し側。
+ * **コミットしたあとに `takeDownRemovedPlace` を呼ぶ** (公開リポジトリから取り除く)
+ */
 export async function removePlace(tx: Prisma.TransactionClient, id: string) {
   const found = await tx.place.findUnique({
     where: { id },
@@ -188,9 +257,17 @@ export async function removePlace(tx: Prisma.TransactionClient, id: string) {
   // ArticlePlace も消えるので、locations に載っていた記事は push で消す必要がある
   if (isPublishablePlace(found)) await markArticlesForPlace(tx, id);
 
+  const articleIds = await findCarryingArticleIds(tx, identityOf(found));
+  await rewritePlaceCopies(tx, found, null);
+
   // Deleting the entity cascades to the place
   await tx.entity.delete({ where: { id: found.entityId } });
-  return found;
+  return { ...found, articleIds };
+}
+
+/** 消した聖地を、公開リポジトリからも取り除く。`removed` は `removePlace` が返したもの */
+export function takeDownRemovedPlace(removed: PlaceRow & { articleIds: string[] }, actorId?: string | null): Promise<TakedownResult> {
+  return takeDownPlace(identityOf(removed), { articleIds: removed.articleIds, actorId });
 }
 
 export async function deletePlace(id: string, clearance: string) {
@@ -202,6 +279,7 @@ export async function deletePlace(id: string, clearance: string) {
     targetId: id,
     metadata: { canonicalName: place.entity.canonicalName },
   });
+  return takeDownRemovedPlace(place);
 }
 
 export async function listPlaces(clearance: string) {

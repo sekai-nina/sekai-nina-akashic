@@ -11,6 +11,7 @@ import type { ClearanceLevel, PlaceKind } from "@prisma/client";
 import { accessibleClassifications } from "@/lib/classification";
 import { isPublishablePlace } from "@/lib/articles/frontmatter";
 import { listArticlesForPlace } from "@/lib/domain/article-places";
+import { lastTakedown } from "@/lib/domain/place-takedown";
 import { listDossiersForPlace } from "@/lib/domain/dossiers";
 import { PlaceDetailMap } from "./place-detail-map";
 import { listAreaHints } from "@/lib/domain/places";
@@ -31,7 +32,7 @@ export default async function PlaceDetailPage({
   const published = isPublishablePlace(place);
 
   // 互いに依存しないので並べて引く (順に待つとページを開くのに 1 秒以上かかっていた)
-  const [linkedAssets, linkedArticles, linkedDossiers, areaHints] = await Promise.all([
+  const [linkedAssets, linkedArticles, linkedDossiers, areaHints, takedown] = await Promise.all([
     // Get linked assets via AssetEntity
     withClearance(session.user.clearance, (tx) =>
       tx.assetEntity.findMany({
@@ -44,6 +45,7 @@ export default async function PlaceDetailPage({
     listArticlesForPlace(place.id, session.user.clearance),
     listDossiersForPlace(session.user, place.id),
     canEdit ? listAreaHints(session.user.clearance) : Promise.resolve([]),
+    published ? null : lastTakedown(place.id),
   ]);
 
   return (
@@ -80,6 +82,8 @@ export default async function PlaceDetailPage({
           )}
         </div>
       </div>
+
+      {takedown && <TakedownNotice {...takedown} />}
 
       {/* Map */}
       <div className="mb-6">
@@ -318,7 +322,7 @@ export default async function PlaceDetailPage({
                 ))}
               </select>
               <p className="text-xs text-slate-400 mt-1">
-                生活圏など公開サイトに出したくない場所は「限定」以上に。記事・アセットとの紐づけは残ります
+                生活圏など公開サイトに出したくない場所は「限定」以上に。保存すると、サイトの地図と記事の地図のカードからもすぐ消えます（反映は数分）。記事・アセットとの紐づけは残ります。公開に戻したときは、記事を push すると出ます
               </p>
             </div>
             <div>
@@ -352,6 +356,40 @@ export default async function PlaceDetailPage({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** 限定の聖地を、最後にサイトから取り除いた結果 */
+function TakedownNotice({ at, result }: NonNullable<Awaited<ReturnType<typeof lastTakedown>>>) {
+  const failed = result.state === "failed";
+  const titles = (list: string[] | undefined) => (list ?? []).map((t) => `「${t}」`).join("");
+  const locates = failed ? "" : titles(result.locates);
+  const mentions = failed ? "" : titles(result.mentions);
+  return (
+    <div className={`mb-6 rounded-lg border p-4 text-sm ${failed ? "border-red-200 bg-red-50 text-red-800" : "border-slate-200 bg-white text-slate-700"}`}>
+      {result.state === "failed" && (
+        <p>
+          サイトからまだ消せていません（{formatDate(at)}）: {result.message}
+          <br />
+          下の「保存」を押すとやり直します。
+        </p>
+      )}
+      {result.state === "removed" && (
+        <p>
+          サイトから消しました（{formatDate(at)}、記事 {result.articles.length} 本）。サイトに反映されるまで数分かかります。{" "}
+          <a href={result.commitUrl} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+            送った内容
+          </a>
+        </p>
+      )}
+      {result.state === "clean" && <p>サイトの地図とカードには載っていません（{formatDate(at)} に確認）。</p>}
+      {locates && (
+        <p className="mt-2 font-semibold text-red-700">
+          どこにあるか分かるもの（地図の URL・住所・座標）が、記事の文章に残っています。記事を直してください: {locates}
+        </p>
+      )}
+      {mentions && <p className="mt-2 text-xs text-slate-500">名前だけが文章に出てくる記事: {mentions}</p>}
     </div>
   );
 }

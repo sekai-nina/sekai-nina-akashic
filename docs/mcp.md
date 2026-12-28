@@ -249,6 +249,8 @@ MCP のツール引数はもともと zod で検証されるが、REST の `POST
 
 **受け付けるのは `http(s)` かつ Google Maps のホストのみ**（`google.<tld>` 系と `maps.app.goo.gl` / `goo.gl` / `g.co`）。短縮 URL は展開後のホストも再検証する。これは戻り値が `Place.googleMapsUrl` に保存され、聖地詳細画面で `<a href>` として描画されるため — MCP 経由だと URL の出所が LLM（= 外部入力）になるので、`javascript:` / `data:` スキームや任意ホストを通すとフィッシング・XSS の入口になる。リダイレクトを追うのも短縮 URL のホストに限定している（任意の URL を fetch させない）。
 
+`akashic_update_place` で `classification` を `confidential` 以上にすると、公開サイトの記事からもその場で取り除き、結果を `takedown` に返す（`docs/api.md` の `PATCH /places/:id` と同じ形）。
+
 `akashic_update_place` で `googleMapsUrl` の解決に失敗した場合は**エラーを返して何も更新しない。** 素通しすると URL だけ新しい場所に差し替わり、緯度経度が古いまま残るため。
 
 同名の聖地が既にある場合は作成せず、既存の `existingPlaceId` を返す。
