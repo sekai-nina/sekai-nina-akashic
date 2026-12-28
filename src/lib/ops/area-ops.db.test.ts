@@ -200,4 +200,83 @@ describe.skipIf(!ADMIN_URL)("話ごとの道具 (ローカル DB)", () => {
     // ほかの項目と同じ見出し語にはできない
     expect((await edit("この辞典の見出し語を「ふわふわ」に変えて", { word: "ふわふわ" })).results.at(-1)!.error).toBe(true);
   });
+
+  it("辞典: ②の語釈・補説・品詞などを直して戻せる。今ある語釈の番号と合わなければ断る", async () => {
+    const edit = (id: string, input: object) => ask("この辞典の語釈を直して", `/dictionary/${id}`, ["read_dictionary_word", { id }], ["edit_dictionary_links", { id, ...input }]);
+    const now = (id = "w1") => f.db.dictionaryEntry.findUniqueOrThrow({ where: { id } });
+    // ①が空のまま②は足せない・番号は飛ばせない
+    expect((await edit("w1", { senses: [{ no: 2, text: "に" }] })).results.at(-1)!.error).toBe(true);
+    await f.db.dictionaryEntry.update({ where: { id: "w1" }, data: { meaning: "いち" } });
+    expect((await edit("w1", { senses: [{ no: 3, text: "さん" }] })).results.at(-1)!.error).toBe(true);
+
+    const r = await edit("w1", { senses: [{ no: 2, text: "に" }, { no: 3, text: "さん" }], partOfSpeech: "副詞", supplement: "ほそく", readingUnconfirmed: true, symbolName: "なまえ", searchWords: ["ぽわ"] });
+    expect(r.cards[0]).toMatchObject({ status: "done", undoable: true });
+    const first = await now();
+    expect(first).toMatchObject({ meaning: "いち", moreSenses: [{ text: "に" }, { text: "さん" }], partOfSpeech: "副詞", supplement: "ほそく", readingUnconfirmed: true, symbolName: "なまえ", aliases: ["ぽわ"] });
+    // 読んで返る番号で②を消す。③の印は変わらないので、付いた使用例もそのまま
+    expect(await readWord("w1")).toMatchObject({ senses: [{ no: 2, text: "に" }, { no: 3, text: "さん" }], supplement: "ほそく", searchWords: ["ぽわ"] });
+    const cut = await edit("w1", { senses: [{ no: 2, text: "" }], partOfSpeech: "" });
+    expect(await now()).toMatchObject({ moreSenses: [(first.moreSenses as object[])[1]], partOfSpeech: null, supplement: "ほそく" });
+    await f.undo(cut.cards[0]);
+    expect(await now()).toMatchObject({ moreSenses: first.moreSenses, partOfSpeech: "副詞" });
+    await f.undo(r.cards[0]);
+    expect(await now()).toMatchObject({ meaning: "いち", moreSenses: [], partOfSpeech: null, supplement: "", readingUnconfirmed: false, symbolName: null, aliases: [] });
+
+    // サイトに出ている項目は、直す前と後が全部カードに出る
+    await f.db.dictionaryEntry.update({ where: { id: "w2" }, data: { meaning: "まえ" } });
+    const live = await edit("w2", { senses: [{ no: 2, text: "あと" }], partOfSpeech: "名詞" });
+    expect(live.cards[0].status).toBe("confirm");
+    expect(lines(live.cards[0].confirm, "直した意味")).toEqual(["① まえ", "② あと"]);
+    expect(lines(live.cards[0].confirm, "品詞")).toEqual(["（空） → 名詞"]);
+    expect(await now("w2")).toMatchObject({ moreSenses: [] });
+    expect(await f.press(live.cards[0])).toMatchObject({ status: "done" });
+    expect(await now("w2")).toMatchObject({ moreSenses: [{ text: "あと" }], partOfSpeech: "名詞" });
+  });
+
+  it("辞典: 見出し語を変えて、前の見出し語で引けるようにできる。語釈を消すと使用例の行き先も出る", async () => {
+    await f.db.dictionaryEntry.update({ where: { id: "w1" }, data: { meaning: "いち", moreSenses: [{ id: "s2", text: "に" }] } });
+    const r = await ask("この辞典の見出し語を「ぽわぽわ」に変えて、②の語釈は消して", "/dictionary/w1", ["read_dictionary_word", { id: "w1" }], ["edit_dictionary_links", { id: "w1", word: "ぽわぽわ", searchWords: ["ぽわんぽわん"], senses: [{ no: 2, text: "" }] }]);
+    expect(await f.db.dictionaryEntry.findUniqueOrThrow({ where: { id: "w1" } })).toMatchObject({ headword: "ぽわぽわ", aliases: ["ぽわんぽわん"], moreSenses: [] });
+    expect(r.cards[0].summary).toContain("①に移ります");
+  });
+
+  it("辞典: 読んだ項目に出ているトークの文は、語釈にも書き方にも写せない", async () => {
+    const talk = "きのうはぽわんぽわんの雲をずっと見ていたんだよ";
+    await f.db.asset.create({ data: { id: "talk", kind: "text", title: "坂井新奈トーク 2026.12.02", classification: "internal" } });
+    await f.db.assetText.create({ data: { assetId: "talk", textType: "message_body", content: talk } });
+    await f.db.dictionaryEntry.update({ where: { id: "w1" }, data: { meaning: "いち", stats: { total: 1, occurrences: [{ assetId: "talk", at: null, src: "talk", title: "トーク", text: talk }] } } });
+    for (const input of [{ senses: [{ no: 2, text: `${talk}。` }] }, { supplement: talk }, { countAs: ["ぽわんぽわん", talk] }, { searchWords: [talk] }]) {
+      const r = await ask("この辞典の語釈を直して", "/dictionary/w1", ["read_dictionary_word", { id: "w1" }], ["edit_dictionary_links", { id: "w1", ...input }]);
+      expect(r.results.at(-1), JSON.stringify(input)).toMatchObject({ error: true, body: expect.stringContaining("トークの文") });
+    }
+    expect(await f.db.dictionaryEntry.findUniqueOrThrow({ where: { id: "w1" } })).toMatchObject({ moreSenses: [], supplement: "", patterns: ["ぽわんぽわん"], aliases: [] });
+  });
+
+  it("辞典: 欄が増える前に残した記録でも、元に戻せる", async () => {
+    const r = await ask("この辞典の意味を「あたらしい」に直して", "/dictionary/w1", ["read_dictionary_word", { id: "w1" }], ["edit_dictionary_word", { id: "w1", meaning: "あたらしい" }]);
+    const op = await f.db.fitanOperation.findUniqueOrThrow({ where: { id: r.cards[0].id } });
+    const old = (v: unknown) => {
+      const { fields, ...rest } = v as { fields: Record<string, unknown> };
+      for (const k of ["readingUnconfirmed", "partOfSpeech", "moreSenses", "supplement", "aliases", "symbolName"]) delete fields[k];
+      return { ...rest, fields } as object;
+    };
+    await f.db.fitanOperation.update({ where: { id: op.id }, data: { before: old(op.before), after: old(op.after) } });
+    await f.undo(r.cards[0]);
+    expect((await f.db.dictionaryEntry.findUniqueOrThrow({ where: { id: "w1" } })).meaning).toBe("");
+  });
+
+  it("辞典: 使用例を②や補説に付ける・付け替える・戻す", async () => {
+    await f.db.dictionaryEntry.update({ where: { id: "w1" }, data: { meaning: "いち", moreSenses: [{ id: "s2", text: "に" }], supplement: "ほそく" } });
+    const change = (input: object) => ask("この辞典の使用例を②に入れて", "/dictionary/w1", ["read_dictionary_word", { id: "w1" }], ["change_dictionary_examples", { id: "w1", ...input }]);
+    const key = (await readWord("w1")).found.items.find((x: { from: string }) => x.from === "ブログ").key as string;
+    expect((await change({ add: [key], to: "3" })).results.at(-1)!.error).toBe(true);
+    await change({ add: [key], to: "2" });
+    const x = await f.db.dictionaryExample.findFirstOrThrow();
+    expect(x.senseId).toBe("s2");
+    expect((await readWord("w1")).chosen).toMatchObject([{ at: "2" }]);
+    const moved = await change({ move: [{ exampleId: x.id, to: "supplement" }] });
+    expect((await f.db.dictionaryExample.findFirstOrThrow()).senseId).toBe("supplement");
+    await f.undo(moved.cards[0]);
+    expect((await f.db.dictionaryExample.findFirstOrThrow()).senseId).toBe("s2");
+  });
 });

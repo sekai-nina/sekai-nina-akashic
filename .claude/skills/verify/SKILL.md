@@ -81,7 +81,7 @@ try {
 | タグが空のスナップ | `/articles/snapmi1` `/articles/snapmi2/edit` (作業台へ移る) | 「公開する」が押せず、理由と「タグを付ける」が出る。押すとタグの欄へ移り、付けて保存すると公開できる |
 | スナップのひとこと | `/articles/snapode/edit` (確認済み) `/articles/snapfur/edit` (本文を直したあと) `/articles/snapmik/edit` (未確認) `/studio/kikaku_attribute` (記事の前) | タグの下に出る。`snapfur` は「古いかもしれない」と「確認済みにする」が出る。「AI に書き直してもらう」を押すと未確認になる。ペーンに「ひとことを「一番は餅巾着」に直して」と頼むと、すぐ変わって「元に戻す」が出る |
 | 聖地の公開範囲 | `/studio/kikaku_basho/materials` の「見本食堂」を「限定」で聖地にしてから、その聖地の画面 | 「サイトから消しました（記事 1 本）」と、文章に名前が残っている記事の知らせ。GitHub が失敗すると赤い枠 |
-| 辞典 | `/dictionary` `/dictionary/word1` | 候補 1、項目 2 |
+| 辞典 | `/dictionary` `/dictionary/word1` `/dictionary/word3` | 候補 1、項目 3。`word3` は②の語釈・補説・品詞などをひととおり持つ。「見え方を確かめる」に、トークの使用例は出ない |
 | クリップ | `/clips` | 3 枚 (1 枚は 2 件のまとまり) |
 | ギャラリー | `/gallery` | 見本の番号の付いた画像。admin は 14 枚。member には 99 番が出ない |
 | 進捗 | `/progress/materials/talk` `/progress/blog` | トークは 6 日 (11/10〜11/15) で、日ごとのクリップの数。「済にする」を押すとすぐ割合が変わる。言葉記事は本人のブログの行と状態。viewer にはどちらも行が無いか少ない |

@@ -126,7 +126,7 @@ export const COVERAGE: Record<string, FileCoverage> = {
   "app/(main)/dictionary/actions.ts": {
     read: "searchVideoCaptionsAction previewTermAction",
     // saveEntryAction はサイトに出す・下げるも兼ねる。ふぃたんでは dictionary.edit (出ていないもの) / editPublished / publish に分けてある
-    op: { addTermAction: "dictionary.add", adoptCandidateAction: "dictionary.add", saveEntryAction: "dictionary.edit", deleteEntryAction: "dictionary.delete", setCandidateStatusAction: "dictionary.setCandidates", toggleExampleAction: "dictionary.examples", addManualExampleAction: "dictionary.examples", removeExampleAction: "dictionary.examples" },
+    op: { addTermAction: "dictionary.add", adoptCandidateAction: "dictionary.add", saveEntryAction: "dictionary.edit", deleteEntryAction: "dictionary.delete", setCandidateStatusAction: "dictionary.setCandidates", toggleExampleAction: "dictionary.examples", addManualExampleAction: "dictionary.examples", removeExampleAction: "dictionary.examples", placeExampleAction: "dictionary.examples" },
     // 数え直しは、数え方を変えたときと毎日の cron が自動でする
     undo: "recountEntryAction",
   },

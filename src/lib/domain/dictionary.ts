@@ -21,6 +21,7 @@ import { readSegments } from "@/lib/video/captions";
 import { youtubeId, youtubeTimeUrl } from "@/lib/video/watch";
 import { countEntry, type Occurrence } from "@/lib/dictionary/count";
 import { earliestManual, normalizeManualUrl } from "@/lib/dictionary/manual";
+import { layoutSenses, lookupWords, placeOf, readSenses, SUPPLEMENT, type Sense } from "@/lib/dictionary/senses";
 import { runLater } from "@/lib/run-later";
 import { logAudit } from "./audit";
 import { loadNinaCorpus, readStats, recountEntries, type EntryStats } from "./dictionary-corpus";
@@ -351,6 +352,7 @@ export async function getEntry(clearance: string, id: string) {
       assetId: x.assetId,
       text: x.text,
       at: x.at?.toISOString() ?? null,
+      senseId: x.senseId,
       ...describeExample(x, sources),
     }));
     const manualFirst = earliestManual(e.firstAt, e.examples);
@@ -359,7 +361,7 @@ export async function getEntry(clearance: string, id: string) {
       : e.firstAt
         ? { at: e.firstAt.toISOString(), manual: false, title: "" }
         : null;
-    return { ...e, examples, first, stats: readStats(e.stats), others };
+    return { ...e, moreSenses: readSenses(e.moreSenses), examples, first, stats: readStats(e.stats), others };
   });
 }
 
@@ -376,6 +378,8 @@ export interface ChosenExample {
   manual: boolean;
   title: string;
   url: string | null;
+  /** 付ける先 (src/lib/dictionary/senses.ts の placeOf で読む) */
+  senseId: string | null;
 }
 
 type ExampleRow = { assetId: string | null; sec: number | null; manual: boolean; source: string | null; url: string | null };
@@ -499,10 +503,18 @@ export interface EntryInput {
   published: boolean;
   relatedIds: string[];
   articleIds: string[];
+  readingUnconfirmed: boolean;
+  partOfSpeech: string | null;
+  /** ②以降の語釈。①は meaning */
+  moreSenses: Sense[];
+  supplement: string;
+  /** 検索だけに使う言葉 */
+  aliases: string[];
+  symbolName: string | null;
 }
 
 /** 画面の保存と同じ検査。直した値を返す */
-function checkEntryInput(id: string, input: EntryInput): EntryInput {
+export function checkEntryInput(id: string, input: EntryInput): EntryInput {
   const headword = input.headword.trim();
   if (!headword) throw new DictionaryInputError("見出し語を入れてください");
   const patterns = input.patterns.map((p) => p.trim()).filter(Boolean);
@@ -511,7 +523,26 @@ function checkEntryInput(id: string, input: EntryInput): EntryInput {
   if (bad.length) throw new DictionaryInputError(`数える書き方が正規表現として読めないか、空の文字に当たります: ${bad.join(" / ")}`);
   const reading = input.reading.trim();
   if (reading && !/^[\p{sc=Hiragana}ー・\s]+$/u.test(reading)) throw new DictionaryInputError("読みはひらがなで書いてください (記号の語は空でよい)");
-  return { ...input, headword, patterns, reading, meaning: input.meaning.trim(), relatedIds: input.relatedIds.filter((r) => r !== id) };
+  const meaning = input.meaning.trim();
+  const moreSenses = input.moreSenses.map((s) => ({ id: s.id, text: s.text.trim() })).filter((s) => s.text);
+  if (moreSenses.length && !meaning) throw new DictionaryInputError("①の語釈が空です。②以降は、①を書いてから足してください");
+  if (new Set(moreSenses.map((s) => s.id)).size !== moreSenses.length || moreSenses.some((s) => !s.id || s.id === SUPPLEMENT)) throw new DictionaryInputError("語釈の印が正しくありません。画面を開き直してください");
+  return {
+    headword,
+    reading,
+    kind: input.kind,
+    meaning,
+    patterns,
+    published: input.published,
+    relatedIds: input.relatedIds.filter((r) => r !== id),
+    articleIds: input.articleIds,
+    readingUnconfirmed: input.readingUnconfirmed,
+    partOfSpeech: input.partOfSpeech?.trim() || null,
+    moreSenses,
+    supplement: input.supplement.trim(),
+    aliases: [...new Set(input.aliases.map((a) => a.trim()).filter((a) => a && a !== headword))],
+    symbolName: input.symbolName?.trim() || null,
+  };
 }
 
 /**
@@ -528,13 +559,16 @@ export async function saveEntry(
     await tx.$queryRaw`SELECT id FROM "DictionaryEntry" WHERE id = ${id} FOR UPDATE`;
     const cur = await tx.dictionaryEntry.findUnique({ where: { id } });
     if (!cur) throw new DictionaryInputError("項目が見つかりません");
-    const { headword, reading, kind, meaning, patterns, published, relatedIds, articleIds } = checkEntryInput(id, typeof input === "function" ? input(cur) : input);
+    const next = checkEntryInput(id, typeof input === "function" ? input(cur) : input);
+    const { headword, patterns } = next;
     const clash = await tx.dictionaryEntry.findFirst({ where: { headword, id: { not: id } }, select: { id: true } });
     if (clash) throw new DictionaryInputError(`「${headword}」はほかの項目にあります`);
     const saved = await tx.dictionaryEntry.update({
       where: { id },
-      data: { headword, reading, kind, meaning, patterns, published, relatedIds, articleIds, updatedById: user.id },
+      data: { ...next, updatedById: user.id },
     });
+    // 前の補説を消したときに①へ移った使用例が、新しく書いた別の補説に付かないようにする
+    if (!cur.supplement && next.supplement) await tx.dictionaryExample.updateMany({ where: { entryId: id, senseId: SUPPLEMENT }, data: { senseId: null } });
     await onSaved?.(tx, cur, saved);
     return cur.patterns.join("\n") !== patterns.join("\n");
   });
@@ -542,15 +576,33 @@ export async function saveEntry(
   if (recount) recountLater(id);
 }
 
-/** 見つかった使用例を、選んだ使用例に入れる・外す */
+/** 付ける先が本当にあるかを確かめる。無ければ①(null)。別のタブで語釈を消したあとでも、使用例は失わない */
+async function checkPlace(tx: TransactionClient, entryId: string, senseId: string | null): Promise<string | null> {
+  if (!senseId) return null;
+  const e = await tx.dictionaryEntry.findUnique({ where: { id: entryId }, select: { meaning: true, moreSenses: true, supplement: true } });
+  return e && placeOf(senseId, { ...e, moreSenses: readSenses(e.moreSenses) });
+}
+
+/** 選んだ使用例を、ほかの語釈・補説に付け替える (null = ①) */
+export async function placeExample(user: Actor, entryId: string, exampleId: string, senseId: string | null): Promise<void> {
+  const count = await withClearance(user.clearance, async (tx) => {
+    const place = await checkPlace(tx, entryId, senseId);
+    if (place !== senseId) throw new DictionaryInputError("その語釈はもうありません。画面を開き直してください");
+    return (await tx.dictionaryExample.updateMany({ where: { id: exampleId, entryId }, data: { senseId: place } })).count;
+  });
+  if (!count) throw new DictionaryInputError("その使用例はもう外れています");
+}
+
+/** 見つかった使用例を、選んだ使用例に入れる・外す。`senseId` は付ける先 (null = ①) */
 export async function toggleExample(
   user: Actor,
   entryId: string,
-  occ: { assetId: string; text: string; at: string | null; sec?: number | null },
+  occ: { assetId: string; text: string; at: string | null; sec?: number | null; senseId?: string | null },
   on: boolean,
 ): Promise<void> {
   await withClearance(user.clearance, async (tx) => {
     if (on) {
+      const senseId = await checkPlace(tx, entryId, occ.senseId ?? null);
       const last = await tx.dictionaryExample.aggregate({ where: { entryId }, _max: { sortOrder: true } });
       await tx.dictionaryExample.upsert({
         where: { entryId_assetId_text: { entryId, assetId: occ.assetId, text: occ.text } },
@@ -560,6 +612,7 @@ export async function toggleExample(
           text: occ.text,
           at: occ.at ? new Date(occ.at) : null,
           sec: occ.sec ?? null,
+          senseId,
           sortOrder: (last._max.sortOrder ?? -1) + 1,
         },
         update: {},
@@ -579,6 +632,8 @@ export interface ManualExampleInput {
   date: string | null;
   source: string;
   text: string;
+  /** 付ける先 (null = ①) */
+  senseId?: string | null;
 }
 
 /** 使用例を手で足す (Akashic の文に無いもの)。回数には入れない */
@@ -600,9 +655,11 @@ export async function addManualExample(user: Actor, entryId: string, input: Manu
   const at = input.date ? new Date(`${input.date}T00:00:00+09:00`) : null;
   if (at && Number.isNaN(at.getTime())) throw new DictionaryInputError("日付が読めません");
   await withClearance(user.clearance, async (tx) => {
+    const senseId = await checkPlace(tx, entryId, input.senseId ?? null);
     const last = await tx.dictionaryExample.aggregate({ where: { entryId }, _max: { sortOrder: true } });
     await tx.dictionaryExample.create({
       data: {
+        senseId,
         entryId,
         assetId: null,
         manual: true,
@@ -643,6 +700,16 @@ export async function deleteEntry(user: Actor, id: string, confirm?: (current: D
 // サイト向け (API)
 // ---------------------------------------------------------------------------
 
+export interface PublicExample {
+  kind: "blog" | "video" | "other";
+  at: string | null;
+  title: string;
+  url: string | null;
+  text: string;
+  sec: number | null;
+  manual: boolean;
+}
+
 export interface PublicEntry {
   shortId: string;
   headword: string;
@@ -674,7 +741,20 @@ export interface PublicEntry {
    * その他 (`other`) は手で足した出典 (ラジオ・雑誌など)。`title` が出典の名前、`url` は無いことがある。
    * `manual` は手で足した使用例 (回数には入っていない)
    */
-  examples: { kind: "blog" | "video" | "other"; at: string | null; title: string; url: string | null; text: string; sec: number | null; manual: boolean }[];
+  examples: PublicExample[];
+  /** 品詞。書いていなければ null */
+  partOfSpeech: string | null;
+  /**
+   * 語釈。①は `meaning` と同じ文。使用例は `examples` のものを、付けた先に分けたもの (トークのものは同じく落ちる)。
+   * 意味がまだ空なら空の配列
+   */
+  senses: { text: string; examples: PublicExample[] }[];
+  supplement: { text: string; examples: PublicExample[] } | null;
+  readingUnconfirmed: boolean;
+  /** 見出し語のほかに引ける言葉: 数える書き方のうちふつうの文字のもの + 検索だけに使う言葉 */
+  aliases: string[];
+  /** 記号・顔文字の読み上げ用の名前 */
+  symbolName: string | null;
   related: string[];
   articles: { shortId: string; title: string }[];
 }
@@ -712,6 +792,14 @@ export async function listPublicEntries(clearance: string): Promise<PublicEntry[
     const manualFirst = earliestManual(e.firstAt, e.examples);
     const manualFirstDesc = manualFirst ? describeExample(manualFirst, sources) : null;
     const firstAt = manualFirst?.at ?? e.firstAt;
+    // トーク (blog でも動画でもない、本人の文から選んだもの) は出さない。語釈・補説の使用例も、ここで落としたあとのものを分ける
+    const shown = e.examples.flatMap((x): { senseId: string | null; example: PublicExample }[] => {
+      const d = describeExample(x, sources);
+      if (d.kind === "talk") return [];
+      return [{ senseId: x.senseId, example: { kind: d.kind, at: x.at?.toISOString() ?? null, title: d.title, url: d.url, text: x.text, sec: d.sec, manual: d.manual } }];
+    });
+    const layout = layoutSenses({ ...e, moreSenses: readSenses(e.moreSenses) }, shown, (x) => x.senseId);
+    const plain = (s: { text: string; examples: typeof shown }) => ({ text: s.text, examples: s.examples.map((x) => x.example) });
     return {
       shortId: e.shortId,
       headword: e.headword,
@@ -745,12 +833,13 @@ export async function listPublicEntries(clearance: string): Promise<PublicEntry[
                 sec: null,
               }
             : null,
-      // トーク (blog でも動画でもない、本人の文から選んだもの) は出さない
-      examples: e.examples.flatMap((x): PublicEntry["examples"] => {
-        const d = describeExample(x, sources);
-        if (d.kind === "talk") return [];
-        return [{ kind: d.kind, at: x.at?.toISOString() ?? null, title: d.title, url: d.url, text: x.text, sec: d.sec, manual: d.manual }];
-      }),
+      examples: shown.map((x) => x.example),
+      partOfSpeech: e.partOfSpeech,
+      senses: layout.senses.map(plain),
+      supplement: layout.supplement && plain(layout.supplement),
+      readingUnconfirmed: e.readingUnconfirmed,
+      aliases: lookupWords(e),
+      symbolName: e.symbolName,
       related: e.relatedIds.map((id) => shortIdOf.get(id)).filter((x): x is string => !!x),
       articles: e.articleIds.map((id) => articleOf.get(id)).filter((a): a is NonNullable<typeof a> => !!a).map(({ shortId, title }) => ({ shortId, title })),
     };
