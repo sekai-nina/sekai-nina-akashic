@@ -39,7 +39,7 @@ export async function setupRlsDb(adminUrl: string): Promise<{ runtimeUrl: string
     for (const sql of policyStatements()) await db.$executeRawUnsafe(sql).catch(ignoreGone);
     await db.$executeRawUnsafe(`GRANT USAGE ON SCHEMA public TO app_runtime`);
     await db.$executeRawUnsafe(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_runtime`);
-    await db.$executeRawUnsafe(`REVOKE DELETE ON "FitanLedger" FROM app_runtime`);
+    await db.$executeRawUnsafe(`REVOKE DELETE ON "FitanLedger", "FitanRemote", "FitanPress" FROM app_runtime`);
   } finally {
     await db.$disconnect();
   }

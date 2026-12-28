@@ -216,6 +216,8 @@ model User {
   fitanMessages       FitanMessage[]
   fitanRuns           FitanRun[]
   fitanOperations     FitanOperation[]
+  fitanRemote         FitanRemote?
+  fitanPresses        FitanPress[]
   auditLogs           AuditLog[]
   apiKeys             ApiKey[]
   invitation          Invitation?
@@ -2658,6 +2660,53 @@ model FitanOperation {
 
   @@index([ownerId, createdAt])
   @@index([runId])
+}
+
+/// Discord から公開・削除を押すための設定 (1 人 1 行)。行を握ると、同時に押されても上限と 6 桁を順番に確かめられる
+model FitanRemote {
+  ownerId        String    @id
+  owner          User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  /// 認証アプリの秘密。暗号化してある (src/lib/fitan/remote-store.ts)
+  otpSecret      String?
+  otpSetAt       DateTime?
+  /// 登録の途中。6 桁を 1 回確かめたら otpSecret に移す
+  otpPending     String?
+  otpPendingAt   DateTime?
+  /// 最後に使った番号の時間枠 (30 秒ごと)。同じ番号を 2 回使わせない
+  otpLastStep    Int       @default(0)
+  /// 続けて間違えた数
+  otpFails       Int       @default(0)
+  otpLockedUntil DateTime?
+  /// Discord からの公開と削除を全部止めた時刻。再開は画面だけ
+  stoppedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
+
+/// Discord で中身を見せた・押した記録。1 日の件数もここで数える。中身や番号は持たない
+model FitanPress {
+  id             String    @id @default(cuid())
+  ownerId        String
+  owner          User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  /// FitanOperation の ID
+  operationId    String
+  op             String
+  /// publish / delete
+  kind           String
+  /// 見せたカードの控え (ハッシュ)。押すときに同じカードかを見る
+  shownHash      String
+  shownAt        DateTime  @default(now())
+  /// 「本当に」のボタンが持つ 1 回だけの番号 (ハッシュ)。押すと消える
+  tokenHash      String?   @unique
+  tokenExpiresAt DateTime?
+  pressedAt      DateTime?
+  /// 押した日 (JST の YYYY-MM-DD)
+  day            String?
+  /// running / done / stale (実行していない) / error
+  outcome        String?
+
+  @@index([ownerId, day])
+  @@index([operationId])
 }
 
 /// 費用の台帳。1 回の頼みにつき 1 行。始める前に見込みの上限を押さえ (reserved)、終わったら実額 (spent) にする。
