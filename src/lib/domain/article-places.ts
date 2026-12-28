@@ -1,8 +1,10 @@
 import { PlaceCertainty, type ClearanceLevel, type Prisma } from "@prisma/client";
 import { withClearance } from "@/lib/db";
 import { isPublishablePlace } from "@/lib/articles/frontmatter";
+import { hasInlineLocation, type PlaceIdentity } from "@/lib/articles/place-redact";
 import { logAudit } from "@/lib/domain/audit";
-import type { ArticleActor } from "@/lib/domain/articles";
+import { PLACE_IDENTITY_SELECT, toPlaceIdentity, type ArticleActor } from "@/lib/domain/articles";
+import { takeDownIfHidden } from "@/lib/domain/place-takedown";
 
 /**
  * 記事と聖地の紐づけ (ArticlePlace, #283)。
@@ -13,7 +15,8 @@ import type { ArticleActor } from "@/lib/domain/articles";
  *
  * push の出力 (`locations`) に載るのは Place が public / internal の行だけ
  * (`isPublishablePlace`)。その並びが変わったときだけ `dirty` / `editedAt` を立てる。
- * confidential 以上の付け外しは公開リポジトリに何も出ないので立てない。
+ * confidential 以上の付け外しは公開リポジトリに何も出ないので立てない。ただし、同じ場所が ID なしの直書きで
+ * 記事に残っているとき (聖地になる前の候補から記事を作ったとき) は、付けると直書きが書き出されなくなるので立てる。
  */
 
 /** 記事に紐づく聖地 (操作者に見える分、記事内の並び順) */
@@ -124,10 +127,11 @@ export async function saveArticlePlaces(
   const seen = new Set<string>();
   const nextVisits = visits.map(normalizeVisit).filter((v) => !seen.has(v.placeId) && seen.add(v.placeId));
   const next = nextVisits.map((v) => v.placeId);
+  let hiddenAdded: string[] = [];
   let audit: { before: string[]; after: string[]; certainty: Record<string, string> } | null = null;
   try {
     await withClearance(clearance, async (tx) => {
-      const article = await tx.article.findUnique({ where: { shortId }, select: { id: true, updatedAt: true } });
+      const article = await tx.article.findUnique({ where: { shortId }, select: { id: true, updatedAt: true, frontmatterExtra: true } });
       if (!article) throw new SaveAbort("not_found");
       if (article.updatedAt.getTime() !== expectedUpdatedAt.getTime()) throw new SaveAbort("conflict");
 
@@ -138,7 +142,7 @@ export async function saveArticlePlaces(
           select: { placeId: true, certainty: true, certaintyNote: true, place: { select: { classification: true } } },
         }),
         // 見えない (RLS) / 存在しない聖地は数が合わなくなる
-        tx.place.findMany({ where: { id: { in: next } }, select: { id: true, classification: true } }),
+        tx.place.findMany({ where: { id: { in: next } }, select: { ...PLACE_IDENTITY_SELECT, classification: true } }),
       ]);
       if (places.length !== next.length) throw new SaveAbort("invalid_place");
 
@@ -156,9 +160,12 @@ export async function saveArticlePlaces(
       const publishedBefore = current.filter((r) => isPublishablePlace(r.place)).map((r) => visitKey(normalizeVisit(r)));
       const publishedAfter = nextVisits.filter((v) => isPublishablePlace(classOf.get(v.placeId)!)).map(visitKey);
 
+      const replacesInline = places.some((p) => !before.includes(p.id) && hasInlineLocation(article.frontmatterExtra, toPlaceIdentity(p)));
+      hiddenAdded = places.filter((p) => !before.includes(p.id) && !isPublishablePlace(p)).map((p) => p.id);
+
       const { count } = await tx.article.updateMany({
         where: { id: article.id, updatedAt: expectedUpdatedAt },
-        data: sameIds(publishedBefore, publishedAfter)
+        data: sameIds(publishedBefore, publishedAfter) && !replacesInline
           ? { updatedAt: new Date() }
           : { dirty: true, editedAt: new Date() },
       });
@@ -183,6 +190,7 @@ export async function saveArticlePlaces(
     targetId: shortId,
     metadata: { ...(audit as { before: string[]; after: string[]; certainty: Record<string, string> }), ...(actor.apiKeyId ? { apiKeyId: actor.apiKeyId } : {}) },
   }).catch((e: unknown) => console.error("article.places.update の監査ログに失敗:", e));
+  for (const id of hiddenAdded) await takeDownIfHidden(id, actor.id);
   return { ok: true, changed: true };
 }
 
@@ -191,7 +199,7 @@ export async function saveArticlePlaces(
  * 記事を作るときにしか紐づけていなかったので、あとから企画に足した聖地が記事に出なかった。
  *
  * 呼び出し側 (企画の操作) のトランザクションの中で使う。すでに付いている記事は飛ばし、外しはしない。
- * 公開サイトに出る聖地なら dirty / editedAt を、出ないなら `updatedAt` だけを進める
+ * 公開サイトに出る聖地 (と、直書きで載っている限定の聖地) なら dirty / editedAt を、出ないなら `updatedAt` だけを進める
  * (編集画面で古い一覧のまま保存して消さないように。`saveArticlePlaces` と同じ)。
  * 足した記事の shortId を返す
  */
@@ -200,7 +208,7 @@ export async function linkPlaceToDossierArticles(
   dossierId: string,
   placeId: string,
 ): Promise<string[]> {
-  const place = await tx.place.findUnique({ where: { id: placeId }, select: { classification: true } });
+  const place = await tx.place.findUnique({ where: { id: placeId }, select: { ...PLACE_IDENTITY_SELECT, classification: true } });
   if (!place) return [];
   // 企画の候補に付けた確度・理由を訪問に引き継ぐ (#333)
   const candidate = await tx.dossierPlaceCandidate.findFirst({
@@ -213,7 +221,7 @@ export async function linkPlaceToDossierArticles(
     certainty: candidate?.certainty ?? PlaceCertainty.confirmed,
     certaintyNote: candidate?.certaintyNote ?? "",
   });
-  return appendPlace(tx, { dossierId }, place, visit);
+  return appendPlace(tx, { dossierId }, { ...toPlaceIdentity(place), classification: place.classification }, visit);
 }
 
 /**
@@ -225,19 +233,19 @@ export async function linkPlaceToArticles(
   shortIds: string[],
   visit: ArticlePlaceInput,
 ): Promise<string[]> {
-  const place = await tx.place.findUnique({ where: { id: visit.placeId }, select: { classification: true } });
-  return place ? appendPlace(tx, { shortId: { in: shortIds } }, place, normalizeVisit(visit)) : [];
+  const place = await tx.place.findUnique({ where: { id: visit.placeId }, select: { ...PLACE_IDENTITY_SELECT, classification: true } });
+  return place ? appendPlace(tx, { shortId: { in: shortIds } }, { ...toPlaceIdentity(place), classification: place.classification }, normalizeVisit(visit)) : [];
 }
 
 async function appendPlace(
   tx: Prisma.TransactionClient,
   where: Prisma.ArticleWhereInput,
-  place: { classification: ClearanceLevel },
+  place: PlaceIdentity & { classification: ClearanceLevel },
   visit: ArticlePlaceInput,
 ): Promise<string[]> {
   const articles = await tx.article.findMany({
     where: { ...where, places: { none: { placeId: visit.placeId } } },
-    select: { id: true, shortId: true, places: { select: { sortOrder: true }, orderBy: { sortOrder: "desc" }, take: 1 } },
+    select: { id: true, shortId: true, frontmatterExtra: true, places: { select: { sortOrder: true }, orderBy: { sortOrder: "desc" }, take: 1 } },
   });
   for (const a of articles) {
     await tx.articlePlace.create({
@@ -245,7 +253,7 @@ async function appendPlace(
     });
     await tx.article.update({
       where: { id: a.id },
-      data: isPublishablePlace(place) ? { dirty: true, editedAt: new Date() } : { updatedAt: new Date() },
+      data: isPublishablePlace(place) || hasInlineLocation(a.frontmatterExtra, place) ? { dirty: true, editedAt: new Date() } : { updatedAt: new Date() },
     });
   }
   return articles.map((a) => a.shortId);

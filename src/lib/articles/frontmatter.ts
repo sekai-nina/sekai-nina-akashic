@@ -1,6 +1,7 @@
 import { ArticleSourceStatus, ArticleType, ClearanceLevel, PlaceCertainty } from "@prisma/client";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { stripFootnoteTimes } from "./footnotes";
+import { locationMatches, redactBody, type PlaceIdentity } from "./place-redact";
 
 /**
  * 記事 Markdown の frontmatter を読み書きする。
@@ -503,6 +504,13 @@ export interface ArticleFrontmatterInput {
    * 渡さない (往復テスト・取り込みの dirty 判定) ときは素通し
    */
   publishablePlaceIds?: ReadonlySet<string>;
+  /**
+   * サイトに出さない聖地 (Place が confidential 以上)。**push は必ず渡す。** ID を持たない座標の直書きと、
+   * 本文の地図のカードを、URL・名前で突き合わせて落とす (`place-redact.ts`)
+   */
+  hiddenPlaces?: readonly PlaceIdentity[];
+  /** この記事に付いている、サイトに出る聖地。同じ場所の直書きが残っていたら落とす (地図に 2 つ出さない) */
+  linkedPlaces?: readonly PlaceIdentity[];
 }
 
 /**
@@ -627,7 +635,7 @@ export function buildFrontmatter(input: ArticleFrontmatterInput): BuiltFrontmatt
   /** extra に残った `place_id` の要素。ArticlePlace と重複するもの・書き出せない聖地は落とす */
   const keepExtraLocation = (loc: unknown) => {
     const placeId = loc && typeof loc === "object" ? str((loc as Record<string, unknown>).place_id) : undefined;
-    if (!placeId) return true;
+    if (!placeId) return !locationMatches(loc, input.hiddenPlaces ?? []) && !locationMatches(loc, input.linkedPlaces ?? []);
     if (linkedIds.has(placeId)) return false;
     return input.publishablePlaceIds ? input.publishablePlaceIds.has(placeId) : true;
   };
@@ -722,7 +730,8 @@ export function renderArticleMarkdown(
   input: ArticleFrontmatterInput & { body: string; footnoteTimes?: boolean },
 ): RenderedMarkdown {
   const { frontmatter, pending, blocked } = buildFrontmatter(input);
-  const body = (input.footnoteTimes ?? footnoteTimesEnabled()) ? input.body : stripFootnoteTimes(input.body);
+  const shown = redactBody(input.body, input.hiddenPlaces ?? [], input.publishablePlaceIds);
+  const body = (input.footnoteTimes ?? footnoteTimesEnabled()) ? shown : stripFootnoteTimes(shown);
   return { markdown: serializeArticle(frontmatter, body), pending, blocked };
 }
 

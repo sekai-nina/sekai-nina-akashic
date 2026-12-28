@@ -112,6 +112,12 @@ export async function getTreeBlobs(treeSha: string): Promise<Map<string, string>
   return map;
 }
 
+/** blob の中身 (UTF-8)。tree で得た SHA で引く */
+export async function getBlobText(sha: string): Promise<string> {
+  const b = await request<{ content: string }>("GET", `/repos/${REPO}/git/blobs/${sha}`);
+  return Buffer.from(b.content, "base64").toString("utf8");
+}
+
 export interface CommitFile {
   /** リポジトリ内のパス */
   path: string;

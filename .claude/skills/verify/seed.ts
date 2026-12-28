@@ -1,4 +1,5 @@
 /** 使い捨ての DB に、本番と同じ表・RLS と見本データを作る。verify.mjs の up から呼ばれる (単独では使わない)。人物の名前のほかは、素材・記事・言葉ともすべて作り物 */
+import { PLACE_BODY, PLACE_FILE, PLACE_LOCATION } from "./place-article.mjs";
 import { createHash } from "node:crypto";
 import { PrismaClient, type Prisma } from "@prisma/client";
 import { normalizeText } from "../../../src/lib/utils";
@@ -112,6 +113,8 @@ async function main() {
   await db.videoSceneTask.update({ where: { id: "bamen" }, data: { result: { duration: 145, scenes } } });
 
   await db.dossierPlaceCandidate.create({ data: { dossierId: "kikaku_outing", placeId: "cafe", name: "見本カフェ" } });
+  await db.dossier.create({ data: { id: "kikaku_basho", ownerId: "admin", title: "見本のおでかけ (公開済み)", articleTemplate: "outing" } });
+  await db.dossierPlaceCandidate.create({ data: { id: "kouho_shokudo", dossierId: "kikaku_basho", name: PLACE_LOCATION.name, latitude: PLACE_LOCATION.lat, longitude: PLACE_LOCATION.lng, googleMapsUrl: PLACE_LOCATION.google_maps_url } });
   await db.meetGreet.create({ data: { id: "mihonmg", date: "2026-11-01", format: "online", label: "見本", dossierId: "kikaku_meetgreet", repoCollectionId: "sozairepo", createdById: "admin" } });
   // これからの回 (公開サイトに出る)
   await db.dossier.create({ data: { id: "kikaku_tsugi", title: "次のミーグリ", ownerId: "admin", articleTemplate: "meetgreet" } });
@@ -136,6 +139,8 @@ async function main() {
       { ...base, id: "a_futsuu", shortId: "futsuu1", path: "item/futsuu1.md", title: "見本の記事 (少し直した)", githubSha: blobSha("old"), publishedAt: day(18) },
     ],
   });
+  // 店を聖地にする前に公開した記事。企画の候補を「限定」で聖地にすると、GitHub のファイルから店が消える
+  await db.article.create({ data: { id: "a_basho", shortId: "bashomi", path: "event/basho.md", title: "見本の記事 (場所つき)", type: "event", dirty: false, dossierId: "kikaku_basho", githubSha: blobSha(PLACE_FILE), body: PLACE_BODY, frontmatterExtra: { locations: [PLACE_LOCATION] } } });
   await db.article.create({ data: { id: "a_ichiran", shortId: "ichiran", path: "list/ichiran.md", title: "【8年目】日向坂で会いましょう出演一覧", date: day(1), dirty: false, githubSha: blobSha("old"), publishedAt: day(1), body: "| # | 放送日 | タイトル | 言動 | 補足 |\n|---|---|---|---|---|\n| 399 | 2026/11/5 | 前の回 | ○ |  |\n" } });
   // kanren = 関連メディアの行ひととおり (種類の印が付く 4 種類・出どころを残す行・文字のままの行・折り返す長い題名・入れ子)
   const media = [

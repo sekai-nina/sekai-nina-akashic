@@ -111,6 +111,8 @@ export async function PATCH(
     area: place.area,
     classification: place.classification,
     assetCount: place.entity._count.assets,
+    // confidential 以上で保存したとき、公開サイトから取り除いた結果。それ以外は null
+    takedown: place.takedown,
   });
 }
 
@@ -122,8 +124,8 @@ export async function DELETE(
   if (auth instanceof NextResponse) return auth;
 
   const { id } = await params;
-  await deletePlace(id, auth.clearance);
+  const takedown = await deletePlace(id, auth.clearance);
   invalidatePlaces();
 
-  return NextResponse.json({ success: true });
+  return NextResponse.json({ success: true, takedown });
 }

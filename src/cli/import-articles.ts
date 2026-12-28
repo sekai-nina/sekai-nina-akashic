@@ -75,6 +75,8 @@ import { hasChanged } from "@/lib/articles/changes";
 import { demotableSources, reconcileSources } from "@/lib/articles/reconcile";
 import { articlesDirFromArgs, compareCheckoutWithRemote, listArticleFiles } from "@/lib/articles/files";
 import { dirtyAfterImport } from "@/lib/articles/verify";
+import { redactBody } from "@/lib/articles/place-redact";
+import { toPlaceIdentity } from "@/lib/domain/articles";
 import { gitBlobSha } from "@/lib/github/blob";
 import {
   addCandidate,
@@ -218,7 +220,7 @@ async function main() {
   const placeIndex = new Map(
     (
       await prisma.place.findMany({
-        select: { id: true, classification: true, entity: { select: { canonicalName: true } } },
+        select: { id: true, classification: true, googleMapsUrl: true, latitude: true, longitude: true, entity: { select: { canonicalName: true } } },
       })
     ).map((pl) => [pl.id, pl]),
   );
@@ -242,6 +244,11 @@ async function main() {
       }
     }
   }
+  // push が落とす聖地 (座標の直書き・地図のカード)。push と同じものを渡す
+  const redact = {
+    hiddenPlaces: [...placeIndex.values()].filter((pl) => !isPublishablePlace(pl)).map(toPlaceIdentity),
+    publishablePlaceIds: new Set([...placeIndex.values()].filter(isPublishablePlace).map((pl) => pl.id)),
+  };
   /** 取り込み後の ArticlePlace。name は聖地の正式名 (push が書く名前) */
   const placeRowsOf = (file: ParsedFile): ArticlePlaceRow[] =>
     file.places.map((e, i) => {
@@ -331,6 +338,12 @@ async function main() {
     },
   });
   const existingByShortId = new Map(existing.map((a) => [a.shortId, a]));
+  // 限定の聖地のカードは DB の本文にだけあり、ファイルには無いのが正しい。違いがそれだけなら DB の本文を残す
+  // (ファイルで上書きすると、公開に戻したときにカードが出なくなる)
+  for (const p of parsed) {
+    const body = existingByShortId.get(p.shortId)?.body;
+    if (body !== undefined && body !== p.body && redactBody(body, redact.hiddenPlaces, redact.publishablePlaceIds) === p.body) p.body = body;
+  }
   /** 記事出典 (#320) の参照先を引くため。同じ取り込みで新しく作る記事は次の取り込みで埋まる */
   const articleIdByShortId = new Map(existing.map((a) => [a.shortId, a.id]));
 
@@ -386,7 +399,7 @@ async function main() {
   const decideDirty = (file: ParsedFile, resolutions: Resolution[]) => {
     const { sources: _sources, places: _places, raw, blobSha: _sha, ...cols } = file;
     const wanted = resolutions.map((r, i) => toArticleSourceRow(r.entry, r, i));
-    return { wanted, decision: dirtyAfterImport(raw, cols, wanted, placeRowsOf(file)) };
+    return { wanted, decision: dirtyAfterImport(raw, cols, wanted, placeRowsOf(file), redact) };
   };
   const plan = parsed.map((p) => {
     const resolutions = p.sources.map(resolve);

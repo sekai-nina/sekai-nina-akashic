@@ -33,6 +33,7 @@
     "cli:backfill-article-dossiers": "tsx src/cli/backfill-article-dossiers.ts",
     "cli:sync-article-dossiers": "tsx src/cli/sync-article-dossiers.ts",
     "cli:backfill-article-places": "tsx src/cli/backfill-article-places.ts",
+    "cli:takedown-places": "tsx src/cli/takedown-places.ts",
     "cli:backfill-place-cards": "tsx src/cli/backfill-place-cards.ts",
     "cli:backfill-amazon-cards": "tsx src/cli/backfill-amazon-cards.ts",
     "cli:import-songs": "tsx src/cli/import-songs.ts",

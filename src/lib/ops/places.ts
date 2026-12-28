@@ -4,8 +4,9 @@ import { PlaceCertainty, Prisma, type PlaceKind } from "@prisma/client";
 import { prismaInternal, withClearance, withSession, type TransactionClient } from "@/lib/db";
 import { isPublishablePlace } from "@/lib/articles/frontmatter";
 import { linkPlaceToArticles, linkPlaceToDossierArticles } from "@/lib/domain/article-places";
+import { takeDownIfHidden } from "@/lib/domain/place-takedown";
 import { insertPlaceCandidate } from "@/lib/domain/dossiers";
-import { applyPlaceUpdate, articlesOfPlace, insertPlace, listAreaHints, removePlace } from "@/lib/domain/places";
+import { applyPlaceUpdate, articlesOfPlace, insertPlace, listAreaHints, removePlace, takeDownRemovedPlace } from "@/lib/domain/places";
 import { distanceKm, nearestArea } from "@/lib/places/area-hints";
 import { fetchGoogleMapsPreview } from "@/lib/places/google-maps-preview";
 import { resolveGoogleMapsUrl } from "@/lib/places/resolve-google-maps-url";
@@ -929,6 +930,8 @@ export const linkPlaceOp = defineOp({
       return { ok: true, linked: links.lines };
     });
     backupLater(i.assetIds ?? []);
+    // 限定の聖地が、座標の直書きで公開済みの記事に載っていることがある
+    if (result.linked) await takeDownIfHidden(i.placeId, ctx.user.id);
     return result;
   },
   async undo(tx, user, saved) {
@@ -1036,8 +1039,8 @@ export const editPlaceOp = defineOp({
         const change = edited(p, i);
         const to = change.after;
         if (registered) assertRegistrable(ctx, registered.match({ lat: to.latitude, lng: to.longitude, url: i.spot?.url ?? "" }, [to.canonicalName], p.id), i.spotId, i.spot);
-        // 名前は記事にも書き出すので、直すと記事の保存とぶつかる
-        if (i.name) assertNotEditing(ctx, (await tx.article.findMany({ where: articlesOfPlace(p.id), select: { shortId: true } })).map((a) => a.shortId));
+        // 名前と、本文の地図のカード (名前・URL・位置) は記事にも書き出すので、直すと記事の保存とぶつかる
+        if (i.name || i.spot) assertNotEditing(ctx, (await tx.article.findMany({ where: articlesOfPlace(p.id), select: { shortId: true } })).map((a) => a.shortId));
         if (live.length && !ctx.confirmed) throw new NeedsConfirm();
         await lockPlace(tx, p.id);
         await applyPlaceUpdate(tx, p.id, to);
@@ -1108,7 +1111,7 @@ export const deletePlaceOp = defineOp({
         ...(live.length ? [{ label: "公開中の記事", lines: titleLines(live, 5) }] : []),
         ...(articles.length > live.length ? [{ label: "ほかの記事", lines: [`${articles.length - live.length} 本`] }] : []),
         ...(links.length ? [{ label: "外れるつながり", lines: links }] : []),
-        ...(live.length ? [{ label: "一緒に起きること", lines: ["記事を次に push すると、サイトの聖地マップからも消えます"], warn: true }] : []),
+        ...(live.length ? [{ label: "一緒に起きること", lines: ["サイトの聖地マップと、記事の地図のカードからもすぐ消えます"], warn: true }] : []),
       ],
       note: "消すと元に戻せません。",
       href: href(p.id),
@@ -1124,7 +1127,9 @@ export const deletePlaceOp = defineOp({
       await tx.auditLog.create({ data: { actorId: ctx.user.id, action: "place.delete", targetType: "Place", targetId: i.placeId, metadata: { via: "fitan", canonicalName: now.entity.canonicalName } } });
       return removed;
     });
-    return { title: "聖地を消しました", rows: [{ label: "聖地", lines: [p.entity.canonicalName], strong: true }, ...draft.rows.filter((r) => r.label === "公開中の記事")], href: "/places" };
+    const takedown = await takeDownRemovedPlace(p, ctx.user.id);
+    const failed = takedown.state === "failed" ? [{ label: "サイト", lines: [`まだ消せていません: ${takedown.message}`, "記事の push で消えます"], warn: true }] : [];
+    return { title: "聖地を消しました", rows: [{ label: "聖地", lines: [p.entity.canonicalName], strong: true }, ...failed, ...draft.rows.filter((r) => r.label === "公開中の記事")], href: "/places" };
   },
 });
 

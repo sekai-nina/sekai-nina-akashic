@@ -14,6 +14,7 @@ import { isPublishablePlace } from "@/lib/articles/frontmatter";
 import { logAudit } from "./audit";
 import { entityClearanceWhere } from "./entities";
 import { markArticlesForPlace } from "./places";
+import { takeDownIfHidden } from "./place-takedown";
 import { linkPlaceToDossierArticles } from "./article-places";
 import { DOSSIER_BODY_TEXT_TYPES } from "./dossier-view";
 import { findClipMedia, type ClipMedia } from "./nina-appearance";
@@ -844,6 +845,7 @@ async function auditAddedCandidate(
     metadata: { dossierId },
   });
   await auditLinkedArticles(user, dossierId, candidate.placeId, linked);
+  if (candidate.placeId && linked.length) await takeDownIfHidden(candidate.placeId, user.id);
 }
 
 /**
@@ -905,6 +907,7 @@ export async function updatePlaceCandidate(
     return row;
   });
   await auditLinkedArticles(user, existing.dossierId, input.placeId ?? null, linked);
+  if (input.placeId && linked.length) await takeDownIfHidden(input.placeId, user.id);
   return updated;
 }
 
@@ -932,6 +935,7 @@ export async function removePlaceCandidate(user: ActingUser, candidateId: string
  *
  * `classification` を渡すと聖地の公開範囲もそれにする (公開サイトに出すかどうか)。
  * 省略時は既存の聖地はそのまま、新規は既定の internal。
+ * 限定にしたときは、候補の座標のまま公開済みの記事に載っていることがあるので、公開リポジトリからも取り除く (`takedown`)。
  */
 export async function promotePlaceCandidate(
   user: ActingUser,
@@ -972,7 +976,7 @@ export async function promotePlaceCandidate(
       metadata: { fromCandidate: candidateId, classification },
     });
     await auditLinkedArticles(user, candidate.dossierId, candidate.placeId, linked);
-    return { placeId: candidate.placeId };
+    return { placeId: candidate.placeId, takedown: await takeDownIfHidden(candidate.placeId, user.id) };
   }
 
   // Path 2: inline candidate without a Place row. We need coordinates.
@@ -1036,7 +1040,7 @@ export async function promotePlaceCandidate(
   });
   await auditLinkedArticles(user, candidate.dossierId, place.id, linked);
 
-  return { placeId: place.id };
+  return { placeId: place.id, takedown: await takeDownIfHidden(place.id, user.id) };
 }
 
 /** 企画の聖地を既存の記事に足したことを残す (記事の編集画面での付け外しと同じく記事側の操作として) */

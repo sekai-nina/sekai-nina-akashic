@@ -3,6 +3,7 @@
 //   JWT は本番と同じく公開鍵で確かめられる。鍵は起動のたびに作り、このプロセスの中だけに置く
 // - Claude: ふぃたんのペーンにだけ、台本どおりに返す。ほかの AI の機能には 400 を返す
 // - GitHub: 読み書きできるが、書いたものはこのプロセスの中にだけ残る (down で消える)
+import { PLACE_FILE } from "./place-article.mjs";
 import { createHash, generateKeyPairSync, randomUUID, sign, verify } from "node:crypto";
 import http from "node:http";
 
@@ -53,13 +54,17 @@ function auth(path, q, body, json) {
 
 const blobSha = (s) => createHash("sha1").update(`blob ${Buffer.byteLength(s)}\0${s}`).digest("hex");
 // 見本の記事 kokoa と futsuu1 は「前に送ったもの」、yukidaruma は「GitHub 側で変わったもの」(衝突) になる
-const repo = { files: new Map([["item/kokoa.md", "old"], ["item/futsuu1.md", "old"], ["item/yukidaruma.md", "changed"]]), pending: [], commits: 0 };
+const repo = { files: new Map([["item/kokoa.md", "old"], ["item/futsuu1.md", "old"], ["item/yukidaruma.md", "changed"], ["event/basho.md", PLACE_FILE]]), pending: [], commits: 0 };
 function github(path, method, body, json) {
   if (method === "POST" && path.endsWith("/git/trees")) { repo.pending = body.tree; return json(201, { sha: "t1" }); }
   if (method === "POST" && path.endsWith("/git/commits")) return json(201, { sha: `c${++repo.commits}`.padEnd(40, "0"), html_url: "http://localhost/mihon-commit" });
   if (method === "PATCH") { for (const f of repo.pending) repo.files.set(f.path, f.content); return json(200, {}); }
   if (method !== "GET") return json(403, { message: "見本の GitHub には無い操作" });
   if (path.includes("/branches/")) return json(200, { commit: { sha: `c${repo.commits}`, commit: { tree: { sha: "t0" } } } });
+  if (path.includes("/git/blobs/")) {
+    const text = [...repo.files.values()].find((c) => blobSha(c) === path.split("/").pop());
+    return text === undefined ? json(404, { message: "Not Found" }) : json(200, { content: Buffer.from(text).toString("base64"), encoding: "base64" });
+  }
   json(200, { truncated: false, tree: [...repo.files].map(([p, c]) => ({ path: p, type: "blob", sha: blobSha(c) })) });
 }
 

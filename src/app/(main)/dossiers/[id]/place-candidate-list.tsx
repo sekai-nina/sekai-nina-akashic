@@ -142,12 +142,13 @@ export function PlaceCandidateList({
   function promote(c: Candidate) {
     startTransition(async () => {
       try {
-        await promotePlaceCandidateAction(
+        const { takedownError } = await promotePlaceCandidateAction(
           c.id,
           dossierId,
           classifications.length > 0 ? promoteClassification : undefined
         );
         setPromotingId(null);
+        if (takedownError) setCardError({ id: c.id, message: takedownError });
       } catch (e) {
         setCardError({ id: c.id, message: `聖地に登録できませんでした: ${e instanceof Error ? e.message : String(e)}` });
       }
@@ -171,7 +172,8 @@ export function PlaceCandidateList({
     setCardError(null);
     startTransition(async () => {
       try {
-        await updateCandidatePlaceClassificationAction(placeId, dossierId, level);
+        const { takedownError } = await updateCandidatePlaceClassificationAction(placeId, dossierId, level);
+        if (takedownError) setCardError({ id: c.id, message: takedownError });
       } catch (e) {
         setCardError({ id: c.id, message: `公開範囲を変えられませんでした: ${e instanceof Error ? e.message : String(e)}` });
       }

@@ -24,6 +24,7 @@ import {
 import { invalidateDossiers, invalidateEntities, invalidatePlaces } from "@/lib/cache";
 import { assertClearance } from "@/lib/classification";
 import { updatePlace } from "@/lib/domain/places";
+import { takedownError } from "@/lib/domain/place-takedown";
 
 async function requireUser() {
   const session = await auth();
@@ -244,22 +245,24 @@ export async function removePlaceCandidateAction(candidateId: string, dossierId:
 
 /**
  * 確定済みの聖地の公開範囲 (サイトに出すか) を企画の画面から変える。
- * /places の編集と同じく admin / member だけ、自分のクリアランス以下だけ
+ * /places の編集と同じく admin / member だけ、自分のクリアランス以下だけ。
+ * 限定にしたのにサイトから消せなかったときは、その文を返す
  */
 export async function updateCandidatePlaceClassificationAction(
   placeId: string,
   dossierId: string,
   classification: ClearanceLevel
-) {
+): Promise<{ takedownError: string | null }> {
   const user = await requireUser();
   if (user.role !== "admin" && user.role !== "member") throw new Error("公開範囲を変えられるのは管理者とメンバーだけです");
   assertClearance(user.clearance, classification);
-  await updatePlace(placeId, { classification }, user.clearance);
+  const { takedown } = await updatePlace(placeId, { classification }, user.clearance);
   invalidatePlaces();
   invalidateEntities();
   revalidatePath(`/studio/${dossierId}`, "layout");
   revalidatePath("/places");
   revalidatePath(`/places/${placeId}`);
+  return { takedownError: takedownError(takedown) };
 }
 
 export async function promotePlaceCandidateAction(
@@ -274,5 +277,5 @@ export async function promotePlaceCandidateAction(
   invalidateEntities();
   revalidatePath(`/studio/${dossierId}`, "layout");
   revalidatePath("/places");
-  return result;
+  return { placeId: result.placeId, takedownError: takedownError(result.takedown) };
 }
