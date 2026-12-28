@@ -2519,9 +2519,21 @@ model DictionaryEntry {
   headword       String         @unique
   /// 読み (ひらがな)。五十音の並びに使う。記号は空でよい
   reading        String         @default("")
+  /// 読みが未確認 (サイトに「読みは未確認」と出す)
+  readingUnconfirmed Boolean    @default(false)
   kind           DictionaryKind
-  /// 意味・由来 (オーナーが書く)。`[[語]]` で他の項目にリンク
+  /// 品詞 (「感動詞」「品詞未詳」など)。書いていなければ null
+  partOfSpeech   String?
+  /// 意味・由来 (オーナーが書く)。`[[語]]` で他の項目にリンク。**語釈の①はこの欄** (二重に持たない)
   meaning        String         @default("")
+  /// ②以降の語釈 `[{ id, text }]`。使用例は `DictionaryExample.senseId` でつなぐ
+  moreSenses     Json           @default("[]")
+  /// 補説
+  supplement     String         @default("")
+  /// 検索だけに使う言葉 (数えない)。別の書き方のうち数えるものは patterns
+  aliases        String[]       @default([])
+  /// 記号・顔文字の読み上げ用の名前
+  symbolName     String?
   /// 数える正規表現 (表記ゆれ)。1 つでも当たればその語として数える
   patterns       String[]
   /// はじめて使った投稿と日時。数え直しで埋める。人が直したら firstPinned を立て、数え直しで上書きしない
@@ -2566,6 +2578,9 @@ model DictionaryExample {
   source    String?
   /// 手で足した使用例の URL (動画は時刻なしの URL。時刻は sec)
   url       String?
+  /// どこに付けるか。null = ①(意味)、`supplement` = 補説、ほかは `DictionaryEntry.moreSenses` の id。
+  /// 指す先がもう無ければ①として読む (src/lib/dictionary/senses.ts)
+  senseId   String?
   sortOrder Int             @default(0)
   createdAt DateTime        @default(now())
 
