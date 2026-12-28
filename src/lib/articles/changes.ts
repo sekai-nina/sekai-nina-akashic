@@ -21,6 +21,8 @@ export interface ComparableArticle {
   title: string;
   type: ArticleType | null;
   tags: unknown;
+  hitokoto: string | null;
+  hitokotoBodyHash: string | null;
   body: string;
   date: Date | null;
   dateDisplay: string | null;
@@ -87,6 +89,8 @@ export function hasChanged(
     prev.body !== next.body ||
     prev.dateDisplay !== next.dateDisplay ||
     prev.dateMode !== next.dateMode ||
+    prev.hitokoto !== next.hitokoto ||
+    prev.hitokotoBodyHash !== next.hitokotoBodyHash ||
     prev.draft !== (next.draft ?? false) ||
     prev.unlisted !== (next.unlisted ?? false) ||
     prev.ongoing !== (next.ongoing ?? false) ||

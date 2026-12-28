@@ -133,7 +133,7 @@ describe("案内は本文に入らない", () => {
     await render(
       <StudioShell studio={{ dossierId: "d1", title: "題", articleId: "x" }} header={null} materials={null} hasSide fitan={BUDGET}>
         <ArticleEditor
-          shortId="s" updatedAt="2026-12-27T00:00:00Z" initial={values} tagOptions={[]} extraKeys={[]} sources={[]} initialPlaces={[]} placeOptions={[]} linkCandidates={[]} initialRelated={[]} backlinks={[]} needsReview={false}
+          shortId="s" updatedAt="2026-12-27T00:00:00Z" initial={values} tagOptions={[]} extraKeys={[]} sources={[]} initialPlaces={[]} placeOptions={[]} linkCandidates={[]} initialRelated={[]} backlinks={[]} needsReview={false} initialHitokoto={{ hitokoto: null, hitokotoBodyHash: null }}
           studio={{ dossierId: "d1", articleId: "x", side: null, shape: "outing", aboveBody: <StudioAiAssist dossierId="d1" articleId="x" articleTitle="題" sources={[]} savedBody="元の本文^[1]" template="outing" materials={1} /> }}
         />
         <PaneProbe />
@@ -245,7 +245,7 @@ describe("書いた文を失わない", () => {
     const article = (saved: string, key: string) => (
       <StudioShell studio={{ dossierId: "d1", title: "題", articleId: "x" }} header={null} materials={null} hasSide fitan={BUDGET}>
         <ArticleEditor
-          key={key} shortId="s" updatedAt={key} initial={{ title: "題", type: "", tags: [], date: "", dateMode: "", dateDisplay: "", body: saved } as never} tagOptions={[]} extraKeys={[]} sources={[]} initialPlaces={[]} placeOptions={[]} linkCandidates={[]} initialRelated={[]} backlinks={[]} needsReview={false}
+          key={key} shortId="s" updatedAt={key} initial={{ title: "題", type: "", tags: [], date: "", dateMode: "", dateDisplay: "", body: saved } as never} tagOptions={[]} extraKeys={[]} sources={[]} initialPlaces={[]} placeOptions={[]} linkCandidates={[]} initialRelated={[]} backlinks={[]} needsReview={false} initialHitokoto={{ hitokoto: null, hitokotoBodyHash: null }}
           studio={{ dossierId: "d1", articleId: "x", side: null, shape: "meetgreet", aboveBody: <StudioAiAssist dossierId="d1" articleId="x" articleTitle="題" sources={[]} savedBody={saved} template="meetgreet" materials={1} /> }}
         />
       </StudioShell>

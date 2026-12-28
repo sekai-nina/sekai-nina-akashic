@@ -17,13 +17,14 @@ import {
  * 「日付が {} に潰れて差分を見逃す」類のミスに気づけないので純粋関数として切り出す。
  */
 
-export type Verdict = "identical" | "normalized" | "ref_added" | "places" | "changed";
+export type Verdict = "identical" | "normalized" | "ref_added" | "places" | "hitokoto" | "changed";
 
 export const VERDICT_LABELS: Record<Verdict, string> = {
   identical: "一致",
   normalized: "正規化のみ",
   ref_added: "ref 追加",
   places: "聖地の差分",
+  hitokoto: "ひとことの差分",
   changed: "値の差分",
 };
 
@@ -75,6 +76,7 @@ function lossyParseNotes(raw: ReturnType<typeof parseArticle>, cols: ReturnType<
  * - 値は同じでバイトが違うなら normalized (引用符・キー順・日付のゼロ埋め等)
  * - 違いが locations の聖地 (`places`) だけなら places。聖地の正は ArticlePlace なので、
  *   改名・非公開化・削除で DB 側が変わったのはファイルを直すべき差分 (#283。push してよい)
+ * - 違いがひとこと (`hitokoto`) だけなら hitokoto。正は DB なので、ファイルを直すべき差分 (push してよい)
  * - それ以外は changed。**取りこぼしの疑いがあるので push してはいけない**
  */
 export function compareArticle(fileRaw: string, generated: string, path: string): Comparison {
@@ -85,8 +87,8 @@ export function compareArticle(fileRaw: string, generated: string, path: string)
   const b = toArticleColumns(parseArticle(generated), path);
   const notes = lossyParseNotes(rawA, a);
 
-  const { sources: aSources, places: aPlaces, ...aCols } = a;
-  const { sources: bSources, places: bPlaces, ...bCols } = b;
+  const { sources: aSources, places: aPlaces, hitokoto: aHitokoto, hitokotoBodyHash: _a, ...aCols } = a;
+  const { sources: bSources, places: bPlaces, hitokoto: bHitokoto, hitokotoBodyHash: _b, ...bCols } = b;
   for (const k of Object.keys(aCols) as (keyof typeof aCols)[]) {
     const av = key(aCols[k]);
     const bv = key(bCols[k]);
@@ -115,10 +117,13 @@ export function compareArticle(fileRaw: string, generated: string, path: string)
 
   const placesNote = key(aPlaces) !== key(bPlaces) ? `places: ${key(aPlaces)} → ${key(bPlaces)}` : null;
 
+  const hitokotoNote = aHitokoto !== bHitokoto ? `hitokoto: ${key(aHitokoto)} → ${key(bHitokoto)}` : null;
+  const known = [placesNote, hitokotoNote].filter((n): n is string => n !== null);
+
   // ref の補完は changed のときも原因調査の材料になるので必ず載せる
   if (refsAdded) notes.push(`ref を ${refsAdded} 件補完`);
-  if (notes.length > (refsAdded ? 1 : 0)) return { verdict: "changed", notes: placesNote ? [...notes, placesNote] : notes };
-  if (placesNote) return { verdict: "places", notes: [...notes, placesNote] };
+  if (notes.length > (refsAdded ? 1 : 0)) return { verdict: "changed", notes: [...notes, ...known] };
+  if (known.length) return { verdict: placesNote ? "places" : "hitokoto", notes: [...notes, ...known] };
   if (refsAdded) return { verdict: "ref_added", notes };
   return { verdict: "normalized", notes: [] };
 }
@@ -140,7 +145,7 @@ export interface ImportDirtyDecision {
  * 通常の push 画面から出せる。
  *
  * - identical → false
- * - normalized / ref_added / places → true (合意済みの差分。push してよい。places は聖地を
+ * - normalized / ref_added / places / hitokoto → true (合意済みの差分。push してよい。places は聖地を
  *   非公開にした・改名したのをファイルに反映する差分で、ここで落とすと公開サイトに残り続ける)
  * - changed → **false**。取りこぼしの疑いがあり、push すると値が消えるので
  *   dirty にせず呼び出し側が警告する (#42 の浮動小数点のような既知の 1 件を含む)
@@ -172,7 +177,7 @@ export function dirtyAfterImport(
     }
   }
   const { verdict, notes } = compareArticle(fileRaw, markdown, cols.path);
-  return { dirty: verdict === "normalized" || verdict === "ref_added" || verdict === "places", verdict, notes };
+  return { dirty: verdict === "normalized" || verdict === "ref_added" || verdict === "places" || verdict === "hitokoto", verdict, notes };
 }
 
 /**

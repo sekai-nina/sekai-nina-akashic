@@ -493,6 +493,15 @@ export const ARTICLE_REVIEW_LABELS = {
   reviewed: "確認済み",
 } as const;
 
+/** スナップのひとことの状態 (`hitokotoState`)。`none` は、確認済みの「なし」 */
+export const HITOKOTO_STATE_LABELS = {
+  unset: "まだ書いていません",
+  unconfirmed: "未確認（サイトに出ません）",
+  stale: "古いかもしれない（サイトに出ません）",
+  ok: "確認済み",
+  none: "なし（サイトに出しません）",
+} as const;
+
 /** タグが空のスナップを公開しようとしたとき */
 export const ARTICLE_TAG_STOP_LABELS = {
   badge: "タグがありません",

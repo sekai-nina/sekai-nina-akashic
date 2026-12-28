@@ -9,6 +9,8 @@ export type SavedDraft = {
   body: string;
   /** AI が書いた本文か (保存で「AI 書きたて（未確認）」にするかを決める) */
   fromAi: boolean;
+  /** ひとことが「AI に書き直してもらう」の案のまま (人が確かめるまで未確認) */
+  hitokotoFromAi?: boolean;
   /** 作る前に足した出典 (テンプレートの出典の続きの番号) */
   extras: ExtraSourceInput[];
   /** 出典を読んだときの種類。いまの種類と違えば読み直す (前の控えには無い) */

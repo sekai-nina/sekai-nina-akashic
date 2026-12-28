@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { lines, MEMBER, openFitanDb, say, use, type FitanDb } from "@/test/fitan-db";
+import { publishableHitokoto } from "@/lib/articles/hitokoto";
 import type { Viewing } from "@/lib/fitan/types";
 
 vi.mock("next/cache", () => ({ unstable_cache: (f: unknown) => f, revalidateTag: () => {}, revalidatePath: () => {}, updateTag: () => {} }));
@@ -202,6 +203,105 @@ describe.skipIf(!ADMIN_URL)("記事まわりの操作 (ローカル DB)", () => 
       expect(await f.press(late.cards[0])).toMatchObject({ status: "stale" });
       await f.db.articleTweet.update({ where: { id: "t1" }, data: { status: "posted" } });
       expect((await change("この告知を取り消して", { action: "cancel" })).cards).toEqual([]);
+    });
+  });
+
+  // ------------------------------------------------------------
+  describe("スナップのひとこと", () => {
+    const BODY = "- 一番は餅巾着^[1]\n";
+    const row = () => f.db.article.findUniqueOrThrow({ where: { id: "S1" } });
+    const set = (text: string, hitokoto: string, over: { user?: typeof MEMBER; path?: string; shortId?: string } = {}) => {
+      const id = over.shortId ?? "snap1";
+      return f.ask(text, [use(["read_article", { shortId: id }]), use(["set_article_hitokoto", { shortId: id, hitokoto }]), say("直しました")], { viewing: article(id), ...over });
+    };
+    beforeEach(async () => {
+      await f.db.article.create({ data: { id: "S1", shortId: "snap1", path: "attribute/s.md", title: "好きなおでんの具", type: "attribute", tags: ["おでん"], body: BODY, dossierId: "d1", githubSha: "x" } });
+    });
+
+    it("頼んだ人が言った言葉は確認済みになり、「送っていない変更」の印が付く。戻すと印も消える", async () => {
+      const before = await row();
+      const { cards, results } = await set("この記事のひとことを「一番は餅巾着」にして", "一番は餅巾着", { user: MEMBER });
+      expect(JSON.parse(results[0].body).hitokoto).toMatchObject({ text: null, state: "まだ書いていません" });
+      expect(cards[0]).toMatchObject({ status: "done", undoable: true });
+      const a = await row();
+      expect(a).toMatchObject({ hitokoto: "一番は餅巾着", dirty: true, articleUpdatedAt: before.articleUpdatedAt });
+      expect(publishableHitokoto(a)).toBe("一番は餅巾着");
+      await f.undo(cards[0], MEMBER);
+      expect(await row()).toMatchObject({ hitokoto: null, hitokotoBodyHash: null, dirty: false, editedAt: null });
+    });
+
+    it("push したあとに戻すと、もう一度送れるように「送っていない変更」の印が付く", async () => {
+      const { cards } = await set("ひとことを「一番は餅巾着」にして", "一番は餅巾着");
+      const a = await row();
+      await (await import("@/lib/domain/articles")).markPushed([{ id: a.id, updatedAt: a.updatedAt, blobSha: "y" }], []);
+      expect((await row()).dirty).toBe(false);
+      await f.undo(cards[0]);
+      const b = await row();
+      expect([b.hitokoto, b.dirty, b.editedAt !== null]).toEqual([null, true, true]);
+    });
+
+    it("ふぃたんが考えた言葉は未確認で、サイトの中身は変わらない。確認済みにするカードで見せて、押すと出る", async () => {
+      await set("この記事のひとことを短くして", "餅巾着が一番");
+      const a = await row();
+      expect([a.hitokoto, a.hitokotoBodyHash, a.dirty, publishableHitokoto(a)]).toEqual(["餅巾着が一番", null, false, null]);
+      const { cards } = await f.ask("この記事を確認済みにして", [use(["prepare_article_review", { shortId: "snap1" }]), CARD], { viewing: article("snap1") });
+      expect(lines(cards[0].confirm, "ひとこと")).toEqual(["「餅巾着が一番」"]);
+      expect(await f.press(cards[0])).toMatchObject({ status: "done" });
+      const b = await row();
+      expect([publishableHitokoto(b), b.dirty]).toEqual(["餅巾着が一番", true]);
+    });
+
+    it("なしにできる。長すぎる・スナップでない・編集中・頼まれていないときは変えない", async () => {
+      await set("ひとことをなしにして", "なし");
+      expect(await row()).toMatchObject({ hitokoto: "" });
+      const before = await row();
+      expect((await set("ひとことを直して", "あ".repeat(17))).results[1].body).toContain("16 字まで");
+      expect((await set("ひとことを直して", "ココア", { shortId: "live1" })).results[1].body).toContain("スナップではない");
+      expect((await set("ひとことを直して", "餅巾着", { path: "/articles/snap1/edit" })).results[1].body).toContain("編集中");
+      expect((await set("この記事を要約して", "餅巾着")).results[1].error).toBe(true);
+      expect(await row()).toEqual(before);
+    });
+
+    it("あとから書き換えられていたら戻さない", async () => {
+      const { cards } = await set("ひとことを「一番は餅巾着」にして", "一番は餅巾着");
+      await f.db.article.update({ where: { id: "S1" }, data: { hitokoto: "人が直した" } });
+      await f.undo(cards[0]).catch(() => null);
+      expect(await row()).toMatchObject({ hitokoto: "人が直した" });
+    });
+
+    it("push に載るのは確認済みで古くないものだけ。本文を直すと外れ、確認済みにすると戻る。トークの写しは止まる", async () => {
+      const { renderArticlesForPush, markArticleReviewed } = await import("@/lib/domain/articles");
+      const { saveHitokoto } = await import("@/lib/domain/article-hitokoto");
+      const { findTalkStops } = await import("@/lib/domain/article-talk-stop");
+      const pushed = async () => {
+        const [r] = await renderArticlesForPush({ shortId: "snap1" });
+        return r.ok ? { line: r.markdown.match(/^hitokoto: .*$/m)?.[0] ?? null, r } : null;
+      };
+      const actor = { id: "owner" };
+      expect(await saveHitokoto("snap1", null, { value: "一番は餅巾着", confirmed: true }, actor)).toMatchObject({ ok: true, changed: true });
+      expect((await pushed())!.line).toBe("hitokoto: 一番は餅巾着");
+      // 空白だけの直しでは外れない
+      await f.db.article.update({ where: { id: "S1" }, data: { body: "- 一番は  餅巾着 ^[1]\n\n" } });
+      expect((await pushed())!.line).toBe("hitokoto: 一番は餅巾着");
+      await f.db.article.update({ where: { id: "S1" }, data: { body: "- 一番は大根^[1]\n", dirty: false } });
+      expect((await pushed())!.line).toBeNull();
+      const stale = await row();
+      expect(await markArticleReviewed("snap1", actor, new Date(0))).toEqual({ ok: false, reason: "conflict" });
+      expect(await markArticleReviewed("snap1", actor, stale.updatedAt)).toMatchObject({ ok: true, changed: true });
+      expect([(await pushed())!.line, (await row()).dirty]).toEqual(["hitokoto: 一番は餅巾着", true]);
+      expect(await markArticleReviewed("snap1", actor)).toMatchObject({ ok: true, changed: false });
+      // AI 書きたての記事では、手で書いても確認済みにするまで出ない
+      await f.db.article.update({ where: { id: "S1" }, data: { needsReview: true } });
+      await saveHitokoto("snap1", null, { value: "一番は大根", confirmed: true }, actor);
+      expect((await pushed())!.line).toBeNull();
+      await markArticleReviewed("snap1", actor);
+      expect((await pushed())!.line).toBe("hitokoto: 一番は大根");
+      // ひとことだけがトークと同じ
+      await f.db.articleSource.create({ data: { id: "s9", articleId: "S1", assetId: "talk", status: "pending" } });
+      const { r } = (await pushed())!;
+      expect(await findTalkStops([r as never])).toEqual([]);
+      await saveHitokoto("snap1", null, { value: "朝からずっと雨だったので家で", confirmed: true }, actor);
+      expect(await findTalkStops([(await pushed())!.r as never])).toHaveLength(1);
     });
   });
 

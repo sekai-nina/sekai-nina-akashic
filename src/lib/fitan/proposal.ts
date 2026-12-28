@@ -1,4 +1,5 @@
 import type { TalkCopy } from "@/lib/article-workflow/talk-copy";
+import { hitokotoFromAi } from "@/lib/articles/hitokoto";
 import { footnoteRe, formatFootnoteTime, parseFootnoteTime } from "@/lib/articles/footnotes";
 
 /**
@@ -60,12 +61,17 @@ export interface ProposalMeta {
   dateDisplay: string | null;
   /** 言葉 (状況つき) だけ。実際の発言の表記 */
   title: string | null;
+  /** スナップだけ。"" = なし。無い = 案が無い */
+  hitokoto?: string;
 }
+
+/** 作業台がいま持っているもの (ひとことは「まだ書いていない」もある) */
+export type StudioMeta = Omit<ProposalMeta, "hitokoto"> & { hitokoto?: string | null };
 
 const META_DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 
 /** AI の出したタグ・時期を確かめる。既存のタグに無いものは落とし、何も残らなければ null */
-export function checkMeta(raw: { tags?: string[]; date?: string | null; dateDisplay?: string | null; title?: string | null }, vocabulary: readonly string[], withTitle: boolean): ProposalMeta | null {
+export function checkMeta(raw: { tags?: string[]; date?: string | null; dateDisplay?: string | null; title?: string | null; hitokoto?: string | null }, vocabulary: readonly string[], withTitle: boolean, withHitokoto = false): ProposalMeta | null {
   const known = new Set(vocabulary);
   const line = (s: string | null | undefined, max: number) => {
     const t = s?.replace(/\s+/g, " ").trim();
@@ -73,17 +79,20 @@ export function checkMeta(raw: { tags?: string[]; date?: string | null; dateDisp
   };
   const [y, m, d] = (raw.date && META_DATE.test(raw.date) ? raw.date : "").split("-").map(Number);
   const date = d && d <= new Date(Date.UTC(y, m, 0)).getUTCDate() ? raw.date! : null;
+  const hitokoto = withHitokoto ? hitokotoFromAi(raw.hitokoto) : null;
   const meta: ProposalMeta = {
     tags: [...new Set((raw.tags ?? []).map((t) => t.trim()).filter((t) => known.has(t)))].slice(0, 6),
     date,
     dateDisplay: line(raw.dateDisplay, 40),
     title: withTitle ? line(raw.title, 100) : null,
+    ...(hitokoto === null ? {} : { hitokoto }),
   };
-  return meta.tags.length || meta.date || meta.dateDisplay || meta.title ? meta : null;
+  return meta.tags.length || meta.date || meta.dateDisplay || meta.title || hitokoto !== null ? meta : null;
 }
 
-export const sameMeta = (a: ProposalMeta | null | undefined, b: ProposalMeta | null | undefined): boolean =>
-  !!a && !!b && a.date === b.date && a.dateDisplay === b.dateDisplay && a.title === b.title && a.tags.join("\n") === b.tags.join("\n");
+/** 案 `a` が、もう付けてあるもの `b` と同じか。ひとことの無い案では、ひとことは比べない */
+export const sameMeta = (a: ProposalMeta | null | undefined, b: StudioMeta | null | undefined): boolean =>
+  !!a && !!b && (a.hitokoto === undefined || a.hitokoto === b.hitokoto) && a.date === b.date && a.dateDisplay === b.dateDisplay && a.title === b.title && a.tags.join("\n") === b.tags.join("\n");
 
 export const MAX_PROPOSALS = 12;
 export const MAX_PROPOSAL_CHARS = 1_500;

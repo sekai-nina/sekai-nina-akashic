@@ -58,6 +58,8 @@ function baseline(): { prev: ComparableArticle; cols: ReturnType<typeof toArticl
     articleUpdatedAt: cols.articleUpdatedAt as Date | null,
     draft: cols.draft ?? false,
     unlisted: cols.unlisted ?? false,
+    hitokoto: cols.hitokoto,
+    hitokotoBodyHash: cols.hitokotoBodyHash,
     ongoing: cols.ongoing ?? false,
     lat: cols.lat ?? null,
     lng: cols.lng ?? null,

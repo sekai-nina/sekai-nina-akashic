@@ -8,6 +8,8 @@ import { findTalkCopies } from "./talk-copy";
  * 判定は AI の案・確認カードと同じ `findTalkCopies`。どこから送っても必ず通る `pushDirtyArticles` で見るので、
  * push の画面・記事の画面・ふぃたんの確認カード・出演一覧・bot の API のどれも素通りしない。
  *
+ * ひとこと (サイトに出すものだけ) も本文と一緒に見る。
+ *
  * **「それでも出す」の印 (`mark`) は、見せた記事・本文・同じ文に対してだけ有効。** 本文が 1 字でも変わるか、
  * 企画や出典にトークが増えて同じ文が増えれば、印が合わなくなってもう一度止まる。印は送るたびに受け取り、保存しない。
  */
@@ -47,7 +49,11 @@ export interface ArticleBody {
   title: string;
   path: string;
   body: string;
+  /** サイトに出すひとこと (`publishableHitokoto`)。本文と同じように確かめる */
+  hitokoto?: string | null;
 }
+
+const checkedText = (a: ArticleBody) => (a.hitokoto ? `${a.body}\n\n${a.hitokoto}` : a.body);
 
 /** 一度に確かめる記事の数 */
 const AT_ONCE = 4;
@@ -73,7 +79,7 @@ export async function findTalkStops(articles: readonly ArticleBody[]): Promise<T
     const stops: TalkStop[] = [];
     for (let i = 0; i < articles.length; i += AT_ONCE) {
       const found = await Promise.all(
-        articles.slice(i, i + AT_ONCE).map((a) => findTalkCopies({ clearance: "restricted" }, a.body, { assetIds: assets.get(a.shortId) ?? [] })),
+        articles.slice(i, i + AT_ONCE).map((a) => findTalkCopies({ clearance: "restricted" }, checkedText(a), { assetIds: assets.get(a.shortId) ?? [] })),
       );
       found.forEach((copies, n) => {
         const a = articles[i + n];
@@ -88,7 +94,7 @@ export async function findTalkStops(articles: readonly ArticleBody[]): Promise<T
 }
 
 function stopOf(a: ArticleBody, copies: string[]): TalkStop {
-  const mark = createHash("sha256").update(JSON.stringify([a.shortId, a.body, copies])).digest("hex");
+  const mark = createHash("sha256").update(JSON.stringify([a.shortId, checkedText(a), copies])).digest("hex");
   return { shortId: a.shortId, title: a.title || a.path, copies, mark };
 }
 

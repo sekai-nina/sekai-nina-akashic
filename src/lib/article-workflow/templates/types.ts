@@ -6,6 +6,7 @@
  * 素材の読み込み・保存・追記を共通に受け持つ。
  */
 
+import { hitokotoFromAi } from "@/lib/articles/hitokoto";
 import type { ArticleTemplate, ArticleType, PlaceCertainty } from "@prisma/client";
 import * as z from "zod";
 import type { AppendLayout } from "@/lib/meetgreet/append";
@@ -83,8 +84,14 @@ export const AiDraftSchema = z
     /** "YYYY-MM-DD" (outing / quote_situational が使う) */
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
     dateDisplay: z.string().max(100).nullable(),
+    /** スナップのひとこと。"" = なし (短くすると誤解になる)、無い・null = 書いていない (前の控えには無い) */
+    hitokoto: z.string().max(100).nullish(),
   })
   .strict();
+
+/** Claude に返させる形。ひとことはスナップの下書きだけで聞く (`AiPrompt.hitokotoRule`)。長さは `clampAiDraft` で見る (長くても本文を捨てない) */
+export const AiDraftOutput = AiDraftSchema.omit({ hitokoto: true });
+export const AiDraftWithHitokotoOutput = AiDraftOutput.extend({ hitokoto: z.string() });
 
 export type AiDraft = z.infer<typeof AiDraftSchema>;
 
@@ -107,6 +114,8 @@ export function clampAiDraft(raw: {
   title: string | null;
   date: string | null;
   dateDisplay: string | null;
+  /** AI の答え (「なし」も) */
+  hitokoto?: string | null;
 }): AiDraft {
   const title = raw.title?.normalize("NFC").replace(CONTROL_CHARS, "").trim().slice(0, 200) || null;
   return {
@@ -115,6 +124,7 @@ export function clampAiDraft(raw: {
     title,
     date: raw.date && isRealDate(raw.date) ? raw.date : null,
     dateDisplay: raw.dateDisplay ? raw.dateDisplay.trim().slice(0, 100) || null : null,
+    ...(raw.hitokoto == null ? {} : { hitokoto: hitokotoFromAi(raw.hitokoto) }),
   };
 }
 
@@ -138,6 +148,11 @@ export interface AiPrompt {
    * 語彙が変わっても前半のキャッシュは残る
    */
   system: string[];
+  /**
+   * ひとことの決まり。あれば `system` の後ろに足し、本文と同じ返事でひとことも書かせる。
+   * `system` に混ぜない (組み込みの AI は `system` だけを使い、ひとことを聞かない)
+   */
+  hitokotoRule?: string;
   /** 素材 (毎回変わる) */
   user: string;
   /** 素材に入れた出典の数 (本文・抜粋・キャプションのどれかがあるもの) */

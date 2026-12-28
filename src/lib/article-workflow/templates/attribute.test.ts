@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildMaterialsText, MAX_CHARS_PER_SOURCE } from "../materials";
 import type { ArticleAssetInput } from "../render";
 import { ATTRIBUTE_BODY_PLACEHOLDER, attributePrompt, attributeSystemPrompt, renderAttributeArticle } from "./attribute";
-import type { AiDraft, DossierRenderInput } from "./types";
+import { AiDraftSchema, clampAiDraft, type AiDraft, type DossierRenderInput } from "./types";
 
 const BLOG_URL = "https://www.hinatazaka46.com/s/official/diary/detail/65437";
 
@@ -158,12 +158,28 @@ describe("attributePrompt", () => {
     expect(p1.included).toBe(1);
     expect(p2.included).toBe(2);
   });
+
+  it("ひとことの決まりは system の外で渡す (組み込みの AI は system だけを使う)。書き方を直していても付く", () => {
+    const p = attributePrompt(input([blog]), { existingTitles: [], tagVocabulary: [], rules: "直した書き方" });
+    expect(p.system.join()).not.toContain("hitokoto");
+    expect(p.hitokotoRule).toContain("16 字以内");
+    expect(p.hitokotoRule).toContain("なし");
+  });
 });
 
 describe("renderAttributeArticle", () => {
   it("出典に無い番号の ^[n] は落とす (宛先の無い脚注を出さない)", () => {
     const r = renderAttributeArticle(input([talk, blog]), { ...draft, body: "- 事実^[2]\n- 作った番号^[9]\n- ゼロ^[0]" });
     expect(r.body).toBe("- 事実^[2]\n- 作った番号\n- ゼロ\n");
+  });
+
+  it("ひとこと: なしと、書いていないを分ける。長すぎるものは入れない。前の控えには欄が無い", () => {
+    const of = (hitokoto?: string | null) => renderAttributeArticle(input([blog]), { ...draft, hitokoto }).hitokoto;
+    expect([of("一番は餅巾着"), of(""), of("なし"), of(null), of(undefined), of("あ".repeat(17))]).toEqual(["一番は餅巾着", "", "", null, null, null]);
+    expect(AiDraftSchema.safeParse(draft).success).toBe(true);
+    expect(clampAiDraft({ ...draft, hitokoto: "なし" }).hitokoto).toBe("");
+    expect(clampAiDraft({ ...draft, hitokoto: "あ".repeat(17) }).hitokoto).toBeNull();
+    expect(clampAiDraft(draft)).not.toHaveProperty("hitokoto");
   });
 
   it("空の本文は下書き無しと同じ (骨組み)", () => {

@@ -32,6 +32,7 @@ import {
 import { mergeArticleEditPatch, type ArticleEditPatch } from "@/lib/articles/patch";
 import { parseFrontmatterDate, renderArticleMarkdown, type ArticlePlaceRow } from "@/lib/articles/frontmatter";
 import type { PlaceIdentity } from "@/lib/articles/place-redact";
+import { hitokotoNeedsCheck, planHitokoto, publishableHitokoto, type StoredHitokoto } from "@/lib/articles/hitokoto";
 import { buildCommitMessage, isUntaggedSnap, planPush, type PushPlan, type RenderedArticle } from "@/lib/articles/push";
 import { gitBlobSha } from "@/lib/github/blob";
 import { todayJst } from "@/lib/utils";
@@ -72,12 +73,13 @@ export const ARTICLE_PAGE_SIZE = 30;
  * API キー経路は `apiKeyId` を添える (人間の操作と区別するため)。
  */
 export interface ArticleActor {
-  id: string;
+  /** 人の操作なら利用者。CLI からは誰が実行したか分からないので null */
+  id: string | null;
   apiKeyId?: string;
 }
 
 /** 監査ログの失敗で本体の書き込みを「失敗」にしない (既にコミット済み)。ログに残して先へ進む */
-async function auditArticle(actor: ArticleActor, params: Omit<Parameters<typeof logAudit>[0], "actorId">) {
+export async function auditArticle(actor: ArticleActor, params: Omit<Parameters<typeof logAudit>[0], "actorId">) {
   await logAudit({
     actorId: actor.id,
     ...params,
@@ -1400,24 +1402,39 @@ export async function countArticlesLinkingTo(title: string, excludeShortId: stri
   });
 }
 
+export type MarkReviewedResult = { ok: true; changed: boolean; updatedAt: Date } | { ok: false; reason: "not_found" | "conflict" };
+
 /**
- * 「AI 書きたて (未確認)」の印を外す (#327)。編集画面の保存の最後に呼ぶ。
- * frontmatter に出ないので dirty / editedAt は立てない。外したら true
+ * 「確認済みにする」(#327)。「AI 書きたて (未確認)」の印を外し、スナップのひとことも、いまの題と本文で確認したことにする。
+ * 印は frontmatter に出ないので dirty / editedAt は立てない。ひとことが新しくサイトに出るようになるときだけ立てる
  */
 export async function markArticleReviewed(
   shortId: string,
   actor: ArticleActor,
   /** 人が読んだ版。渡すと、そのあとで記事が変わっていたら付けない */
   expectedUpdatedAt?: Date,
-): Promise<boolean> {
-  const { count } = await prisma.article.updateMany({
-    where: { shortId, needsReview: true, ...(expectedUpdatedAt ? { updatedAt: expectedUpdatedAt } : {}) },
-    data: { needsReview: false },
+): Promise<MarkReviewedResult> {
+  const a = await prisma.article.findUnique({
+    where: { shortId },
+    select: { type: true, title: true, body: true, hitokoto: true, hitokotoBodyHash: true, needsReview: true, updatedAt: true },
   });
-  if (count) {
-    await auditArticle(actor, { action: "article.review", targetType: "Article", targetId: shortId });
-  }
-  return count > 0;
+  if (!a) return { ok: false, reason: "not_found" };
+  if (expectedUpdatedAt && a.updatedAt.getTime() !== expectedUpdatedAt.getTime()) return { ok: false, reason: "conflict" };
+  const plan = hitokotoNeedsCheck(a) ? planHitokoto(a, { value: a.hitokoto, confirm: true }) : null;
+  if (!a.needsReview && !plan?.changed) return { ok: true, changed: false, updatedAt: a.updatedAt };
+  const now = new Date();
+  const { count } = await prisma.article.updateMany({
+    where: { shortId, updatedAt: a.updatedAt },
+    data: { needsReview: false, updatedAt: now, ...plan?.data, ...(plan?.outputChanged ? { dirty: true, editedAt: now } : {}) },
+  });
+  if (!count) return { ok: false, reason: "conflict" };
+  await auditArticle(actor, {
+    action: "article.review",
+    targetType: "Article",
+    targetId: shortId,
+    ...(plan?.changed ? { metadata: { hitokoto: a.hitokoto } } : {}),
+  });
+  return { ok: true, changed: true, updatedAt: now };
 }
 
 export type SetSiteVisibilityResult =
@@ -1834,8 +1851,10 @@ export async function renderArticlesForPush(
   where: Prisma.ArticleWhereInput,
   /** 公開・非公開を切り替えたあとの姿で組み立てる (shortId → draft)。DB は変えない */
   draftAs?: ReadonlyMap<string, boolean>,
+  /** ひとことを入れたあとの姿で組み立てる (shortId → 列)。まとめて入れる前の下見に使う。DB は変えない */
+  hitokotoAs?: ReadonlyMap<string, StoredHitokoto>,
 ): Promise<RenderedArticle[]> {
-  const articles = await withClearance(PUSH_CLEARANCE, (tx) =>
+  const rows = await withClearance(PUSH_CLEARANCE, (tx) =>
     tx.article.findMany({
       where,
       orderBy: { path: "asc" },
@@ -1857,6 +1876,7 @@ export async function renderArticlesForPush(
       },
     }),
   );
+  const articles = rows.map((a) => ({ ...a, ...hitokotoAs?.get(a.shortId) }));
   if (!articles.length) return [];
 
   const ids = articles.map((a) => a.id);
@@ -1968,7 +1988,7 @@ export async function renderArticlesForPush(
     if (blocked.length) {
       throw new Error(`RLS を通過した非 public の ArticleSource があります (${article.path})`);
     }
-    return { ...base, ok: true as const, markdown, blobSha: gitBlobSha(markdown), body: article.body, draft, untaggedSnap: isUntaggedSnap(article) };
+    return { ...base, ok: true as const, markdown, blobSha: gitBlobSha(markdown), body: article.body, hitokoto: publishableHitokoto(article), draft, untaggedSnap: isUntaggedSnap(article) };
   });
 }
 

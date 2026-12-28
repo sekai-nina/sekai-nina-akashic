@@ -54,6 +54,7 @@
     "cli:x-authorize": "tsx src/cli/x-authorize.ts",
     "cli:youtube-captions": "tsx src/cli/youtube-captions.ts",
     "cli:dictionary-candidates": "tsx src/cli/dictionary-candidates.ts",
+    "cli:snap-hitokoto": "tsx src/cli/snap-hitokoto.ts",
     "cli:archive-corpus": "tsx src/cli/archive-corpus.ts"
   },
   "prisma": {

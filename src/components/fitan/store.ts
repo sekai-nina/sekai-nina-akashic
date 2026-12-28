@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { MAX_SELECTED } from "@/lib/fitan/limits";
-import type { Proposal, ProposalMeta } from "@/lib/fitan/proposal";
+import type { Proposal, StudioMeta } from "@/lib/fitan/proposal";
 import type { BudgetView } from "@/lib/fitan/types";
 import type { StudioAssistNote } from "@/app/(main)/studio/studio-context";
 import type { AssistAdapter } from "@/app/(main)/studio/[dossierId]/ai-assist";
@@ -44,7 +44,7 @@ export interface StudioLink {
   notes: readonly StudioAssistNote[];
   setNotes(notes: StudioAssistNote[]): void;
   /** 記事を作るときに付けるタグ・時期 (記事がまだ無いときだけ) */
-  meta: ProposalMeta | null;
+  meta: StudioMeta | null;
   adapter(): AssistAdapter;
 }
 

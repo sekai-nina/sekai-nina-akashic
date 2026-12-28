@@ -30,7 +30,7 @@ import {
   ArticleAiError,
   isArticleAiConfigured,
 } from "@/lib/article-workflow/llm";
-import { generateWithoutTalkCopies } from "@/lib/article-workflow/talk-guard";
+import { draftText, generateWithoutTalkCopies } from "@/lib/article-workflow/talk-guard";
 import { TALK_COPY_MESSAGE, type TalkCopy } from "@/lib/article-workflow/talk-copy";
 import { recordUsage } from "@/lib/costs/usage";
 import { listArticleTags } from "./articles";
@@ -396,7 +396,7 @@ async function draftForTemplate(
   let generated;
   try {
     generated = await generateWithoutTalkCopies(prompt, undefined, (draft) =>
-      findTalkCopies(user, draft.title ? `${draft.title}\n${draft.body}` : draft.body, {
+      findTalkCopies(user, draftText(draft), {
         assetIds: input.assets.map((a) => a.id),
         talks: talkTextsOf(input.assets),
         // 企画の題は人が付けたもの。AI がそのまま題に使っても写しにしない
@@ -452,7 +452,7 @@ async function draftForTemplate(
           : "トークの文の写しが無いかを確かめられませんでした",
         talkBlocked: generated.copies
           ? {
-              body: generated.draft.title ? `${generated.draft.title}\n${generated.draft.body}` : generated.draft.body,
+              body: draftText(generated.draft),
               copies: generated.copies,
             }
           : null,

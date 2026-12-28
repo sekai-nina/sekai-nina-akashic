@@ -1,4 +1,5 @@
 /** 使い捨ての DB に、本番と同じ表・RLS と見本データを作る。verify.mjs の up から呼ばれる (単独では使わない)。人物の名前のほかは、素材・記事・言葉ともすべて作り物 */
+import { hitokotoFingerprint } from "@/lib/articles/hitokoto";
 import { PLACE_BODY, PLACE_FILE, PLACE_LOCATION } from "./place-article.mjs";
 import { createHash } from "node:crypto";
 import { PrismaClient, type Prisma } from "@prisma/client";
@@ -145,6 +146,14 @@ async function main() {
     { ...base, id: "a_snap", shortId: "snapmi1", path: "attribute/snap.md", title: "見本のスナップ (タグなし)", type: "attribute", draft: true },
     { ...base, id: "a_snap2", shortId: "snapmi2", path: "attribute/snap2.md", title: "見本のスナップ (タグなし・企画あり)", type: "attribute", draft: true, dossierId: "kikaku_snap" },
   ] });
+  // snapode = ひとことが確認済み、snapfur = 確認したあとで本文が変わった、snapmik = AI の書きたて (ひとことも未確認)
+  const oden = "坂井新奈の好きなおでんの具についてまとめる。\n\n- 一番は餅巾着^[1]\n- 大根も好き^[1]\n";
+  const snap = { ...base, type: "attribute" as const, tags: ["見本タグ"], body: oden, dirty: false, publishedAt: day(18), githubSha: blobSha("old") };
+  await db.article.createMany({ data: [
+    { ...snap, id: "a_snapode", shortId: "snapode", path: "attribute/oden.md", title: "好きなおでんの具", hitokoto: "一番は餅巾着", hitokotoBodyHash: hitokotoFingerprint("好きなおでんの具", oden) },
+    { ...snap, id: "a_snapfur", shortId: "snapfur", path: "attribute/oden2.md", title: "好きなおでんの具 (本文を直したあと)", hitokoto: "一番は大根", hitokotoBodyHash: hitokotoFingerprint("好きなおでんの具 (本文を直したあと)", "- 一番は大根") },
+    { ...snap, id: "a_snapmik", shortId: "snapmik", path: "attribute/oden3.md", title: "好きなおでんの具 (未確認)", hitokoto: "一番は餅巾着", draft: true, needsReview: true, githubSha: null, publishedAt: null },
+  ] });
   // 店を聖地にする前に公開した記事。企画の候補を「限定」で聖地にすると、GitHub のファイルから店が消える
   await db.article.create({ data: { id: "a_basho", shortId: "bashomi", path: "event/basho.md", title: "見本の記事 (場所つき)", type: "event", dirty: false, dossierId: "kikaku_basho", githubSha: blobSha(PLACE_FILE), body: PLACE_BODY, frontmatterExtra: { locations: [PLACE_LOCATION] } } });
   await db.article.create({ data: { id: "a_ichiran", shortId: "ichiran", path: "list/ichiran.md", title: "【8年目】日向坂で会いましょう出演一覧", date: day(1), dirty: false, githubSha: blobSha("old"), publishedAt: day(1), body: "| # | 放送日 | タイトル | 言動 | 補足 |\n|---|---|---|---|---|\n| 399 | 2026/11/5 | 前の回 | ○ |  |\n" } });
@@ -164,7 +173,7 @@ async function main() {
   ].join("\n\n");
   await db.article.create({ data: { ...base, id: "a_site", shortId: "site", path: "item/site.md", title: "見本の記事 (サイトの変換)", dirty: false, githubSha: blobSha("old"), publishedAt: day(18), body: `${siteBody}\n` } });
   await db.articleSource.createMany({
-    data: ["a_snap", "a_snap2", "a_kanren", "a_site", "a_kiji", "a_kokoa", "a_yuki", "a_mikakunin", "a_utsushi", "a_futsuu"].map((articleId) => ({ articleId, assetId: "mihonblog1", sourceNo: 1, status: "applied" as const, classification: "public" as const, label: "坂井新奈ブログ「見本の帽子」", url: `${BLOG}1`, date: day(16) })),
+    data: ["a_snapode", "a_snapfur", "a_snapmik", "a_snap", "a_snap2", "a_kanren", "a_site", "a_kiji", "a_kokoa", "a_yuki", "a_mikakunin", "a_utsushi", "a_futsuu"].map((articleId) => ({ articleId, assetId: "mihonblog1", sourceNo: 1, status: "applied" as const, classification: "public" as const, label: "坂井新奈ブログ「見本の帽子」", url: `${BLOG}1`, date: day(16) })),
   });
   await db.articleSource.create({ data: { articleId: "a_utsushi", assetId: "mihontalk1", status: "pending", classification: "internal", label: "見本のトーク" } });
   await db.articleTweet.createMany({ data: [

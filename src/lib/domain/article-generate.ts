@@ -21,6 +21,7 @@
  * classification のガード (公開してよい機密レベルの上限) も効いたままになる。
  */
 
+import { saveHitokoto } from "./article-hitokoto";
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import type { PlaceVisitCertainty } from "@/lib/article-workflow/templates/types";
@@ -943,6 +944,12 @@ export async function saveArticle(
         ok: false,
         error: `記事は作りましたが本文を書けませんでした (${written.reason})。/articles/${shortId} を確認してください`,
       };
+    }
+
+    // 本文が入ってから書く (確認の印は題と本文の指紋)。記事はできているので、失敗しても止めない (編集画面で書ける)
+    if (rendered.hitokoto != null) {
+      const saved = await saveHitokoto(shortId, null, { value: rendered.hitokoto, confirmed: !needsReview }, actor);
+      if (!saved.ok) console.error("[article-generate] ひとことを保存できませんでした", shortId, saved.reason);
     }
 
     await saveFrontmatterExtra(articleId, rendered.frontmatterExtra);

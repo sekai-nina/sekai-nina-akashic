@@ -33,6 +33,9 @@ import "katex/dist/katex.min.css";
  *
  * 書き込みは admin / member。viewer は詳細へ返す (push 画面と同じ流儀)。
  */
+/** 「AI に書き直してもらう」の返事を待つ */
+export const maxDuration = 120;
+
 export default async function ArticleEditPage({
   params,
   searchParams,
@@ -105,6 +108,7 @@ export default async function ArticleEditPage({
         initialRelated={readRelated(article.frontmatterExtra)}
         backlinks={backlinks}
         needsReview={article.needsReview}
+        initialHitokoto={{ hitokoto: article.hitokoto, hitokotoBodyHash: article.hitokotoBodyHash }}
       />
     </div>
   );

@@ -339,6 +339,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
           initialRelated={readRelated(article.frontmatterExtra)}
           backlinks={backlinks}
           needsReview={article.needsReview}
+          initialHitokoto={{ hitokoto: article.hitokoto, hitokotoBodyHash: article.hitokotoBodyHash }}
           studio={{
             dossierId,
             articleId: article.id,
