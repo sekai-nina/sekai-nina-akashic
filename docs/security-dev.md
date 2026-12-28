@@ -231,6 +231,11 @@ R2 へ置いて使えるようにしたもので、次の 4 つで縛ってい�
   アップロードした画像にはアセット側の機密検査が無いので、ここが唯一の歯止めになります。
   置いた時点で公開 URL の R2 に載るため、「生成のときに断る」では遅い
 
+**手元の絵をそのままスケッチにする**口（`/api/meetgreets/:id/sketch-upload` / `/api/lives/:id/sketch-upload`、
+`uploadOwnSketch`）も同じ 4 つで縛ります（置き場は `…/sketch/upload-<乱数>.png`）。入れるだけなら外部 AI には送りませんが、
+「AI で直す」を押すか、画風の見本（`/admin/sketch`）に選ぶと OpenAI に送ります。公開 URL の R2 に載り、確定すると記事に入ります。AI で作ったものとは key の `upload-` で見分けます（`isUploadedSketchKey`）。
+監査ログは `meetgreet.sketch.upload` / `live.sketch.upload`（元のファイル名つき）。
+
 参考画像は**公開 URL の R2 に載り、署名もされません**（サムネイルやスケッチ候補と同じ）。
 消しても `immutable` で配っているぶんはキャッシュに残りえます。生成した候補も `meetgreet/<id>/sketch/…` / `live/<id>/sketch/…` に公開 URL で置かれます。
 

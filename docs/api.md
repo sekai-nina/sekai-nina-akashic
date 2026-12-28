@@ -1730,6 +1730,7 @@ Discord で 1 顔ずつ確認してもらう顔（#441）。`createdAfter` 以�
 - `format` は `online` / `real`。記事のタイトル・地の文では「オンラインミーグリ / リアルミーグリ」（略称は使わない）
 - `date` は JST の暦日（`YYYY-MM-DD`）。ISO 日時ではない
 - `article` は記事を作る / 紐づけると埋まる。`sketch` はスケッチ生成後に埋まる
+- `sketch.candidates[].key` のファイル名が `upload-` で始まるものは、AI で作ったものではなく、画面の「手元の絵をスケッチにする」で入れた絵
 - **`dossier` は `null` になりうる。** ドシエは別テーブルで所有者・`viewMode` による RLS が別に効くので、所有者があとから `private` に戻したり機密を上げると、他の人には見えなくなる。ID は常に `dossierId` で返すので、`dossier` が `null` なら「ドシエが見えない」を表示する
 - `repoCollection` も `null` になりうる（収集を消した場合。`classification` は MeetGreet と同じ値で作られるので、通常は同じ人に見える）
 

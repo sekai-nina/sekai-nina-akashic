@@ -25,12 +25,16 @@ export const liveSketchStore: SketchStore = {
   noun: "ライブ",
   inputError: LiveInputError,
   async appendCandidates(tx: TransactionClient, id: string, keys: string[]) {
-    await tx.$executeRaw`
+    return tx.$executeRaw`
       UPDATE "Live"
       SET "sketchCandidates" = "sketchCandidates" || ${JSON.stringify(keys)}::jsonb,
           "updatedAt" = NOW()
       WHERE id = ${id}
     `;
+  },
+  async selectIfNone(tx, id, key) {
+    const { count } = await tx.live.updateMany({ where: { id, sketchKey: null }, data: { sketchKey: key } });
+    return count > 0;
   },
   async readRefs(tx, id) {
     const row = await tx.live.findUnique({ where: { id }, select: { sketchRefs: true } });

@@ -26,12 +26,16 @@ export const meetGreetSketchStore: SketchStore = {
   inputError: MeetGreetInputError,
   async appendCandidates(tx: TransactionClient, id: string, keys: string[]) {
     // 同時に 2 回生成されても取りこぼさないよう、読み書きではなく jsonb の追記で足す
-    await tx.$executeRaw`
+    return tx.$executeRaw`
       UPDATE "MeetGreet"
       SET "sketchCandidates" = "sketchCandidates" || ${JSON.stringify(keys)}::jsonb,
           "updatedAt" = NOW()
       WHERE id = ${id}
     `;
+  },
+  async selectIfNone(tx, id, key) {
+    const { count } = await tx.meetGreet.updateMany({ where: { id, sketchKey: null }, data: { sketchKey: key } });
+    return count > 0;
   },
   async readRefs(tx, id) {
     const row = await tx.meetGreet.findUnique({ where: { id }, select: { sketchRefs: true } });

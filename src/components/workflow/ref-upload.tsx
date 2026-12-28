@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { ImagePlus } from "lucide-react";
 import { ownerApiPath, WORKFLOW_OWNER_THIS, type WorkflowOwner } from "./owner";
+import { uploadImage } from "./upload-image";
 
 /**
  * その器 (ミーグリ / ライブ) だけの参考画像のアップロード (#159)。
@@ -27,17 +28,10 @@ export function RefUpload({ owner }: { owner: WorkflowOwner }) {
     setMsg(`アップロード中… (${files.length} 枚)`);
     let failed = 0;
     for (const file of files) {
-      const data = new FormData();
-      data.set("file", file);
-      const res = await fetch(`${ownerApiPath(owner)}/sketch-refs`, {
-        method: "POST",
-        body: data,
-      })
-        .then((r) => r.json().then((j: { error?: string }) => ({ ok: r.ok, ...j })))
-        .catch(() => ({ ok: false, error: "通信に失敗しました" }));
+      const res = await uploadImage(`${ownerApiPath(owner)}/sketch-refs`, file);
       if (!res.ok) {
         failed += 1;
-        setMsg(`エラー: ${res.error ?? "アップロードできませんでした"}`);
+        setMsg(`エラー: ${res.error}`);
       }
     }
     if (failed === 0) setMsg(`${files.length} 枚を足しました`);
@@ -67,7 +61,7 @@ export function RefUpload({ owner }: { owner: WorkflowOwner }) {
         />
       </label>
       <span className="text-[11px] text-slate-500">
-        企画には入りません。{WORKFLOW_OWNER_THIS[owner.kind]}のスケッチにだけ使います
+        AI に見せる材料です（スケッチそのものにはなりません）。企画には入らず、{WORKFLOW_OWNER_THIS[owner.kind]}だけで使います
       </span>
       {msg && (
         <span role="status" className="text-xs text-slate-500">

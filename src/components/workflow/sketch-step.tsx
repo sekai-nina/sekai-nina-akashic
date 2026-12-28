@@ -6,9 +6,11 @@ import { Check, Crop, Maximize2, Sparkles, X } from "lucide-react";
 import type { SketchCandidate, SketchSourceAsset } from "@/lib/meetgreet/types";
 import type { CropMap, CropRect } from "@/lib/meetgreet/crop";
 import { maxReferencePhotos } from "@/lib/meetgreet/config";
+import { isUploadedSketchKey } from "@/lib/meetgreet/sketch-refs";
 import { CropEditor } from "./crop-editor";
 import { ImageViewer } from "./image-viewer";
 import { RefUpload } from "./ref-upload";
+import { SketchUpload } from "./sketch-upload";
 import { ownerApiPath, WORKFLOW_OWNER_THIS, type WorkflowOwner } from "./owner";
 
 type Fail = { ok: false; error: string };
@@ -59,7 +61,8 @@ const textareaCls =
   "w-full px-3 py-2 rounded-md border border-slate-200 bg-white text-sm text-slate-900 outline-none focus:border-slate-400";
 
 /**
- * スケッチの生成。ドシエの画像から参照を選び、候補を 2 枚作って 1 枚を確定する。
+ * スケッチ。手元の絵をそのまま入れる (SketchUpload) か、AI で作る。どちらも同じ候補の一覧に並ぶ。
+ * AI は、ドシエの画像から参照を選び、候補を 2 枚作って 1 枚を確定する。
  * 気に入らなければ候補を 1 枚選んで修正指示を書き、それを元に作り直す。
  */
 export function SketchStep({
@@ -220,16 +223,89 @@ export function SketchStep({
     });
   }
 
+  const ownUpload = (
+    <SketchUpload owner={owner} candidates={candidates} selectedKey={selectedKey} select={actions.select} />
+  );
+  const candidateList = candidates.length > 0 && (
+    <div>
+      <span className="block text-xs font-medium text-slate-600 mb-1.5">
+        候補（新しい順）
+      </span>
+      <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {candidates.map((c, i) => {
+          const isSelected = c.key === selectedKey;
+          return (
+            <li
+              key={c.key}
+              className={
+                "relative rounded-md border overflow-hidden " +
+                (isSelected ? "border-emerald-500 ring-1 ring-emerald-200" : "border-slate-200")
+              }
+            >
+              <a href={c.url} target="_blank" rel="noreferrer">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={c.url}
+                  alt={`スケッチ候補 ${i + 1}${isSelected ? "（確定済み）" : ""}`}
+                  className="w-full bg-white"
+                />
+              </a>
+              {isUploadedSketchKey(c.key) && (
+                <span className="absolute left-1 top-1 rounded bg-slate-700/80 px-1.5 py-0.5 text-[10px] text-white">手元の絵</span>
+              )}
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap px-2 py-1.5 border-t border-slate-100">
+                {isSelected ? (
+                  <span className="inline-flex items-center gap-1 text-xs text-emerald-700">
+                    <Check size={12} /> 確定済み
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => select(c.key)}
+                    disabled={pending}
+                    className="text-xs text-slate-700 hover:text-slate-900 underline underline-offset-2 disabled:opacity-50"
+                  >
+                    これにする
+                  </button>
+                )}
+                {sources.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRevisionOf(c.key);
+                      setMsg(null);
+                    }}
+                    disabled={pending}
+                    className="ml-auto text-xs text-slate-500 hover:text-slate-800 disabled:opacity-50"
+                  >
+                    {isUploadedSketchKey(c.key) ? "AI で直す" : "これを直す"}
+                  </button>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+
   if (sources.length === 0) {
     return (
-      <p className="text-xs text-slate-500">
-        企画に画像がありません。先に素材を反映してから生成してください。
-      </p>
+      <div className="space-y-4">
+        {ownUpload}
+        <p className="text-xs text-slate-500">
+          AI で作るには、企画の画像が要ります。先に素材を反映してください。
+        </p>
+        <p role="status" className="text-xs text-slate-500">{msg}</p>
+        {candidateList}
+      </div>
     );
   }
 
   return (
     <div className="space-y-4">
+      {ownUpload}
+
       <div>
         <div className="flex items-baseline justify-between mb-1.5">
           <span className="text-xs font-medium text-slate-600">
@@ -447,63 +523,7 @@ export function SketchStep({
         />
       )}
 
-      {candidates.length > 0 && (
-        <div>
-          <span className="block text-xs font-medium text-slate-600 mb-1.5">
-            候補（新しい順）
-          </span>
-          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {candidates.map((c, i) => {
-              const isSelected = c.key === selectedKey;
-              return (
-                <li
-                  key={c.key}
-                  className={
-                    "rounded-md border overflow-hidden " +
-                    (isSelected ? "border-emerald-500 ring-1 ring-emerald-200" : "border-slate-200")
-                  }
-                >
-                  <a href={c.url} target="_blank" rel="noreferrer">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={c.url}
-                      alt={`スケッチ候補 ${i + 1}${isSelected ? "（確定済み）" : ""}`}
-                      className="w-full bg-white"
-                    />
-                  </a>
-                  <div className="flex items-center gap-2 px-2 py-1.5 border-t border-slate-100">
-                    {isSelected ? (
-                      <span className="inline-flex items-center gap-1 text-xs text-emerald-700">
-                        <Check size={12} /> 確定済み
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => select(c.key)}
-                        disabled={pending}
-                        className="text-xs text-slate-700 hover:text-slate-900 underline underline-offset-2 disabled:opacity-50"
-                      >
-                        これにする
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRevisionOf(c.key);
-                        setMsg(null);
-                      }}
-                      disabled={pending}
-                      className="ml-auto text-xs text-slate-500 hover:text-slate-800 disabled:opacity-50"
-                    >
-                      これを直す
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
+      {candidateList}
     </div>
   );
 }

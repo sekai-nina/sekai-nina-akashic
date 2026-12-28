@@ -88,6 +88,12 @@ async function up() {
       ARTICLES_GITHUB_TOKEN: "mihon",
       X_BEARER_TOKEN: "mihon", // カードを見るため。押しても外への通信は止まる
       ARTICLES_GITHUB_REPO: "mihon/articles",
+      // 画像の置き場 (R2)。local-only.cjs が偽物へ回す
+      R2_ACCOUNT_ID: "mihon",
+      R2_ACCESS_KEY_ID: "mihon",
+      R2_SECRET_ACCESS_KEY: "mihon",
+      R2_BUCKET_NAME: "mihon",
+      R2_PUBLIC_URL: `http://127.0.0.1:${fake}/r2`,
       VERIFY_FAKE: `http://127.0.0.1:${fake}`,
       NODE_OPTIONS: `--require ${JSON.stringify(join(HERE, "local-only.cjs"))}`,
     });

@@ -32,6 +32,7 @@ import {
   isRefKeyOf,
   refsFromJson,
   sketchKeyPrefix,
+  uploadedSketchPrefix,
   MAX_SKETCH_REFS,
   type SketchOwnerKind,
   type SketchRef,
@@ -64,8 +65,10 @@ export interface SketchStore {
   noun: string;
   /** 器ごとの入力エラー (REST が 400 にする) */
   inputError: new (message: string) => WorkflowInputError;
-  /** 候補の key を jsonb に追記する (同時に 2 回生成されても取りこぼさない) */
-  appendCandidates(tx: TransactionClient, id: string, keys: string[]): Promise<void>;
+  /** 候補の key を jsonb に追記する (同時に 2 回生成されても取りこぼさない)。書けた行の数を返す */
+  appendCandidates(tx: TransactionClient, id: string, keys: string[]): Promise<number>;
+  /** まだ確定が無いときだけ確定する。確定したら true (選んである 1 枚は置き換えない) */
+  selectIfNone(tx: TransactionClient, id: string, key: string): Promise<boolean>;
   readRefs(tx: TransactionClient, id: string): Promise<unknown>;
   update(
     tx: TransactionClient,
@@ -236,6 +239,45 @@ export async function generateSketch(
     },
   });
   return { candidates, usedPhotos: photos.length };
+}
+
+/**
+ * 手元の絵を、AI の候補と同じ一覧に足す。R2 への保存は呼び出し側 (API route) が済ませている。
+ *
+ * **まだ確定が無ければ、そのまま確定する** (選ぶ手間を省く)。もう確定した 1 枚があるときは
+ * 候補に足すだけで、置き換えは人が選ぶ。AI は呼ばない。
+ */
+export async function addUploadedSketch(
+  store: SketchStore,
+  user: ActingUser,
+  owner: { id: string },
+  upload: { key: string; name: string }
+): Promise<{ selected: boolean }> {
+  // 他の器の画像や R2 の任意のオブジェクトを、候補に仕立てられないようにする
+  if (!upload.key.startsWith(uploadedSketchPrefix(store.kind, owner.id))) {
+    throw new store.inputError(`この${store.noun}のスケッチではありません`);
+  }
+  const selected = await withClearance(user.clearance, async (tx) => {
+    // 送っている間に消された器には足せない (0 行のまま成功にしない)
+    if ((await store.appendCandidates(tx, owner.id, [upload.key])) === 0) {
+      throw new store.inputError(`この${store.noun}が見つかりません`);
+    }
+    const done = await store.selectIfNone(tx, owner.id, upload.key);
+    // **同じトランザクションで書く。** 呼び出し側は失敗したら画像を消すので、
+    // 確定だけ残って記録で落ちると、消えた画像を指したままになる
+    await logAudit(
+      {
+        actorId: user.id,
+        action: `${store.kind}.sketch.upload`,
+        targetType: store.targetType,
+        targetId: owner.id,
+        metadata: { key: upload.key, name: upload.name, selected: done },
+      },
+      tx
+    );
+    return done;
+  });
+  return { selected };
 }
 
 /**
