@@ -113,7 +113,7 @@ export function toOperationCard(o: OpRow): OperationCard & { runId: string } {
     undoable: status === "done" && !result && !isUndoExpired(o.createdAt),
     createdAt: o.createdAt.toISOString(),
     ...(card && status !== "done"
-      ? { confirm: { title: card.draft.title, button: card.draft.button, rows: card.draft.rows, note: card.draft.note, expiresAt: card.expiresAt, ...(card.caution ? { caution: card.caution } : {}), ...(card.draft.stops?.length ? { stops: card.draft.stops, sending: card.draft.articles?.length ?? card.draft.stops.length } : {}) } }
+      ? { confirm: { title: card.draft.title, button: card.draft.button, rows: card.draft.rows, note: card.draft.note, expiresAt: card.expiresAt, ...(card.draft.links ? { links: card.draft.links } : {}), ...(card.caution ? { caution: card.caution } : {}), ...(card.draft.stops?.length ? { stops: card.draft.stops, sending: card.draft.articles?.length ?? card.draft.stops.length } : {}) } }
       : {}),
     ...(result ? { result: { title: result.title, rows: result.rows, note: result.note, links: result.links, follow: result.follow?.label } } : {}),
     ...(message ? { message } : {}),

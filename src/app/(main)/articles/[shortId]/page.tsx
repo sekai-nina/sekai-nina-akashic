@@ -23,6 +23,7 @@ import { UnpushedBadge } from "./unpushed-badge";
 import { SiteVisibility } from "./site-visibility";
 import { ArticleDossier } from "./article-dossier";
 import { renderArticleBody } from "@/lib/articles/render";
+import { isUntaggedSnap } from "@/lib/articles/push";
 import { isListArticle } from "@/lib/articles/list-article";
 import "../article-content.css";
 import "katex/dist/katex.min.css";
@@ -146,6 +147,7 @@ export default async function ArticleDetailPage({
           pushed={article.githubSha != null}
           dirty={article.dirty}
           needsReview={article.needsReview}
+          untaggedSnap={isUntaggedSnap(article)}
           canPush={session.user.role === "admin"}
         />
         {renamedFrom && inboundLinks > 0 && (

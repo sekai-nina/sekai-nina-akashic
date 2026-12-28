@@ -36,6 +36,8 @@ export type RenderedArticle =
       /** 組み立てた本文と公開・非公開。送る直前に、トークと同じ文が無いかを見る */
       body: string;
       draft: boolean;
+      /** タグが空のスナップ。新しくサイトに出すときに止める (`article-tag-stop.ts`) */
+      untaggedSnap: boolean;
     })
   | (RenderedArticleBase & {
       ok: false;
@@ -47,6 +49,11 @@ export type RenderedArticle =
        */
       blockedSourceNos: (number | null)[];
     });
+
+/** タグが空のスナップ (`type: attribute`) か。空白だけのタグは push で落ちるので、空と数える */
+export function isUntaggedSnap(article: { type: string | null; tags: unknown }): boolean {
+  return article.type === "attribute" && !(Array.isArray(article.tags) && article.tags.some((t) => t != null && String(t).trim() !== ""));
+}
 
 export type PushConflictReason =
   /** 取り込んだ時点から GitHub 側のファイルが変わっている (Obsidian 等で編集された) */

@@ -39,6 +39,9 @@ export async function pushArticlesAction(
     // 一覧・詳細・この画面の「未 push」表示をまとめて更新する (配下を丸ごと)
     revalidatePath("/articles", "layout");
     if (state.result.published) revalidatePath("/studio", "layout");
+  } else if (state.untagged) {
+    // 見せたあとでタグが消えた。描き直して、その記事を選べなくする
+    revalidatePath("/articles/push");
   }
   return state;
 }

@@ -4,6 +4,7 @@ import {
   buildCommitMessage,
   COMMIT_SUBJECT_MAX,
   defaultCommitSubject,
+  isUntaggedSnap,
   planPush,
   type RenderedArticle,
 } from "./push";
@@ -24,7 +25,7 @@ const base = (over: { path: string; githubSha?: string | null; blobSha?: string 
   markdown: `# ${over.path}`,
   blobSha: over.blobSha ?? `blob-of-${over.path}`,
   body: "",
-  draft: false,
+  draft: false, untaggedSnap: false,
 });
 
 /** 非 public の出典がある記事 (Markdown は無い) */
@@ -132,5 +133,13 @@ describe("buildCommitMessage", () => {
     const line = buildCommitMessage(long, ["a.md"]).split("\n")[0];
     expect(line.length).toBe(COMMIT_SUBJECT_MAX);
     expect(line.endsWith("…")).toBe(true);
+  });
+});
+
+describe("isUntaggedSnap", () => {
+  it("スナップだけを見て、空白だけのタグは空と数える", () => {
+    for (const tags of [[], [""], [" ", null], null]) expect(isUntaggedSnap({ type: "attribute", tags })).toBe(true);
+    for (const tags of [["お寿司"], ["", "お寿司"], [2025]]) expect(isUntaggedSnap({ type: "attribute", tags })).toBe(false);
+    for (const type of ["item", "quote", null]) expect(isUntaggedSnap({ type, tags: [] })).toBe(false);
   });
 });

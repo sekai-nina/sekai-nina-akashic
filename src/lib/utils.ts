@@ -493,6 +493,18 @@ export const ARTICLE_REVIEW_LABELS = {
   reviewed: "確認済み",
 } as const;
 
+/** タグが空のスナップを公開しようとしたとき */
+export const ARTICLE_TAG_STOP_LABELS = {
+  badge: "タグがありません",
+  message: "タグが空のスナップは公開できません。タグを 1 つ付けてください",
+  add: "タグを付ける",
+  /** 編集画面で付けてもらうとき (保存するまで公開できない) */
+  onPage: "タグが空のスナップは公開できません。タグを 1 つ付けて保存してください",
+} as const;
+
+/** 編集画面のタグの欄 (企画のある記事は作業台のタグの欄) へのリンク */
+export const articleTagsHref = (shortId: string) => `/articles/${shortId}/edit?focus=tags`;
+
 /** 記事のサイトでの見え方と切り替え (#327)。詳細ページの SiteVisibility */
 export const ARTICLE_VISIBILITY_LABELS = {
   unpushed: "未公開（まだ push していません）",

@@ -123,6 +123,19 @@ describe.skipIf(!URL_)("Discord から公開・削除を押す (ローカル DB)
 
   // ------------------------------------------------------------
   describe("公開", () => {
+    it("タグが空のスナップは、公開の確認を出さない。公開中のものの更新と隠すのは止めない", async () => {
+      const old = "---\ntitle: 前からある\ntype: attribute\n---\n\n前の文。\n";
+      github.files.set("a/live1.md", old);
+      await f.db.article.update({ where: { id: "A1" }, data: { type: "attribute", tags: [] } });
+      await f.db.article.update({ where: { id: "A2" }, data: { type: "attribute", tags: [], githubSha: gitBlobSha(old) } });
+      const r = await askPublish();
+      expect(labels(r.card) ?? []).not.toContain("中身を見て決める");
+      expect(JSON.stringify(ai.results)).toContain("タグを 1 つ付けてください");
+      expect(labels((await askPublish("live1", "update")).card)).toContain("中身を見て決める");
+      expect(labels((await ask(`${BASE}/articles/live1 をサイトから隠して`, [["prepare_hide", { shortId: "live1" }]])).card)).toContain("中身を見て決める");
+      expect(github.commits).toEqual([]);
+    });
+
     it("チャンネルには題を出さず、本人だけに中身を見せ、2 回押すと 1 回だけ公開される。記録と DM が残る", async () => {
       const r = await askPublish();
       expect(r.card).toMatchObject({ tone: "wait", title: "公開の確認ができました" });

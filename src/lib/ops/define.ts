@@ -178,6 +178,8 @@ export interface CardDraft {
   state: object;
   /** トークと同じ文がある記事。押す人が 1 本ずつ「直す」(初め。送らない) か「それでも出す」を選ぶ */
   stops?: CardStop[];
+  /** 送れない記事を直しに行くリンク */
+  links?: { label: string; href: string }[];
   /**
    * 押すと、公開サイトに出ているもの (これから出るものも) が変わるか、見られる人が広がる。
    * Discord からは押せない (relay-ops.ts)。`NeedsConfirm` を件数以外の理由で投げる操作は、必ず書く

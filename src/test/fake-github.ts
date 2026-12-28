@@ -26,6 +26,10 @@ export async function fakeFetch(url: string | URL | Request, init?: RequestInit)
     await hook?.();
     return Response.json({ truncated: false, tree });
   }
+  if (method === "GET" && path.startsWith("/git/blobs/")) {
+    const text = [...github.files.values()].find((c) => gitBlobSha(c) === path.split("/").pop());
+    return text === undefined ? Response.json({ message: "Not Found" }, { status: 404 }) : Response.json({ content: Buffer.from(text).toString("base64") });
+  }
   if (method === "POST" && path === "/git/trees") {
     github.pending = body.tree;
     return Response.json({ sha: "t2" });

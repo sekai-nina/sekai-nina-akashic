@@ -52,11 +52,7 @@ export function ConfirmCard({ operation: o, act }: { operation: OperationCard; a
         <Rows rows={rows} />
         {(links.length > 0 || follow) && (
           <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-            {links.map((l) => (
-              <Link key={l.href} href={l.href} className="inline-flex min-h-10 items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium hover:bg-slate-50">
-                {l.label}
-              </Link>
-            ))}
+            <Links links={links} />
             {follow && (
               <button type="button" disabled={!!busy} onClick={() => void press("follow")} className="min-h-10 text-xs font-medium text-slate-600 hover:underline disabled:text-slate-400">
                 {busy ? "確かめています" : follow}
@@ -111,6 +107,11 @@ export function ConfirmCard({ operation: o, act }: { operation: OperationCard; a
     <section data-confirm-card={o.id} aria-label={card.title} className="rounded-xl border-2 border-slate-900 bg-white px-3 py-3">
       <h3 className="font-bold">{card.title}</h3>
       <Rows rows={card.rows} />
+      {card.links && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Links links={card.links} />
+        </div>
+      )}
       {stops.length > 0 && (
         <div className="mt-2">
           <TalkStopChoices stops={stops} allowed={allowed} onChange={setAllowed} disabled={running || !!busy} />
@@ -141,6 +142,14 @@ export function ConfirmCard({ operation: o, act }: { operation: OperationCard; a
       {failure}
     </section>
   );
+}
+
+function Links({ links }: { links: { label: string; href: string }[] }) {
+  return links.map((l) => (
+    <Link key={l.href} href={l.href} className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium hover:bg-slate-50">
+      {l.label}
+    </Link>
+  ));
 }
 
 function Rows({ rows }: { rows: ConfirmView["rows"] }) {

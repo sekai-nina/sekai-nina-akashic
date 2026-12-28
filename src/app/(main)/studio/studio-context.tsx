@@ -60,6 +60,8 @@ export interface StudioEditorApi {
   replaceRange(from: number, to: number, text: string, opts?: { quiet?: boolean }): boolean;
   /** ふぃたんの案の場所を本文に出す */
   setMarks(marks: EditorMark[]): void;
+  /** タグの欄を開いて、すぐ打てるようにする */
+  focusTags(): void;
   /** 番号の無い未反映の出典に番号を付け、本文に ^[n] が無ければカーソル位置に入れる */
   numberSource(sourceId: string): void;
   /** 出典の番号を返す (番号の無い未反映の出典なら次の空き番号を付ける)。本文には入れない */

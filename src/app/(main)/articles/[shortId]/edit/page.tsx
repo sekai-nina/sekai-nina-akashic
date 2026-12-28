@@ -35,8 +35,11 @@ import "katex/dist/katex.min.css";
  */
 export default async function ArticleEditPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ shortId: string }>;
+  /** `focus=tags`: 開いたらタグの欄へ移る */
+  searchParams: Promise<{ focus?: string }>;
 }) {
   const session = await auth();
   if (!session?.user) notFound();
@@ -51,7 +54,8 @@ export default async function ArticleEditPage({
   // 企画のある記事は作業台で編集する (段階 4)。企画の無い記事 (取り込んだ古い記事など) と、
   // 企画を編集できない人はこの画面のまま
   if (article.dossierId && (await canEditDossierInStudio(session.user, article.dossierId))) {
-    redirect(`/studio/${article.dossierId}?article=${article.id}`);
+    const focus = (await searchParams).focus === "tags" ? "&focus=tags" : "";
+    redirect(`/studio/${article.dossierId}?article=${article.id}${focus}`);
   }
   const [tagOptions, places, linkCandidates] = await rest;
   const [articlePlaces, backlinks] = await Promise.all([
