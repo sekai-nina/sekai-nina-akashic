@@ -7,7 +7,7 @@
   * { box-sizing: border-box; margin: 0; }
   body { width: 390px; background: #313338; color: #dbdee1; font: 15px/1.45 "Hiragino Sans", "Noto Sans JP", sans-serif; }
   section { display: none; min-height: 844px; padding-bottom: 76px; position: relative; }
-  body[data-scene="1"] #s1, body[data-scene="2"] #s2, body[data-scene="3"] #s3 { display: block; }
+  body[data-scene="1"] #s1, body[data-scene="2"] #s2, body[data-scene="3"] #s3, body[data-scene="4"] #s4, body[data-scene="5"] #s5, body[data-scene="6"] #s6 { display: block; }
   header { height: 56px; padding: 0 16px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #26282c; font-weight: 700; font-size: 16px; color: #f2f3f5; }
   header i { color: #949ba4; font-style: normal; }
   .m { display: grid; grid-template-columns: 40px 1fr; gap: 0 12px; padding: 14px 14px 0; }
@@ -28,6 +28,15 @@
   .b { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
   .b span { background: #4e5058; color: #fff; border-radius: 4px; padding: 7px 13px; font-size: 14px; font-weight: 500; }
   .b .p { background: #5865f2; }
+  .c.del { border-color: #da373c; }
+  .c .red { color: #fa777c; font-weight: 600; }
+  .c .ok { color: #7bd88f; }
+  .b .d { background: #da373c; }
+  .modal { margin: 16px 12px 0; background: #242529; border: 1px solid #3f4147; border-radius: 10px; padding: 16px; }
+  .modal h4 { color: #f2f3f5; font-size: 17px; }
+  .modal label { display: block; margin-top: 12px; font-size: 13px; color: #b5bac1; }
+  .modal label + div { margin-top: 6px; background: #1b1c1f; border: 1px solid #3f4147; border-radius: 6px; padding: 10px 12px; font-size: 18px; letter-spacing: 6px; color: #f2f3f5; }
+  .day { text-align: center; color: #949ba4; font-size: 12px; margin-top: 16px; border-top: 1px solid #3f4147; padding-top: 8px; }
   .b .off { opacity: .45; }
   .eph { background: #36384a; border-left: 2px solid #5865f2; margin-top: 12px; padding-bottom: 12px; }
   .only { font-size: 12px; color: #949ba4; margin-top: 8px; }
@@ -99,6 +108,60 @@
       <div class="b"><span class="p">本当に公開する</span><span>やめる</span></div>
       <div class="only">👁 これはあなただけに表示されています ・ <u>メッセージを削除</u></div></div></div>
     <footer><div>#記事のたね へメッセージを送信</div></footer>
+  </section>
+  <!-- 4: 段階 3 の見本: 公開 -->
+  <section id="s4">
+    <header><i>‹</i> # 記事のたね</header>
+    <div class="m"><div class="a">オ</div><div><div class="n">オーナー<small>22:40</small></div>
+      <span class="at">@ふぃたん</span> 「夏の水族館」の記事、公開して</div></div>
+    <div class="m"><img class="a" src="face.webp" alt=""><div><div class="n">ふぃたん<b>アプリ</b><small>22:40</small></div>
+      <div class="c wait"><h4>公開の確認ができました</h4><dl><dt>記事</dt><dd>夏の水族館</dd></dl><p>中身は、頼んだ人だけに見せます</p></div>
+      <div class="b"><span class="p">中身を見て決める</span><span>やめる</span></div></div></div>
+    <div class="m eph"><img class="a" src="face.webp" alt=""><div><div class="n">ふぃたん<b>アプリ</b><small>22:41</small></div>
+      <div class="c wait"><h4>中身を確かめてください</h4><dl><dt>記事</dt><dd>夏の水族館（非公開 → 公開）</dd><dt>変わる所</dt><dd>新しいページが 1 つできます。本文 640 字・写真 3 枚・出典 4 件</dd><dt>トークと同じ文</dt><dd class="ok">ありません</dd><dt>告知ツイート</dt><dd>順番待ちに入ります（今 2 番目）</dd><dt>戻し方</dt><dd>「隠して」で戻せます</dd></dl></div>
+      <div class="b"><span>本文を読む ↗</span><span class="p">公開へ進む</span><span>やめる</span></div><div class="only">👁 これはあなただけに表示されています</div></div></div>
+    <div class="m eph"><img class="a" src="face.webp" alt=""><div><div class="n">ふぃたん<b>アプリ</b><small>22:42</small></div>
+      <div class="c wait"><h4>「夏の水族館」をサイトに出します</h4><dl><dd>だれでも読めるようになります。告知ツイートの順番待ちにも入ります</dd></dl><p>2 分で使えなくなります</p></div>
+      <div class="b"><span class="p">本当に公開する</span><span>やめる</span></div><div class="only">👁 これはあなただけに表示されています</div></div></div>
+  </section>
+
+  <!-- 5: 段階 3 の見本: 削除 (戻せない) -->
+  <section id="s5">
+    <header><i>‹</i> # 記事のたね</header>
+    <div class="m"><div class="a">オ</div><div><div class="n">オーナー<small>23:10</small></div>
+      <span class="at">@ふぃたん</span> 「春のメモ」の企画、消して</div></div>
+    <div class="m"><img class="a" src="face.webp" alt=""><div><div class="n">ふぃたん<b>アプリ</b><small>23:10</small></div>
+      <div class="c del"><h4>削除の確認ができました</h4><dl><dt>企画</dt><dd>春のメモ</dd></dl><p>中身は、頼んだ人だけに見せます</p></div>
+      <div class="b"><span class="p">中身を見て決める</span><span>やめる</span></div></div></div>
+    <div class="m eph"><img class="a" src="face.webp" alt=""><div><div class="n">ふぃたん<b>アプリ</b><small>23:11</small></div>
+      <div class="c del"><h4>⚠️ 削除すると、元に戻せません</h4><dl><dt>消えるもの</dt><dd class="red">企画「春のメモ」・メモ 12 行・リンク 3 件</dd><dt>残るもの</dt><dd>素材 8 件（企画から外れるだけ）</dd><dt>記事</dt><dd>つながっている記事はありません</dd></dl><p>迷ったら「やめる」。何も変わりません</p></div>
+      <div class="b"><span>企画を開く ↗</span><span class="d">削除へ進む</span><span>やめる</span></div><div class="only">👁 これはあなただけに表示されています</div></div></div>
+    <div class="modal"><h4>「春のメモ」を完全に消す</h4>
+      <div class="c del" style="margin-top:10px"><span class="red">元に戻せません</span></div>
+      <label>認証アプリの 6 桁の番号</label><div>● ● ●</div>
+      <div class="b" style="justify-content:flex-end"><span>キャンセル</span><span class="d">完全に消す</span></div></div>
+  </section>
+
+  <!-- 6: 段階 3 の見本: 済んだあとと、画面で押すもの -->
+  <section id="s6">
+    <header><i>‹</i> # 記事のたね</header>
+    <div class="m"><img class="a" src="face.webp" alt=""><div><div class="n">ふぃたん<b>アプリ</b><small>22:42</small></div>
+      <div class="c "><h4>✓ 公開しました</h4><dl><dt>記事</dt><dd>夏の水族館</dd></dl></div>
+      <div class="b"><span>サイトで見る ↗</span><span>隠す</span></div></div></div>
+    <div class="m"><div class="a">オ</div><div><div class="n">オーナー<small>22:50</small></div>
+      <span class="at">@ふぃたん</span> 「秋の遠足」も公開して</div></div>
+    <div class="m"><img class="a" src="face.webp" alt=""><div><div class="n">ふぃたん<b>アプリ</b><small>22:50</small></div>
+      <div class="c wait"><h4>これは画面で押してください</h4><dl><dt>記事</dt><dd>秋の遠足</dd><dd>確かめてほしい所があります。Discord からは公開できません</dd></dl></div>
+      <div class="b"><span>公開の画面を開く ↗</span></div></div></div>
+    <div class="m"><div class="a">オ</div><div><div class="n">オーナー<small>22:52</small></div>
+      <span class="at">@ふぃたん</span> さっきの告知ツイート、文を変えて</div></div>
+    <div class="m"><img class="a" src="face.webp" alt=""><div><div class="n">ふぃたん<b>アプリ</b><small>22:52</small></div>
+      <div class="c wait"><h4>これは画面で押してください</h4><dl><dt>すること</dt><dd>告知ツイートを変える</dd></dl></div>
+      <div class="b"><span>告知ツイートを開く ↗</span></div></div></div>
+    <div class="day">ここから、ふぃたんとの DM（オーナーだけ）</div>
+    <div class="m"><img class="a" src="face.webp" alt=""><div><div class="n">ふぃたん<b>アプリ</b><small>22:42</small></div>
+      <div class="c "><h4>記録: 公開しました</h4><dl><dt>記事</dt><dd>夏の水族館</dd><dt>押した所</dt><dd>Discord・22:42</dd></dl><p>覚えが無ければ、すぐ「止める」を押してください。Discord からの公開・削除が全部止まります</p></div>
+      <div class="b"><span>隠す</span><span class="d">止める</span></div></div></div>
   </section>
   <script>
     document.body.dataset.scene = new URLSearchParams(location.search).get("scene") || "1";

@@ -3,8 +3,8 @@ import { PlaceCertainty, type Prisma } from "@prisma/client";
 import { withSession, type TransactionClient } from "@/lib/db";
 import { isPublishablePlace } from "@/lib/articles/frontmatter";
 import { assertNoCopy } from "./copy";
-import { assertSeen, defineOp, ID, NeedsConfirm, OpError, titleLines, type CardDraft, type OpContext } from "./define";
-import { aliasesOf, assertNotEditing, findPlace, lockPlace, metaOf, placeHref, type PlaceRow } from "./places";
+import { assertSeen, defineOp, ID, NeedsConfirm, OpError, titleLines, type CardDraft, type OpContext, type OpUser } from "./define";
+import { aliasesOf, assertNotEditing, findPlace, lockPlace, metaOf, placeHref, placeOnSite, type PlaceRow } from "./places";
 import { backupLater } from "./tags";
 import { pointsAsset, pointsTarget } from "./picked";
 import { ASSET_IDS, assertDossierAsked, assertStillEditable, audit, editableDossier, WRITERS } from "./write";
@@ -16,6 +16,8 @@ import { ASSET_IDS, assertDossierAsked, assertStillEditable, audit, editableDoss
 const UNDO_NOTE = "押しただけでは、サイトは変わりません。押したあとも「元に戻す」で戻せます。";
 const ARTICLE = { id: true, shortId: true, title: true, draft: true, dirty: true, editedAt: true, updatedAt: true } as const;
 type ArticleRow = Prisma.ArticleGetPayload<{ select: typeof ARTICLE }>;
+
+const isLive = async (user: OpUser, articleId: string) => (await withSession(user, (tx) => tx.article.count({ where: { id: articleId, draft: false } }))) > 0;
 
 /** 記事を「送っていない変更あり」にし、戻すための前後の印を返す */
 async function touchArticle(tx: TransactionClient, a: ArticleRow) {
@@ -176,6 +178,7 @@ export const unlinkPlaceOp = defineOp({
         note: UNDO_NOTE,
         href: placeHref(p.id),
         state: { ids: [...l.assets, ...l.candidates].map((x) => x.id), visit: l.visit?.id ?? null },
+        exposes: l.onSite,
       };
     });
   },
@@ -202,6 +205,10 @@ export const unlinkPlaceOp = defineOp({
     });
     backupLater(i.assetIds ?? []);
     return result;
+  },
+  async undoExposes(user, saved) {
+    const { visit } = saved.before as Unlinked;
+    return (!!visit && (await isLive(user, visit.articleId))) || placeOnSite(user, (saved.after as { placeId: string }).placeId);
   },
   async undo(tx, user, saved) {
     const s = saved.before as Unlinked;
@@ -278,7 +285,7 @@ export const setCertaintyOp = defineOp({
       return {
         title: "聖地の確かさを直しますか？", button: "直す",
         rows: [{ label: "聖地", lines: [v.p.entity.canonicalName], strong: true }, { label: "つないである所", lines: [v.where] }, { label: "確かさ", lines: [`今: ${show(v.before)}`, `あと: ${show(v.after)}`] }, ...(v.onSite ? [{ label: "一緒に起きること", lines: ["記事を次に push すると、サイトに出ます"] }] : [])],
-        note: UNDO_NOTE, href: placeHref(v.p.id), state: { id: v.row.id, before: v.before },
+        note: UNDO_NOTE, href: placeHref(v.p.id), state: { id: v.row.id, before: v.before }, exposes: v.onSite,
       };
     });
   },
@@ -293,6 +300,10 @@ export const setCertaintyOp = defineOp({
       await audit(tx, ctx, "place.certainty", "Place", v.p.id, { articleId: i.articleId ?? null, dossierId: i.dossierId ?? null, before: v.before, after: v.after });
       return { ok: true, now: show(v.after) };
     });
+  },
+  async undoExposes(user, saved) {
+    const { key } = saved.after as { key: VisitKey };
+    return "articleId" in key && isLive(user, key.articleId);
   },
   async undo(tx, user, saved) {
     const b = saved.before as { visit: Visit; mark: Mark | null };

@@ -62,6 +62,13 @@ async function publishedArticles(tx: TransactionClient, p: PlaceRow): Promise<st
   return rows.map((a) => a.title);
 }
 
+/** 今、公開サイトの地図に出ているか */
+export const placeOnSite = (user: OpUser, placeId: string) =>
+  withSession(user, async (tx) => {
+    const p = await tx.place.findUnique({ where: { id: placeId }, select: PLACE });
+    return !!p && (await publishedArticles(tx, p)).length > 0;
+  });
+
 async function describe(tx: TransactionClient, p: PlaceRow) {
   const [articles, assets, live] = await Promise.all([
     tx.articlePlace.findMany({ where: { placeId: p.id }, take: 10, select: { article: { select: { shortId: true, title: true, draft: true } } } }),
@@ -906,6 +913,7 @@ export const linkPlaceOp = defineOp({
         note: "押しただけでは、サイトには出ません。押したあとも「元に戻す」で戻せます。",
         href: href(p.id),
         state: { touched: [...touched].sort(), assetIds: fresh.map((a) => a.id) },
+        exposes: onSite,
       };
     });
   },
@@ -934,6 +942,7 @@ export const linkPlaceOp = defineOp({
     if (result.linked) await takeDownIfHidden(i.placeId, ctx.user.id);
     return result;
   },
+  undoExposes: (user, saved) => placeOnSite(user, (saved.after as { placeId: string }).placeId),
   async undo(tx, user, saved) {
     const { placeId, links } = saved.after as { placeId: string; links: SavedLinks };
     await lockPlace(tx, placeId);
@@ -1027,6 +1036,7 @@ export const editPlaceOp = defineOp({
         note: live.length ? "サイトには、次にサイトが作り直されたときに出ます。押したあとも「元に戻す」で戻せます。" : "押したあとも「元に戻す」で戻せます。",
         href: href(p.id),
         state: { fields: fieldsOf(p), live },
+        exposes: live.length > 0,
       };
     });
   },

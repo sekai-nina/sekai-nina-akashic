@@ -173,6 +173,7 @@ export const saveAnnouncementOp = defineOp({
       note: live ? "サイトのお知らせの文が、数分で変わります。押したあとも「元に戻す」で戻せます。" : reserved ? "予約した日時に、直した文がサイトに出ます。" : "下書きは、サイトには出ません。",
       href: now ? hrefOf(now.id) : "/announcements",
       state: { now: now && { ...fieldsOf(now), publishedAt: now.publishedAt?.toISOString() ?? null } },
+      exposes: live || reserved,
     };
   },
   async run(ctx, i) {

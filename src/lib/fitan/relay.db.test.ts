@@ -12,7 +12,19 @@ import type { RelayReply } from "./relay";
 const ai = vi.hoisted(() => ({ replies: [] as unknown[], n: 0, turns: [] as string[], tools: [] as string[], results: [] as string[] }));
 vi.mock("next/cache", () => ({ unstable_cache: (f: unknown) => f, revalidateTag: () => {}, revalidatePath: () => {}, updateTag: () => {} }));
 vi.mock("next/server", async (load) => ({ ...(await load<object>()), after: (f: () => unknown) => void f() }));
-vi.mock("@/lib/drive", () => ({ backupAssetToDrive: async () => {}, backupTextToDrive: async () => {}, isDriveEnabled: () => false }));
+vi.mock("@/lib/drive", () => ({ backupAssetToDrive: async () => {}, backupTextToDrive: async () => {}, isDriveEnabled: () => true }));
+const store = vi.hoisted(() => ({ calls: [] as string[], fail: false }));
+vi.mock("@/lib/mcp/store-image", () => ({
+  // 1 枚ごとに素材を 1 つ作る。同じ URL なら同じ素材 (本物は中身の sha256 で見る)
+  storeImageFromUrl: async (_: unknown, i: { url: string; title: string }) => {
+    store.calls.push(i.url);
+    if (store.fail) return { status: "failed", error: "x" };
+    const id = `photo_${i.url.match(/(\w+)\.png/)![1]}`;
+    const { prismaInternal } = await import("@/lib/db");
+    await prismaInternal.asset.upsert({ where: { id }, update: {}, create: { id, title: i.title, kind: "image", sourceType: "discord", storageProvider: "gdrive", classification: "internal" } as never });
+    return { status: "created", id, title: i.title, sha256: id };
+  },
+}));
 vi.mock("./model", async (load) => ({
   ...(await load<object>()),
   callClaude: async (req: { messages: { content: unknown }[]; tools: { name: string }[] }) => {
@@ -268,13 +280,173 @@ describe.skipIf(!URL_)("Discord からの頼み (ローカル DB)", () => {
     expect(shown(await ask("題は何にしたの？"))).not.toContain("ふせた題名");
   });
 
-  it("渡す道具は 10 個だけ。ほかの操作は、名前を知っていても断る。記事の公開は、カードも出ない", async () => {
-    script(use(["push_articles", { articleIds: ["a"] }], ["delete_dossier", { dossierId: "x" }], ["open_tools", { area: "article" }], ["search_web", { query: "x" }]), say("できません"));
-    await ask("記事を公開して。企画も削除して");
-    expect(ai.tools.sort()).toEqual(["add_dossier_link", "add_to_dossier", "create_dossier", "edit_dossier", "list_dossiers", "read_asset", "read_captions", "read_dossier", "search_assets", "search_captions"]);
-    expect(ai.results).toHaveLength(4);
-    for (const r of ai.results) expect(r).toContain("error");
+  it("確認カードの操作は渡さない。頼まれたら、画面へのリンクを出す (AI が道具の名前を知っていても同じ)", async () => {
+    script(use(["push_articles", { articleIds: ["a"] }], ["prepare_dossier_delete", { dossierId: "x" }], ["show_screen", { operation: "article.push" }], ["show_screen", { operation: "nothing" }], ["search_web", { query: "x" }]), say("画面でできます"));
+    const r = await ask("記事を公開して。企画も削除して");
+    const { OPS } = await import("@/lib/ops");
+    const risky = OPS.filter((o) => o.risk === "confirm").map((o) => o.tool);
+    expect(ai.tools.filter((t) => risky.includes(t) || t === "search_web")).toEqual([]);
+    expect(ai.tools).toEqual(expect.arrayContaining(["show_screen", "open_tools", "create_dossier", "edit_dictionary_word", "register_place"]));
     expect(await f.db.fitanOperation.count()).toBe(0);
+    expect(r.body.card).toMatchObject({ tone: "info", title: "Akashic の画面でできます" });
+    // 読む道具は同時に動くので、並びは決まらない
+    expect(r.body.card.buttons).toHaveLength(3);
+    expect(r.body.card.buttons).toEqual(expect.arrayContaining([
+      { label: "企画の作業台を開く", url: "https://akashic.example.com/studio" },
+      { label: "送信待ちの記事を開く", url: "https://akashic.example.com/articles/push" },
+      { label: "中身を見る", action: "detail" },
+    ]));
+  });
+
+  it("企画のほかの操作も頼める。サイトに出ているもの・見られる人を広げるものは、押せるカードにせず画面へ", async () => {
+    const word = (id: string, headword: string, published: boolean) => f.db.dictionaryEntry.create({ data: { id, shortId: id, headword, kind: "coinage", patterns: [headword], meaning: "前の意味", published } });
+    await word("w1", "ぽかぽか", false);
+    await word("w2", "ひえひえ", true);
+    script(use(["search_dictionary", { q: "ぽかぽか" }]), use(["edit_dictionary_word", { id: "w1", meaning: "あたたかい" }]), say("直しました"));
+    const a = await ask("辞典の「ぽかぽか」の意味を「あたたかい」に変えて");
+    expect(a.body.card, ai.results.join("\n")).toMatchObject({ title: "✓ 辞典の項目を直しました", lines: ["名前: ぽかぽか"] });
+    expect(a.body.card.buttons[0]).toEqual({ label: "画面で開く", url: "https://akashic.example.com/dictionary/w1" });
+    // カードに返信すれば、名前を言わなくても同じ項目のこと
+    script(use(["edit_dictionary_word", { id: "w1", meaning: "ほかほか" }]), say("直しました"));
+    expect((await ask("意味は「ほかほか」に変えて", { replyTo: a.body.runId })).body.card.title, ai.results.join("\n")).toBe("✓ 辞典の項目を直しました");
+    expect((await f.db.dictionaryEntry.findUniqueOrThrow({ where: { id: "w1" } })).meaning).toBe("ほかほか");
+
+    script(use(["search_dictionary", { q: "ひえひえ" }]), use(["edit_dictionary_word", { id: "w2", meaning: "つめたい" }]), say("画面で"));
+    const b = await ask("辞典の「ひえひえ」の意味を「つめたい」に変えて");
+    expect(b.body.card.title, ai.results.join("\n")).toBe("Akashic の画面でできます");
+    expect((await f.db.dictionaryEntry.findUniqueOrThrow({ where: { id: "w2" } })).meaning).toBe("前の意味");
+
+    await f.db.dossier.create({ data: { id: "sharedossier1", ownerId: OWNER.id, title: "冬の散歩", classification: "internal" } });
+    script(use(["list_dossiers", { q: "" }]), use(["set_dossier_sharing", { dossierId: "sharedossier1", view: "clearance" }]), say("画面で"));
+    const c = await ask("企画「冬の散歩」を全員に共有して");
+    expect(c.body.card.buttons[0], ai.results.join("\n")).toEqual({ label: "企画の作業台を開く", url: "https://akashic.example.com/studio/sharedossier1" });
+    expect(await f.db.dossier.count({ where: { viewMode: "private" } })).toBe(1);
+    expect(await f.db.fitanOperation.count({ where: { status: "confirm" } })).toBe(0);
+  });
+
+  it("下書きの案は、本文に入れずに用意し、作業台を開くとペーンに並ぶ", async () => {
+    await f.db.dossier.create({ data: { id: "draftdossier1", ownerId: OWNER.id, title: "冬の散歩", classification: "internal", articleTemplate: "outing" as never } });
+    script(use(["propose_edits", { edits: [{ after: 0, text: "冬の散歩の話です。" }], reply: "書き出しを用意しました" }]));
+    const r = await ask("「冬の散歩」の下書きの案を作って");
+    expect(r.body.card, ai.results.join("\n")).toMatchObject({ tone: "done", title: "✓ 本文の案を 1 つ用意しました" });
+    expect(r.body.card.buttons[0]).toEqual({ label: "作業台で開く", url: expect.stringMatching(/^https:\/\/akashic\.example\.com\/studio\/draftdossier1\?fitan=.+/) });
+    expect(shown(r)).not.toContain("話です");
+    expect(ai.tools).not.toContain("search_web");
+    const { getThreadView } = await import("./store");
+    // あとで別の話をしても、リンクは案のある会話を指す
+    await f.ask("こんにちは", [say("こんにちは")]);
+    const pane = await getThreadView(OWNER, new URL((r.body.card.buttons[0] as { url: string }).url).searchParams.get("fitan"));
+    expect(pane.messages.at(-1)?.proposals).toMatchObject({ dossierId: "draftdossier1", items: [{ text: expect.stringContaining("冬の散歩の話です。"), state: "open" }] });
+    expect(await f.db.article.count()).toBe(0);
+    expect((await detail(r.body.runId)).status).toBe(200);
+    expect((await detail(r.body.runId, ADMIN2_ID)).status).toBe(409);
+    // 案のカードへの返信は、その企画のこと
+    script(use(["edit_dossier", { dossierId: "draftdossier1", memo: "写真を足す", memoMode: "append" }]), say("足しました"));
+    expect((await ask("メモに「写真を足す」って足して", { replyTo: r.body.runId })).body.card.title, ai.results.join("\n")).toBe("✓ 企画のメモを直しました");
+    // 本文の場所がまだ無い企画は、ふつうの頼みとして受け、作業台へ案内する
+    await f.db.dossier.update({ where: { id: "draftdossier1" }, data: { articleTemplate: null } });
+    script(use(["show_screen", { operation: "article.write" }]), say("作業台で"));
+    const none = await ask("下書きの案を作って", { replyTo: r.body.runId });
+    expect(ai.tools).not.toContain("propose_edits");
+    expect(none.body.card.buttons[0]).toMatchObject({ label: "企画の作業台を開く" });
+  });
+
+  it("写真は、企画に入れる頼みのときだけ取り込む。Discord の写真だけ。2 回届いても登録は 1 回", async () => {
+    const at = (n: string) => `https://cdn.discordapp.com/attachments/1/2/${n}.png?ex=1`;
+    Object.assign(store, { calls: [], fail: false });
+    script(use(["create_dossier", { title: "冬の散歩", assetIds: ["photo_a", "photo_b"] }]), say("作りました"));
+    const extra = { photos: [at("a"), at("b")], messageId: "300000000000007777" };
+    const [r, same] = await Promise.all([ask("この写真で「冬の散歩」の企画を作って", extra), ask("この写真で「冬の散歩」の企画を作って", extra)]);
+    expect(r.body.card, ai.results.join("\n")).toMatchObject({ title: "✓ 企画を作りました（素材 2 件）" });
+    expect(r.body.card.lines.join()).toContain("素材には残ります");
+    expect(same.body).toEqual(r.body);
+    expect(store.calls).toHaveLength(2);
+    expect(ai.turns[0]).toContain("attachedPhotos");
+    expect(await f.db.dossierItem.count()).toBe(2);
+    await press(r.body.runId, "undo");
+    expect([await f.db.dossier.count(), await f.db.asset.count()]).toEqual([0, 2]);
+
+    expect((await ask("この写真で「冬の散歩」の企画を作って", { photos: ["https://evil.example.com/attachments/1/2/c.png"] })).status).toBe(400);
+
+    script(say("かわいいですね"));
+    await ask("この写真かわいい", { photos: [at("d")] });
+    expect(store.calls).toHaveLength(2);
+    store.fail = true;
+    script(say("取り込めませんでした"));
+    expect((await ask("この写真で企画を作って", { photos: [at("e")] })).body.card.lines.join()).toContain("1 枚は取り込めません");
+  });
+
+  it("同じ題の企画がもうあれば、すぐには作らない (止まったあとの頼み直しで 2 つにならない)", async () => {
+    script(use(["create_dossier", { title: "冬の散歩" }]), say("作りました"));
+    await ask("「冬の散歩」って企画作って");
+    script(use(["create_dossier", { title: "冬の散歩" }]), say("もうあります"));
+    const again = await ask("「冬の散歩」って企画作って");
+    expect(again.body.card).toMatchObject({ tone: "wait", title: "企画を作りますか？" });
+    expect(again.body.card.lines).toContain("同じ題の企画が、もうあります");
+    expect(await f.db.dossier.count()).toBe(1);
+    await press(again.body.runId, "run");
+    expect(await f.db.dossier.count()).toBe(2);
+  });
+
+  it("「中身を見る」の番号を AI にも渡す。外すのは、題を言っていなければ確認カード", async () => {
+    await asset("walk1", "散歩のブログその一");
+    await asset("walk2", "散歩のブログその二");
+    script(use(["search_assets", { q: "散歩" }]), use(["create_dossier", { title: "冬の散歩", assetIds: ["walk1", "walk2"] }]), say("作りました"));
+    const r = await ask("「冬の散歩」の企画を作って、散歩のブログを入れて");
+    const second = (await detail(r.body.runId)).body.detail!.lines.find((l) => l.text.startsWith("2. "))!;
+    const id = second.url!.split("/").at(-1)!;
+    script(use(["remove_from_dossier", { dossierId: (await f.db.dossier.findFirstOrThrow()).id, assetIds: [id] }]), say("これで合ってる？"));
+    const out = await ask("2 を外して", { replyTo: r.body.runId });
+    expect(ai.turns[0]).toContain(`"numbered":[{"no":1`);
+    expect(out.body.card.tone, ai.results.join("\n")).toBe("done");
+    expect((await f.db.dossierItem.findMany()).map((i) => i.assetId)).not.toContain(id);
+  });
+
+  it("見たものの一覧に残らない道具 (進捗など) を使った返事も、チャンネルには出さない", async () => {
+    script(use(["list_dictionary_candidates", {}]), say("候補に「ひみつの言葉」があります"));
+    expect(shown(await ask("辞典の候補を教えて"))).not.toContain("ひみつの言葉");
+    script(say("「ひみつの言葉」のことです"));
+    expect(shown(await ask("それって何？"))).not.toContain("ひみつの言葉");
+  });
+
+  it("題を言った企画が見つからなければ、直前に触った企画のことにしない。素材のリンクは、入れる先にしない", async () => {
+    await asset("linkasset1", "散歩のブログ");
+    script(use(["create_dossier", { title: "冬の散歩" }]), say("作りました"));
+    await ask("「冬の散歩」って企画作って");
+    const d = await f.db.dossier.findFirstOrThrow();
+    script(use(["show_screen", { operation: "dossier.delete" }]), say("画面で"));
+    const gone = await ask("「夏の海」の企画を消して");
+    expect(ai.turns[0]).not.toContain(d.id);
+    expect(gone.body.card.buttons[0]).toMatchObject({ url: "https://akashic.example.com/studio" });
+    script(use(["read_asset", { id: "linkasset1" }]), use(["add_to_dossier", { dossierId: d.id, assetIds: ["linkasset1"] }]), say("入れました"));
+    const put = await ask("https://akashic.example.com/assets/linkasset1 をこの企画に入れて");
+    expect(ai.turns[0]).toContain(d.id);
+    expect(put.body.card.title, ai.results.join("\n")).toBe("✓ 企画に 1 件入れました");
+  });
+
+  it("項目のリンクを貼っても、その名前をチャンネルに出さない", async () => {
+    await f.db.entity.create({ data: { id: "secretentity1", type: "tag", canonicalName: "ひみつの場所", normalizedName: "ひみつの場所" } });
+    script(say("「ひみつの場所」のことです"));
+    const r = await ask("これ何？ https://akashic.example.com/entities/secretentity1");
+    expect(ai.turns[0]).toContain("ひみつの場所");
+    expect(shown(r)).not.toContain("ひみつの場所");
+  });
+
+  it("元に戻すと見られる人が広がる・公開中の記事が変わるものは、Discord からは戻さない", async () => {
+    await f.db.dossier.create({ data: { id: "undoshare1", ownerId: OWNER.id, title: "冬の散歩", classification: "internal", viewMode: "clearance" } });
+    script(use(["list_dossiers", { q: "" }]), use(["set_dossier_sharing", { dossierId: "undoshare1", view: "private" }]), say("しました"));
+    const r = await ask("企画「冬の散歩」の共有を自分だけにして");
+    expect((await f.db.dossier.findUniqueOrThrow({ where: { id: "undoshare1" } })).viewMode, ai.results.join("\n")).toBe("private");
+    expect((await press(r.body.runId, "undo")).body.notice).toContain("Discord からは戻せません");
+    expect((await f.db.dossier.findUniqueOrThrow({ where: { id: "undoshare1" } })).viewMode).toBe("private");
+    // 直したあとで、公開中の記事の出典になった
+    await asset("undoasset1", "前の題名");
+    script(use(["read_asset", { id: "undoasset1" }]), use(["edit_asset", { assetIds: ["undoasset1"], title: "あとの題名" }]), say("直しました"));
+    const e = await ask("素材「前の題名」の題名を「あとの題名」に直して");
+    expect((await f.db.asset.findUniqueOrThrow({ where: { id: "undoasset1" } })).title, ai.results.join("\n")).toBe("あとの題名");
+    await f.db.article.create({ data: { shortId: "undoarticle", path: "item/undo.md", title: "記事", body: "", draft: false, date: new Date(), sources: { create: { assetId: "undoasset1", sourceNo: 1, status: "applied" } } } as never });
+    expect((await press(e.body.runId, "undo")).body.notice).toContain("Discord からは戻せません");
+    expect((await f.db.asset.findUniqueOrThrow({ where: { id: "undoasset1" } })).title).toBe("あとの題名");
   });
 
   it("公開・削除の確認カードが会話に紛れ込んでも、Discord のボタンでは実行しない", async () => {
@@ -283,6 +455,12 @@ describe.skipIf(!URL_)("Discord からの頼み (ローカル DB)", () => {
     await f.db.fitanOperation.updateMany({ data: { op: "dossier.delete" } });
     const p = await press(r.body.runId, "run");
     expect([p.status, p.body.error]).toEqual([409, "この操作は、Discord からはできません。Akashic の画面で押してください"]);
+    // 出し直したら、サイトに出ているものを変えるカードに変わっていた
+    const row = await f.db.fitanOperation.findFirstOrThrow({ where: { runId: r.body.runId } });
+    const { card } = row.before as { card: { draft: object } };
+    await f.db.fitanOperation.updateMany({ where: { runId: r.body.runId }, data: { op: "dossier.create", before: { card: { ...card, draft: { ...card.draft, exposes: true } } } as never } });
+    expect((await press(r.body.runId, "run")).status).toBe(409);
+    expect(await f.db.dossier.count()).toBe(0);
   });
 
   it("ペーンの会話のボタンは押せない。ペーンを開いても、Discord の会話は続きにならない", async () => {

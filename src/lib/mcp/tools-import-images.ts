@@ -1,22 +1,18 @@
-import { createHash } from "node:crypto";
 import { Prisma, type $Enums } from "@prisma/client";
-import sharp from "sharp";
 import * as z from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { ApiKeyUser } from "@/lib/api-auth";
 import { mapWithConcurrency } from "@/lib/async";
-import { isAboveClearance, isClassificationDowngrade } from "@/lib/classification";
+import { isClassificationDowngrade } from "@/lib/classification";
 import { withClearance } from "@/lib/db";
-import { intakeAsset } from "@/lib/domain/asset-intake";
 import { logAudit } from "@/lib/domain/audit";
-import { isDriveEnabled, trashDriveFile, uploadToDrive } from "@/lib/drive";
-import { safeFetch, SafeFetchError } from "@/lib/net/safe-fetch";
-import { attachR2Thumbnail, findDuplicateVisibleFirst } from "./asset-files";
+import { isDriveEnabled } from "@/lib/drive";
 import { ASSET_DRAFT_FIELDS, entityResolutionPayload, prepareAssetDraft } from "./asset-input";
 import { logMcpToolCall } from "./audit";
 import { assetUrl } from "./format";
-import { filenameFromUrl, IMAGE_FORMATS_LABEL, imageTypeOf, toHeaderSafeUrl } from "./image-import";
+import { toHeaderSafeUrl } from "./image-import";
 import { fail, ok, toToolError } from "./result";
+import { storeImageFromUrl } from "./store-image";
 import type { ToolContext } from "./tools";
 
 /**
@@ -35,17 +31,11 @@ import type { ToolContext } from "./tools";
 const MAX_IMAGES = 20;
 /** 同時に取りに行く枚数 */
 const CONCURRENCY = 4;
-/** 1 枚の上限 */
-const MAX_IMAGE_BYTES = 30 * 1024 * 1024;
-/** 1 枚の取得 (リダイレクト込み) の上限 */
-const FETCH_TIMEOUT_MS = 30_000;
 /**
  * これを過ぎたら新しい画像に取りかからず skipped で返す。300 秒で切られると結果が 1 枚も返らないので、
  * 取りかかり中の 1 枚 (取得 30 秒 + Drive・登録・サムネイル) が終わる余裕を残す
  */
 const START_DEADLINE_MS = 200_000;
-const USER_AGENT =
-  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 
 type LinkOutcome = "linked" | "already_linked" | "cycle";
 
@@ -210,110 +200,38 @@ export function registerImportImageTools(server: McpServer, { user, baseUrl }: T
           if (Date.now() - startedAt > START_DEADLINE_MS) return { ...base, status: "skipped" };
 
           const title = image.title?.trim() || `${args.title} #${sortOrder + 1}`;
-          try {
-            const fetched = await safeFetch(image.url, {
-              maxBytes: MAX_IMAGE_BYTES,
-              timeoutMs: FETCH_TIMEOUT_MS,
-              headers: {
-                "User-Agent": USER_AGENT,
-                Accept: "image/avif,image/webp,image/*,*/*;q=0.8",
-                ...(referer ? { Referer: referer } : {}),
-              },
-            });
+          const stored = await storeImageFromUrl(user, {
+            url: image.url,
+            title,
+            // prepareAssetDraft が sourceUrl から組んだものを、画像ごとのタイトルで作り直す
+            data: { ...data, sourceRecords: [{ sourceKind: "url" as const, title, url: args.sourceUrl ?? image.url }] },
+            referer,
+            seen,
+            index,
+            onCreated: (id, sha256) =>
+              logMcpToolCall({
+                user,
+                tool: "import_images",
+                targetType: "Asset",
+                targetId: id,
+                args: { url: image.url, title, parentAssetId: parent?.id, sha256, sourceType: data.sourceType },
+              }),
+          });
+          if (stored.status === "failed") return { ...base, status: "failed", error: stored.error };
+          if (stored.status === "duplicate_hidden") return { ...base, ...stored };
 
-            const meta = await sharp(fetched.body)
-              .metadata()
-              .catch(() => null);
-            if (!meta) return { ...base, status: "failed", error: "画像として読めませんでした" };
-            const type = imageTypeOf(meta);
-            if (!type) return { ...base, status: "failed", error: `対応していない形式です (${IMAGE_FORMATS_LABEL})` };
-
-            const sha256 = createHash("sha256").update(fetched.body).digest("hex");
-            const earlier = seen.get(sha256);
-            if (earlier !== undefined) {
-              return { ...base, status: "failed", error: `images[${earlier}] と同じ画像です (2 つ目は取り込みません)` };
-            }
-            seen.set(sha256, index);
-
-            const dup = await findDuplicateVisibleFirst(sha256, user.clearance);
-            if (dup) {
-              if (isAboveClearance(dup.classification, user.clearance)) {
-                return { ...base, status: "duplicate_hidden" };
-              }
-              const link = parent ? await tryLinkChild(user, parent.id, dup.id, sortOrder, image.url) : undefined;
-              if (link === "linked") {
-                await logMcpToolCall({
-                  user,
-                  tool: "import_images",
-                  targetType: "Asset",
-                  targetId: dup.id,
-                  args: { url: image.url, duplicate: true, parentAssetId: parent?.id, sha256 },
-                });
-              }
-              return {
-                ...base,
-                status: "duplicate",
-                id: dup.id,
-                title: dup.title,
-                url: assetUrl(baseUrl, dup.id),
-                ...(link ? { link } : {}),
-              };
-            }
-
-            const filename = filenameFromUrl(fetched.finalUrl, type.ext, sha256);
-            const uploaded = await uploadToDrive(fetched.body, filename, type.mimeType);
-            if (!uploaded) return { ...base, status: "failed", error: "Drive に保存できませんでした" };
-
-            const asset = await intakeAsset(
-              {
-                ...data,
-                title,
-                kind: "image",
-                storageProvider: "gdrive",
-                storageUrl: uploaded.webViewLink,
-                storageKey: uploaded.fileId,
-                sha256,
-                originalFilename: filename,
-                mimeType: type.mimeType,
-                fileSize: fetched.body.length,
-                thumbnailUrl: uploaded.webViewLink,
-                // prepareAssetDraft が sourceUrl から組んだものを、画像ごとのタイトルで作り直す
-                sourceRecords: [{ sourceKind: "url" as const, title, url: args.sourceUrl ?? image.url }],
-              },
-              user.id,
-              user.clearance
-            ).catch(async (err) => {
-              // アセットにならなかった実体は Drive に残さない (ゴミ箱なので 30 日は戻せる)
-              await trashDriveFile(uploaded.fileId).catch((e) => console.warn("[mcp] 孤児ファイルの片付けに失敗:", e));
-              throw err;
-            });
-
-            // 監査ログはサムネイルより先に書く (サムネイルで落ちても作成の記録は残す)
+          const { sha256, ...found } = stored;
+          const link = parent ? await tryLinkChild(user, parent.id, stored.id, sortOrder, image.url) : undefined;
+          if (stored.status === "duplicate" && link === "linked") {
             await logMcpToolCall({
               user,
               tool: "import_images",
               targetType: "Asset",
-              targetId: asset.id,
-              args: { url: image.url, title, parentAssetId: parent?.id, sha256, sourceType: data.sourceType },
+              targetId: stored.id,
+              args: { url: image.url, duplicate: true, parentAssetId: parent?.id, sha256 },
             });
-
-            await attachR2Thumbnail(asset.id, fetched.body, user.clearance);
-
-            const link = parent ? await tryLinkChild(user, parent.id, asset.id, sortOrder, image.url) : undefined;
-
-            return {
-              ...base,
-              status: "created",
-              id: asset.id,
-              title,
-              url: assetUrl(baseUrl, asset.id),
-              ...(link ? { link } : {}),
-            };
-          } catch (err) {
-            if (err instanceof SafeFetchError) return { ...base, status: "failed", error: err.message };
-            console.error("[mcp] import_images:", image.url, err);
-            return { ...base, status: "failed", error: "取り込みに失敗しました" };
           }
+          return { ...base, ...found, url: assetUrl(baseUrl, stored.id), ...(link ? { link } : {}) };
         });
 
         const count = (s: ImageResult["status"]) => results.filter((r) => r.status === s).length;

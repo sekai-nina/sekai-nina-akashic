@@ -159,6 +159,7 @@ export const saveMeetGreetOp = defineOp({
       note: `${isUpcoming(p.date) ? `公開サイトの「次回以降のミーグリ」に${p.row ? "出ている" : "出る"}回です。${SITE_NOTE}` : showsOnSite(p) ? `公開サイトの、この日のミーグリの表示にも使われます。${SITE_NOTE}` : ""}押したあとも「元に戻す」で戻せます。`,
       href: p.row ? hrefOf(p.row.id) : "/meetgreets",
       state: { before: p.before, upcoming: isUpcoming(p.date) },
+      exposes: showsOnSite(p),
     };
   },
   async run(ctx, i) {

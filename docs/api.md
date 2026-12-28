@@ -1610,6 +1610,7 @@ Discord で 1 顔ずつ確認してもらう顔（#441）。`createdAfter` 以�
   "private": false,
   "text": "「冬の散歩」って企画作って",
   "replyTo": "dcr-…",
+  "photos": ["https://cdn.discordapp.com/attachments/…"],
   "context": [{ "who": "member", "text": "散歩の話いいね" }]
 }
 ```
@@ -1621,6 +1622,7 @@ Discord で 1 顔ずつ確認してもらう顔（#441）。`createdAfter` 以�
 | `private` | 管理者との DM なら true。中身（`detail`）も一緒に返る |
 | `text` / `choice` | 元の文（2,000 字まで）か、選んだ選択肢 `{ "runId", "index" }`。どちらか 1 つ。選択肢 1 つにつき 1 回だけ動く |
 | `replyTo` | 返信先が前のカードなら、その `runId` |
+| `photos` | 頼んだ発言と返信先に付いている写真の URL（10 枚まで）。Discord の添付の URL だけで、ほかは 400。「入れて」と頼んだときだけ素材に登録する（未整理・`internal`） |
 | `context` | 前に流れた発言（12 件・500 字まで）。`who` は `requester` / `member` / `fitan`。材料として扱い、頼みとは数えない |
 
 ```json
@@ -1640,13 +1642,14 @@ Discord で 1 顔ずつ確認してもらう顔（#441）。`createdAfter` 以�
 ```
 
 - `card` は、ほかの人のいる場所にそのまま出してよい文だけ。素材の題・調べた答えは入らない
+- 使えるのは、読む操作と、すぐ戻せる操作。公開・削除など、ほかを頼まれると、できる画面のリンクがボタンで返る
 - `tone` は `done` / `wait`（押すのを待っている。まだ何も変わっていない）/ `info` / `error`
 - 終わるまで待って返す（最長 300 秒）
 - 断ったときは `{ "code", "error" }`。402 = 今月の分を使い切った、409 = できない頼み、429 = 前の頼みが終わっていない
 
 ### POST /fitan/press
 
-`{ "discordUserId", "runId", "action": "run" | "cancel" | "renew" | "undo", "private", "shown" }`。`shown` は押したカードに出ている文。`ask` と同じ形に、本人だけに見せる `notice`（戻せない理由など。無ければ null）を足して返す。頼んだ本人でなければ 409。実行できるのは、すぐ戻せる操作だけ。
+`{ "discordUserId", "runId", "action": "run" | "cancel" | "renew" | "undo", "private", "shown" }`。`shown` は押したカードに出ている文。`ask` と同じ形に、本人だけに見せる `notice`（戻せない理由など。無ければ null）を足して返す。頼んだ本人でなければ 409。実行できるのは、すぐ戻せる操作だけ。公開サイトに出ているものか、見られる人が変わるものは、実行も元に戻すのも断る。
 
 ### POST /fitan/detail
 

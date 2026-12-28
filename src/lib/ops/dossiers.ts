@@ -57,7 +57,10 @@ export const editDossierOp = defineOp({
     assertDossierAsked(ctx, i.dossierId);
     // 「企画に入れて」「この写真の題名を変えて」の回に、企画の題名やメモを変えさせない
     const t = askedPart(ctx.said);
-    if ((i.title !== undefined && !/題名|タイトル|名前/.test(t)) || (i.memo !== undefined && !/メモ|概要|説明/.test(t)) || (!/企画/.test(t) && /素材|写真|画像|動画|音声|トーク|ブログ|記事|クリップ/.test(t))) {
+    // 「メモに「写真を足す」って書いて」の「写真」は、書く中身。どこを直すかの言葉ではない
+    const bare = t.replace(/「[^「」]*」/g, "");
+    const where = i.title === undefined && /メモ/.test(bare) ? bare : t;
+    if ((i.title !== undefined && !/題名|タイトル|名前/.test(t)) || (i.memo !== undefined && !/メモ|概要|説明/.test(t)) || (!/企画/.test(t) && /素材|写真|画像|動画|音声|トーク|ブログ|記事|クリップ/.test(where))) {
       throw new OpError("企画の題名・メモを変えることは頼まれていません");
     }
     return i;
@@ -323,6 +326,8 @@ interface Sharing {
 }
 const who = (mode: DossierAccessMode, level: ClearanceLevel) => (mode === "private" ? "作った人だけ" : `権限が「${CLEARANCE_LABELS[level]}」以上の全員`);
 
+const widens = (from: Sharing, to: Sharing) => (["viewMode", "editMode"] as const).some((k) => from[k] === "private" && to[k] === "clearance");
+
 async function sharePlan(tx: TransactionClient, ctx: OpContext, i: z.output<typeof SHARE_INPUT>) {
   assertSeen(ctx, "dossiers", [i.dossierId]);
   const d = await ownDossier(tx, ctx.user, i.dossierId);
@@ -331,7 +336,7 @@ async function sharePlan(tx: TransactionClient, ctx: OpContext, i: z.output<type
   const viewMode = i.view ?? (i.edit === "clearance" ? "clearance" : d.viewMode);
   const editMode = viewMode === "private" ? "private" : (i.edit ?? d.editMode);
   const after: Sharing = { viewMode, editMode };
-  const wider = (["viewMode", "editMode"] as const).some((k) => before[k] === "private" && after[k] === "clearance");
+  const wider = widens(before, after);
   return { dossier: d, before, after, wider, same: before.viewMode === viewMode && before.editMode === editMode };
 }
 
@@ -368,6 +373,7 @@ export const shareDossierOp = defineOp({
       note: "押したあとも「元に戻す」で戻せます。",
       href: hrefOf(d.id),
       state: { before },
+      exposes: wider,
     };
   },
   async run(ctx, i) {
@@ -388,6 +394,7 @@ export const shareDossierOp = defineOp({
       return { ok: true, changed: true, view: who(after.viewMode, d.classification), edit: who(after.editMode, d.classification) };
     });
   },
+  undoExposes: async (_user, saved) => widens(saved.after as Sharing, saved.before as Sharing),
   async undo(tx, user, saved) {
     const MODE = z.object({ viewMode: z.enum(MODES), editMode: z.enum(MODES) });
     const before = MODE.parse(saved.before);

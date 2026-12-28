@@ -15,7 +15,8 @@ import { readBudget, settleRun } from "./ledger";
 import { callClaude, type CallModel } from "./model";
 import { newDesk } from "./place-card";
 import { isForEditor, latestProposals, type ProposalSet } from "./proposal";
-import { buildResumeNote, buildTools, buildUserTurn, RELAY_PROMPT, relayTools, STUDIO_PROMPT, SYSTEM_PROMPT } from "./prompt";
+import { buildResumeNote, buildTools, buildUserTurn, RELAY_PROMPT, STUDIO_PROMPT, SYSTEM_PROMPT } from "./prompt";
+import type { SavedPhotos } from "./relay-photos";
 import { RELAY_CHOICE_SCREEN, RELAY_SCREEN, type RelayGuard, type RelayLine } from "./relay-rules";
 import { parseReply, type Ref } from "./refs";
 import { readScreen } from "./screen";
@@ -44,6 +45,12 @@ export interface RelayAsk extends RelayGuard {
   /** 選択肢を押した文か (本人の書いた言葉ではない) */
   chosen: boolean;
   context: RelayLine[];
+  /** 付いていた写真を素材に登録する。頼みを受け付けてから呼ぶ (同じ発言が 2 回届いても、登録は 1 回) */
+  attach: (() => Promise<SavedPhotos>) | null;
+  /** 付いている写真を取り込まなかったわけ (AI が頼んだ人に伝える) */
+  photoNote: string | null;
+  /** 返信先のカードの中身に出した番号 */
+  numbered: { no: number; assetId: string; title: string }[];
 }
 
 /**
@@ -64,10 +71,24 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
     ...(relay ? { runId: relay.runId, createThread: true } : {}),
     tier(history, resume): Tier {
       if (resume) return resume.tier;
-      return screen.studio && isWriting(input.text, previousAsk(history)) ? "write" : "light";
+      // Discord から本文を渡すのは、下書きを頼まれたときだけ
+      return screen.studio && (relay || isWriting(input.text, previousAsk(history))) ? "write" : "light";
     },
   });
   const { threadId, runId, history, tier, resume } = started;
+  const receivedAt = Date.now();
+  const photos = (await relay?.attach?.()) ?? null;
+  if (relay) {
+    for (const p of photos?.assets ?? []) relay.marked.add(p.id);
+    for (const a of [...relay.numbered.map((n) => ({ id: n.assetId, title: n.title })), ...(photos?.assets ?? [])]) {
+      if (!screen.seen.assets.has(a.id)) screen.seen.assets.set(a.id, { title: a.title, meta: "" });
+    }
+    screen.data = {
+      ...screen.data,
+      ...(relay.numbered.length ? { numbered: relay.numbered } : {}),
+      ...(photos ? { attachedPhotos: photos.assets, ...(photos.failed ? { photoNote: `写真 ${photos.failed} 枚は取り込めなかった` } : {}) } : relay.photoNote ? { photoNote: relay.photoNote } : {}),
+    };
+  }
   const writing = tier !== "light";
   const studio = writing ? screen.studio! : null;
   const nextNo = Math.max(0, ...started.proposals.flatMap((s) => s.items.map((p) => p.n))) + 1;
@@ -98,7 +119,8 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
     const prev = previousAsk(history);
     // ネットのページの文が AI の返事に混ざった会話では、変えてよい操作を AI の返事から引き継がない (頼んだ人の文だけを見る)
     // Discord では、AI の返事が本人にまだ見えていないこともある
-    const allowed = allowedIntents(input.text, prev && (fromWeb || relay) ? { ...prev, assistantText: "" } : prev);
+    const prevSaid = prev && (fromWeb || relay) ? { ...prev, assistantText: "" } : prev;
+    const allowed = allowedIntents(input.text, prevSaid);
     // 登録でなく、聖地を直す・つなぐ頼みで候補が割れたときは、選ぶだけのボタンにする
     const registering = !allowed.has("edit") || allowed.has("add");
     const before = (resume?.messages ?? []).flatMap((m) => (typeof m.content === "string" ? [] : m.content.flatMap((b) => (b.type === "tool_use" ? [b.name] : []))));
@@ -115,10 +137,10 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
         ];
     const shown: OperationStatus[] = [];
     const maps: MapUse = { left: MAX_MAP_SEARCHES, used: 0, open: [] };
-    const place = input.viewing?.kind === "place" || aboutPlace(input.text, prev && fromWeb ? { ...prev, assistantText: "" } : prev) || namesPlace(input.text, seen);
+    const place = input.viewing?.kind === "place" || aboutPlace(input.text, prevSaid) || namesPlace(input.text, seen);
     const viewed = input.viewing?.kind;
     const pointed: Pointed = {
-      assets: new Set(viewed === "asset" || viewed === "assets" || viewed === "clips" ? screen.seen.assets.keys() : []),
+      assets: new Set([...(viewed === "asset" || viewed === "assets" || viewed === "clips" ? screen.seen.assets.keys() : []), ...(relay?.marked ?? [])]),
       listed: new Set(screen.seen.assets.keys()),
       dossiers: new Set(screen.seen.dossiers.keys()),
       articles: new Set(screen.seen.articles.keys()),
@@ -129,14 +151,14 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
     const used: { tier: Tier; result: AgentResult }[] = [];
     // ミーグリ・ライブの画面か、その企画を開いているなら、「この回」がその話だと分かる
     const here = new Set<Topic>([...(screen.seen.meetGreets.size ? (["meetgreet"] as const) : []), ...(screen.seen.lives.size ? (["live"] as const) : [])]);
-    const areas = new Set(relay ? [] : [...new Set([...here, ...areasFor(input.text, prev && fromWeb ? { ...prev, assistantText: "" } : prev, input.path)])].slice(0, MAX_AREAS));
+    const areas = new Set([...new Set([...here, ...areasFor(input.text, prevSaid, input.path)])].slice(0, MAX_AREAS));
     const runAs = async (tier: Tier, studio: StudioSession | null, messages: Anthropic.MessageParam[], limits: Pick<AgentInput, "limitMicroUsd" | "deadlineMs"> = {}) => {
       const r = await runAgent({
         ...limits,
         tier,
-        system: relay ? `${SYSTEM_PROMPT}\n\n${RELAY_PROMPT}` : studio ? `${SYSTEM_PROMPT}\n\n${STUDIO_PROMPT}` : SYSTEM_PROMPT,
-        tools: relay ? relayTools(user.role) : buildTools(user.role, !!studio, areas),
-        ...(relay ? {} : { moreTools: () => buildTools(user.role, !!studio, areas) }),
+        system: studio ? `${SYSTEM_PROMPT}\n\n${STUDIO_PROMPT}` : relay ? `${SYSTEM_PROMPT}\n\n${RELAY_PROMPT}` : SYSTEM_PROMPT,
+        tools: buildTools(user.role, !!studio, areas, !!relay),
+        moreTools: () => buildTools(user.role, !!studio, areas, !!relay),
         messages,
         // 足した知らせの分だけ増やす (前の回の実際の数に基づく)
         ...(resume ? { bound: resume.bound + tokenBound((messages.at(-1)!.content as Anthropic.ContentBlockParam[]).at(-1)) } : {}),
@@ -148,7 +170,7 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
           allowed: writing && (studio || !(place || namesOperation(input.text))) ? intentsForWriting(input.text, allowed) : allowed,
           request: input.text,
           said: prev && isAnswer(input.text, prev) ? `${input.text}\n${prev.userText}` : input.text,
-          about: (topic) => here.has(topic) || (topic === "place" ? place : isAbout(topic, input.text, prev && fromWeb ? { ...prev, assistantText: "" } : prev, input.path)),
+          about: (topic) => here.has(topic) || (topic === "place" ? place : isAbout(topic, input.text, prevSaid, input.path)),
           areas,
           changed: 0,
           cards: 0,
@@ -178,10 +200,11 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
     };
     let result: AgentResult;
     try {
-      result = await runAs(tier, studio, messages);
+      // 写真を登録した時間も、300 秒の中に数える
+      result = await runAs(tier, studio, messages, { deadlineMs: RUN_DEADLINE_MS - (startedAt - receivedAt) });
       if (result.handoff) {
         const first = result.spentMicroUsd;
-        const next = await runAs("light", null, [...messages.slice(0, -1), userTurn(null)], { deadlineMs: RUN_DEADLINE_MS - (Date.now() - startedAt) });
+        const next = await runAs("light", null, [...messages.slice(0, -1), userTurn(null)], { deadlineMs: RUN_DEADLINE_MS - (Date.now() - receivedAt) });
         const sum = (k: "modelCalls" | "inputTokens" | "cachedTokens" | "outputTokens") => used.reduce((n, u) => n + u.result[k], 0);
         result = { ...next, spentMicroUsd: first + next.spentMicroUsd, modelCalls: sum("modelCalls"), inputTokens: sum("inputTokens"), cachedTokens: sum("cachedTokens"), outputTokens: sum("outputTokens") };
       }
@@ -201,7 +224,7 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
     const resumeNext = result.resume && studio ? { ...result.resume, tier, body: studio.body } : null;
     const budget = await withSession(user, async (tx) => {
       await settleRun(tx, runId, result.spentMicroUsd);
-      await finishRun(tx, user, { ...result, runId, threadId, text, found, choices: reply.choices, steps, seen, proposals, resume: resumeNext });
+      await finishRun(tx, user, { ...result, runId, threadId, text, found, choices: reply.choices, steps, seen, proposals, resume: resumeNext, relay: relay ? { guides: [...relay.guides.values()], photos: photos && { saved: photos.assets.length, failed: photos.failed } } : null });
       return readBudget(tx);
     });
     emit({ t: "done", status: result.status, text, found, choices: reply.choices, error: result.error, budget, ...(proposals ? { proposals } : {}), ...(resumeNext ? { resumable: true } : {}) });

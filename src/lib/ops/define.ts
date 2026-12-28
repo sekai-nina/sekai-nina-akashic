@@ -178,6 +178,11 @@ export interface CardDraft {
   state: object;
   /** トークと同じ文がある記事。押す人が 1 本ずつ「直す」(初め。送らない) か「それでも出す」を選ぶ */
   stops?: CardStop[];
+  /**
+   * 押すと、公開サイトに出ているもの (これから出るものも) が変わるか、見られる人が広がる。
+   * Discord からは押せない (relay-ops.ts)。`NeedsConfirm` を件数以外の理由で投げる操作は、必ず書く
+   */
+  exposes?: boolean;
   /** 送る記事 (画面に保存前の本文があれば、そのことを添えるため) */
   articles?: string[];
 }
@@ -236,6 +241,11 @@ export interface UndoableOp<S extends z.ZodType = z.ZodType> extends OpBase<S> {
   bulk(ctx: OpContext, input: z.output<S>): Promise<CardDraft>;
   /** 戻す。あとから変わっていたら OpError。`withSession` の中で呼ばれる */
   undo(tx: TransactionClient, user: OpUser, saved: { before: unknown; after: unknown }): Promise<void>;
+  /**
+   * 今戻すと、公開サイトに出ているものが変わるか、見られる人が広がるか。Discord からは戻さず、画面へ案内する。
+   * カードに `exposes` を付けうる操作は、これを書くか、`undo` の中で断る
+   */
+  undoExposes?(user: OpUser, saved: { before: unknown; after: unknown }): Promise<boolean>;
   /** 戻した変更が保存されたあとの片付け (RLS の外の後始末など)。失敗しても、戻したことは取り消さない */
   afterUndo?(saved: { before: unknown; after: unknown }): Promise<void>;
 }

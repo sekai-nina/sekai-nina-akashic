@@ -3,6 +3,7 @@ import * as z from "zod";
 import { MAX_USER_TEXT } from "@/lib/fitan/limits";
 import { refreshAfter } from "@/lib/fitan/refresh";
 import { relayAsk } from "@/lib/fitan/relay";
+import { isDiscordPhoto, MAX_PHOTOS } from "@/lib/fitan/relay-photos";
 import { DISCORD_ID, relayRoute, RUN_ID } from "@/lib/fitan/relay-http";
 import { resolveAppBaseUrl } from "@/lib/mcp/format";
 
@@ -18,6 +19,8 @@ const Body = z
     choice: z.object({ runId: RUN_ID, index: z.number().int().min(0).max(20) }).optional(),
     replyTo: RUN_ID.optional(),
     context: z.array(z.object({ who: z.enum(["requester", "member", "fitan"]), text: z.string().max(500) })).max(12).default([]),
+    /** 頼みの発言か、その返信先に付いていた写真。Discord の URL だけを受ける */
+    photos: z.array(z.string().max(2_000).refine(isDiscordPhoto, "Discord の写真の URL だけです")).max(MAX_PHOTOS).default([]),
   })
   .refine((b) => !b.text !== !b.choice, "text か choice のどちらか 1 つ");
 
