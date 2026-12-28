@@ -9,6 +9,7 @@ import { isArea, MAX_AREAS, OPEN_TOOL } from "./areas";
 import { topicLabel, type Intent, type Topic } from "./intents";
 import { deskCard, type DeskSession } from "./place-card";
 import { PROPOSE_TOOL, runPropose, SWITCH_TOOL, type StudioSession } from "./studio";
+import { isPlain, RELAY_OPS, type RelayGuard } from "./relay-rules";
 import type { OperationCard } from "./types";
 import { runWeb, WEB_TOOL, type WebGuard, type WebSession } from "./web";
 
@@ -19,6 +20,7 @@ import { runWeb, WEB_TOOL, type WebGuard, type WebSession } from "./web";
  * - **確認カードが要る操作は、カードを作るところまで。** 実行の道 (confirm.ts) はここから読み込まない
  * - 変更もカードも、頼みの文にその頼みがあるときだけ (intents)。素材の文に紛れた命令では動かない
  * - 聞かずに変えてよい件数は、1 回の頼みの合計で 20 件まで。超える分は確認カードにする
+ * - Discord からの頼みは、題や相手が頼んだ人の文から分かるときだけすぐ動かす。ほかは確認カードにする (relay-rules.ts)
  * - 役割・企画の共有設定・機密の上限は、頼んだ人のもの (`OpUser` は上限を internal に下げてある)
  */
 export interface ToolSession {
@@ -54,6 +56,8 @@ export interface ToolSession {
   studio: StudioSession | null;
   /** ネット検索。null なら使えない */
   web: WebSession | null;
+  /** Discord からの頼みのときだけ */
+  relay?: RelayGuard | null;
   /** 残りが少ないので、もう新しく調べさせない */
   closed: boolean;
   onStep(label: string): void;
@@ -90,7 +94,7 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
   if (tool === SWITCH_TOOL && s.studio) {
     return fail("もう調べはじめたので、ここからは切り替えられません。本文の頼みでなければ、その操作だけを頼み直すボタン [[choice:〜して]] を返事に付けてください");
   }
-  if (tool === OPEN_TOOL && !s.studio) {
+  if (tool === OPEN_TOOL && !s.studio && !s.relay) {
     const area = (rawInput as { area?: unknown } | null)?.area;
     if (!isArea(area)) return fail("その話の道具はありません");
     if (!s.areas.has(area) && s.areas.size >= MAX_AREAS) return fail("1 回の頼みで開ける話の数を超えました。ここまでの分を答えて、残りは分けて頼んでもらってください");
@@ -99,13 +103,16 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
   }
   const op = OPS.find((o) => o.tool === tool);
   if (!op) return fail("その道具はありません");
+  if (s.relay && !RELAY_OPS.has(op.name)) return fail(`「${op.label}」は、Discord からはまだできません。Akashic の画面でするよう伝えてください`);
   if (op.notWhileWriting && s.studio) return fail("本文を書いているときは、この操作はできません。本文のあとで、別に頼んでもらってください");
   if (s.closed && op.risk === "read") return fail("もう調べられません。今ある材料で書いてください");
   if (!op.roles.includes(s.user.role)) return fail("この操作をする権限がありません");
   const parsed = op.input.safeParse(rawInput);
   if (!parsed.success) return fail(`入力が正しくありません: ${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join(".")} ${i.message}`).join(" / ")}`);
 
-  if (op.risk !== "read" && !op.intents.some((i) => s.allowed.has(i))) {
+  if (op.risk !== "read" && s.relay?.declined) return fail("頼んだ人は「しないで」と言っています。何も変えないでください");
+  const asked = op.risk === "read" || op.intents.some((i) => s.allowed.has(i));
+  if (!asked && !s.relay?.mayPropose) {
     return fail(`「${op.label}」は頼まれていません。頼んだ人の文に無い変更はできません。必要なら、返事で聞いてください`);
   }
   if (op.risk !== "read" && op.about && !topicsOf(op.about).some((t) => s.about(t))) {
@@ -116,7 +123,7 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
   if (op.name === "asset.search" || op.name === "caption.search") s.pointed.searched = true;
   try {
     const input = op.resolve ? await op.resolve(context(s), parsed.data) : parsed.data;
-    const result = op.risk === "read" ? await op.run(context(s), input) : op.risk === "undoable" ? await runWrite(s, op, input) : await showCard(s, op, input);
+    const result = op.risk === "read" ? await op.run(context(s), input) : op.risk === "undoable" && (!s.relay || isPlain(op, input, s.request, s.seen, s.relay.target)) ? await runWrite(s, op, input) : await showCard(s, op, input);
     const mapCard = s.desk && (await deskCard(s.user, s.desk, op.name, input, result));
     return { content: JSON.stringify(mapCard ? { mapCard, ...(result as object) } : result).slice(0, MAX_TOOL_RESULT_CHARS), isError: false };
   } catch (e) {

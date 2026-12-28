@@ -56,6 +56,7 @@ APIキーは `pnpm cli:keygen <user-email> <key-name> [permissions]` で発行�
 - `insta_worker`: iPad の story ワーカー専用（`/insta/jobs/:id/start` 等の報告と、自分のジョブの参照だけ）。`pnpm cli:keygen <email> "ipad-insta-worker" insta_worker` で **read / write を持たないキー**を作って iPad に置く。permission はルートを絞るだけで RLS の範囲は持ち主のクリアランスのままなので、**clearance が internal の専用ユーザー**に発行する。なお `GET /insta/targets` `/insta/account` `/ai-status` は「キーが有効なら誰でも読める」設計なので、このキーからも読める
 - `article_push`: 記事 1 本を公開リポジトリに push する（`POST /articles/:shortId/push`）。`write` とは別に持たせる。Discord bot のキーにだけ付ける（#209）
 - `clip`: クリップを 1 件作る（`POST /clips`）だけを通す。Discord の返信からクリップする bot 用（#286）。**clearance が internal の bot 専用ユーザー**に発行する（/clips の作成者はキーの持ち主になる）。`insta_worker` と同じく、「キーが有効なら誰でも読める」`GET /insta/targets` `/insta/account` `/tiktok/targets` `/ai-status` はこのキーからも読める
+- `fitan_relay`: Discord のふぃたんの中継（`POST /fitan/*`）だけを通す。**動くのは鍵の持ち主ではなく、`discordUserId` で引いた管理者として。** clearance が internal の bot 専用ユーザーに、この権限だけの鍵を発行する
 
 ### エラーレスポンス
 
@@ -154,6 +155,9 @@ APIキーは `pnpm cli:keygen <user-email> <key-name> [permissions]` で発行�
 | GET | `/dossiers/:id/article` | read | ドシエの記事テンプレートと紐づく記事 |
 | POST | `/dossiers/:id/article` | write | 器を持たないドシエから記事を生成（テンプレート指定つき） |
 | POST | `/clips` | clip or write | アセットのクリップを 1 件作る（メモ・引用） |
+| POST | `/fitan/ask` | fitan_relay | Discord のふぃたんから、管理者の頼みを Akashic のふぃたんに渡す |
+| POST | `/fitan/press` | fitan_relay | 返ったカードのボタンを押す（実行・やめる・出し直す・元に戻す） |
+| POST | `/fitan/detail` | fitan_relay | 頼んだ本人だけに見せる中身 |
 | GET | `/lives` | read | ライブ（記事ワークフロー）一覧と進み具合 |
 | POST | `/lives` | write | ライブ作成（ドシエと X レポ収集を自動作成し、公演と曲を入れ、素材候補を返す） |
 | GET | `/lives/:id` | read | ライブ詳細 + 素材候補 |
@@ -1591,6 +1595,62 @@ Discord で 1 顔ずつ確認してもらう顔（#441）。`createdAfter` 以�
 - キーの持ち主のクリアランスが `internal` 未満、または role が viewer なら 403
 - 作成者はキーの持ち主（bot 専用ユーザー）。/clips とアセット詳細のクリップ欄に出る
 - **冪等ではない。** 同じ内容を 2 回送ると 2 件できる。クリップを保存したあと監査ログの書き込みで落ちると 500 になるので、5xx を自動で再送しない（bot は失敗を返信で知らせ、人が確かめる）
+
+## Discord のふぃたんの中継 (Fitan)
+
+設計は `docs/discord-fitan-design.md`。どれも `fitan_relay` の鍵だけ。`discordUserId` は **Discord から受け取った発言者・押した人の ID** で、`User.discordId` が一致する admin でなければ 403。`FITAN_PANE_ENABLED` が無ければ 503。
+
+### POST /fitan/ask
+
+```json
+{
+  "discordUserId": "100000000000000001",
+  "messageId": "300000000000000001",
+  "place": "200000000000000001",
+  "private": false,
+  "text": "「冬の散歩」って企画作って",
+  "replyTo": "dcr-…",
+  "context": [{ "who": "member", "text": "散歩の話いいね" }]
+}
+```
+
+| フィールド | 説明 |
+|---|---|
+| `messageId` | 発言の番号。**同じ番号は 1 回しか動かず、2 回目は前の結果を返す**（通信が切れたら同じ番号で送り直してよい） |
+| `place` | チャンネル・スレッド・DM の番号。1 つの場所が 1 つの会話 |
+| `private` | 管理者との DM なら true。中身（`detail`）も一緒に返る |
+| `text` / `choice` | 元の文（2,000 字まで）か、選んだ選択肢 `{ "runId", "index" }`。どちらか 1 つ。選択肢 1 つにつき 1 回だけ動く |
+| `replyTo` | 返信先が前のカードなら、その `runId` |
+| `context` | 前に流れた発言（12 件・500 字まで）。`who` は `requester` / `member` / `fitan`。材料として扱い、頼みとは数えない |
+
+```json
+{
+  "runId": "dcr-…",
+  "card": {
+    "tone": "done",
+    "title": "✓ 企画を作りました",
+    "lines": ["企画: 冬の散歩"],
+    "buttons": [
+      { "label": "作業台で開く", "url": "https://…/studio/…" },
+      { "label": "中身を見る", "action": "detail" },
+      { "label": "元に戻す", "action": "undo" }
+    ]
+  }
+}
+```
+
+- `card` は、ほかの人のいる場所にそのまま出してよい文だけ。素材の題・調べた答えは入らない
+- `tone` は `done` / `wait`（押すのを待っている。まだ何も変わっていない）/ `info` / `error`
+- 終わるまで待って返す（最長 300 秒）
+- 断ったときは `{ "code", "error" }`。402 = 今月の分を使い切った、409 = できない頼み、429 = 前の頼みが終わっていない
+
+### POST /fitan/press
+
+`{ "discordUserId", "runId", "action": "run" | "cancel" | "renew" | "undo", "private", "shown" }`。`shown` は押したカードに出ている文。`ask` と同じ形に、本人だけに見せる `notice`（戻せない理由など。無ければ null）を足して返す。頼んだ本人でなければ 409。実行できるのは、すぐ戻せる操作だけ。
+
+### POST /fitan/detail
+
+`{ "discordUserId", "runId" }` → `{ "detail": { "lines": [{ "text", "url"? }], "choices": [{ "index", "label" }] } }`。**頼んだ本人だけに見える所に出す。** トークの文がある行は落としてある。
 
 ## ミーグリ記事ワークフロー (MeetGreets)
 

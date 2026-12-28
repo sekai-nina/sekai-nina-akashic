@@ -8,6 +8,7 @@ import { describeForAi, isUndoExpired, OP_SELECT, toOperationCard } from "./card
 import { TIERS, RUN_LEASE_MS, THREAD_KEEP_DAYS, UNDO_DAYS, toAiUser, type FitanUser, type Tier } from "./config";
 import { readBudget, reserveRun } from "./ledger";
 import type { ProposalSet, ProposalState } from "./proposal";
+import { NOT_RELAY_THREAD } from "./relay-rules";
 import type { FoundCard, MessageView, OperationCard, RunStatus, RunView, ThreadView } from "./types";
 
 /**
@@ -104,18 +105,22 @@ export interface StartInput {
   tier(history: StartedRun["history"], resume: Resume | null): Tier;
   /** 続きから頼む回 */
   resumeRunId?: string | null;
+  /** Discord から: 発言の番号から決まる頼みの番号。同じ番号の 2 回目は、一意制約で始まらない */
+  runId?: string;
+  /** Discord から: `threadId` の会話がまだ無ければ、その番号で作る */
+  createThread?: boolean;
 }
 
 /** 上限を確かめて 1 回分を押さえ、会話と頼みを記録する。始められなければ FitanBusyError */
 export async function startRun(user: FitanUser, input: StartInput): Promise<StartedRun> {
-  const runId = randomUUID();
+  const runId = input.runId ?? randomUUID();
   const classification = toAiUser(user).clearance;
   return withSession(user, async (tx) => {
     await closeCrashedRuns(tx, user.id);
     const existing = input.threadId ? await tx.fitanThread.findFirst({ where: { id: input.threadId, ownerId: user.id }, select: { id: true } }) : null;
     const threadId = existing
       ? (await tx.fitanThread.update({ where: { id: existing.id }, data: { updatedAt: new Date() }, select: { id: true } })).id
-      : (await tx.fitanThread.create({ data: { ownerId: user.id, classification }, select: { id: true } })).id;
+      : (await tx.fitanThread.create({ data: { ...(input.createThread && input.threadId ? { id: input.threadId } : {}), ownerId: user.id, classification }, select: { id: true } })).id;
     const [messages, runs, replies, operations] = existing
       ? await Promise.all([
           tx.fitanMessage.findMany({ where: { threadId }, orderBy: { createdAt: "desc" }, take: MESSAGES_FOR_AI, select: { role: true, text: true, data: true } }),
@@ -238,7 +243,8 @@ export async function saveProposalState(user: FitanUser, input: { runId: string;
 export async function getThreadView(user: FitanUser, threadId: string | null): Promise<ThreadView> {
   return withSession(user, async (tx) => {
     const thread = await tx.fitanThread.findFirst({
-      where: { ownerId: user.id, ...(threadId ? { id: threadId } : {}) },
+      // Discord の会話は、ペーンを開いたときの続きにしない
+      where: { ownerId: user.id, ...(threadId ? { id: threadId } : NOT_RELAY_THREAD) },
       orderBy: { updatedAt: "desc" },
       select: { id: true },
     });
