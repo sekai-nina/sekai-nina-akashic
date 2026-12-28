@@ -15,7 +15,8 @@ import { readBudget, settleRun } from "./ledger";
 import { callClaude, type CallModel } from "./model";
 import { newDesk } from "./place-card";
 import { isForEditor, latestProposals, type ProposalSet } from "./proposal";
-import { buildResumeNote, buildTools, buildUserTurn, STUDIO_PROMPT, SYSTEM_PROMPT } from "./prompt";
+import { buildResumeNote, buildTools, buildUserTurn, RELAY_PROMPT, relayTools, STUDIO_PROMPT, SYSTEM_PROMPT } from "./prompt";
+import { RELAY_CHOICE_SCREEN, RELAY_SCREEN, type RelayGuard, type RelayLine } from "./relay-rules";
 import { parseReply, type Ref } from "./refs";
 import { readScreen } from "./screen";
 import { needsShape } from "./shape";
@@ -34,6 +35,15 @@ export interface AskInput {
   path: string;
   /** 時間切れで止まった頼みを、続きから */
   resumeRunId?: string | null;
+  /** Discord からの頼み (relay.ts)。画面からは来ない */
+  relay?: RelayAsk;
+}
+
+export interface RelayAsk extends RelayGuard {
+  runId: string;
+  /** 選択肢を押した文か (本人の書いた言葉ではない) */
+  chosen: boolean;
+  context: RelayLine[];
 }
 
 /**
@@ -43,13 +53,15 @@ export interface AskInput {
 export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: CallModel; searchWeb?: SearchWeb } = {}) {
   const aiUser = toAiUser(user);
   const screen = await readScreen(aiUser, input.viewing);
-  const page = pageTitleFor(input.path, user.role).title;
+  const { relay } = input;
+  const page = relay ? (relay.chosen ? RELAY_CHOICE_SCREEN : RELAY_SCREEN) : pageTitleFor(input.path, user.role).title;
   const started = await startRun(user, {
     threadId: input.threadId,
     text: input.text,
     viewing: screen.label,
     screen: page,
     resumeRunId: screen.studio ? input.resumeRunId : null,
+    ...(relay ? { runId: relay.runId, createThread: true } : {}),
     tier(history, resume): Tier {
       if (resume) return resume.tier;
       return screen.studio && isWriting(input.text, previousAsk(history)) ? "write" : "light";
@@ -85,14 +97,15 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
     const lastReply = history.at(-1)?.role === "assistant" ? history.at(-1)! : null;
     const prev = previousAsk(history);
     // ネットのページの文が AI の返事に混ざった会話では、変えてよい操作を AI の返事から引き継がない (頼んだ人の文だけを見る)
-    const allowed = allowedIntents(input.text, prev && fromWeb ? { ...prev, assistantText: "" } : prev);
+    // Discord では、AI の返事が本人にまだ見えていないこともある
+    const allowed = allowedIntents(input.text, prev && (fromWeb || relay) ? { ...prev, assistantText: "" } : prev);
     // 登録でなく、聖地を直す・つなぐ頼みで候補が割れたときは、選ぶだけのボタンにする
     const registering = !allowed.has("edit") || allowed.has("add");
     const before = (resume?.messages ?? []).flatMap((m) => (typeof m.content === "string" ? [] : m.content.flatMap((b) => (b.type === "tool_use" ? [b.name] : []))));
-    const web = !canSearchWeb(user) ? null : newWebSession(deps.searchWeb ?? searchWeb, MAX_WEB_SEARCHES[tier], webWish(resume ? (prev?.userText ?? history.findLast((m) => m.role === "user")?.text ?? "") : input.text, prev), before);
+    const web = relay || !canSearchWeb(user) ? null : newWebSession(deps.searchWeb ?? searchWeb, MAX_WEB_SEARCHES[tier], webWish(resume ? (prev?.userText ?? history.findLast((m) => m.role === "user")?.text ?? "") : input.text, prev), before);
     const userTurn = (studio: StudioSession | null): Anthropic.MessageParam => ({
       role: "user",
-      content: buildUserTurn({ text: input.text, screen: screen.data, page, today: toJstDateOnly(new Date())!, shownBefore: lastReply?.found ?? [], cards: started.cards, studio, openedBefore }),
+      content: buildUserTurn({ text: input.text, screen: screen.data, page, today: toJstDateOnly(new Date())!, shownBefore: lastReply?.found ?? [], cards: started.cards, studio, openedBefore, discord: relay?.context }),
     });
     const messages: Anthropic.MessageParam[] = resume
       ? withNote(resume.messages, buildResumeNote(resume.body, screen.data, studio?.body ?? ""))
@@ -116,14 +129,14 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
     const used: { tier: Tier; result: AgentResult }[] = [];
     // ミーグリ・ライブの画面か、その企画を開いているなら、「この回」がその話だと分かる
     const here = new Set<Topic>([...(screen.seen.meetGreets.size ? (["meetgreet"] as const) : []), ...(screen.seen.lives.size ? (["live"] as const) : [])]);
-    const areas = new Set([...new Set([...here, ...areasFor(input.text, prev && fromWeb ? { ...prev, assistantText: "" } : prev, input.path)])].slice(0, MAX_AREAS));
+    const areas = new Set(relay ? [] : [...new Set([...here, ...areasFor(input.text, prev && fromWeb ? { ...prev, assistantText: "" } : prev, input.path)])].slice(0, MAX_AREAS));
     const runAs = async (tier: Tier, studio: StudioSession | null, messages: Anthropic.MessageParam[], limits: Pick<AgentInput, "limitMicroUsd" | "deadlineMs"> = {}) => {
       const r = await runAgent({
         ...limits,
         tier,
-        system: studio ? `${SYSTEM_PROMPT}\n\n${STUDIO_PROMPT}` : SYSTEM_PROMPT,
-        tools: buildTools(user.role, !!studio, areas),
-        moreTools: () => buildTools(user.role, !!studio, areas),
+        system: relay ? `${SYSTEM_PROMPT}\n\n${RELAY_PROMPT}` : studio ? `${SYSTEM_PROMPT}\n\n${STUDIO_PROMPT}` : SYSTEM_PROMPT,
+        tools: relay ? relayTools(user.role) : buildTools(user.role, !!studio, areas),
+        ...(relay ? {} : { moreTools: () => buildTools(user.role, !!studio, areas) }),
         messages,
         // 足した知らせの分だけ増やす (前の回の実際の数に基づく)
         ...(resume ? { bound: resume.bound + tokenBound((messages.at(-1)!.content as Anthropic.ContentBlockParam[]).at(-1)) } : {}),
@@ -147,6 +160,7 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
           maps,
           studio,
           web,
+          relay: relay ?? null,
           closed: false,
           onStep: step,
           onOperation: (card) => {

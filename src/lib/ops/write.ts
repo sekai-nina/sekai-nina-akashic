@@ -143,6 +143,8 @@ export const createDossierOp = defineOp({
     const ids = i.assetIds ?? [];
     assertSeen(ctx, "assets", ids);
     const assets = await withSession(ctx.user, (tx) => visibleAssets(tx, ids));
+    // 素材が無いのは、Discord で題がはっきりしなかったとき
+    if (!assets.length) return { title: "新しい企画を作りますか？", button: "作る", rows: [{ label: "企画", lines: [`${i.title}（新しく作る）`], strong: true }], note: "押したあとも「元に戻す」で戻せます。", href: null, state: { title: i.title } };
     return bulkCard(`新しい企画を作って ${assets.length} 件入れますか？`, "作って入れる", `${i.title}（新しく作る）`, assets, { to: null });
   },
   async run(ctx, i) {

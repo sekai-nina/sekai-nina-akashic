@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=390" />
+<title>Discord のふぃたん モック (文・題名はすべて仮)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 390px; background: #313338; color: #dbdee1; font: 15px/1.45 "Hiragino Sans", "Noto Sans JP", sans-serif; }
+  section { display: none; min-height: 844px; padding-bottom: 76px; position: relative; }
+  body[data-scene="1"] #s1, body[data-scene="2"] #s2, body[data-scene="3"] #s3 { display: block; }
+  header { height: 56px; padding: 0 16px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #26282c; font-weight: 700; font-size: 16px; color: #f2f3f5; }
+  header i { color: #949ba4; font-style: normal; }
+  .m { display: grid; grid-template-columns: 40px 1fr; gap: 0 12px; padding: 14px 14px 0; }
+  .a { width: 40px; height: 40px; border-radius: 50%; background: #5865f2; display: grid; place-items: center; color: #fff; font-weight: 700; }
+  img.a { background: #fff; object-fit: contain; }
+  .n { font-weight: 600; color: #f2f3f5; }
+  .n small { color: #949ba4; font-weight: 400; font-size: 12px; margin-left: 6px; }
+  .n b { background: #5865f2; color: #fff; font-size: 10px; padding: 1px 4px; border-radius: 3px; margin-left: 5px; vertical-align: 2px; }
+  .at { background: #3c4270; color: #c9cdfb; border-radius: 3px; padding: 0 2px; }
+  .re { grid-column: 1 / -1; font-size: 12px; color: #b5bac1; padding: 0 0 4px 52px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .c { margin-top: 6px; background: #2b2d31; border-left: 4px solid #23a55a; border-radius: 4px; padding: 10px 12px; }
+  .c.wait { border-color: #f0b232; }
+  .c h4 { font-size: 15px; color: #f2f3f5; }
+  .c dl { margin-top: 6px; font-size: 13.5px; }
+  .c dt { color: #949ba4; font-size: 12px; margin-top: 6px; }
+  .c dd { margin: 0; }
+  .c p { margin-top: 8px; font-size: 12px; color: #949ba4; }
+  .b { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .b span { background: #4e5058; color: #fff; border-radius: 4px; padding: 7px 13px; font-size: 14px; font-weight: 500; }
+  .b .p { background: #5865f2; }
+  .b .off { opacity: .45; }
+  .eph { background: #36384a; border-left: 2px solid #5865f2; margin-top: 12px; padding-bottom: 12px; }
+  .only { font-size: 12px; color: #949ba4; margin-top: 8px; }
+  .only u { color: #00a8fc; text-decoration: none; }
+  footer { position: absolute; bottom: 0; left: 0; right: 0; padding: 12px 14px; background: #313338; }
+  footer div { background: #383a40; border-radius: 20px; padding: 9px 16px; color: #87898f; font-size: 14px; }
+</style>
+<body data-scene="1">
+  <!-- 1: 思いつきから企画を作る -->
+  <section id="s1">
+    <header><i>‹</i> <i>#</i> 記事のたね</header>
+    <div class="m"><div class="a">オ</div><div><div class="n">オーナー<small>21:04</small></div>
+      <span class="at">@ふぃたん</span> 「冬の散歩」って企画作って。メモに「マフラーの話から始める」って書いといて</div></div>
+    <div class="m"><img class="a" src="face.webp" alt=""><div><div class="n">ふぃたん<b>アプリ</b><small>21:04</small></div>
+      作ったよ〜！
+      <div class="c"><h4>✓ 企画を作りました</h4>
+        <dl><dt>企画</dt><dd>冬の散歩（自分だけ）</dd><dt>メモ</dt><dd>1 行書きました</dd></dl></div>
+      <div class="b"><span>作業台で開く ↗</span><span>元に戻す</span></div></div></div>
+    <div class="m"><div class="re">↱ <b>ふぃたん</b> ✓ 企画を作りました</div><div class="a">オ</div><div><div class="n">オーナー<small>21:06</small></div>
+      先週のブログで散歩のこと書いてたやつ、写真ごと入れて</div></div>
+    <div class="m"><img class="a" src="face.webp" alt=""><div><div class="n">ふぃたん<b>アプリ</b><small>21:06</small></div>
+      <div class="c"><h4>✓ 企画に 4 件入れました</h4>
+        <dl><dt>企画</dt><dd>冬の散歩</dd></dl></div>
+      <div class="b"><span>作業台で開く ↗</span><span>中身を見る</span><span>元に戻す</span></div></div></div>
+    <footer><div>#記事のたね へメッセージを送信</div></footer>
+  </section>
+
+  <!-- 2: 「中身を見る」は押した本人にだけ -->
+  <section id="s2">
+    <header><i>‹</i> <i>#</i> 記事のたね</header>
+    <div class="m"><img class="a" src="face.webp" alt=""><div><div class="n">ふぃたん<b>アプリ</b><small>21:06</small></div>
+      <div class="c"><h4>✓ 企画に 4 件入れました</h4>
+        <dl><dt>企画</dt><dd>冬の散歩</dd></dl></div>
+      <div class="b"><span>作業台で開く ↗</span><span>中身を見る</span><span>元に戻す</span></div></div></div>
+    <div class="m eph"><img class="a" src="face.webp" alt=""><div><div class="n">ふぃたん<b>アプリ</b><small>21:07</small></div>
+      <div class="c"><h4>入れた素材 4 件</h4>
+        <dl><dd>1. ブログ「（仮）朝のさんぽ」　12/21</dd><dd>2. 写真 1　12/21</dd><dd>3. 写真 2　12/21</dd><dd>4. 写真 3　12/21</dd></dl>
+        <p>本文は出しません。題を押すと Akashic で開きます</p></div>
+      <div class="only">👁 これはあなただけに表示されています ・ <u>メッセージを削除</u></div></div></div>
+    <div class="m"><div class="a" style="background:#3ba55c">メ</div><div><div class="n">メンバー<small>21:09</small></div>
+      <span class="at">@ふぃたん</span> その企画に私の写真も入れといて</div></div>
+    <div class="m"><img class="a" src="face.webp" alt=""><div><div class="n">ふぃたん<b>アプリ</b><small>21:09</small></div>
+      ごめんね、Akashic の企画を変えられるのは管理者だけなんだ🙇🏻‍♀️</div></div>
+    <footer><div>#記事のたね へメッセージを送信</div></footer>
+  </section>
+
+  <!-- 3: はっきり頼まれていないとき・公開 -->
+  <section id="s3">
+    <header><i>‹</i> <i>#</i> 記事のたね</header>
+    <div class="m"><div class="a">オ</div><div><div class="n">オーナー<small>16:55</small></div>
+      <span class="at">@ふぃたん</span> これ 2 つ企画にできる？</div></div>
+    <div class="m"><img class="a" src="face.webp" alt=""><div><div class="n">ふぃたん<b>アプリ</b><small>16:55</small></div>
+      できるよ！ この 2 つで合ってる？
+      <div class="c wait"><h4>企画を 2 つ作りますか？</h4>
+        <dl><dt>作る企画</dt><dd>1. 冬の散歩</dd><dd>2. 好きなパンの話</dd></dl>
+        <p>押すまで何も変わりません。10 分で使えなくなります</p></div>
+      <div class="b"><span class="p">2 つ作る</span><span>やめる</span></div></div></div>
+    <div class="m"><div class="a">オ</div><div><div class="n">オーナー<small>22:40</small></div>
+      <span class="at">@ふぃたん</span> 「夏の水族館」の記事、公開して</div></div>
+    <div class="m"><img class="a" src="face.webp" alt=""><div><div class="n">ふぃたん<b>アプリ</b><small>22:40</small></div>
+      <div class="c wait"><h4>公開の確認ができました</h4>
+        <dl><dt>記事</dt><dd>夏の水族館</dd></dl>
+        <p>中身は、頼んだ人だけに見せます</p></div>
+      <div class="b"><span class="p">中身を見て決める</span><span>やめる</span></div></div></div>
+    <div class="m eph"><img class="a" src="face.webp" alt=""><div><div class="n">ふぃたん<b>アプリ</b><small>22:41</small></div>
+      <div class="c wait"><h4>「夏の水族館」をサイトに出しますか？</h4>
+        <dl><dt>記事</dt><dd>夏の水族館</dd><dt>一緒に起きること</dt><dd>X の告知の順番待ちに入ります</dd></dl>
+        <p>もう一度確かめています。2 分で使えなくなります</p></div>
+      <div class="b"><span class="p">本当に公開する</span><span>やめる</span></div>
+      <div class="only">👁 これはあなただけに表示されています ・ <u>メッセージを削除</u></div></div></div>
+    <footer><div>#記事のたね へメッセージを送信</div></footer>
+  </section>
+  <script>
+    document.body.dataset.scene = new URLSearchParams(location.search).get("scene") || "1";
+  </script>
+</body>
+</html>

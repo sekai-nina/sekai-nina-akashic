@@ -20,6 +20,7 @@ import { FACE_WORKER_PERMISSION } from "@/lib/faces/policy";
 import { SCENE_WORKER_PERMISSION } from "@/lib/video-scenes/policy";
 import { auditName, logPermissionChange } from "@/lib/domain/permission-audit";
 import { CAPTION_WORKER_PERMISSION } from "@/lib/domain/video-captions";
+import { RELAY_PERMISSION } from "@/lib/fitan/relay-rules";
 
 const prisma = new PrismaClient();
 
@@ -29,8 +30,9 @@ const prisma = new PrismaClient();
  * `clip` は POST /api/v1/clips だけを通す (Discord の返信からクリップ。#286)。
  * `face_worker` は /api/v1/faces だけを通す (顔認識の推論ワーカー。#384)
  * `caption_worker` は /api/v1/captions/youtube だけを通す (sakura の YouTube 字幕ワーカー)
+ * `fitan_relay` は /api/v1/fitan だけを通す (Discord のふぃたんの中継。動くのは鍵の持ち主ではなく、発言した管理者として)
  */
-const KNOWN_PERMISSIONS = ["read", "write", WORKER_PERMISSION, ARTICLE_PUSH_PERMISSION, CLIP_PERMISSION, FACE_WORKER_PERMISSION, SCENE_WORKER_PERMISSION, CAPTION_WORKER_PERMISSION];
+const KNOWN_PERMISSIONS = ["read", "write", WORKER_PERMISSION, ARTICLE_PUSH_PERMISSION, CLIP_PERMISSION, FACE_WORKER_PERMISSION, SCENE_WORKER_PERMISSION, CAPTION_WORKER_PERMISSION, RELAY_PERMISSION];
 
 async function main() {
   const [, , email, name, permissionsArg] = process.argv;

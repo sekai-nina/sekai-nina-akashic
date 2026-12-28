@@ -3,6 +3,7 @@ import { join, relative } from "node:path";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import { COVERAGE, type FileCoverage } from "./coverage";
+import { RELAY_OPS } from "@/lib/fitan/relay-rules";
 import { OPS } from ".";
 
 // DB には触らない (CI には接続先が無い)
@@ -151,13 +152,20 @@ describe("渡している操作", () => {
   });
 });
 
-describe("確認カードを実行できるのは、人が押すボタンの口だけ", () => {
+describe("確認カードを実行できるのは、人が押すボタンの口だけ (ペーンと Discord)", () => {
   // テストの土台 (src/test) は本番のコードから読み込まれない
   const files = walk(SRC).filter((path) => !relative(SRC, path).startsWith("test/")).map((path) => [relative(SRC, path), readFileSync(path, "utf8")] as const);
 
-  it("confirm.ts を読み込むのは /api/fitan/confirm だけ", () => {
+  it("confirm.ts を読み込むのは /api/fitan/confirm と、Discord のボタン (relay-press.ts) だけ", () => {
     const users = files.filter(([, s]) => /["'](?:@\/lib\/fitan|\.|\.\.\/fitan)\/confirm["']/.test(s)).map(([p]) => p);
-    expect(users).toEqual(["app/api/fitan/confirm/route.ts"]);
+    expect(users.sort()).toEqual(["app/api/fitan/confirm/route.ts", "lib/fitan/relay-press.ts"]);
+    const relay = files.filter(([, s]) => /["'](?:@\/lib\/fitan|\.)\/relay-press["']/.test(s)).map(([p]) => p);
+    expect(relay).toEqual(["app/api/v1/fitan/press/route.ts"]);
+  });
+
+  it("Discord から使えるのは、読む操作とすぐ戻せる操作だけ", () => {
+    const risks = [...RELAY_OPS].map((name) => [name, OPS.find((o) => o.name === name)?.risk]);
+    expect(risks.filter(([, risk]) => risk !== "read" && risk !== "undoable")).toEqual([]);
   });
 
   it("ふぃたんの中で操作の execute を呼ぶのは confirm.ts だけ", () => {
