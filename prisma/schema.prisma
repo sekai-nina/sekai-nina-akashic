@@ -1023,6 +1023,13 @@ model Article {
   /// サイトに出すかどうか (draft) とは別
   needsReview Boolean @default(false)
 
+  /// スナップ (type: attribute) の題に添える短い言葉「ひとこと」。
+  /// null = まだ書いていない / "" = なし (短くすると誤解になるので出さない) / それ以外 = ひとこと。
+  /// 判定・書き出しの規則は `src/lib/articles/hitokoto.ts`
+  hitokoto         String?
+  /// 人が確認したときの題と本文の指紋。null = 未確認。今の指紋と違えば「古いかもしれない」で、サイトに出さない
+  hitokotoBodyHash String?
+
   /// 素材ドシエ (#41)。クリップを「この記事に足す」ときの移動先。akashic 内部のリンクで
   /// frontmatter には出さない (旧ワークフローの `frontmatterExtra.dossier` はそのまま残す)。
   /// ドシエが消えたら null に戻る
