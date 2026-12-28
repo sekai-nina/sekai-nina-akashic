@@ -118,6 +118,7 @@ export const editAssetOp = defineOp({
       note: "押したあとも「元に戻す」で戻せます。",
       href: hrefOf(rows.map((r) => r.id)),
       state: { rows },
+      exposes: uses.length > 0,
     };
   },
   async run(ctx, i) {
@@ -149,6 +150,7 @@ export const editAssetOp = defineOp({
     if (changed.length) backupLater(changed);
     return { ok: true, changed: changed.length, ...(changed.length ? {} : { note: "もう、そのとおりになっています" }) };
   },
+  undoExposes: async (_user, saved) => (await siteUses((saved.after as { ids: string[] }).ids)).length > 0,
   async undo(tx, user, saved) {
     const { rows } = saved.before as { rows: (Omit<Fields, "canonicalDate"> & { canonicalDate: string | null })[] };
     const { ids, data } = saved.after as { ids: string[]; data: { title?: string; description?: string; canonicalDate?: string | null } };

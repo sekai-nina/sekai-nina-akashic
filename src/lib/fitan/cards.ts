@@ -83,7 +83,7 @@ export function whatChanged(seen: CardDraft, now: CardDraft): string | null {
     return pick(seen) !== pick(now);
   });
   if (labels.length) return `確認を出したあとに、「${labels.join("」「")}」が変わりました。実行していません。`;
-  const same = seen.title === now.title && canonical(seen.state) === canonical(now.state);
+  const same = seen.title === now.title && !seen.exposes === !now.exposes && canonical(seen.state) === canonical(now.state);
   return same ? null : CONTENT_CHANGED;
 }
 export const CONTENT_CHANGED = "確認を出したあとに、中身が変わりました。実行していません。";

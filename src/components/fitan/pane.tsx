@@ -58,14 +58,17 @@ export function FitanPane({ role }: { role: string }) {
       const w = Number(localStorage.getItem(WIDTH_KEY));
       if (w) setWidth(clampWidth(w));
       // 開いたままだったら続きから。スマホは画面を覆うので、開き直したときは閉じておく
-      if (localStorage.getItem(OPEN_KEY) === "1" && !isPhone()) fitanActions.setOpen(true);
+      // Discord の「作業台で開く」から来たときは、用意した案を見せるために開く
+      const asked = new URLSearchParams(location.search).has("fitan");
+      if (asked || (localStorage.getItem(OPEN_KEY) === "1" && !isPhone())) fitanActions.setOpen(true);
     } catch {
       // 読めなければ閉じた状態から
     }
   }, []);
 
   useEffect(() => {
-    if (open) load();
+    // Discord の「作業台で開く」は、案のある会話を指す
+    if (open) load(new URLSearchParams(location.search).get("fitan"));
     // スマホで、一覧の最後の行までペーンの上に出せるようにする (globals.css)
     document.documentElement.toggleAttribute("data-fitan-open", open);
     return () => document.documentElement.removeAttribute("data-fitan-open");

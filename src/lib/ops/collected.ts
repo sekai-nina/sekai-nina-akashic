@@ -95,6 +95,7 @@ export const setCollectedOp = defineOp({
       note: `${live ? "公開サイトの「収集状況」に、30 分ほどで出ます。" : ""}押したあとも「元に戻す」で戻せます。`,
       href: HREF,
       state: {},
+      exposes: live,
     };
   },
   async run(ctx, i) {

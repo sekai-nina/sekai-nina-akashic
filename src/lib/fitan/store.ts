@@ -8,6 +8,7 @@ import { describeForAi, isUndoExpired, OP_SELECT, toOperationCard } from "./card
 import { TIERS, RUN_LEASE_MS, THREAD_KEEP_DAYS, UNDO_DAYS, toAiUser, type FitanUser, type Tier } from "./config";
 import { readBudget, reserveRun } from "./ledger";
 import type { ProposalSet, ProposalState } from "./proposal";
+import type { Guide } from "./relay-ops";
 import { NOT_RELAY_THREAD } from "./relay-rules";
 import type { FoundCard, MessageView, OperationCard, RunStatus, RunView, ThreadView } from "./types";
 
@@ -30,6 +31,14 @@ interface MessageData {
   choices?: string[];
   proposals?: ProposalSet;
   resumable?: boolean;
+  /** Discord からの頼みで、カードに出すこと */
+  relay?: RelayNotes;
+}
+
+/** 画面への案内と、登録した写真の数 (relay.ts) */
+export interface RelayNotes {
+  guides: Guide[];
+  photos: { saved: number; failed: number } | null;
 }
 
 /** 時間切れで止まった頼みの続き。使ったら消す */
@@ -193,6 +202,7 @@ export interface FinishInput {
   seen: Seen;
   proposals: ProposalSet | null;
   resume: Resume | null;
+  relay?: RelayNotes | null;
   firstTextMs: number | null;
   modelCalls: number;
   inputTokens: number;
@@ -212,7 +222,7 @@ export async function finishRun(tx: TransactionClient, user: FitanUser, r: Finis
   await tx.fitanMessage.create({
     data: {
       threadId: r.threadId, ownerId: user.id, classification: toAiUser(user).clearance, runId: r.runId, role: "assistant", text: r.text,
-      data: { found: r.found, choices: r.choices, ...(r.proposals ? { proposals: r.proposals } : {}), ...(r.resume ? { resumable: true } : {}) } as unknown as Prisma.InputJsonValue,
+      data: { found: r.found, choices: r.choices, ...(r.proposals ? { proposals: r.proposals } : {}), ...(r.resume ? { resumable: true } : {}), ...(r.relay ? { relay: r.relay } : {}) } as unknown as Prisma.InputJsonValue,
     },
   });
 }

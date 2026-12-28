@@ -9,7 +9,8 @@ import { isArea, MAX_AREAS, OPEN_TOOL } from "./areas";
 import { topicLabel, type Intent, type Topic } from "./intents";
 import { deskCard, type DeskSession } from "./place-card";
 import { PROPOSE_TOOL, runPropose, SWITCH_TOOL, type StudioSession } from "./studio";
-import { isPlain, RELAY_OPS, type RelayGuard } from "./relay-rules";
+import { GUIDE_TOOL, GUIDED, guideFor, isRelayOp, MAX_GUIDES } from "./relay-ops";
+import { isPlain, type RelayGuard } from "./relay-rules";
 import type { OperationCard } from "./types";
 import { runWeb, WEB_TOOL, type WebGuard, type WebSession } from "./web";
 
@@ -72,7 +73,7 @@ export interface ToolOutcome {
 const fail = (message: string): ToolOutcome => ({ content: JSON.stringify({ error: message }), isError: true });
 
 export function isWriteTool(tool: string): boolean {
-  return tool !== WEB_TOOL && tool !== OPEN_TOOL && OPS.find((o) => o.tool === tool)?.risk !== "read";
+  return tool !== WEB_TOOL && tool !== OPEN_TOOL && tool !== GUIDE_TOOL && OPS.find((o) => o.tool === tool)?.risk !== "read";
 }
 
 /** 書きはじめたときに出す文 (書き終わるまで道具は動かないので、先に出す) */
@@ -94,7 +95,11 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
   if (tool === SWITCH_TOOL && s.studio) {
     return fail("もう調べはじめたので、ここからは切り替えられません。本文の頼みでなければ、その操作だけを頼み直すボタン [[choice:〜して]] を返事に付けてください");
   }
-  if (tool === OPEN_TOOL && !s.studio && !s.relay) {
+  if (tool === GUIDE_TOOL && s.relay) {
+    const name = (rawInput as { operation?: unknown } | null)?.operation;
+    return typeof name === "string" && GUIDED.includes(name) ? { content: JSON.stringify(sendToScreen(s, s.relay, name, null)), isError: false } : fail("その操作の画面はありません");
+  }
+  if (tool === OPEN_TOOL && !s.studio) {
     const area = (rawInput as { area?: unknown } | null)?.area;
     if (!isArea(area)) return fail("その話の道具はありません");
     if (!s.areas.has(area) && s.areas.size >= MAX_AREAS) return fail("1 回の頼みで開ける話の数を超えました。ここまでの分を答えて、残りは分けて頼んでもらってください");
@@ -103,7 +108,7 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
   }
   const op = OPS.find((o) => o.tool === tool);
   if (!op) return fail("その道具はありません");
-  if (s.relay && !RELAY_OPS.has(op.name)) return fail(`「${op.label}」は、Discord からはまだできません。Akashic の画面でするよう伝えてください`);
+  if (s.relay && !isRelayOp(op)) return { content: JSON.stringify(sendToScreen(s, s.relay, op.name, null)), isError: true };
   if (op.notWhileWriting && s.studio) return fail("本文を書いているときは、この操作はできません。本文のあとで、別に頼んでもらってください");
   if (s.closed && op.risk === "read") return fail("もう調べられません。今ある材料で書いてください");
   if (!op.roles.includes(s.user.role)) return fail("この操作をする権限がありません");
@@ -112,7 +117,7 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
 
   if (op.risk !== "read" && s.relay?.declined) return fail("頼んだ人は「しないで」と言っています。何も変えないでください");
   const asked = op.risk === "read" || op.intents.some((i) => s.allowed.has(i));
-  if (!asked && !s.relay?.mayPropose) {
+  if (!asked && !(s.relay?.mayPropose && op.name.startsWith("dossier."))) {
     return fail(`「${op.label}」は頼まれていません。頼んだ人の文に無い変更はできません。必要なら、返事で聞いてください`);
   }
   if (op.risk !== "read" && op.about && !topicsOf(op.about).some((t) => s.about(t))) {
@@ -123,7 +128,7 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
   if (op.name === "asset.search" || op.name === "caption.search") s.pointed.searched = true;
   try {
     const input = op.resolve ? await op.resolve(context(s), parsed.data) : parsed.data;
-    const result = op.risk === "read" ? await op.run(context(s), input) : op.risk === "undoable" && (!s.relay || isPlain(op, input, s.request, s.seen, s.relay.target)) ? await runWrite(s, op, input) : await showCard(s, op, input);
+    const result = op.risk === "read" ? await op.run(context(s), input) : op.risk === "undoable" && (!s.relay || isPlain(op, input, s.request, s.seen, s.relay.target, s.relay.marked, parsed.data)) ? await runWrite(s, op, input) : await showCard(s, op, input);
     const mapCard = s.desk && (await deskCard(s.user, s.desk, op.name, input, result));
     return { content: JSON.stringify(mapCard ? { mapCard, ...(result as object) } : result).slice(0, MAX_TOOL_RESULT_CHARS), isError: false };
   } catch (e) {
@@ -135,8 +140,18 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
 
 const context = (s: ToolSession): OpContext => ({ user: s.user, seen: s.seen, request: s.request, said: s.said, confirmed: false, maps: s.maps, editing: s.editing, desk: s.desk, onScreen: s.onScreen, pointed: s.pointed });
 
+/** Discord ではできないので、Akashic の画面へ案内する。何も変えない */
+function sendToScreen(s: ToolSession, relay: RelayGuard, name: string, at: string | null): object {
+  const guide = guideFor(name, at ?? relay.page);
+  const fits = guide && (relay.guides.size < MAX_GUIDES || relay.guides.has(name));
+  if (fits) relay.guides.set(name, guide);
+  return { executed: false, note: `Discord ではできない。${fits ? `${guide.screen}の画面へのリンクを、頼んだ人に出した。` : guide ? `${guide.screen}の画面でできる。リンクは出していない。` : ""}同じことを別の道具で試さず、画面でできることだけを短く伝える` };
+}
+
 /** 確認カードを出す。**ここでは何も変えない** */
 async function showCard(s: ToolSession, op: CardOp, input: unknown): Promise<unknown> {
+  // サイトに出ている辞典の項目のように、途中で確認カードの操作に切り替わることがある
+  if (s.relay && !isRelayOp(op)) return sendToScreen(s, s.relay, op.name, null);
   if (s.cards >= MAX_CARDS_PER_RUN) throw new OpError(`確認カードは 1 回の頼みで ${MAX_CARDS_PER_RUN} 枚までです。残りは、もう一度頼んでもらってください`);
   let draft: CardDraft;
   try {
@@ -146,6 +161,7 @@ async function showCard(s: ToolSession, op: CardOp, input: unknown): Promise<unk
     if (e instanceof NeedsConfirm && e.op && e.op !== op) return showCard(s, e.op, input);
     throw e;
   }
+  if (s.relay && draft.exposes) return sendToScreen(s, s.relay, op.name, draft.href);
   const unsaved = !!s.unsavedArticle && !!draft.articles?.includes(s.unsavedArticle);
   const card: SavedCard = {
     input, request: s.request, draft, expiresAt: cardExpiry(),

@@ -99,10 +99,10 @@ export function useFitanChat() {
   );
 
   /** はじめて開いたときに 1 回だけ、直近の会話を読む */
-  const load = useCallback(() => {
+  const load = useCallback((id: string | null = null) => {
     if (loading.current || busy.current) return;
     loading.current = true;
-    void follow(null).finally(() => setLoaded(true));
+    void follow(id).finally(() => setLoaded(true));
   }, [follow]);
 
   const ask = useCallback(

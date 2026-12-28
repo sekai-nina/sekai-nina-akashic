@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import { COVERAGE, type FileCoverage } from "./coverage";
-import { RELAY_OPS } from "@/lib/fitan/relay-rules";
+import { GUIDED, guideFor, HELD, isRelayOp } from "@/lib/fitan/relay-ops";
 import { OPS } from ".";
 
 // DB には触らない (CI には接続先が無い)
@@ -163,9 +163,31 @@ describe("確認カードを実行できるのは、人が押すボタンの口�
     expect(relay).toEqual(["app/api/v1/fitan/press/route.ts"]);
   });
 
-  it("Discord から使えるのは、読む操作とすぐ戻せる操作だけ", () => {
-    const risks = [...RELAY_OPS].map((name) => [name, OPS.find((o) => o.name === name)?.risk]);
-    expect(risks.filter(([, risk]) => risk !== "read" && risk !== "undoable")).toEqual([]);
+  it("Discord から使えるのは、読む操作とすぐ戻せる操作だけ。渡さないものの表に、もう無い操作が残っていない", () => {
+    expect(OPS.filter(isRelayOp).filter((o) => o.risk === "confirm")).toEqual([]);
+    expect(Object.keys(HELD).filter((name) => OPS.find((o) => o.name === name)?.risk !== "undoable")).toEqual([]);
+  });
+
+  it("Discord に渡さない操作には、案内する画面がある", () => {
+    for (const name of GUIDED) expect(guideFor(name), name).toMatchObject({ label: expect.any(String), path: expect.stringMatching(/^\//) });
+  });
+
+  it("件数のほかの理由で確認カードにする操作は、Discord で押せない印 (exposes) を付けている", () => {
+    // `throw new NeedsConfirm()` のうち、すぐ前の条件が件数 (ctx.limit) でないもの。別の操作に切り替えるものは、その操作の種類で落ちる
+    const blocks = files.filter(([p]) => /^lib\/ops\/[\w-]+\.ts$/.test(p)).flatMap(([p, s]) => s.split(/(?=^export const \w+ = defineOp\()/m).filter((b) => /^export const \w+ = defineOp\(/.test(b)).map((b) => [`${p}: ${b.match(/name: "([^"]+)"/)?.[1]}`, b] as const));
+    const needs = blocks.filter(([, b]) => b.split("\n").some((l) => /throw new NeedsConfirm\(\)/.test(l) && !/ctx\.limit/.test(l)));
+    expect(needs.length).toBeGreaterThan(8);
+    // 同じ題の企画がもうあるだけで、サイトには何も出ない
+    expect(needs.filter(([, b]) => !/exposes[:,]/.test(b)).map(([n]) => n)).toEqual(["lib/ops/write.ts: dossier.create"]);
+  });
+
+  it("exposes を付けうる操作は、戻すときも確かめる (undoExposes か、undo の中で断る)", () => {
+    const blocks = files.filter(([p]) => /^lib\/ops\/[\w-]+\.ts$/.test(p)).flatMap(([, s]) => s.split(/(?=^export const \w+ = defineOp\()/m).filter((b) => /^export const \w+ = defineOp\(/.test(b) && /risk: "undoable"/.test(b) && /exposes[:,]/.test(b)));
+    // 足すときは、undo が公開中かどうかを見て断ることを確かめてから、ここに書く
+    expect(blocks.filter((b) => !/undoExposes/.test(b)).map((b) => b.match(/name: "([^"]+)"/)![1]).sort()).toEqual(
+      // 公開中かが変わっていたら断る・すぐ動かしたときに出ていなければ、戻しても出ていない
+      ["announcement.save", "collected.set", "dictionary.examples", "meetgreet.save", "place.edit", "testimonial.edit"],
+    );
   });
 
   it("ふぃたんの中で操作の execute を呼ぶのは confirm.ts だけ", () => {

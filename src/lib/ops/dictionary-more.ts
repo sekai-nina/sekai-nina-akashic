@@ -241,6 +241,7 @@ export const chooseExamplesOp = defineOp({
       note: e.published ? "トークの使用例は、選んでもサイトには出ません。押したあとも「元に戻す」で戻せます。" : "押したあとも「元に戻す」で戻せます。",
       href: wordHref(e.id),
       state: { published: e.published, gone: gone.map((g) => g.id) },
+      exposes: e.published,
     };
   },
   async run(ctx, i) {
@@ -361,6 +362,7 @@ export const shapeWordOp = defineOp({
       note: `${e.published ? "サイトの辞典が変わります。" : ""}押したあとも「元に戻す」で戻せます。`,
       href: wordHref(e.id),
       state: { fields: fieldsOf(e) },
+      exposes: e.published,
     };
   },
   async run(ctx, i) {
@@ -387,6 +389,7 @@ export const shapeWordOp = defineOp({
     );
     return { ok: true, id: i.id, onSite: e.published };
   },
+  undoExposes: (user, saved) => withSession(user, async (tx) => (await tx.dictionaryEntry.count({ where: { id: (saved.after as { entryId: string }).entryId, published: true } })) > 0),
   async undo(tx, user, saved) {
     const { fields } = saved.before as { fields: EntryInput };
     const s = saved.after as { entryId: string; fields: EntryInput; published: boolean };

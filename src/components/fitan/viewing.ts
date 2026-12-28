@@ -1,28 +1,11 @@
 import { MAX_BODY_CHARS, MAX_SELECTED } from "@/lib/fitan/limits";
+import { targetOfPath } from "@/lib/fitan/paths";
 import { selectedLines } from "@/lib/fitan/proposal";
 import type { Viewing } from "@/lib/fitan/types";
 import type { StudioLink } from "./store";
 
 /** 今日の発見の画面で開いているブログ */
 export const DISCOVERY_BLOG = "このブログの発見";
-
-/** 一覧や別の機能のページで、ID ではない所 */
-const NOT_ID = new Set(["new", "push", "tweets", "import"]);
-
-const DETAIL: { path: RegExp; kind: "asset" | "dossier" | "article" | "entity" | "word" | "place" | "announcement" | "anniversary" | "meetgreet" | "live" | "song" | "repo"; label: string }[] = [
-  { path: /^\/(?:assets|video-scenes)\/([\w-]+)/, kind: "asset", label: "このアセット" },
-  { path: /^\/studio\/([\w-]+)/, kind: "dossier", label: "この企画" },
-  { path: /^\/articles\/([\w-]+)/, kind: "article", label: "この記事" },
-  { path: /^\/entities\/([\w-]+)/, kind: "entity", label: "この項目" },
-  { path: /^\/dictionary\/([\w-]+)/, kind: "word", label: "この言葉" },
-  { path: /^\/places\/([\w-]+)/, kind: "place", label: "この聖地" },
-  { path: /^\/announcements\/([\w-]+)/, kind: "announcement", label: "このお知らせ" },
-  { path: /^\/anniversaries\/([\w-]+)/, kind: "anniversary", label: "この記念日" },
-  { path: /^\/meetgreets\/([\w-]+)/, kind: "meetgreet", label: "このミーグリ" },
-  { path: /^\/lives\/([\w-]+)/, kind: "live", label: "このライブ" },
-  { path: /^\/songs\/([\w-]+)/, kind: "song", label: "この曲" },
-  { path: /^\/repo\/([\w-]+)/, kind: "repo", label: "この収集" },
-];
 
 /** いま見ているもの。渡すのは種類と ID だけ (中身はサーバーが権限を見て読み直す)。label が空なら画面の名前だけを渡す */
 export function viewingOf(pathname: string, selected: readonly string[], studio: StudioLink | null = null, clips: readonly string[] = [], discoveryBlog: string | null = null): { viewing: Viewing; label: string } {
@@ -44,10 +27,8 @@ export function viewingOf(pathname: string, selected: readonly string[], studio:
       label: lines ? `本文の ${lines.from === lines.to ? lines.from : `${lines.from}〜${lines.to}`} 行目` : "この企画と本文",
     };
   }
-  for (const d of DETAIL) {
-    const id = pathname.match(d.path)?.[1];
-    if (id && !NOT_ID.has(id)) return { viewing: { kind: d.kind, id }, label: d.label };
-  }
+  const one = targetOfPath(pathname);
+  if (one) return { viewing: one.target, label: one.label };
   return { viewing: { kind: "page", path: pathname }, label: "" };
 }
 

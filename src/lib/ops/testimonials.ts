@@ -105,6 +105,7 @@ export const editTestimonialOp = defineOp({
       note: `${live ? "承認済みの口コミは、API から外に出るデータです。" : ""}押したあとも「元に戻す」で戻せます。`,
       href: hrefOf(rows[0].status),
       state: { rows: rows.map(({ id, category, trait, status }) => ({ id, category, trait, status })) },
+      exposes: live > 0,
     };
   },
   async run(ctx, i) {

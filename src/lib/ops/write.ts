@@ -117,6 +117,9 @@ export async function assertUntouchedDossier(tx: TransactionClient, user: OpUser
   if (touched) throw new OpError("作ったあとで企画の中身が変わっているので戻せません。消すときは企画の画面から消してください");
 }
 
+/** 自分の企画に、同じ題のものがもうあるか */
+const sameTitle = (user: OpUser, title: string) => withSession(user, async (tx) => (await tx.dossier.count({ where: { ownerId: user.id, title } })) > 0);
+
 export const createDossierOp = defineOp({
   name: "dossier.create",
   tool: "create_dossier",
@@ -143,13 +146,17 @@ export const createDossierOp = defineOp({
     const ids = i.assetIds ?? [];
     assertSeen(ctx, "assets", ids);
     const assets = await withSession(ctx.user, (tx) => visibleAssets(tx, ids));
-    // 素材が無いのは、Discord で題がはっきりしなかったとき
-    if (!assets.length) return { title: "新しい企画を作りますか？", button: "作る", rows: [{ label: "企画", lines: [`${i.title}（新しく作る）`], strong: true }], note: "押したあとも「元に戻す」で戻せます。", href: null, state: { title: i.title } };
-    return bulkCard(`新しい企画を作って ${assets.length} 件入れますか？`, "作って入れる", `${i.title}（新しく作る）`, assets, { to: null });
+    const twin = await sameTitle(ctx.user, i.title);
+    const rows: CardDraft["rows"] = twin ? [{ label: "気をつけること", lines: ["同じ題の企画が、もうあります"], warn: true }] : [];
+    // 素材が無いのは、Discord で題がはっきりしなかったときと、同じ題の企画がもうあるとき
+    if (!assets.length) return { title: "新しい企画を作りますか？", button: "作る", rows: [{ label: "企画", lines: [`${i.title}（新しく作る）`], strong: true }, ...rows], note: "押したあとも「元に戻す」で戻せます。", href: null, state: { title: i.title, twin } };
+    return bulkCard(`新しい企画を作って ${assets.length} 件入れますか？`, "作って入れる", `${i.title}（新しく作る）`, assets, { to: null, rows, state: { twin } });
   },
   async run(ctx, i) {
     const ids = i.assetIds ?? [];
     assertSeen(ctx, "assets", ids);
+    // 途中で止まって頼み直したときに、同じ企画を 2 つ作らない
+    if (!ctx.confirmed && (await sameTitle(ctx.user, i.title))) throw new NeedsConfirm();
     const d = await withSession(ctx.user, async (tx) => {
       const assets = ids.length ? await visibleAssets(tx, ids) : [];
       // 画面の「新しい企画」と同じ既定 (自分だけ・internal)
