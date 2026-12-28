@@ -142,13 +142,20 @@ describe.skipIf(!ADMIN_URL)("進捗の書き換えで出るものが変わらな
     const done = new Set(focus.filter((_, i) => i % 2));
     await f.db.materialClipStatus.deleteMany({ where: { dataSourceKey: "talk" } });
     await f.db.materialClipStatus.createMany({ data: [...done].map((itemKey) => ({ dataSourceKey: "talk", itemKey, done: true, classification: "public" as const })) });
-    for (const day of ["2026-07-01", ...all, "2026-12-31"]) {
-      expect({ day, ...(await talk.getAdjacentTalkDays(clearance, day)), nextUnfinished: await talk.getNextUnfinishedTalkDay(clearance, day) }).toEqual({
+    // 全部の日を見る。1 日ずつ待つと CI で 5 秒を超えるので、4 日ずつ並べる
+    const days = ["2026-07-01", ...all, "2026-12-31"];
+    for (let i = 0; i < days.length; i += 4) {
+      const chunk = days.slice(i, i + 4);
+      const got = await Promise.all(chunk.map(async (day) => {
+        const [near, nextUnfinished] = await Promise.all([talk.getAdjacentTalkDays(clearance, day), talk.getNextUnfinishedTalkDay(clearance, day)]);
+        return { day, ...near, nextUnfinished };
+      }));
+      expect(got).toEqual(chunk.map((day) => ({
         day,
         newer: all.find((d) => d > day) ?? null,
         older: all.filter((d) => d < day).at(-1) ?? null,
         nextUnfinished: focus.filter((d) => d < day && !done.has(d)).at(-1) ?? null,
-      });
+      })));
     }
     // 済が 1 つも無い・全部済
     const mark = (itemKey: string) => ({ dataSourceKey: "talk", itemKey, done: true, classification: "public" as const });
