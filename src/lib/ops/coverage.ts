@@ -160,7 +160,8 @@ export const COVERAGE: Record<string, FileCoverage> = {
       refetchReportsAction: "repo.fetch",
     },
     undo: "applyExcerptsAction restoreExclusionsAction",
-    confirm: "proposeExcerptsAction",
+    // 件数だけ数えるのも 1 回約 $0.01 かかる
+    confirm: "proposeExcerptsAction countReportsAction",
     // 共通披露曲・追加曲の手入力 (replaceSetlistAction) は、公演ごとのセットリスト (live.setlist) に置き換わっている
     // スケッチは、写真の切り抜きと出来を目で見て決める
     never: "replaceSetlistAction saveSketchCropsAction saveExtraSketchPromptAction selectSketchAction generateSketchAction",

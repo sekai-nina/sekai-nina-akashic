@@ -3,7 +3,9 @@ import type { Prisma, RepoTweetStatus } from "@prisma/client";
 import { withSession, type TransactionClient } from "@/lib/db";
 import { createCollection, deleteCollection, fetchCollection } from "@/lib/domain/repo";
 import { meetGreetTitle } from "@/lib/domain/meetgreets";
-import { buildQuery, clampArchiveWindow, DEFAULT_ARCHIVE_MAX_TWEETS, jstDateToUtcRfc3339, XApiError } from "@/lib/twitter/x-search";
+import { buildQuery, clampArchiveWindow, jstDateToUtcRfc3339, XApiError } from "@/lib/twitter/x-search";
+import { COLLECTION_PLAN_SELECT, collectionPlan } from "@/lib/live/report-query";
+import { DEFAULT_ARCHIVE_MAX_TWEETS, usd, X_POST_USD, xReadUsd } from "@/lib/twitter/x-cost";
 import { normalizeText, REPO_STATUS_LABELS, toJstDateOnly } from "@/lib/utils";
 import { assertSeen, defineOp, ID, NeedsConfirm, OpError, titleLines, type CardDraft, type CardResult, type CardRow, type OpContext, type Seen } from "./define";
 import { audit, WRITERS } from "./write";
@@ -15,10 +17,7 @@ import { audit, WRITERS } from "./write";
  * ポストの文は、だれでも書ける外の文。操作は頼んだ人の文だけで決まる (`tools.ts`)。
  */
 
-/** X の公開単価 (2026-12-27 に https://docs.x.com/x-api/getting-started/pricing で確認)。Posts: Read */
-export const X_POST_USD = 0.005;
-/** 投稿者の情報 (expansions) が別に数えられるかは、公開の文書では分からない */
-export const xCost = (posts: number) => `最大 ${posts.toLocaleString("ja-JP")} 件・約 $${(posts * X_POST_USD).toFixed(2)}（1 件 $${X_POST_USD} の見当。投稿者の情報も数えられると、これより増えます）`;
+export const xCost = (posts: number) => `最大 ${posts.toLocaleString("ja-JP")} 件・約 ${usd(xReadUsd(posts).low)}（1 件 $${X_POST_USD} の見当。一緒に返る画像と投稿者も数えられると、${usd(xReadUsd(posts).high)} くらい）`;
 /** ふぃたんから集めるときの、言われなかったときの上限。画面のボタンは 1,000 件 */
 const DEFAULT_FETCH = 500;
 
@@ -297,18 +296,20 @@ export const fetchReportsOp = defineOp({
     const note = "取れたポストは消えずに残り、前に付けた印もそのままです。かかった費用は戻りません。数分かかることがあります。";
     if (i.collectionId) {
       assertSeen(ctx, "collections", [i.collectionId]);
-      const c = await withSession(ctx.user, (tx) => tx.repoCollection.findUnique({ where: { id: i.collectionId }, select: { name: true, query: true, startDate: true, endDate: true, ...LINKED, _count: { select: { tweets: true } } } }));
+      const c = await withSession(ctx.user, (tx) => tx.repoCollection.findUnique({ where: { id: i.collectionId }, select: { name: true, ...COLLECTION_PLAN_SELECT, meetGreet: LINKED.meetGreet, live: { select: { ...LINKED.live.select, ...COLLECTION_PLAN_SELECT.live.select } }, _count: { select: { tweets: true } } } }));
       if (!c) throw new OpError("その収集は見つかりません");
-      if (!c.query.trim()) throw new OpError("この収集には検索条件がありません。レポ収集の画面で作り直してください");
+      // ライブの収集は、集めるときに条件を組み直し、公演の前後だけを集める。カードにもそのとおりに出す
+      const { query, periods } = collectionPlan(c);
+      if (!query.trim()) throw new OpError("この収集には検索条件がありません。レポ収集の画面で作り直してください");
       assertWindow(c);
       const title = linkedTitle(c);
       return {
         title: "X からレポを集め直しますか？",
         button: "集める",
-        rows: [{ label: "収集", lines: [c.name], strong: true }, ...(title ? [{ label: "どの回の", lines: [title] }] : []), { label: "検索条件", lines: [c.query] }, { label: "期間", lines: [periodOf(c)] }, { label: "今ある数", lines: [`${c._count.tweets} 件`] }, limit],
+        rows: [{ label: "収集", lines: [c.name], strong: true }, ...(title ? [{ label: "どの回の", lines: [title] }] : []), { label: "検索条件", lines: [query] }, { label: "期間", lines: periods.map(periodOf) }, { label: "今ある数", lines: [`${c._count.tweets} 件`] }, limit],
         note: `期間の初めから全部を取り直します。${note}`,
         href: hrefOf(i.collectionId),
-        state: { query: c.query },
+        state: { query, periods },
       };
     }
     const p = plan(i);
@@ -338,7 +339,7 @@ export const fetchReportsOp = defineOp({
       const r = await fetchCollection(id, ctx.user.clearance, i.max);
       return {
         title: `レポを ${r.fetched} 件取りました`,
-        rows: [row, { label: "新しく増えた", lines: [`${r.added} 件`] }, ...(r.truncated ? [{ label: "気をつけること", lines: [`上限の ${i.max} 件で止めたので、古いほうは取れていません。期間を分けて集めてください`], warn: true }] : [])],
+        rows: [row, { label: "新しく増えた", lines: [`${r.added} 件`] }, ...(r.stoppedBy ? [{ label: "気をつけること", lines: [`X のエラーで途中までです。古いほうは取れていません: ${r.stoppedBy}`], warn: true }] : []), ...(r.truncated ? [{ label: "気をつけること", lines: [`上限の ${i.max} 件で止めたので、古いほうは取れていません。期間を分けて集めてください`], warn: true }] : [])],
         links: [{ label: "集めたレポを開く", href }],
         href,
       };

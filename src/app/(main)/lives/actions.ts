@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth/require-role";
 import { invalidateDossiers, invalidateEntities } from "@/lib/cache";
 import {
   applyMaterials,
+  countReports,
   createLive,
   deleteLive,
   getLive,
@@ -31,6 +32,7 @@ import {
   SketchCropsSchema,
 } from "@/lib/meetgreet/api";
 import type { ApplyExcerptInput } from "@/lib/meetgreet/types";
+import { DEFAULT_ARCHIVE_MAX_TWEETS, MIN_REPORT_FETCH } from "@/lib/twitter/x-cost";
 import { formatZodError } from "@/lib/zod-error";
 
 const requireMember = () => requireRole(["admin", "member"]);
@@ -65,7 +67,7 @@ export async function createLiveAction(input: {
 
 export async function updateLiveAction(
   id: string,
-  input: { name?: string; note?: string; reportTags?: string[]; extraSketchPrompt?: string }
+  input: { name?: string; note?: string; reportTags?: string[]; rebuildReportQuery?: boolean; extraSketchPrompt?: string }
 ) {
   const user = await requireMember();
   const parsed = UpdateLiveSchema.safeParse(input);
@@ -75,7 +77,7 @@ export async function updateLiveAction(
     revalidatePath(`/lives/${id}`);
     revalidatePath("/lives");
     // ハッシュタグを変えると収集の条件も変わる
-    if (parsed.data.reportTags !== undefined) {
+    if (parsed.data.reportTags !== undefined || parsed.data.rebuildReportQuery) {
       revalidatePath("/repo");
       if (row.repoCollectionId) revalidatePath(`/repo/${row.repoCollectionId}`);
     }
@@ -188,12 +190,28 @@ export async function deleteLiveAction(id: string) {
 
 // --- X レポ / 抜粋 / スケッチ (#150。ミーグリと同じ部品を使う) ---
 
-export async function refetchReportsAction(id: string) {
+/** 集めずに件数だけ数える。集めたときの費用の目安を出すため */
+export async function countReportsAction(id: string) {
   const user = await requireMember();
   try {
     const live = await getLive(user, id);
     if (!live) throw new Error("見つかりません");
-    const outcome = await refetchReports(user, live);
+    return await countReports(user, live);
+  } catch (e) {
+    return { ok: false as const, error: errorMessage(e) };
+  }
+}
+
+/** `max` は取る件数の上限 (省くと 1,000 件) */
+export async function refetchReportsAction(id: string, max?: number) {
+  const user = await requireMember();
+  try {
+    if (max !== undefined && (!Number.isInteger(max) || max < MIN_REPORT_FETCH || max > DEFAULT_ARCHIVE_MAX_TWEETS)) {
+      throw new Error(`上限は ${MIN_REPORT_FETCH}〜${DEFAULT_ARCHIVE_MAX_TWEETS} 件で入れてください`);
+    }
+    const live = await getLive(user, id);
+    if (!live) throw new Error("見つかりません");
+    const outcome = await refetchReports(user, live, max);
     revalidatePath(`/lives/${id}`);
     revalidatePath("/lives");
     if (live.repoCollectionId) revalidatePath(`/repo/${live.repoCollectionId}`);

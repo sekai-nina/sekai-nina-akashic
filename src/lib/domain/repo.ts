@@ -17,10 +17,15 @@ import {
   clampArchiveWindow,
   jstDateToUtcRfc3339,
   highResImageUrl,
+  xCountArchive,
   xSearchArchive,
-  DEFAULT_ARCHIVE_MAX_TWEETS,
   type HashtagGroup,
+  type XSearchResult,
+  type XTweet,
 } from "@/lib/twitter/x-search";
+
+import { DEFAULT_ARCHIVE_MAX_TWEETS } from "@/lib/twitter/x-cost";
+import { COLLECTION_PLAN_SELECT, collectionPlan } from "@/lib/live/report-query";
 
 const GALLERY_WIDTH = 640;
 
@@ -285,13 +290,47 @@ export interface FetchResult {
   mediaSaved: number;
   /** 上限 (1 回 DEFAULT_ARCHIVE_MAX_TWEETS 件) で打ち切り、期間の古い側を取り切れていない */
   truncated: boolean;
+  /** 途中の期間で X が失敗した理由。それより古い期間は取れていない (取れた分は保存した) */
+  stoppedBy?: string;
+}
+
+/**
+ * 何を、どの期間で探すか (`collectionPlan`) を X に渡す時刻にする。まだ来ていない期間は除く
+ */
+async function searchPlan(collectionId: string, clearance: string) {
+  const collection = await withClearance(clearance, (tx) =>
+    tx.repoCollection.findUnique({
+      where: { id: collectionId },
+      select: COLLECTION_PLAN_SELECT,
+    })
+  );
+  if (!collection) throw new Error("collection not found");
+  const { query, periods } = collectionPlan(collection);
+  const windows = periods
+    .map((p) =>
+      clampArchiveWindow(
+        p.startDate ? jstDateToUtcRfc3339(p.startDate, false) : null,
+        p.endDate ? jstDateToUtcRfc3339(p.endDate, true) : null
+      )
+    )
+    .filter((w) => w.start < w.end);
+  if (windows.length === 0) throw new Error("収集の終了日が開始日より前か、まだ来ていません");
+  return { query, windows };
+}
+
+/** 集めずに、条件に当たる件数だけを X に聞く (実際に取れる件数とは少しずれることがある) */
+export async function countCollection(collectionId: string, clearance: string): Promise<number> {
+  const { query, windows } = await searchPlan(collectionId, clearance);
+  let total = 0;
+  for (const w of windows) total += await xCountArchive(query, w.start, w.end);
+  return total;
 }
 
 /**
  * 収集を実行: X API でツイート取得 → 画像を軽量化して R2 → DB へ upsert。
  * 既存ツイートは status/note を保持しつつメトリクスのみ更新。
  *
- * X の full-archive search で、収集の期間 (startDate〜endDate、JST) を毎回まるごと新しい順に取り直す。
+ * X の full-archive search で、収集の期間 (`searchPlan`) を毎回まるごと新しい順に取り直す。
  * 期間が空なら全期間 (2006 年〜今)。差分取得 (since_id) はしない: 取り直しで既存ツイートの
  * いいね数等も更新するため。重複は (collectionId, tweetId) の unique で弾く。
  * 1 回 maxTweets 件までで、超えたら truncated を返す (古い側が欠ける。期間を絞って作り直す)。
@@ -304,21 +343,31 @@ export async function fetchCollection(
   clearance: string,
   maxTweets = DEFAULT_ARCHIVE_MAX_TWEETS
 ): Promise<FetchResult> {
-  const collection = await getCollection(collectionId, clearance);
-  if (!collection) throw new Error("collection not found");
-
-  const startRfc = collection.startDate
-    ? jstDateToUtcRfc3339(collection.startDate, false)
-    : null;
-  const endRfc = collection.endDate
-    ? jstDateToUtcRfc3339(collection.endDate, true)
-    : null;
-  const { start, end } = clampArchiveWindow(startRfc, endRfc);
-  if (end <= start) {
-    throw new Error("収集の終了日が開始日より前か、まだ来ていません");
+  const { query, windows } = await searchPlan(collectionId, clearance);
+  const tweets: XTweet[] = [];
+  let truncated = false;
+  let stoppedBy: string | undefined;
+  for (const w of windows) {
+    if (tweets.length >= maxTweets) {
+      truncated = true;
+      break;
+    }
+    let r: XSearchResult;
+    try {
+      r = await xSearchArchive(query, w.start, w.end, maxTweets - tweets.length);
+    } catch (e) {
+      // 前の期間で取れた分には課金されているので、捨てずに保存する
+      if (tweets.length === 0) throw e;
+      stoppedBy = e instanceof Error ? e.message : String(e);
+      break;
+    }
+    tweets.push(...r.tweets);
+    // 新しい期間で止まったら、古い期間には進まない (間が抜けた集め方にしない)
+    if (r.truncated) {
+      truncated = true;
+      break;
+    }
   }
-
-  const { tweets, truncated } = await xSearchArchive(collection.query, start, end, maxTweets);
 
   // 既存メディア（imageKey 済み）を把握して再アップロードを避ける
   const existingMedia = await withClearance(clearance, (tx) =>
@@ -424,5 +473,5 @@ export async function fetchCollection(
     });
   });
 
-  return { fetched: tweets.length, added, mediaSaved, truncated };
+  return { fetched: tweets.length, added, mediaSaved, truncated, ...(stoppedBy ? { stoppedBy } : {}) };
 }

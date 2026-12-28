@@ -176,6 +176,47 @@ describe.skipIf(!ADMIN_URL)("ミーグリ・ライブ・進捗 (ローカル DB)
     expect((await state()).set).toEqual(["p1 曲あ false false", "p1 曲い true true"]);
   });
 
+  it("ライブ: レポの条件はタグに付いていくが、人の手直しは残す。集めるのは公演の当日〜翌日だけ", async () => {
+    const { countReports, getLive, refetchReports, replaceSetlist, updateLive } = await import("@/lib/domain/lives");
+    const user = { id: "owner", clearance: "internal", role: "admin" } as never;
+    const row = () => f.db.repoCollection.findUniqueOrThrow({ where: { id: "r-tour" } });
+    await updateLive(user, "tour", { reportTags: ["冬ツアー"] });
+    expect((await row()).query).toMatch(/^#冬ツアー \(#坂井新奈 OR "坂井新奈" OR "にぃたん"/);
+    await updateLive(user, "tour", { reportTags: ["冬ツアー", "冬ツアー大阪"] });
+    expect((await row()).query).toMatch(/^\(#冬ツアー OR #冬ツアー大阪\) \(#坂井新奈/);
+
+    const byHand = "(坂井新奈 OR 新奈ちゃん) lang:ja";
+    await f.db.repoCollection.update({ where: { id: "r-tour" }, data: { query: byHand } });
+    await updateLive(user, "tour", { reportTags: ["冬ツアー"] });
+    const live = (await getLive(user, "tour"))!;
+    await replaceSetlist(user, live, { performances: [{ id: "p1", date: "2026-11-01", venue: "大阪" }, { id: "p2", date: "2026-12-05", venue: "東京" }], commonSongs: [] } as never);
+    expect(await row()).toMatchObject({ query: byHand, startDate: "2026-11-01", endDate: "2026-12-06" });
+
+    vi.stubEnv("X_BEARER_TOKEN", "test");
+    const urls: URL[] = [];
+    vi.stubGlobal("fetch", async (u: string) => {
+      urls.push(new URL(u));
+      return new Response(JSON.stringify(u.includes("/counts/") ? { meta: { total_tweet_count: 3 } } : { data: [], meta: {} }));
+    });
+    try {
+      expect(await countReports(user, live)).toEqual({ ok: true, count: 6 });
+      expect(await refetchReports(user, live, 20)).toMatchObject({ ok: true, result: { fetched: 0, truncated: false } });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+    expect(urls.map((u) => [u.pathname, u.searchParams.get("query"), u.searchParams.get("start_time"), u.searchParams.get("end_time")])).toEqual(
+      ["/2/tweets/counts/all", "/2/tweets/search/all"].flatMap((path) => [
+        [path, byHand, "2026-12-04T15:00:00Z", "2026-12-06T14:59:59Z"],
+        [path, byHand, "2026-10-31T15:00:00Z", "2026-11-02T14:59:59Z"],
+      ])
+    );
+    expect(urls[2].searchParams.get("max_results")).toBe("20");
+
+    await updateLive(user, "tour", { reportTags: ["冬ツアー"], rebuildReportQuery: true });
+    expect((await row()).query).toMatch(/^#冬ツアー \(#坂井新奈/);
+  });
+
   it("ライブ: 登録して戻すと、企画・収集・イベントの項目も消える。同じ名前は断る", async () => {
     const count = async () => [await f.db.live.count(), await f.db.dossier.count(), await f.db.repoCollection.count(), await f.db.entity.count()];
     const before = await count();

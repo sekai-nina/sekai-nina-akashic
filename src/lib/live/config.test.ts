@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { joinSongs, liveKeywords, liveReportTagGroups, splitSongs } from "./config";
+import { joinSongs, liveKeywords, splitSongs } from "./config";
 
 describe("splitSongs / joinSongs", () => {
   it("スラッシュ区切りを分割し、空と重複を落とす", () => {
@@ -47,18 +47,5 @@ describe("liveKeywords", () => {
     const kw = liveKeywords({ name: "「A」", venues: ["B"] });
     expect(kw).not.toContain("A");
     expect(kw).not.toContain("B");
-  });
-});
-
-describe("liveReportTagGroups", () => {
-  it("坂井新奈 AND 各タグ、タグ間は OR (= グループを分ける)", () => {
-    expect(liveReportTagGroups(["#MONSTER_GROOVE", "日向坂46宮城公演", " "])).toEqual([
-      { tags: ["坂井新奈", "MONSTER_GROOVE"], op: "and" },
-      { tags: ["坂井新奈", "日向坂46宮城公演"], op: "and" },
-    ]);
-  });
-
-  it("タグが無ければ坂井新奈だけ", () => {
-    expect(liveReportTagGroups([])).toEqual([{ tags: ["坂井新奈"], op: "and" }]);
   });
 });
