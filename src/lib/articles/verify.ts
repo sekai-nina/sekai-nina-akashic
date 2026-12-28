@@ -149,7 +149,7 @@ export interface ImportDirtyDecision {
  * push (`renderArticlesForPush`) が public クリアランスで読む行と同じ集合になる。
  * `places` は取り込み後の ArticlePlace のうち push が読む行 (Place が public / internal)。
  * name は聖地の正式名 (push と同じ)
- * `hiddenPlaces` / `publishablePlaceIds` は push と同じもの。限定の聖地の座標・地図のカードがファイルに残っていれば、
+ * `hiddenPlaces` / `publishedPlaces` は push と同じもの。限定の聖地・未登録の場所の座標や地図のカードがファイルに残っていれば、
  * 聖地の差分として dirty にする (本文が変わるが、取りこぼしではない)
  */
 export function dirtyAfterImport(
@@ -157,7 +157,7 @@ export function dirtyAfterImport(
   cols: Omit<ArticleColumns, "sources" | "places">,
   rows: ArticleSourceRow[],
   places: ArticlePlaceRow[],
-  redact: Pick<ArticleFrontmatterInput, "hiddenPlaces" | "publishablePlaceIds"> = {},
+  redact: Pick<ArticleFrontmatterInput, "hiddenPlaces" | "publishedPlaces"> = {},
 ): ImportDirtyDecision {
   const { markdown, blocked } = renderArticleMarkdown({ ...cols, sources: rows, places, ...redact });
   if (blocked.length) {
@@ -168,7 +168,7 @@ export function dirtyAfterImport(
   if (fileRaw !== markdown) {
     const whole = renderArticleMarkdown({ ...cols, sources: rows, places }).markdown;
     if (whole !== markdown && compareArticle(fileRaw, whole, cols.path).verdict !== "changed") {
-      return { dirty: true, verdict: "places", notes: ["サイトに出さない聖地の座標か地図のカードが残っている"] };
+      return { dirty: true, verdict: "places", notes: ["サイトに出さない場所 (限定の聖地・未登録) の座標か地図のカードが残っている"] };
     }
   }
   const { verdict, notes } = compareArticle(fileRaw, markdown, cols.path);

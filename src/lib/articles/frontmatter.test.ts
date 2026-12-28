@@ -568,15 +568,12 @@ describe("locations の聖地 (ArticlePlace) — #283", () => {
         locations: [
           { name: "公開", place_id: "pub" },
           { name: "非公開", place_id: "secret" },
-          { name: "直書き", lat: 1, lng: 2 },
+          { name: "未登録", lat: 1, lng: 2 },
         ],
       },
-      publishablePlaceIds: new Set(["pub"]),
+      publishedPlaces: [{ id: "pub", name: "公開", googleMapsUrl: null, latitude: 3, longitude: 4 }],
     });
-    expect(fm.locations).toEqual([
-      { name: "公開", place_id: "pub" },
-      { name: "直書き", lat: 1, lng: 2 },
-    ]);
+    expect(fm.locations).toEqual([{ name: "公開", place_id: "pub" }]);
   });
 
   it("extra と ArticlePlace に同じ聖地があれば 1 回だけ書く", () => {

@@ -1,7 +1,7 @@
 import { ArticleSourceStatus, ArticleType, ClearanceLevel, PlaceCertainty } from "@prisma/client";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { stripFootnoteTimes } from "./footnotes";
-import { locationMatches, redactBody, type PlaceIdentity } from "./place-redact";
+import { isShownLocation, locationMatches, redactBody, type PlaceIdentity } from "./place-redact";
 
 /**
  * 記事 Markdown の frontmatter を読み書きする。
@@ -498,12 +498,11 @@ export interface ArticleFrontmatterInput {
   /** ArticlePlace の行。絞り込み (public / internal だけ) は `buildFrontmatter` が行う */
   places?: ArticlePlaceRow[];
   /**
-   * 書き出してよい聖地の ID (Place が public / internal)。**push は必ず渡す。**
-   * `frontmatterExtra.locations` にまだ残っている `place_id` の要素 (backfill 前・backfill が
-   * 移せなかった記事・取り込み時に akashic に無かった聖地) は、ここに無ければ落とす (fail-closed)。
-   * 渡さない (往復テスト・取り込みの dirty 判定) ときは素通し
+   * 書き出してよい聖地の全部 (Place が public / internal)。**push は必ず渡す。**
+   * `frontmatterExtra.locations` に残っている要素と、本文の地図のカードは、このどれかと合うものだけを書き出す
+   * (fail-closed。聖地に登録していない候補・消された聖地は出さない)。渡さない (往復テスト) ときは素通し
    */
-  publishablePlaceIds?: ReadonlySet<string>;
+  publishedPlaces?: readonly PlaceIdentity[];
   /**
    * サイトに出さない聖地 (Place が confidential 以上)。**push は必ず渡す。** ID を持たない座標の直書きと、
    * 本文の地図のカードを、URL・名前で突き合わせて落とす (`place-redact.ts`)
@@ -632,12 +631,11 @@ export function buildFrontmatter(input: ArticleFrontmatterInput): BuiltFrontmatt
     .sort((a, b) => a.sortOrder - b.sortOrder || (a.placeId < b.placeId ? -1 : a.placeId > b.placeId ? 1 : 0))
     .map(placeLocationToYaml);
   const linkedIds = new Set(placeLocations.map((l) => l.place_id));
-  /** extra に残った `place_id` の要素。ArticlePlace と重複するもの・書き出せない聖地は落とす */
+  /** extra に残った要素。ArticlePlace と重複するもの・サイトに出さない場所 (限定・未登録) は落とす */
   const keepExtraLocation = (loc: unknown) => {
     const placeId = loc && typeof loc === "object" ? str((loc as Record<string, unknown>).place_id) : undefined;
-    if (!placeId) return !locationMatches(loc, input.hiddenPlaces ?? []) && !locationMatches(loc, input.linkedPlaces ?? []);
-    if (linkedIds.has(placeId)) return false;
-    return input.publishablePlaceIds ? input.publishablePlaceIds.has(placeId) : true;
+    if (placeId ? linkedIds.has(placeId) : locationMatches(loc, input.linkedPlaces ?? [])) return false;
+    return isShownLocation(loc, input.hiddenPlaces ?? [], input.publishedPlaces);
   };
 
   // モデル化されていないキー (featured_quotes / locations / dossier 等) を復元する。
@@ -730,7 +728,7 @@ export function renderArticleMarkdown(
   input: ArticleFrontmatterInput & { body: string; footnoteTimes?: boolean },
 ): RenderedMarkdown {
   const { frontmatter, pending, blocked } = buildFrontmatter(input);
-  const shown = redactBody(input.body, input.hiddenPlaces ?? [], input.publishablePlaceIds);
+  const shown = redactBody(input.body, input.hiddenPlaces ?? [], input.publishedPlaces);
   const body = (input.footnoteTimes ?? footnoteTimesEnabled()) ? shown : stripFootnoteTimes(shown);
   return { markdown: serializeArticle(frontmatter, body), pending, blocked };
 }

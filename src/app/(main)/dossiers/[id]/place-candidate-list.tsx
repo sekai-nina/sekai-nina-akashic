@@ -259,6 +259,7 @@ export function PlaceCandidateList({
                         </p>
                       )
                     )}
+                    {!c.placeId && <p className="text-[11px] text-amber-800">聖地に登録するまで、サイトには出ません</p>}
                     {c.address && <p className="text-[11px] text-slate-500 truncate">{c.address}</p>}
                     {c.note && <p className="text-[11px] text-slate-600 mt-1">{c.note}</p>}
                     {!hidden && <CandidateCertainty dossierId={dossierId} candidate={c} editable={editable} />}

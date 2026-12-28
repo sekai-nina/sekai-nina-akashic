@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma, withClearance, type TransactionClient } from "@/lib/db";
 import { isPublishablePlace } from "@/lib/articles/frontmatter";
-import { mentionsPlace, redactMarkdown, type PlaceIdentity } from "@/lib/articles/place-redact";
+import { placeTraces, redactMarkdown, type PlaceIdentity } from "@/lib/articles/place-redact";
 import { buildCommitMessage } from "@/lib/articles/push";
 import { gitBlobSha } from "@/lib/github/blob";
 import { GithubApiError, commitFiles, getBlobText, isGithubConfigured } from "@/lib/github/client";
@@ -24,9 +24,16 @@ import { logAudit } from "./audit";
  */
 export type TakedownResult =
   /** 載っていそうな記事が無い・公開リポジトリのファイルにもう無い */
-  | { state: "clean"; mentions: string[] }
-  | { state: "removed"; articles: string[]; mentions: string[]; commitUrl: string }
+  | ({ state: "clean" } & Traces)
+  | ({ state: "removed"; articles: string[]; commitUrl: string } & Traces)
   | { state: "failed"; message: string };
+
+/** 記事の文章に残っているもの (記事の題名)。`locates` = どこにあるか分かるもの (URL・住所・座標) / `mentions` = 名前だけ */
+interface Traces {
+  mentions: string[];
+  /** 前の監査ログには無い */
+  locates?: string[];
+}
 
 const SUBJECT = "地図の情報を更新";
 /** 読んでから書くまでに別の push が入ったとき、読み直す回数 */
@@ -34,7 +41,7 @@ const ATTEMPTS = 3;
 
 /** この聖地が載っていそうな記事 (広めに拾い、実際にあるかはファイルで見る) */
 export function articlesCarrying(p: PlaceIdentity): Prisma.ArticleWhereInput {
-  const inline = [{ place_id: p.id }, { name: p.name }, ...(p.googleMapsUrl ? [{ google_maps_url: p.googleMapsUrl }] : [])];
+  const inline = [{ place_id: p.id }, { name: p.name }, { lat: p.latitude, lng: p.longitude }, ...(p.googleMapsUrl ? [{ google_maps_url: p.googleMapsUrl }] : [])];
   const texts = [p.id, p.name, p.name.replace(/"/g, "'"), ...(p.googleMapsUrl ? [p.googleMapsUrl] : [])];
   return {
     OR: [
@@ -61,7 +68,7 @@ export async function planTakedown(place: PlaceIdentity, articleIds: string[]) {
     present.map(async (a) => {
       const before = await getBlobText(a.treeSha);
       const content = redactMarkdown(before, place);
-      return { ...a, content, changed: content !== before, mentions: mentionsPlace(content, place) };
+      return { ...a, content, changed: content !== before, traces: placeTraces(content, place) };
     }),
   );
   return { head, files };
@@ -75,7 +82,7 @@ export async function takeDownPlace(place: PlaceIdentity, options: { articleIds?
     const ids = options.articleIds ?? (await withClearance("restricted", (tx) => findCarryingArticleIds(tx, place)));
     // 一度も公開リポジトリに載っていない記事だけなら、GitHub を見に行かない
     const pushed = ids.length ? await prisma.article.count({ where: { id: { in: ids }, githubSha: { not: null } } }) : 0;
-    if (pushed === 0) return { state: "clean", mentions: [] };
+    if (pushed === 0) return { state: "clean", mentions: [], locates: [] };
     tried = true;
     result = await run(place, ids);
   } catch (e) {
@@ -95,7 +102,8 @@ async function run(place: PlaceIdentity, ids: string[]): Promise<TakedownResult>
   for (let attempt = 1; ; attempt++) {
     const { head, files } = await planTakedown(place, ids);
     const changed = files.filter((f) => f.changed);
-    const mentions = files.filter((f) => f.mentions).map((f) => f.title || f.path);
+    const titles = (kind: "name" | "where") => files.filter((f) => f.traces === kind).map((f) => f.title || f.path);
+    const traces = { mentions: titles("name"), locates: titles("where") };
     let commitUrl = "";
     if (changed.length) {
       try {
@@ -108,7 +116,7 @@ async function run(place: PlaceIdentity, ids: string[]): Promise<TakedownResult>
     }
     // GitHub からはもう消えている。DB の印だけ合わせられなくても、消せなかったことにはしない
     await settle(files).catch((e: unknown) => console.error("[place-takedown] push の印を合わせられませんでした:", e));
-    return changed.length ? { state: "removed", articles: changed.map((f) => f.title || f.path), mentions, commitUrl } : { state: "clean", mentions };
+    return changed.length ? { state: "removed", articles: changed.map((f) => f.title || f.path), ...traces, commitUrl } : { state: "clean", ...traces };
   }
 }
 

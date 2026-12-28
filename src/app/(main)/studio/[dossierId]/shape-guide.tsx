@@ -190,6 +190,7 @@ function PlacePlan({
             <p className="min-w-0 flex-1 basis-40 break-words py-1.5">
               <span className="font-semibold text-slate-600">{p.name}</span>
               <span className={cn("block", (p.where === "none" || p.where === "map") && "text-amber-800")}>{whereText(p, empty)}</span>
+              {!facts.places[i].placeId && <span className="block text-amber-800">聖地に登録するまで、サイトには出ません</span>}
             </p>
             {onSkip && (p.where === "chapter" || p.where === "end" || p.where === "own" || p.where === "skip") && (
               <button

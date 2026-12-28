@@ -75,8 +75,8 @@ import { hasChanged } from "@/lib/articles/changes";
 import { demotableSources, reconcileSources } from "@/lib/articles/reconcile";
 import { articlesDirFromArgs, compareCheckoutWithRemote, listArticleFiles } from "@/lib/articles/files";
 import { dirtyAfterImport } from "@/lib/articles/verify";
-import { redactBody } from "@/lib/articles/place-redact";
-import { toPlaceIdentity } from "@/lib/domain/articles";
+import { keepUnshownLocations, redactBody } from "@/lib/articles/place-redact";
+import { PLACE_IDENTITY_SELECT, toPlaceIdentity } from "@/lib/domain/articles";
 import { gitBlobSha } from "@/lib/github/blob";
 import {
   addCandidate,
@@ -220,7 +220,7 @@ async function main() {
   const placeIndex = new Map(
     (
       await prisma.place.findMany({
-        select: { id: true, classification: true, googleMapsUrl: true, latitude: true, longitude: true, entity: { select: { canonicalName: true } } },
+        select: { ...PLACE_IDENTITY_SELECT, classification: true },
       })
     ).map((pl) => [pl.id, pl]),
   );
@@ -247,7 +247,7 @@ async function main() {
   // push が落とす聖地 (座標の直書き・地図のカード)。push と同じものを渡す
   const redact = {
     hiddenPlaces: [...placeIndex.values()].filter((pl) => !isPublishablePlace(pl)).map(toPlaceIdentity),
-    publishablePlaceIds: new Set([...placeIndex.values()].filter(isPublishablePlace).map((pl) => pl.id)),
+    publishedPlaces: [...placeIndex.values()].filter(isPublishablePlace).map(toPlaceIdentity),
   };
   /** 取り込み後の ArticlePlace。name は聖地の正式名 (push が書く名前) */
   const placeRowsOf = (file: ParsedFile): ArticlePlaceRow[] =>
@@ -338,11 +338,13 @@ async function main() {
     },
   });
   const existingByShortId = new Map(existing.map((a) => [a.shortId, a]));
-  // 限定の聖地のカードは DB の本文にだけあり、ファイルには無いのが正しい。違いがそれだけなら DB の本文を残す
-  // (ファイルで上書きすると、公開に戻したときにカードが出なくなる)
+  // サイトに出さない場所 (限定の聖地・未登録の候補) のカードと座標は DB にだけあり、ファイルには無いのが正しい。
+  // 違いがそれだけなら DB のものを残す (ファイルで上書きすると、公開・登録したときに出なくなる)
   for (const p of parsed) {
-    const body = existingByShortId.get(p.shortId)?.body;
-    if (body !== undefined && body !== p.body && redactBody(body, redact.hiddenPlaces, redact.publishablePlaceIds) === p.body) p.body = body;
+    const row = existingByShortId.get(p.shortId);
+    if (!row) continue;
+    if (row.body !== p.body && redactBody(row.body, redact.hiddenPlaces, redact.publishedPlaces) === p.body) p.body = row.body;
+    p.frontmatterExtra = keepUnshownLocations(row.frontmatterExtra, p.frontmatterExtra, redact.hiddenPlaces, redact.publishedPlaces) ?? p.frontmatterExtra;
   }
   /** 記事出典 (#320) の参照先を引くため。同じ取り込みで新しく作る記事は次の取り込みで埋まる */
   const articleIdByShortId = new Map(existing.map((a) => [a.shortId, a.id]));

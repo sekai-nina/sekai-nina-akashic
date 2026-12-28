@@ -719,7 +719,7 @@ API キーからは **引き上げしかできない。** `PATCH /assets/:id` / 
 
 渡したフィールドだけ更新する。`kind` / `area` は `null` で未設定に戻せる（`area` は空文字も未設定扱い）。`classification` は引き上げのみ（前述）。
 
-`classification` に `confidential` 以上を渡すと、公開リポジトリの記事からもその聖地（`locations` と本文の地図のカード）をその場で取り除く。応答の `takedown` が結果で、`{state: "removed", articles, mentions, commitUrl}` / `{state: "clean", mentions}`（載っていなかった）/ `{state: "failed", message}`（聖地の変更は保存済み。同じ値で PATCH し直すとやり直す）。`mentions` は、文章に名前か URL が残っている記事の題名。`classification` を渡さない・公開範囲のままなら `null`。
+`classification` に `confidential` 以上を渡すと、公開リポジトリの記事からもその聖地（`locations` と本文の地図のカード）をその場で取り除く。応答の `takedown` が結果で、`{state: "removed", articles, mentions, locates, commitUrl}` / `{state: "clean", mentions, locates}`（載っていなかった）/ `{state: "failed", message}`（聖地の変更は保存済み。同じ値で PATCH し直すとやり直す）。`locates` は、文章にどこにあるか分かるもの（地図の URL・住所・座標）が残っている記事の題名、`mentions` は名前だけが出てくる記事の題名。`classification` を渡さない・公開範囲のままなら `null`。
 
 ### DELETE /places/:id
 

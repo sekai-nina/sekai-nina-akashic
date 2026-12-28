@@ -5,7 +5,7 @@ import { isPublishablePlace } from "@/lib/articles/frontmatter";
 import { normalizeText } from "@/lib/utils";
 import { withAssetCount } from "@/lib/cache";
 import type { AreaHint } from "@/lib/places/area-hints";
-import { dropExtraLocation, redactBody, syncCards, type PlaceIdentity } from "@/lib/articles/place-redact";
+import { dropExtraLocation, hasInlineLocation, redactBody, syncCards, type PlaceIdentity } from "@/lib/articles/place-redact";
 import { logAudit } from "./audit";
 import { countAssetsByEntityType, countEntityAssets } from "./entities";
 import { articlesCarrying, findCarryingArticleIds, takeDownPlace, type TakedownResult } from "./place-takedown";
@@ -49,6 +49,21 @@ export function normalizeArea(area: string | null | undefined): string | null | 
  */
 export async function markArticlesForPlace(tx: Prisma.TransactionClient, placeId: string) {
   await tx.article.updateMany({ where: articlesOfPlace(placeId), data: { dirty: true, editedAt: new Date() } });
+  await markWrittenArticles(tx, placeId);
+}
+
+/**
+ * 聖地とつながっていなくても、同じ場所が直書き・本文のカードで入っている記事を push 待ちにする
+ * (公開の聖地に登録すると出るようになり、限定にすると出なくなる)。記事の中身は変えていないので、開いている編集画面を
+ * 「ほかで変わった」にしないよう `updatedAt` は動かさない
+ */
+async function markWrittenArticles(tx: Prisma.TransactionClient, placeId: string) {
+  const row = await tx.place.findUnique({ where: { id: placeId }, include: { entity: true } });
+  if (!row) return;
+  const place = identityOf(row);
+  const articles = await tx.article.findMany({ where: { AND: [articlesCarrying(place), { dirty: false }] }, select: { id: true, body: true, frontmatterExtra: true } });
+  const ids = articles.filter((a) => hasInlineLocation(a.frontmatterExtra, place) || redactBody(a.body, [place]) !== a.body).map((a) => a.id);
+  if (ids.length) await tx.$executeRaw`UPDATE "Article" SET dirty = true, "editedAt" = now() WHERE id IN (${Prisma.join(ids)})`;
 }
 
 /** 聖地が載っている記事 */
@@ -117,7 +132,7 @@ export async function insertPlace(tx: Prisma.TransactionClient, data: CreatePlac
     },
   });
 
-  return tx.place.create({
+  const place = await tx.place.create({
     data: {
       entityId: entity.id,
       latitude: data.latitude,
@@ -130,6 +145,9 @@ export async function insertPlace(tx: Prisma.TransactionClient, data: CreatePlac
     },
     include: { entity: true },
   });
+  // 候補のまま記事に入っていた場所は、登録すると次の push で出る
+  if (isPublishablePlace(place)) await markWrittenArticles(tx, place.id);
+  return place;
 }
 
 export async function createPlace(data: CreatePlaceData, clearance: string) {

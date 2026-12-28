@@ -79,6 +79,15 @@ describe.skipIf(!ADMIN_URL)("限定にした聖地をサイトから取り除く
   const file = async () => repo.files.get((await article()).path)!;
   const push = () => articles.pushDirtyArticles();
 
+  /** 候補の座標とカードが、直す前の書き出しで公開リポジトリに出てしまっている状態を作る */
+  async function leak() {
+    const a = await article();
+    const { renderArticleMarkdown } = await import("@/lib/articles/frontmatter");
+    const text = renderArticleMarkdown({ ...a, sources: (await db.articleSource.findMany({ where: { articleId: a.id } })) }).markdown;
+    repo.files.set(a.path, text);
+    await db.article.update({ where: { id: a.id }, data: { githubSha: gitBlobSha(text), dirty: false, editedAt: null } });
+  }
+
   /** 企画の候補のまま (聖地にする前に) 記事を作って公開する */
   async function publishFromCandidate(body = "二人で出かけた。\n\n## 夕食\n\n- 食べた") {
     const target = { kind: "dossier" as const, dossier: (await load.getDossierForArticle(OWNER, "d1"))! };
@@ -86,7 +95,10 @@ describe.skipIf(!ADMIN_URL)("限定にした聖地をサイトから取り除く
     expect(r).toMatchObject({ ok: true });
     await db.article.updateMany({ data: { draft: false, needsReview: false, articleUpdatedAt: new Date("2026-08-02") } });
     await push();
-    expect(await file()).toMatch(LEAK);
+    // 今の書き出しでは、登録するまで座標もカードも出ない
+    expect(await file()).not.toMatch(/35\.1234|139\.7654|cardlink|google_maps_url/);
+    await leak();
+    expect(await file()).toMatch(/cid=111/);
     repo.messages = [];
   }
 
@@ -177,9 +189,42 @@ describe.skipIf(!ADMIN_URL)("限定にした聖地をサイトから取り除く
   it("文章に書いた店名は変えずに、残っている記事を知らせる", async () => {
     await publishFromCandidate(`二人で出かけた。\n\n## 夕食\n\n- ${SHOP}で食べた`);
     const r = await dossiers.promotePlaceCandidate(OWNER, "c1", "confidential");
-    expect(r.takedown).toMatchObject({ state: "removed", mentions: ["架空のおでかけ"] });
+    expect(r.takedown).toMatchObject({ state: "removed", mentions: ["架空のおでかけ"], locates: [] });
     expect(await file()).toContain(`- ${SHOP}で食べた`);
     expect(await file()).not.toMatch(/cid=111|35\.1234|cardlink/);
+  });
+
+  it("文章に住所や地図の URL が残るときは、名前だけのときと分けて知らせる", async () => {
+    await publishFromCandidate(`二人で出かけた。\n\n## 夕食\n\n- [地図](https://maps.google.com/?cid=111)の店で食べた`);
+    const r = await dossiers.promotePlaceCandidate(OWNER, "c1", "confidential");
+    expect(r.takedown).toMatchObject({ mentions: [], locates: ["架空のおでかけ"] });
+  });
+
+  it("候補を公開の聖地に登録すると push 待ちになり、次の push で座標とカードが出る", async () => {
+    await publishFromCandidate();
+    await db.article.updateMany({ data: { dirty: true } });
+    await push();
+    expect(await file()).not.toMatch(LEAK);
+    const { placeId } = await dossiers.promotePlaceCandidate(OWNER, "c1", "internal");
+    expect(await article()).toMatchObject({ dirty: true });
+    await push();
+    expect(await file()).toContain(`place_id: ${placeId}`);
+    expect(await file()).toMatch(/```cardlink\n[^`]*cid=111/);
+  });
+
+  it("企画とつながない登録でも、同じ場所を直書きした記事だけが push 待ちになる。開いている編集画面は止めない", async () => {
+    await publishFromCandidate();
+    await push();
+    await db.article.updateMany({ data: { dirty: false, editedAt: null } });
+    await db.article.create({ data: { shortId: "zzzzzzz", path: "event/よその記事.md", title: "よその記事", body: `${SHOP}の名前だけ` } });
+    const before = await db.article.findFirstOrThrow({ where: { title: "架空のおでかけ" } });
+    await places.createPlace({ canonicalName: SHOP, latitude: 35.1234567, longitude: 139.7654321, googleMapsUrl: URL_, classification: "internal" }, "restricted");
+    const after = await db.article.findUniqueOrThrow({ where: { id: before.id } });
+    expect(after.dirty).toBe(true);
+    expect(after.updatedAt).toEqual(before.updatedAt);
+    expect(await db.article.findFirstOrThrow({ where: { title: "よその記事" } })).toMatchObject({ dirty: false });
+    await push();
+    expect(repo.files.get(before.path)).toMatch(/google_maps_url: https:\/\/maps\.google\.com\/\?cid=111/);
   });
 
   it("聖地を消しても、直書き・カードともサイトに残らない", async () => {

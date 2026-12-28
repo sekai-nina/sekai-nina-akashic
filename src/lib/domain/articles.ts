@@ -1790,11 +1790,12 @@ export const PLACE_IDENTITY_SELECT = {
   googleMapsUrl: true,
   latitude: true,
   longitude: true,
+  address: true,
   entity: { select: { canonicalName: true } },
 } satisfies Prisma.PlaceSelect;
 
 export function toPlaceIdentity(p: Prisma.PlaceGetPayload<{ select: typeof PLACE_IDENTITY_SELECT }>): PlaceIdentity {
-  return { id: p.id, name: p.entity.canonicalName, googleMapsUrl: p.googleMapsUrl, latitude: p.latitude, longitude: p.longitude };
+  return { id: p.id, name: p.entity.canonicalName, googleMapsUrl: p.googleMapsUrl, latitude: p.latitude, longitude: p.longitude, address: p.address };
 }
 
 export type { RenderedArticle } from "@/lib/articles/push";
@@ -1871,14 +1872,14 @@ export async function renderArticlesForPush(
           place: { select: { ...PLACE_IDENTITY_SELECT, classification: true } },
         },
       }),
-      // frontmatterExtra.locations に残った place_id を書き出してよいか (allowlist = fail-closed)
+      // 記事に直書きされた場所・本文のカードを書き出してよいか (allowlist = fail-closed。未登録の候補は出さない)
       tx.place.findMany({
         where: { classification: { in: [...PUBLISHABLE_PLACE_CLEARANCES] } },
-        select: { id: true },
+        select: PLACE_IDENTITY_SELECT,
       }),
     ]),
   );
-  const publishablePlaceIds = new Set(publishablePlaces.map((p) => p.id));
+  const publishedPlaces = publishablePlaces.map(toPlaceIdentity);
   const placesByArticle = new Map<string, ArticlePlaceRow[]>();
   const linkedByArticle = new Map<string, PlaceIdentity[]>();
   for (const row of placeRows) {
@@ -1956,7 +1957,7 @@ export async function renderArticlesForPush(
       ...article,
       draft,
       places: placesByArticle.get(article.id) ?? [],
-      publishablePlaceIds,
+      publishedPlaces,
       hiddenPlaces,
       linkedPlaces: linkedByArticle.get(article.id) ?? [],
     });

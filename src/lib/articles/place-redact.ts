@@ -1,15 +1,16 @@
 import { isMap, isSeq, parseDocument } from "yaml";
 
 /**
- * 公開サイトに出さない聖地を、書き出す記事から除く (純粋関数)。
+ * 公開サイトに出さない場所を、書き出す記事から除く (純粋関数)。**出すのは、登録済みで公開の聖地だけ。**
  *
  * 聖地の情報が記事に載る形は 3 つある。
  * 1. frontmatter の `locations` の `place_id` つきの要素 (正は ArticlePlace。`buildFrontmatter` が公開範囲で絞る)
  * 2. `locations` の座標の直書き。**企画の候補が聖地になる前に記事を作ると、この形で入る。** 聖地の ID を持たない
  * 3. 本文の Google マップのカード (```cardlink)。ID を持つものと持たないものがある
  *
- * 2 と 3 は公開範囲を持たないので、聖地と URL・名前・座標で突き合わせて除く。
- * 地の文に書いた店名には触らない (`mentionsPlace` で知らせるだけ)
+ * 2 と 3 は公開範囲を持たないので、聖地と URL・名前・座標で突き合わせる。限定の聖地と、まだ聖地に登録していない
+ * 候補を除く (`isShownPlace`)。DB の記事は変えないので、あとで公開の聖地に登録すれば次の push で出る。
+ * 地の文には触らない (`placeTraces` で知らせるだけ)
  */
 
 /** 聖地を突き合わせるための値 */
@@ -19,6 +20,7 @@ export interface PlaceIdentity {
   googleMapsUrl: string | null;
   latitude: number;
   longitude: number;
+  address?: string | null;
 }
 
 /** 記事に書かれた場所 (直書きの要素・カード) */
@@ -61,17 +63,55 @@ function isSamePlace(w: WrittenPlace, p: PlaceIdentity): boolean {
 const num = (v: unknown) => (typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : undefined);
 const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
 
+function locationOf(loc: unknown): WrittenPlace | null {
+  if (!loc || typeof loc !== "object") return null;
+  const o = loc as Record<string, unknown>;
+  return { placeId: text(o.place_id), name: text(o.name), url: text(o.google_maps_url), lat: num(o.lat), lng: num(o.lng) };
+}
+
 /** `locations` の要素が、渡した聖地のどれかか */
 export function locationMatches(loc: unknown, places: readonly PlaceIdentity[]): boolean {
-  if (!loc || typeof loc !== "object" || places.length === 0) return false;
-  const o = loc as Record<string, unknown>;
-  const w = { placeId: text(o.place_id), name: text(o.name), url: text(o.google_maps_url), lat: num(o.lat), lng: num(o.lng) };
-  return places.some((p) => isSamePlace(w, p));
+  const w = locationOf(loc);
+  return !!w && places.some((p) => isSamePlace(w, p));
+}
+
+/**
+ * サイトに出してよい場所か。限定の聖地 (`hidden`) は出さない。`published` (登録済みで公開の聖地の全部) を渡すと、
+ * そのどれとも合わない場所 = 未登録の候補・消された聖地も出さない
+ */
+function isShownPlace(w: WrittenPlace, hidden: readonly PlaceIdentity[], published?: readonly PlaceIdentity[]): boolean {
+  if (hidden.some((p) => isSamePlace(w, p))) return false;
+  return !published || published.some((p) => isSamePlace(w, p));
+}
+
+/**
+ * `locations` の要素を書き出してよいか。名前も ID も無い要素 (ひな形の空の行など) はサイトが読み飛ばすので、
+ * 限定の聖地と合うときだけ落とす
+ */
+export function isShownLocation(loc: unknown, hidden: readonly PlaceIdentity[], published?: readonly PlaceIdentity[]): boolean {
+  const w = locationOf(loc);
+  return !w || isShownPlace(w, hidden, w.name || w.placeId ? published : undefined);
 }
 
 /** `frontmatterExtra` の `locations` に、この聖地が ID なしの直書きで残っているか */
 export function hasInlineLocation(extra: unknown, place: PlaceIdentity): boolean {
   return extraLocations(extra).some((l) => !text((l as Record<string, unknown> | null)?.place_id) && locationMatches(l, [place]));
+}
+
+/**
+ * ファイルの `locations` に無いのが、サイトに出さない場所 (`isShownLocation`) だけなら、DB の `locations` を残した
+ * `frontmatterExtra` を返す (取り込みでファイルに合わせて消すと、あとで登録しても出なくなる)。ほかの違いがあれば null
+ */
+export function keepUnshownLocations(
+  db: unknown,
+  file: Record<string, unknown>,
+  hidden: readonly PlaceIdentity[],
+  published: readonly PlaceIdentity[],
+): Record<string, unknown> | null {
+  const all = extraLocations(db);
+  const shown = all.filter((l) => isShownLocation(l, hidden, published));
+  const key = (list: unknown[]) => JSON.stringify(list.map((l) => (l && typeof l === "object" ? Object.entries(l).sort(([a], [b]) => (a < b ? -1 : 1)) : l)));
+  return shown.length < all.length && key(shown) === key(extraLocations(file)) ? { ...file, locations: all } : null;
 }
 
 /** `frontmatterExtra` から、この聖地の要素を除く。無ければ null */
@@ -111,13 +151,10 @@ function dropCards(body: string, drop: (w: WrittenPlace) => boolean): string {
   return dropped ? out.replace(/(^|\n)## 場所[ \t]*(?:\n+(?=## )|\s*$(?![\s\S]))/g, "$1") : body;
 }
 
-/**
- * 本文から、サイトに出さない聖地のカードを除く。
- * `publishableIds` を渡すと、そこに無い `place_id` のカードも除く (消された聖地。分からないものは出さない)
- */
-export function redactBody(body: string, hidden: readonly PlaceIdentity[], publishableIds?: ReadonlySet<string>): string {
+/** 本文から、サイトに出さない場所のカードを除く。`published` を渡すと、登録済みで公開の聖地のカードだけが残る */
+export function redactBody(body: string, hidden: readonly PlaceIdentity[], published?: readonly PlaceIdentity[]): string {
   if (!body.includes("```cardlink")) return body;
-  return dropCards(body, (w) => (!!w.placeId && !!publishableIds && !publishableIds.has(w.placeId)) || hidden.some((p) => isSamePlace(w, p)));
+  return dropCards(body, (w) => !isShownPlace(w, hidden, published));
 }
 
 const FILE = /^(---\r?\n)([\s\S]*?)(\r?\n---[ \t]*(?:\r?\n|$)\s*)([\s\S]*)$/;
@@ -144,11 +181,30 @@ function redactYaml(yaml: string, place: PlaceIdentity): string {
   return doc.toString({ lineWidth: 0 }).trimEnd();
 }
 
-/** 除いたあとの記事に、聖地の正式名か URL がまだ書いてあるか (地の文・題名・脚注。人が直す) */
-export function mentionsPlace(markdown: string, place: PlaceIdentity): boolean {
+/** 住所の比べ方。「見本台1丁目7−1」も「見本台1-7-1」も同じにする */
+const addressText = (s: string) =>
+  s.normalize("NFKC").replace(/\s+/g, "").replace(/[‐-―−ー](?=\d)/g, "-").replace(/(\d)(?:丁目|番地?の?|号)(?=\d)/g, "$1-");
+
+/** 住所のうち、町名と番地。都道府県・市区町村は書かれないことがあるので外す。番地の無い住所は使わない */
+function addressKey(address: string | null | undefined): string | null {
+  const m = addressText(address ?? "").match(/([^\d,、〒-]{2,}?)(\d+(?:-\d+)+)/);
+  return m ? `${m[1].replace(/^.*[都道府県市区町村郡](?=.{2})/, "")}${m[2]}` : null;
+}
+
+/**
+ * 除いたあとの記事に、聖地のことがまだ書いてあるか (地の文・題名・脚注。人が直す)。
+ * `where` = どこにあるか分かるもの (地図の URL・住所・座標) がある / `name` = 正式名だけ (場所を隠す目的なら問題ない)
+ */
+export function placeTraces(markdown: string, place: PlaceIdentity): "where" | "name" | null {
   const url = urlKey(place.googleMapsUrl);
   const cid = url?.startsWith("cid:") ? url.slice(4) : null;
-  return nameKey(markdown).includes(nameKey(place.name)) || (!!url && markdown.includes(cid ?? url));
+  const address = addressKey(place.address);
+  // 座標は小数 4 桁 (約 10 m) まで見る。埋め込みの地図の URL にも入る
+  const near = (n: number) => markdown.includes(String(Math.trunc(n * 1e4) / 1e4));
+  if ((!!url && markdown.includes(cid ?? url)) || (!!address && addressText(markdown).includes(address)) || (near(place.latitude) && near(place.longitude))) {
+    return "where";
+  }
+  return nameKey(markdown).includes(nameKey(place.name)) ? "name" : null;
 }
 
 /**

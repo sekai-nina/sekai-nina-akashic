@@ -1028,6 +1028,8 @@ export async function promotePlaceCandidate(
       data: { placeId: created.id },
     });
     linked = await linkPlaceToDossierArticles(tx, candidate.dossierId, created.id);
+    // この企画の記事のほかにも、同じ場所を候補のまま書いた記事があれば、次の push で出す
+    if (isPublishablePlace(created)) await markArticlesForPlace(tx, created.id);
     return created;
   });
 

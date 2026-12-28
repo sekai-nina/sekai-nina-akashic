@@ -363,7 +363,9 @@ export default async function PlaceDetailPage({
 /** 限定の聖地を、最後にサイトから取り除いた結果 */
 function TakedownNotice({ at, result }: NonNullable<Awaited<ReturnType<typeof lastTakedown>>>) {
   const failed = result.state === "failed";
-  const mentions = failed ? [] : result.mentions;
+  const titles = (list: string[] | undefined) => (list ?? []).map((t) => `「${t}」`).join("");
+  const locates = failed ? "" : titles(result.locates);
+  const mentions = failed ? "" : titles(result.mentions);
   return (
     <div className={`mb-6 rounded-lg border p-4 text-sm ${failed ? "border-red-200 bg-red-50 text-red-800" : "border-slate-200 bg-white text-slate-700"}`}>
       {result.state === "failed" && (
@@ -382,11 +384,12 @@ function TakedownNotice({ at, result }: NonNullable<Awaited<ReturnType<typeof la
         </p>
       )}
       {result.state === "clean" && <p>サイトの地図とカードには載っていません（{formatDate(at)} に確認）。</p>}
-      {mentions.length > 0 && (
-        <p className="mt-2 text-amber-700">
-          記事の文章に、この場所の名前か URL が残っています。消すときは記事を直してください: {mentions.map((t) => `「${t}」`).join("")}
+      {locates && (
+        <p className="mt-2 font-semibold text-red-700">
+          どこにあるか分かるもの（地図の URL・住所・座標）が、記事の文章に残っています。記事を直してください: {locates}
         </p>
       )}
+      {mentions && <p className="mt-2 text-xs text-slate-500">名前だけが文章に出てくる記事: {mentions}</p>}
     </div>
   );
 }

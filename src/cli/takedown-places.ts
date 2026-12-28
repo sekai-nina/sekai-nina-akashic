@@ -50,7 +50,7 @@ async function main() {
     if (changed.length) left++;
     console.log(`${changed.length ? "✗ 残っている" : "○ 無い"}  ${p.name} (${p.id})`);
     for (const f of changed) console.log(`    取り除く: ${f.path}`);
-    for (const f of files.filter((x) => x.mentions)) console.log(`    文章に名前か URL がある (触らない): ${f.path}`);
+    for (const f of files) if (f.traces) console.log(`    文章に${f.traces === "where" ? "地図の URL・住所・座標のどれか" : "名前だけ"}がある (触らない): ${f.path}`);
   }
   if (!APPLY) console.log(`\n限定の聖地 ${places.length} 件のうち、公開リポジトリに残っているもの ${left} 件 (下見。何も書いていません)`);
 }
