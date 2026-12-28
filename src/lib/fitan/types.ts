@@ -164,6 +164,6 @@ export type StreamEvent =
 /** 上限などで始められなかったとき (HTTP 4xx の JSON) */
 export interface StartError {
   error: string;
-  code: "busy" | "crowded" | "budget" | "budget_write" | "off" | "input" | "forbidden";
+  code: "busy" | "crowded" | "budget" | "budget_write" | "off" | "input" | "forbidden" | "failed";
   budget?: BudgetView;
 }

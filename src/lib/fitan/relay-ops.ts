@@ -5,8 +5,8 @@ import type { Op } from "@/lib/ops/define";
  * Discord から使える操作 (docs/discord-fitan-design.md の 10)。
  *
  * **読む操作と、すぐ戻せる操作は自動で渡す。** ペーンに操作を足せば、Discord でもそのまま使える。
- * 渡さないものだけを `HELD` に書く。確認カードの操作 (公開・push・削除・機密・お金がかかるもの) は、
- * 種類で落ちるので書かなくてよい。すぐ戻せる操作でも、公開サイトに出ているものを変えるとき・見られる人を
+ * 渡さないものだけを `HELD` に書く。確認カードの操作は種類で落ちるので書かなくてよい。そのうち公開と削除だけは、
+ * `DECIDES` に書いたものを、別の入口・別の鍵 (remote.ts) で受ける。すぐ戻せる操作でも、公開サイトに出ているものを変えるとき・見られる人を
  * 広げるとき (`CardDraft.exposes`) は、その場で画面へ案内する (tools.ts)。
  */
 export const HELD: Readonly<Record<string, string>> = {
@@ -17,6 +17,30 @@ export const HELD: Readonly<Record<string, string>> = {
 };
 
 export const isRelayOp = (op: Pick<Op, "name" | "risk">) => (op.risk === "read" || op.risk === "undoable") && !(op.name in HELD);
+
+/** Discord で、中身を見て 2 回押すもの */
+export type DecideKind = "publish" | "delete";
+/**
+ * 公開・削除のうち、Discord で受けるもの (docs/discord-fitan-design.md の 6)。**ここに書いたものだけ。**
+ * 機密・見られる人・告知・お金がかかるもの・下書きの確定などは受けない。実行できるのは remote.ts だけで、中継のボタン (relay-press.ts) は断る
+ */
+export const DECIDES: Readonly<Record<string, DecideKind>> = {
+  "article.push": "publish",
+  "article.hide": "publish",
+  "anniversary.delete": "delete",
+  "announcement.delete": "delete",
+  "asset.delete": "delete",
+  "clip.delete": "delete",
+  "dictionary.delete": "delete",
+  "dossier.delete": "delete",
+  "event.delete": "delete",
+  "place.delete": "delete",
+  "repo.delete": "delete",
+};
+/** いま受けられる種類 (鍵の持ち主か・止めていないか・6 桁を登録したか) */
+export type Decides = Readonly<Record<DecideKind, boolean>>;
+export const NO_DECIDES: Decides = { publish: false, delete: false };
+export const canRelay = (op: Pick<Op, "name" | "risk">, decides: Decides) => isRelayOp(op) || (op.name in DECIDES && decides[DECIDES[op.name]]);
 
 /** 本文を書く頼み。操作ではないが、画面へ案内することがある */
 export const WRITE_BODY = "article.write";

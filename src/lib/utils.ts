@@ -804,3 +804,11 @@ export const COVERAGE_LABELS = {
   date: "収集済みの日付（JST）", dateHelp: "その日までの分を取り込めた日付を入力してください。空にすると未確認に戻ります。公開サイトに出ます。",
   save: "保存", saving: "保存中…", close: "閉じる", failed: "保存に失敗しました。時間をおいて再度お試しください。",
 } as const;
+
+/** Discord から押した公開・削除の結果 (`FitanPress.outcome`) */
+export const FITAN_PRESS_OUTCOME_LABELS: Record<string, string> = {
+  done: "済み",
+  stale: "実行していない",
+  error: "失敗",
+  running: "実行中か、途中で止まった",
+};

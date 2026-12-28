@@ -21,6 +21,7 @@ import { SCENE_WORKER_PERMISSION } from "@/lib/video-scenes/policy";
 import { auditName, logPermissionChange } from "@/lib/domain/permission-audit";
 import { CAPTION_WORKER_PERMISSION } from "@/lib/domain/video-captions";
 import { RELAY_PERMISSION } from "@/lib/fitan/relay-rules";
+import { PUBLISH_PERMISSION } from "@/lib/fitan/remote-rules";
 
 const prisma = new PrismaClient();
 
@@ -31,8 +32,10 @@ const prisma = new PrismaClient();
  * `face_worker` は /api/v1/faces だけを通す (顔認識の推論ワーカー。#384)
  * `caption_worker` は /api/v1/captions/youtube だけを通す (sakura の YouTube 字幕ワーカー)
  * `fitan_relay` は /api/v1/fitan だけを通す (Discord のふぃたんの中継。動くのは鍵の持ち主ではなく、発言した管理者として)
+ * `fitan_publish` は /api/v1/fitan/decide だけを通す (Discord からの公開・削除)。**押せるのは鍵の持ち主本人だけ**なので、
+ *   押す人 (admin) に、この権限だけの鍵を発行する
  */
-const KNOWN_PERMISSIONS = ["read", "write", WORKER_PERMISSION, ARTICLE_PUSH_PERMISSION, CLIP_PERMISSION, FACE_WORKER_PERMISSION, SCENE_WORKER_PERMISSION, CAPTION_WORKER_PERMISSION, RELAY_PERMISSION];
+const KNOWN_PERMISSIONS = ["read", "write", WORKER_PERMISSION, ARTICLE_PUSH_PERMISSION, CLIP_PERMISSION, FACE_WORKER_PERMISSION, SCENE_WORKER_PERMISSION, CAPTION_WORKER_PERMISSION, RELAY_PERMISSION, PUBLISH_PERMISSION];
 
 async function main() {
   const [, , email, name, permissionsArg] = process.argv;
@@ -51,6 +54,11 @@ async function main() {
   const unknown = permissions.filter((p) => !KNOWN_PERMISSIONS.includes(p));
   if (permissions.length === 0 || unknown.length > 0) {
     console.error(`Unknown permission: ${unknown.join(", ") || "(empty)"} (known: ${KNOWN_PERMISSIONS.join(", ")})`);
+    process.exit(1);
+  }
+
+  if (permissions.includes(PUBLISH_PERMISSION) && permissions.length > 1) {
+    console.error(`${PUBLISH_PERMISSION} は、ほかの権限と一緒にできません`);
     process.exit(1);
   }
 

@@ -3,7 +3,7 @@ import * as z from "zod";
 import type { Seen } from "@/lib/ops/define";
 import { askedPart, intentsOf, type Intent } from "./intents";
 import { targetOfPath, type Target } from "./paths";
-import { wording, type Guide } from "./relay-ops";
+import { wording, type DecideKind, type Decides, type Guide } from "./relay-ops";
 import type { OperationStatus } from "./types";
 
 /**
@@ -45,6 +45,8 @@ export interface RelayGuard {
   page: string | null;
   /** 頼んだ人が指した素材: 付けた写真・貼ったリンク・返信先のカードの番号 */
   marked: Set<string>;
+  /** 公開・削除のうち、いま Discord で受けられるもの */
+  decides: Decides;
   /** 画面への案内 (道具 `show_screen`) */
   guides: Map<string, Guide>;
 }
@@ -168,7 +170,8 @@ export const hasDossierLink = (text: string) => /\/(?:studio|dossiers)\//.test(t
 // ほかの人のいる場所に出すカード
 // ------------------------------------------------------------
 
-export type RelayAction = "detail" | "undo" | "run" | "cancel" | "renew";
+/** `decide` (中身を見て決める) と `hide` (サイトから隠す) は、公開・削除の入口 (remote.ts) に送る */
+export type RelayAction = "detail" | "undo" | "run" | "cancel" | "renew" | "decide" | "hide";
 export type RelayButton = { label: string; url: string } | { label: string; action: RelayAction };
 
 /** ほかの人がいる場所に出してよいもの。**素材の題・日付・調べた答えは入れない** */
@@ -204,6 +207,12 @@ export interface RelayOp {
   twin: boolean;
   /** 押すと、公開サイトに出ているものか、見られる人が変わる。Discord では押せない */
   exposes: boolean;
+  /** 公開・削除。中身を見て 2 回押す */
+  decide: DecideKind | null;
+  /** 済んだあとの見出し (「公開しました」)。名前は入っていない */
+  doneTitle: string;
+  /** 続けて「サイトから隠す」を出せる */
+  hides: boolean;
 }
 
 type Tail = "done" | "ask";
@@ -213,6 +222,7 @@ const DOSSIER: Record<Tail, { create: string; add: string; edit: string; link: s
 };
 
 function labelOf(o: RelayOp, tail: Tail): string {
+  if (tail === "done" && o.doneTitle) return o.doneTitle;
   const w = DOSSIER[tail];
   if (o.op === "dossier.create") return `企画を${w.create}${o.assets ? `（素材 ${o.assets} 件）` : ""}`;
   if (o.op === "dossier.addAssets") return `企画に ${o.assets} 件${w.add}`;
@@ -220,6 +230,8 @@ function labelOf(o: RelayOp, tail: Tail): string {
   if (o.op === "dossier.edit") return `企画の${[o.changed.title ? "題名" : "", o.changed.memo ? "メモ" : ""].filter(Boolean).join("と") || "メモ"}を${w.edit}`;
   return `${o.label ? wording(o.label, tail) : tail === "done" ? "変更しました" : "変更しますか？"}${o.count > 1 ? `（${o.count} 件）` : ""}`;
 }
+/** 公開したあとで隠したら、隠したことを見出しにする */
+const latestFirst = (list: RelayOp[]) => (list.some((o) => o.decide) ? [...list].reverse() : list);
 const LOOK = "くわしくは「中身を見る」で確かめられます";
 const LABEL_MAX = 30;
 
@@ -242,10 +254,12 @@ export function buildCard(input: {
   /** 付いていた写真。登録できた数と、できなかった数 */
   photos?: { saved: number; failed: number } | null;
 }): RelayCard {
-  const { ops, guides = [], proposals = null, photos = null } = input;
+  const { guides = [], proposals = null, photos = null } = input;
+  // 「サイトから隠す」をもう一度出したら、前のだめだった分は言わない
+  const ops = input.ops.filter((o, n) => !(o.decide && ["stale", "expired", "error"].includes(o.status) && input.ops.slice(n + 1).some((x) => x.op === o.op)));
   const titleOf = (o: RelayOp) => (saysWords(input.visible, o.dossierTitle) ? o.dossierTitle : null);
   const of = (...s: OperationStatus[]) => ops.filter((o) => s.includes(o.status));
-  const [waiting, done, undone, dead, broken] = [of("confirm", "running"), of("done"), of("undone"), of("stale", "expired", "error"), of("pending", "failed")];
+  const [waiting, done, undone, dead, broken] = [of("confirm", "running"), latestFirst(of("done")), of("undone"), of("stale", "expired", "error"), of("pending", "failed")];
   const titles = (list: RelayOp[]) => [...new Set(list.flatMap((o) => [...(titleOf(o) ? [`企画: ${titleOf(o)}`] : []), ...o.names.filter((n) => saysWords(input.visible, n)).map((n) => `名前: ${n}`)]))].slice(0, 5);
   const merge = (list: RelayOp[], tail: Tail) => {
     const plain = list.every((o) => o.op === "dossier.create" && !o.assets);
@@ -273,6 +287,16 @@ export function buildCard(input: {
   if (input.status === "running" && !ops.length) return { tone: "info", title: "まだ調べています", lines: [], buttons: [detail] };
   const doneLines = merge(done, "done").map((l) => `✓ ${l}`);
 
+  const deciding = waiting.find((o) => o.decide);
+  if (deciding) {
+    if (deciding.status === "running") return { tone: "info", title: "実行しています", lines: [...titles(waiting), ...doneLines, ...notes], buttons: [{ label: "今の状態を見る", action: "decide" }] };
+    const what = deciding.op === "article.hide" ? "サイトから隠す" : deciding.decide === "delete" ? "削除の" : "公開の";
+    return {
+      tone: "wait", title: `${what}確認ができました`,
+      lines: [...titles(waiting), "中身は、頼んだ人だけに見せます", ...doneLines, ...notes, "まだ何も変わっていません。10 分で使えなくなります"],
+      buttons: [{ label: "中身を見て決める", action: "decide" }, { label: "やめる", action: "cancel" }, ...undo],
+    };
+  }
   if (waiting.some((o) => o.exposes)) {
     return {
       tone: "info", title: "Akashic の画面でできます",
@@ -296,13 +320,18 @@ export function buildCard(input: {
       ],
     };
   }
+  // 公開・削除は、外に出たあとで失敗したかもしれない。「実行していません」とは言えない
+  const halted = dead.find((o) => o.decide && o.status === "error");
+  if (halted) {
+    return { tone: "error", title: "うまくいきませんでした", lines: [...doneLines, "途中まで進んだかもしれません。画面で今の状態を確かめてください", ...notes], buttons: [...(halted.path ? [{ label: "画面で開く", url: `${input.baseUrl}${halted.path}` }] : []), detail, ...undo] };
+  }
   if (dead.length) {
     return { tone: "error", title: "使えなくなった確認があります", lines: [...doneLines, "実行していません", ...notes], buttons: [{ label: "今の内容で出し直す", action: "renew" }, detail, ...undo] };
   }
   const failed = input.status !== "done" ? [input.error ?? (input.status === "running" ? "まだ続いているか、途中で止まりました" : "途中で止まりました")] : [];
   if (done.length) {
     const [title, ...rest] = merge(done, "done");
-    return { tone: "done", title: `✓ ${title}`, lines: [...rest, ...titles(done), ...(broken.length ? ["ほかに、途中で止まった変更があります"] : []), ...failed, ...notes], buttons: [...open, ...(open.length + undo.length < 3 ? screens.slice(0, 1) : []), detail, ...undo] };
+    return { tone: "done", title: `✓ ${title}`, lines: [...rest, ...titles(done), ...(broken.length ? ["ほかに、途中で止まった変更があります"] : []), ...failed, ...notes], buttons: [...open, ...(open.length + undo.length < 3 ? screens.slice(0, 1) : []), detail, ...(done[0].hides ? [{ label: "サイトから隠す", action: "hide" } as const] : []), ...undo] };
   }
   if (draftUrl) {
     return {

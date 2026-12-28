@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import { COVERAGE, type FileCoverage } from "./coverage";
-import { GUIDED, guideFor, HELD, isRelayOp } from "@/lib/fitan/relay-ops";
+import { DECIDES, GUIDED, guideFor, HELD, isRelayOp } from "@/lib/fitan/relay-ops";
 import { OPS } from ".";
 
 // DB には触らない (CI には接続先が無い)
@@ -156,11 +156,26 @@ describe("確認カードを実行できるのは、人が押すボタンの口�
   // テストの土台 (src/test) は本番のコードから読み込まれない
   const files = walk(SRC).filter((path) => !relative(SRC, path).startsWith("test/")).map((path) => [relative(SRC, path), readFileSync(path, "utf8")] as const);
 
-  it("confirm.ts を読み込むのは /api/fitan/confirm と、Discord のボタン (relay-press.ts) だけ", () => {
+  it("confirm.ts を読み込むのは /api/fitan/confirm と、Discord のボタン (relay-press.ts・remote.ts) だけ", () => {
     const users = files.filter(([, s]) => /["'](?:@\/lib\/fitan|\.|\.\.\/fitan)\/confirm["']/.test(s)).map(([p]) => p);
-    expect(users.sort()).toEqual(["app/api/fitan/confirm/route.ts", "lib/fitan/relay-press.ts"]);
+    expect(users.sort()).toEqual(["app/api/fitan/confirm/route.ts", "lib/fitan/relay-press.ts", "lib/fitan/remote.ts"]);
     const relay = files.filter(([, s]) => /["'](?:@\/lib\/fitan|\.)\/relay-press["']/.test(s)).map(([p]) => p);
     expect(relay).toEqual(["app/api/v1/fitan/press/route.ts"]);
+    const remote = files.filter(([, s]) => /["'](?:@\/lib\/fitan|\.)\/remote["']/.test(s)).map(([p]) => p);
+    expect(remote).toEqual(["app/api/v1/fitan/decide/route.ts"]);
+  });
+
+  it("6 桁の登録と再開を呼ぶのは、ログインした人の画面だけ。Discord からは止めることしかできない", () => {
+    const users = files.filter(([p, s]) => p !== "lib/fitan/remote-store.ts" && /\b(?:startOtp|finishOtp|resumeRemote)\b/.test(s)).map(([p]) => p);
+    expect(users).toEqual(["app/(main)/admin/discord/actions.ts"]);
+  });
+
+  it("Discord で中身を見て押せるのは、記事の公開・push・隠すと、消す操作だけ。機密・見られる人・告知・お金がかかるものは入れない", () => {
+    expect(Object.keys(DECIDES).sort()).toEqual(["article.hide", "article.push", ...OPS.filter((o) => o.name.endsWith(".delete")).map((o) => o.name)].sort());
+    for (const [name, kind] of Object.entries(DECIDES)) {
+      expect(OPS.find((o) => o.name === name)?.risk, name).toBe("confirm");
+      expect(kind, name).toBe(name.endsWith(".delete") ? "delete" : "publish");
+    }
   });
 
   it("Discord から使えるのは、読む操作とすぐ戻せる操作だけ。渡さないものの表に、もう無い操作が残っていない", () => {

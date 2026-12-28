@@ -6,7 +6,7 @@ import { runPush, runSiteVisibility, type PushRunState } from "@/lib/domain/arti
 import { willTweet } from "@/lib/domain/article-tweets";
 import { findTalkStops, TalkCheckFailedError, type TalkStop } from "@/lib/domain/article-talk-stop";
 import { GithubApiError } from "@/lib/github/client";
-import { ARTICLE_REVIEW_LABELS } from "@/lib/utils";
+import { ARTICLE_REVIEW_LABELS, formatDate } from "@/lib/utils";
 import { assertSeen, CardStale, defineOp, OpError, type CardDraft, type CardResult, type CardRow, type OpContext } from "./define";
 
 /**
@@ -191,6 +191,8 @@ export const pushArticlesOp = defineOp({
       ? [
           { label: "記事", lines: [titleOf(one)], strong: true },
           { label: "今", lines: [one.draft ? "非公開 → 公開" : effect(one) === "first" ? "公開の設定だが、まだサイトに出ていない → サイトに出る" : effect(one) === "unchanged" ? EFFECT.unchanged : "公開中 → 直した分に更新"] },
+          // 頼んだ覚えのない直しに気づけるように
+          ...(effect(one) === "unchanged" ? [] : [{ label: "最後に直した", lines: [formatDate(one.updatedAt, true)] }]),
           { label: "送るもの", lines: ["この記事 1 本だけ"] },
         ]
       : (["publish", "republish", "first", "update", "unchanged"] as const).flatMap((k) => {

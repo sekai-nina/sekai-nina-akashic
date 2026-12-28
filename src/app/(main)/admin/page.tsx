@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Clapperboard, FileText, Instagram, Power, Sparkles, UserPlus, Users, Wallet, type LucideIcon } from "lucide-react";
+import { Clapperboard, FileText, KeyRound, Instagram, Power, Sparkles, UserPlus, Users, Wallet, type LucideIcon } from "lucide-react";
 import { auth } from "@/lib/auth";
 
 /**
@@ -19,6 +19,7 @@ const SECTIONS: { label: string; items: { href: string; label: string; descripti
     label: "AI",
     items: [
       { href: "/admin/ai", label: "案内AI の運転", description: "案内AI「ふぃたん」を止める・動かす", icon: Power },
+      { href: "/admin/discord", label: "Discord からの公開・削除", description: "止める・再開する、削除に使う 6 桁の登録、押した記録", icon: KeyRound },
       { href: "/admin/article-prompts", label: "記事 AI のプロンプト", description: "企画 → 記事の AI のルール文", icon: FileText },
       { href: "/admin/sketch", label: "スケッチ生成の設定", description: "ミーグリのスケッチの基準とプロンプト", icon: Sparkles },
       { href: "/costs", label: "コスト", description: "LLM の利用量・残りのクレジット", icon: Wallet },

@@ -4,17 +4,21 @@ import { OpError } from "@/lib/ops/define";
 import { OP_SELECT, savedCard, toOperationCard } from "./cards";
 import type { FitanUser } from "./config";
 import { cancelConfirm, pressConfirm, renewConfirm } from "./confirm";
-import { isRelayOp } from "./relay-ops";
-import { isRelayRun, type RelayAction } from "./relay-rules";
+import { DECIDES, isRelayOp } from "./relay-ops";
+import { isRelayRun } from "./relay-rules";
 import { undoOperation } from "./store";
 
+/** この入口で受けるボタン */
+export type PressAction = "run" | "cancel" | "renew" | "undo";
+
 /**
- * Discord のカードのボタンを**人が押したとき**だけ動く所。`confirm.ts` を読み込んでよい 2 か所のうちの 1 つ。
+ * Discord のカードのボタンを**人が押したとき**だけ動く所。`confirm.ts` を読み込んでよい 3 か所のうちの 1 つ。
  *
  * **ここから実行できるのは、すぐ戻せる操作 (`isRelayOp`) だけ。** 公開・push・削除などの確認カードと、
- * 公開サイトに出ているものを変えるカード (`exposes`) は、Discord の会話に行ができていても断る。1 枚のカードに、その回の操作が全部載っている
+ * 公開サイトに出ているものを変えるカード (`exposes`) は、Discord の会話に行ができていても断る。公開・削除のカード (`DECIDES`) は、
+ * ここでは「やめる」と「出し直す」だけで、実行は remote.ts。1 枚のカードに、その回の操作が全部載っている
  */
-export async function pressRelay(user: FitanUser, runId: string, action: Exclude<RelayAction, "detail">): Promise<{ changed: string[]; notice: string | null }> {
+export async function pressRelay(user: FitanUser, runId: string, action: PressAction): Promise<{ changed: string[]; notice: string | null }> {
   const rows = await withSession(user, async (tx) => {
     const run = isRelayRun(runId) ? await tx.fitanRun.findFirst({ where: { id: runId, ownerId: user.id }, select: { id: true } }) : null;
     if (!run) throw new OpError("その頼みは見つかりません");
@@ -22,6 +26,7 @@ export async function pressRelay(user: FitanUser, runId: string, action: Exclude
   });
   const allowed = (r: (typeof rows)[number]) => {
     const op = findOp(r.op);
+    if (r.op in DECIDES) return action !== "run" || r.status !== "confirm";
     // カードを出し直したときに、サイトに出ているものを変えるカードに変わっていることがある
     return op?.risk === "undoable" && isRelayOp(op) && !(action === "run" && r.status === "confirm" && savedCard(r.before)?.draft.exposes);
   };
