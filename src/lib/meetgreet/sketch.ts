@@ -94,6 +94,45 @@ async function toReferenceImage(
   }
 }
 
+/** 手元の絵の長辺の上限。記事の 600px 幅にも OG 画像 (1200px) にも十分 */
+const UPLOADED_SKETCH_MAX_EDGE = 2048;
+/** アップロードされた画像の、展開後の画素数の上限 (小さいファイルで巨大な画像を作られて時間とメモリを食われないように) */
+export const MAX_INPUT_PIXELS = 50_000_000;
+
+/**
+ * 手元の絵をスケッチとして置ける png にする。**絵そのものは変えない** (切らない・余白を足さない)。
+ * 向きを正立にし、大きすぎるものだけ縮め、透明な所は白にする (候補も記事も白い背景で見せる)。
+ * 使えない画像は、何がだめかを書いた SketchError を投げる。
+ */
+export async function toUploadedSketch(bytes: Buffer): Promise<Buffer> {
+  let meta: sharp.Metadata;
+  try {
+    meta = await sharp(bytes, { limitInputPixels: false }).metadata();
+  } catch {
+    throw new SketchError("画像として読めませんでした。PNG・JPEG・WebP の画像を選んでください");
+  }
+  if (!["png", "jpeg", "webp"].includes(meta.format ?? "")) {
+    throw new SketchError(
+      `${(meta.format ?? "この形式").toUpperCase()} は使えません。PNG・JPEG・WebP の画像を選んでください`
+    );
+  }
+  if ((meta.width ?? 0) * (meta.height ?? 0) > MAX_INPUT_PIXELS) {
+    throw new SketchError(
+      `画像の縦横が大きすぎます (${meta.width}×${meta.height})。長いほうを 5000 ピクセル以下にしてください`
+    );
+  }
+  try {
+    return await sharp(bytes, { limitInputPixels: MAX_INPUT_PIXELS })
+      .rotate()
+      .resize(UPLOADED_SKETCH_MAX_EDGE, UPLOADED_SKETCH_MAX_EDGE, { fit: "inside", withoutEnlargement: true })
+      .flatten({ background: "#ffffff" })
+      .png()
+      .toBuffer();
+  } catch {
+    throw new SketchError("画像が壊れていて読めませんでした。別の形で保存し直してから選んでください");
+  }
+}
+
 /**
  * 割合の枠で切り抜く。
  *

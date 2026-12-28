@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
 
-import { padToCardAspect } from "./sketch";
+import { padToCardAspect, toUploadedSketch } from "./sketch";
 import { buildSketchPrompt, LIVE_SKETCH_ADDENDUM, SKETCH_PROMPT, sketchAddendumFor } from "./sketch-prompt";
 import { maxReferencePhotos, MAX_IMAGE_INPUTS } from "./config";
 
@@ -9,6 +9,41 @@ const solid = (width: number, height: number) =>
   sharp({ create: { width, height, channels: 3, background: { r: 10, g: 20, b: 30 } } })
     .png()
     .toBuffer();
+
+describe("toUploadedSketch", () => {
+  const size = async (b: Buffer) => {
+    const m = await sharp(b).metadata();
+    return [m.format, m.width, m.height];
+  };
+
+  it("収まる絵は、縦横も画素も変えない (切らない・余白を足さない)", async () => {
+    const src = await solid(1733, 907);
+    const out = await toUploadedSketch(src);
+    expect(await size(out)).toEqual(["png", 1733, 907]);
+    expect((await sharp(out).raw().toBuffer()).equals(await sharp(src).raw().toBuffer())).toBe(true);
+  });
+
+  it("大きすぎる絵は縦横比のまま縮める", async () => {
+    expect(await size(await toUploadedSketch(await solid(3000, 1500)))).toEqual(["png", 2048, 1024]);
+  });
+
+  it("スマホの写真の向きを直す", async () => {
+    const src = await sharp(await solid(40, 20)).withMetadata({ orientation: 6 }).jpeg().toBuffer();
+    expect(await size(await toUploadedSketch(src))).toEqual(["png", 20, 40]);
+  });
+
+  it("透明な所は白にする", async () => {
+    const src = await sharp({ create: { width: 4, height: 4, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
+    expect([...(await sharp(await toUploadedSketch(src)).raw().toBuffer())].every((v) => v === 255)).toBe(true);
+  });
+
+  it("使えないものは、何がだめかを日本語で返す", async () => {
+    await expect(toUploadedSketch(Buffer.from("文字"))).rejects.toThrow("画像として読めませんでした");
+    await expect(toUploadedSketch(await sharp(await solid(4, 4)).gif().toBuffer())).rejects.toThrow("GIF は使えません");
+    await expect(toUploadedSketch(await solid(9000, 6000))).rejects.toThrow("画像の縦横が大きすぎます (9000×6000)");
+    await expect(toUploadedSketch((await solid(400, 400)).subarray(0, 200))).rejects.toThrow("画像が壊れていて");
+  });
+});
 
 describe("padToCardAspect", () => {
   it("1536x1024 を 1956x1024 (1.91:1) にする", async () => {

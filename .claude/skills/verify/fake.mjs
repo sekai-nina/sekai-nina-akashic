@@ -1,4 +1,4 @@
-// 手元の確認用の偽の外部サービス (127.0.0.1 だけで待つ)。Supabase Auth・Claude・GitHub・見本の画像
+// 手元の確認用の偽の外部サービス (127.0.0.1 だけで待つ)。Supabase Auth・Claude・GitHub・R2・見本の画像
 // - 認証: admin@ / member@ / viewer@example.com なら、どんなパスワードでも通る (MFA 済みの扱い)。
 //   JWT は本番と同じく公開鍵で確かめられる。鍵は起動のたびに作り、このプロセスの中だけに置く
 // - Claude: ふぃたんのペーンと、スナップの下書き・ひとことにだけ、台本どおりに返す。ほかの AI の機能には 400 を返す
@@ -255,7 +255,22 @@ async function claude(m, r, json) {
 
 const svg = (n) => `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="${n % 3 ? 800 : 400}"><rect width="100%" height="100%" fill="hsl(${(n * 47) % 360} 60% 75%)"/><text x="50%" y="50%" font-size="90" text-anchor="middle" font-family="sans-serif">見本 ${n}</text></svg>`;
 
+/** 偽の R2。置いた画像はこのプロセスの中だけに残る */
+const objects = new Map();
+async function r2(path, q, r) {
+  if (q.method === "PUT") {
+    const chunks = [];
+    for await (const c of q) chunks.push(c);
+    objects.set(path, { type: q.headers["content-type"], bytes: Buffer.concat(chunks) });
+    return r.writeHead(200, { etag: '"mihon"' }).end();
+  }
+  if (q.method === "DELETE") return objects.delete(path), r.writeHead(204).end();
+  const o = objects.get(path);
+  return o ? r.writeHead(200, { "content-type": o.type, ...CORS }).end(o.bytes) : r.writeHead(404).end();
+}
+
 http.createServer(async (q, r) => {
+  if (q.url.startsWith("/r2/")) return r2(q.url.split("?")[0], q, r);
   let raw = "";
   for await (const c of q) raw += c;
   const path = q.url.split("?")[0];

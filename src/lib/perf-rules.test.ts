@@ -25,6 +25,7 @@ const ROUTER_REFRESH_ALLOWED: Record<string, string> = {
   "src/components/fitan/use-chat.ts": "fetch で API を叩いた後 (ふぃたんの変更・元に戻す。変わったときだけ)",
   "src/components/workflow/sketch-step.tsx": "fetch で API を叩いた後 (参照画像の削除)",
   "src/components/workflow/ref-upload.tsx": "fetch で API を叩いた後",
+  "src/components/workflow/sketch-upload.tsx": "fetch で API を叩いた後",
   "src/app/(main)/articles/[shortId]/article-dossier.tsx": "企画が既にあったとき Action は描き直しを返さない",
   "src/app/(main)/repo/[id]/repo-curation.tsx": "取得の失敗時も一覧を読み直す (Action は成功時だけ revalidate)",
   "src/app/(main)/repo/new-collection-form.tsx": "取得の失敗時も一覧を読み直す (Action は成功時だけ revalidate)",

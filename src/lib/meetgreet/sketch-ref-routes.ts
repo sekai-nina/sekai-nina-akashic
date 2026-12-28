@@ -1,5 +1,5 @@
 /**
- * その器だけの参考画像 (#159) のアップロード / 削除と、切り抜き枠用の画像の配信。
+ * その器だけの参考画像 (#159) のアップロード / 削除、手元の絵のアップロード、切り抜き枠用の画像の配信。
  * ミーグリ (`/api/meetgreets/[id]/…`) とライブ (`/api/lives/[id]/…`) の route が同じ処理を
  * 呼ぶ (#150)。器の読み方と書き込み先だけを引数で受ける。
  *
@@ -14,10 +14,10 @@ import { withSession } from "@/lib/db";
 import { accessibleClassifications, classificationFilter } from "@/lib/classification";
 import { MAX_EXTERNAL_AI_CLEARANCE } from "@/lib/meetgreet/config";
 import { deleteFromR2, isR2Configured, uploadToR2 } from "@/lib/r2";
-import { addSketchRef, removeSketchRef, type SketchStore } from "@/lib/domain/sketch";
+import { addSketchRef, addUploadedSketch, removeSketchRef, type SketchStore } from "@/lib/domain/sketch";
 import { WorkflowInputError, type ActingUser } from "@/lib/domain/article-workflow";
-import { loadAssetImage } from "@/lib/meetgreet/sketch";
-import { refPrefix } from "@/lib/meetgreet/sketch-refs";
+import { loadAssetImage, MAX_INPUT_PIXELS, SketchError, toUploadedSketch } from "@/lib/meetgreet/sketch";
+import { refPrefix, uploadedSketchPrefix } from "@/lib/meetgreet/sketch-refs";
 
 /**
  * 参照に使うだけなので原本の解像度は要らない。
@@ -25,8 +25,6 @@ import { refPrefix } from "@/lib/meetgreet/sketch-refs";
  */
 const MAX_EDGE = 1280;
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
-/** 展開後の画素数の上限 (小さいファイルで巨大な画像を作られて時間とメモリを食われないように) */
-const MAX_INPUT_PIXELS = 50_000_000;
 
 export interface SketchRefOwner {
   id: string;
@@ -36,13 +34,14 @@ export interface SketchRefOwner {
   sketchCrops: unknown;
 }
 
-/** 参考画像を R2 に置いて器に覚えさせる */
-export async function uploadSketchRef(
+/** アップロードされた画像を受け取る。置けない器・大きすぎるファイルは、理由を書いた応答を返す */
+async function receiveImage(
   request: Request,
   store: SketchStore,
-  user: ActingUser,
-  owner: SketchRefOwner
-): Promise<NextResponse> {
+  owner: { classification: string },
+  /** 断るときの文に入れる呼び名 (「参考画像」「スケッチ」) */
+  what: string
+): Promise<File | NextResponse> {
   if (!isR2Configured()) {
     return NextResponse.json({ error: "R2 が未設定です" }, { status: 500 });
   }
@@ -51,7 +50,7 @@ export async function uploadSketchRef(
   const allowed: readonly string[] = accessibleClassifications(MAX_EXTERNAL_AI_CLEARANCE);
   if (!allowed.includes(owner.classification)) {
     return NextResponse.json(
-      { error: `この${store.noun}は機密レベルが高いため、参考画像を置けません` },
+      { error: `この${store.noun}は機密レベルが高いため、${what}を置けません` },
       { status: 400 }
     );
   }
@@ -64,6 +63,18 @@ export async function uploadSketchRef(
   if (file.size > MAX_UPLOAD_BYTES) {
     return NextResponse.json({ error: "画像が大きすぎます (20MB まで)" }, { status: 400 });
   }
+  return file;
+}
+
+/** 参考画像を R2 に置いて器に覚えさせる */
+export async function uploadSketchRef(
+  request: Request,
+  store: SketchStore,
+  user: ActingUser,
+  owner: SketchRefOwner
+): Promise<NextResponse> {
+  const file = await receiveImage(request, store, owner, "参考画像");
+  if (file instanceof NextResponse) return file;
 
   let webp: Buffer;
   try {
@@ -89,6 +100,43 @@ export async function uploadSketchRef(
   } catch (e) {
     // **覚えられなかったら実体も消す。** 残すと、誰も参照していないのに公開 URL で
     // 開ける画像がバケットに溜まり続ける (immutable で配るので消す手段も無くなる)
+    await deleteFromR2(key).catch(() => {});
+    if (e instanceof WorkflowInputError) {
+      return NextResponse.json({ error: e.message }, { status: 400 });
+    }
+    throw e;
+  }
+}
+
+/**
+ * 手元の絵を、そのままスケッチの候補にする。AI は呼ばない。
+ *
+ * 置き場は AI の候補と同じ公開 URL の R2 なので、縛りは参考画像と同じ (`receiveImage`)。
+ */
+export async function uploadOwnSketch(
+  request: Request,
+  store: SketchStore,
+  user: ActingUser,
+  owner: { id: string; classification: string }
+): Promise<NextResponse> {
+  const file = await receiveImage(request, store, owner, "スケッチ");
+  if (file instanceof NextResponse) return file;
+
+  let png: Buffer;
+  try {
+    png = await toUploadedSketch(Buffer.from(await file.arrayBuffer()));
+  } catch (e) {
+    if (e instanceof SketchError) return NextResponse.json({ error: e.message }, { status: 400 });
+    throw e;
+  }
+
+  const key = `${uploadedSketchPrefix(store.kind, owner.id)}${randomUUID()}.png`;
+  await uploadToR2(key, png, "image/png");
+  try {
+    const { selected } = await addUploadedSketch(store, user, owner, { key, name: file.name });
+    return NextResponse.json({ key, selected });
+  } catch (e) {
+    // 候補に足せなかったら実体も消す (参考画像と同じ理由)
     await deleteFromR2(key).catch(() => {});
     if (e instanceof WorkflowInputError) {
       return NextResponse.json({ error: e.message }, { status: 400 });

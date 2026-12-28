@@ -42,6 +42,21 @@ export function refPrefix(kind: SketchOwnerKind, id: string): string {
 }
 
 /**
+ * 手元の絵をそのままスケッチにしたもの (AI で作っていない) の置き場。
+ *
+ * **AI の候補 (`…/sketch/<時刻>-<番号>.png`) と名前で分ける。** 候補は key の配列でしか
+ * 持っていないので、key がそのまま「手元の絵か」の記録になる。名前を変えると過去の区別が消える
+ */
+export function uploadedSketchPrefix(kind: SketchOwnerKind, id: string): string {
+  return `${sketchKeyPrefix(kind, id)}/sketch/upload-`;
+}
+
+/** スケッチの候補が、手元の絵か (Akashic の AI で作ったものではないか) */
+export function isUploadedSketchKey(key: string): boolean {
+  return /^(meetgreet|live)\/[^/]+\/sketch\/upload-[^/]+$/.test(key);
+}
+
+/**
  * Json 列から参考画像の一覧を取り出す (中身を信用しない)。
  * 壊れているものは落とす (生成を止めない)。
  */

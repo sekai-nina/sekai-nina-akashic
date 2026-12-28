@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isRefKeyOf, refPrefix, refsFromJson } from "./sketch-refs";
+import { isRefKeyOf, isUploadedSketchKey, refPrefix, refsFromJson, uploadedSketchPrefix } from "./sketch-refs";
 
 describe("refsFromJson", () => {
   it("壊れているものは落として、生成を止めない", () => {
@@ -22,6 +22,15 @@ describe("refsFromJson", () => {
     expect(refsFromJson(null)).toEqual([]);
     expect(refsFromJson({})).toEqual([]);
     expect(refsFromJson("[]")).toEqual([]);
+  });
+});
+
+describe("isUploadedSketchKey", () => {
+  it("手元の絵と AI の候補を key で見分ける", () => {
+    expect(isUploadedSketchKey(`${uploadedSketchPrefix("meetgreet", "mg1")}abc.png`)).toBe(true);
+    expect(isUploadedSketchKey(`${uploadedSketchPrefix("live", "l1")}abc.png`)).toBe(true);
+    expect(isUploadedSketchKey("meetgreet/mg1/sketch/1798495366797-0.png")).toBe(false);
+    expect(isUploadedSketchKey("meetgreet/mg1/refs/upload-abc.png")).toBe(false);
   });
 });
 

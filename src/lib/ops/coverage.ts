@@ -178,6 +178,9 @@ export const COVERAGE: Record<string, FileCoverage> = {
   },
   "app/api/lives/[id]/sketch-refs/route.ts": { never: "POST DELETE" },
   "app/api/meetgreets/[id]/sketch-refs/route.ts": { never: "POST DELETE" },
+  // 手元のファイルを選ぶ操作なので、画面でする
+  "app/api/lives/[id]/sketch-upload/route.ts": { never: "POST" },
+  "app/api/meetgreets/[id]/sketch-upload/route.ts": { never: "POST" },
 
   // --- 集める ---
   "app/(main)/repo/actions.ts": {
