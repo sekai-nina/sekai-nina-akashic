@@ -9,8 +9,9 @@ import { isArea, MAX_AREAS, OPEN_TOOL } from "./areas";
 import { topicLabel, type Intent, type Topic } from "./intents";
 import { deskCard, type DeskSession } from "./place-card";
 import { PROPOSE_TOOL, runPropose, SWITCH_TOOL, type StudioSession } from "./studio";
-import { GUIDE_TOOL, GUIDED, guideFor, isRelayOp, MAX_GUIDES } from "./relay-ops";
+import { GUIDE_TOOL, GUIDED, guideFor, canRelay, DECIDES, MAX_GUIDES } from "./relay-ops";
 import { isPlain, type RelayGuard } from "./relay-rules";
+import { isOneThing } from "./remote-rules";
 import type { OperationCard } from "./types";
 import { runWeb, WEB_TOOL, type WebGuard, type WebSession } from "./web";
 
@@ -41,6 +42,8 @@ export interface ToolSession {
   changed: number;
   /** ここまでに出した確認カードの数 */
   cards: number;
+  /** Discord で、公開・削除の確認カードを出した */
+  deciding?: boolean;
   /** 保存前の本文が画面にある記事 (shortId) */
   unsavedArticle: string | null;
   /** 画面で直している途中の記事 (shortId) */
@@ -108,7 +111,7 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
   }
   const op = OPS.find((o) => o.tool === tool);
   if (!op) return fail("その道具はありません");
-  if (s.relay && !isRelayOp(op)) return { content: JSON.stringify(sendToScreen(s, s.relay, op.name, null)), isError: true };
+  if (s.relay && !canRelay(op, s.relay.decides)) return { content: JSON.stringify(sendToScreen(s, s.relay, op.name, null)), isError: true };
   if (op.notWhileWriting && s.studio) return fail("本文を書いているときは、この操作はできません。本文のあとで、別に頼んでもらってください");
   if (s.closed && op.risk === "read") return fail("もう調べられません。今ある材料で書いてください");
   if (!op.roles.includes(s.user.role)) return fail("この操作をする権限がありません");
@@ -117,7 +120,7 @@ export async function runTool(s: ToolSession, tool: string, rawInput: unknown, g
 
   if (op.risk !== "read" && s.relay?.declined) return fail("頼んだ人は「しないで」と言っています。何も変えないでください");
   const asked = op.risk === "read" || op.intents.some((i) => s.allowed.has(i));
-  if (!asked && !(s.relay?.mayPropose && op.name.startsWith("dossier."))) {
+  if (!asked && !(s.relay?.mayPropose && op.risk === "undoable" && op.name.startsWith("dossier."))) {
     return fail(`「${op.label}」は頼まれていません。頼んだ人の文に無い変更はできません。必要なら、返事で聞いてください`);
   }
   if (op.risk !== "read" && op.about && !topicsOf(op.about).some((t) => s.about(t))) {
@@ -151,7 +154,10 @@ function sendToScreen(s: ToolSession, relay: RelayGuard, name: string, at: strin
 /** 確認カードを出す。**ここでは何も変えない** */
 async function showCard(s: ToolSession, op: CardOp, input: unknown): Promise<unknown> {
   // サイトに出ている辞典の項目のように、途中で確認カードの操作に切り替わることがある
-  if (s.relay && !isRelayOp(op)) return sendToScreen(s, s.relay, op.name, null);
+  if (s.relay && !canRelay(op, s.relay.decides)) return sendToScreen(s, s.relay, op.name, null);
+  const decide = !!s.relay && op.name in DECIDES;
+  if (s.relay && (decide ? s.cards > 0 : s.deciding)) throw new OpError("Discord では、公開・削除の確認は 1 回の頼みで 1 件だけ、ほかの確認とも分けて出します。残りは、これが済んでから頼んでもらってください");
+  if (decide && !isOneThing(op.name, input)) return sendToScreen(s, s.relay!, op.name, null);
   if (s.cards >= MAX_CARDS_PER_RUN) throw new OpError(`確認カードは 1 回の頼みで ${MAX_CARDS_PER_RUN} 枚までです。残りは、もう一度頼んでもらってください`);
   let draft: CardDraft;
   try {
@@ -161,7 +167,8 @@ async function showCard(s: ToolSession, op: CardOp, input: unknown): Promise<unk
     if (e instanceof NeedsConfirm && e.op && e.op !== op) return showCard(s, e.op, input);
     throw e;
   }
-  if (s.relay && draft.exposes) return sendToScreen(s, s.relay, op.name, draft.href);
+  // トークと同じ文がある記事は、「それでも出す」を選ぶ画面で
+  if (s.relay && (draft.exposes || draft.stops?.length)) return sendToScreen(s, s.relay, op.name, draft.href);
   const unsaved = !!s.unsavedArticle && !!draft.articles?.includes(s.unsavedArticle);
   const card: SavedCard = {
     input, request: s.request, draft, expiresAt: cardExpiry(),
@@ -169,6 +176,7 @@ async function showCard(s: ToolSession, op: CardOp, input: unknown): Promise<unk
   };
   const row = await withSession(s.user, (tx) => insertCard(tx, s.user, { id: randomUUID(), runId: s.runId, op, card }));
   s.cards++;
+  s.deciding ||= decide;
   s.onOperation(toOperationCard(row));
   return {
     cardShown: true,

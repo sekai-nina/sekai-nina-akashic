@@ -4,16 +4,18 @@ import { isTalk, type ArticleAssetInput } from "@/lib/article-workflow/render";
 import type { TalkText } from "@/lib/article-workflow/talk-copy";
 import { findTalkCopies, type TalkCopyScope } from "@/lib/domain/talk-copy";
 import { findOp } from "@/lib/ops";
-import { OpError, TITLED_KINDS } from "@/lib/ops/define";
+import { OpError, TITLED_KINDS, type CardResult } from "@/lib/ops/define";
 import { formatTime } from "@/lib/video/watch";
-import { OP_SELECT, savedCard, toOperationCard, type OpRow } from "./cards";
+import { OP_SELECT, savedCard, toOperationCard, type OpRow, type SavedCard } from "./cards";
 import { canUseFitan, RUN_DEADLINE_MS, RUN_LEASE_MS, toAiUser, type FitanUser } from "./config";
 import { FitanBusyError } from "./ledger";
 import type { CallModel } from "./model";
 import type { ProposalSet } from "./proposal";
 import { targetOfPath, type Target } from "./paths";
+import { DECIDES, NO_DECIDES, wording } from "./relay-ops";
 import { draftViewing, dossierNamed, namesDossier } from "./relay-draft";
 import { savePhotos } from "./relay-photos";
+import { decidesFor } from "./remote-store";
 import {
   buildCard, hasDossierLink, isDeclined, isRelayRun, linkedTargets, mayPropose, relayRunId, relayThreadId, RELAY_SCREEN, wantsDraft, wantsPhotos,
   type RelayCard, type RelayLine, type RelayOp, isBarePut, numbersIn,
@@ -61,6 +63,8 @@ export interface RelayAskInput {
   /** 返信先が前のカードなら、その番号 */
   replyTo?: string;
   context: RelayLine[];
+  /** Discord 側が、公開・削除のボタンを受けられるか */
+  decide?: boolean;
   /** 頼みの発言か、その返信先に付いていた写真の URL */
   photos?: string[];
 }
@@ -109,6 +113,7 @@ export async function relayAsk(
   const changed = new Set<string>();
   const { photos = [] } = input;
   const attaches = photos.length > 0 && wantsPhotos(text, !!pointed || (!!recent && isBarePut(text)));
+  const decides = input.decide ? await decidesFor(user) : NO_DECIDES;
   let job: Awaited<ReturnType<typeof ask>>;
   try {
     job = await ask(
@@ -121,7 +126,7 @@ export async function relayAsk(
           runId, chosen: !!input.choice, context: input.context, mayPropose: !drafting && mayPropose(text, !!pointed), declined: isDeclined(text),
           target: drafting?.dossierId ?? target?.id ?? null,
           // 直前に触っただけのものは、消す画面などへ案内するときに使わない
-          page: pointed && pageOf(pointed), numbered, marked, guides: new Map(),
+          page: pointed && pageOf(pointed), numbered, marked, decides, guides: new Map(),
           attach: attaches ? () => savePhotos(user, photos) : null,
           photoNote: photos.length && !attaches ? `写真が ${photos.length} 枚付いているが、企画に入れる頼みとは分からなかったので、取り込んでいない。要りそうなら「この写真を企画に入れて」と頼んでもらう` : null,
         },
@@ -235,6 +240,10 @@ function toRelayOp(row: OpRow & { count: number }, titles: ReadonlyMap<string, s
   const mine = row.op.startsWith("dossier.");
   const dossierId = mine ? (after.dossierId ?? input.dossierId ?? null) : null;
   const edit = row.op === "dossier.edit";
+  const decide = DECIDES[row.op] ?? null;
+  /** 消したものの画面は、もう無い */
+  const gone = decide === "delete" && card.status === "done";
+  const result = (row.after as { result?: CardResult } | null)?.result;
   const state = saved?.draft.state as { assetIds?: string[]; twin?: boolean } | undefined;
   const dossierTitle = (row.op === "dossier.create" ? (after.title ?? input.title) : edit ? after.title : undefined) ?? titles.get(dossierId ?? "") ?? "";
   // 記録の文に出てくる名前。出してよいか (もう見えている言葉か) は buildCard が見る
@@ -245,10 +254,11 @@ function toRelayOp(row: OpRow & { count: number }, titles: ReadonlyMap<string, s
     label: op?.label ?? "",
     status: card.status,
     undoable: card.undoable,
-    path: dossierId ? `/studio/${dossierId}` : mine ? null : pathOf(row.href),
+    path: gone ? null : dossierId ? `/studio/${dossierId}` : mine ? null : pathOf(row.href),
     dossierId,
     dossierTitle,
-    names: [...new Set(known)].filter((t) => t.length >= 2 && t !== dossierTitle && text.includes(t)).slice(0, 5),
+    // 公開・削除は、対象の名前だけ。一緒に見た別のものを、対象のように出さない
+    names: [...new Set(decide ? strongLines(saved, result) : known)].filter((t) => t.length >= 2 && t !== dossierTitle && (decide || text.includes(t))).slice(0, 5),
     assets: after.items?.length ?? state?.assetIds?.length ?? 0,
     count: row.count || (saved && op?.risk === "undoable" ? op.count(saved.input) : 0),
     changed: edit
@@ -257,13 +267,20 @@ function toRelayOp(row: OpRow & { count: number }, titles: ReadonlyMap<string, s
     button: card.confirm?.button ?? "",
     twin: !!state?.twin,
     exposes: !!saved?.draft.exposes,
+    decide,
+    // 実行したあとの見出しには、消したものの名前が入ることがある
+    doneTitle: decide === "delete" ? wording(op?.label ?? "", "done") : decide ? (result?.title ?? "") : "",
+    hides: result?.follow?.op === "article.hide",
   };
 }
+
+/** カードの、目立たせた行 (何を公開する・消すか) */
+const strongLines = (saved: SavedCard | null, result?: CardResult) => (saved?.draft.rows ?? result?.rows ?? []).filter((r) => r.strong || (!saved && r.label === "記事")).flatMap((r) => r.lines);
 
 /** 調べる前の途中経過。これしか無い回は、道具を 1 つも使っていない */
 const IDLE_STEPS = new Set(["考えています", "見ているものを読んでいます"]);
 
-async function load(user: FitanUser, runId: string) {
+export async function load(user: FitanUser, runId: string) {
   return withSession(user, async (tx) => {
     const run = isRelayRun(runId) ? await tx.fitanRun.findFirst({ where: { id: runId, ownerId: user.id }, select: { threadId: true, status: true, error: true, seen: true, createdAt: true } }) : null;
     if (!run?.threadId) throw new OpError("その頼みは見つかりません");
@@ -334,7 +351,7 @@ export async function relayDetail(user: FitanUser, runId: string, baseUrl: strin
   return detailOf(user, await load(user, runId), baseUrl);
 }
 
-const HIDDEN = "（トークの文があるので、ここには出しません）";
+export const HIDDEN = "（トークの文があるので、ここには出しません）";
 
 async function detailOf(user: FitanUser, r: Loaded, baseUrl: string): Promise<RelayDetail> {
   const url = (href: string | null) => (href ? { url: new URL(href, baseUrl).href } : {});
@@ -354,10 +371,13 @@ async function detailOf(user: FitanUser, r: Loaded, baseUrl: string): Promise<Re
   const mine = numbers.filter((n) => n.row === null);
   for (const [i, f] of r.found.entries()) lines.push({ text: [`${mine[i].no}. ${f.title}`, f.meta, f.play && formatTime(f.play.sec ?? 0)].filter(Boolean).join(" · "), ...url(f.play?.href ?? f.href) });
   const choices = r.choices.map((label, index) => ({ index, label }));
-  return hideTalk(user, { lines, choices }, async () => {
-    const [talks, more] = await Promise.all([talkExcerpts(user, r.dossierIds, r.clipIds), quotedAssets(user, r.wordIds, r.testimonialIds)]);
-    return { assetIds: [...r.assetIds, ...more], talks };
-  });
+  return hideTalk(user, { lines, choices }, () => talkScope(user, r));
+}
+
+/** その場所の会話で見たものから、トークの文を探す範囲 */
+export async function talkScope(user: FitanUser, r: Loaded): Promise<TalkCopyScope> {
+  const [talks, more] = await Promise.all([talkExcerpts(user, r.dossierIds, r.clipIds), quotedAssets(user, r.wordIds, r.testimonialIds)]);
+  return { assetIds: [...r.assetIds, ...more], talks };
 }
 
 /** 辞典の使用例・口コミの元の素材。文だけが返事に出て、素材そのものは見ていないことがある */

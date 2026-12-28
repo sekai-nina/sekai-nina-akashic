@@ -10,7 +10,7 @@ const { hideTalk } = await import("./relay");
 const { OPS } = await import("@/lib/ops");
 const OP = Object.fromEntries(OPS.flatMap((o) => (o.risk === "undoable" && o.name.startsWith("dossier.") ? [o] : [])).map((o) => [o.name.slice(8), o]));
 const BASE = "https://akashic.example.com";
-const op = (o: Partial<RelayOp> = {}): RelayOp => ({ op: "dossier.create", status: "done", undoable: true, label: "", path: "/studio/d1", names: [], count: 0, twin: false, exposes: false, dossierId: "d1", dossierTitle: "冬の散歩", assets: 0, changed: { title: false, memo: false }, button: "", ...o });
+const op = (o: Partial<RelayOp> = {}): RelayOp => ({ op: "dossier.create", status: "done", undoable: true, label: "", path: "/studio/d1", names: [], count: 0, twin: false, exposes: false, decide: null, doneTitle: "", hides: false, dossierId: "d1", dossierTitle: "冬の散歩", assets: 0, changed: { title: false, memo: false }, button: "", ...o });
 const card = (o: Partial<Parameters<typeof buildCard>[0]>) => buildCard({ status: "done", error: null, ops: [], found: 0, choices: 0, openText: null, visible: "", baseUrl: BASE, ...o });
 
 describe("Discord からの頼みの決まり", () => {

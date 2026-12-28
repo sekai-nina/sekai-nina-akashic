@@ -7,7 +7,7 @@ import { previousForAi, proposeTool, switchTool, type StudioSession } from "./st
 import { topicsOf, type Op, type Seen } from "@/lib/ops/define";
 import { canSearchWeb } from "./config";
 import type { Topic } from "./intents";
-import { GUIDE_TOOL, GUIDED, guideFor, isRelayOp, WRITE_BODY } from "./relay-ops";
+import { GUIDE_TOOL, GUIDED, guideFor, canRelay, type Decides, WRITE_BODY } from "./relay-ops";
 import type { RelayLine } from "./relay-rules";
 import type { FoundCard } from "./types";
 import { webTool } from "./web";
@@ -149,6 +149,7 @@ ${TALK_RULE}`;
 /** Discord から頼まれたときに、SYSTEM_PROMPT の後ろに足す */
 export const RELAY_PROMPT = `# いまは Discord からの頼み (上の決まりより、ここが先)
 画面は開いていない。使えるのは、読む道具と、すぐ「元に戻す」が効く道具だけ。ネットは調べられない。
+- 公開・push・隠す・削除の道具 (prepare_…) が渡されていれば、それを使う。確認カードが出て、頼んだ人が中身を見て決める。1 回の頼みで 1 件だけ。道具が無ければ、次のとおり
 - 公開・push・隠す・削除・機密・告知・お金がかかることなど、${GUIDE_TOOL} の一覧にある操作を頼まれたら、${GUIDE_TOOL} を 1 回呼ぶ。画面へのリンクが出る。「できません」とだけ答えない。上の「まだ頼めないこと」は、そこに書いてある画面を 1 つ伝える
 - 本文・下書きを書いてと頼まれ、どの企画か分からなければ、企画の題を聞く。企画が分かっているのに書けないのは、その企画に本文の場所がまだ無いから。${GUIDE_TOOL} に ${WRITE_BODY} を渡す
 - 「企画」はいつも Akashic の企画のこと。記事は企画から作るので、「記事を作って」と頼まれたら、まず企画を作るかを [[choice:「〇〇」の企画を作って]] で聞く
@@ -161,12 +162,13 @@ export const RELAY_PROMPT = `# いまは Discord からの頼み (上の決ま�
 - 返事の文は、頼んだ人だけに見える所に出る`;
 
 /** Discord ではできない操作を頼まれたとき、画面へのリンクを出す道具。文と行き先は Akashic が決める */
-function guideTool(): Anthropic.Tool {
+function guideTool(decides: Decides): Anthropic.Tool {
+  const guided = GUIDED.filter((name) => !canRelay({ name, risk: "confirm" }, decides));
   const label = (name: string) => `${name}=${guideFor(name)?.label}`;
   return {
     name: GUIDE_TOOL,
-    description: `Discord ではできない操作を頼まれたとき、できる画面へのリンクを頼んだ人に出す。何も変えない。頼まれた操作のものだけを選ぶ: ${GUIDED.map(label).join("、")}`,
-    input_schema: { type: "object", properties: { operation: { type: "string", enum: [...GUIDED] } }, required: ["operation"], additionalProperties: false },
+    description: `Discord ではできない操作を頼まれたとき、できる画面へのリンクを頼んだ人に出す。何も変えない。頼まれた操作のものだけを選ぶ: ${guided.map(label).join("、")}`,
+    input_schema: { type: "object", properties: { operation: { type: "string", enum: guided } }, required: ["operation"], additionalProperties: false },
   };
 }
 
@@ -227,11 +229,11 @@ const toTool = (o: Op): Anthropic.Tool => {
 /**
  * 道具の定義。順番も中身も毎回同じにする (キャッシュが効くように)。
  * 話ごとの道具は後ろに足し、いつも渡す分の終わりに区切りを置く (足しても、前の分のキャッシュが使える)。
- * `relay` は Discord からの頼み。読む・すぐ戻せる操作と、画面への案内だけにし、ネット検索は渡さない
+ * `relay` は Discord からの頼み。読む・すぐ戻せる操作と、いま受けられる公開・削除、画面への案内だけにし、ネット検索は渡さない
  */
-export function buildTools(role: string, writing = false, areas: ReadonlySet<Topic> = new Set(), relay = false): Anthropic.Tool[] {
-  const mine = OPS.filter((o) => o.tool !== null && o.roles.includes(role) && !(writing && (o.notWhileWriting || o.area)) && (!relay || isRelayOp(o)));
-  const extra = relay ? (writing ? [] : [guideTool()]) : canSearchWeb({ role }) ? [webTool()] : [];
+export function buildTools(role: string, writing = false, areas: ReadonlySet<Topic> = new Set(), relay: Decides | null = null): Anthropic.Tool[] {
+  const mine = OPS.filter((o) => o.tool !== null && o.roles.includes(role) && !(writing && (o.notWhileWriting || o.area)) && (!relay || canRelay(o, relay)));
+  const extra = relay ? (writing ? [] : [guideTool(relay)]) : canSearchWeb({ role }) ? [webTool()] : [];
   const base = [...mine.filter((o) => !o.area).map(toTool), ...extra];
   if (writing) return [...base, switchTool(), proposeTool()];
   const more = mine.filter((o) => topicsOf(o.area).some((a) => areas.has(a))).map(toTool);

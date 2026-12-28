@@ -18,6 +18,8 @@ const Body = z
     text: z.string().trim().min(1).max(MAX_USER_TEXT).optional(),
     choice: z.object({ runId: RUN_ID, index: z.number().int().min(0).max(20) }).optional(),
     replyTo: RUN_ID.optional(),
+    /** 公開・削除のボタンを受けられる (公開・削除用の鍵を持っている) */
+    decide: z.boolean().default(false),
     context: z.array(z.object({ who: z.enum(["requester", "member", "fitan"]), text: z.string().max(500) })).max(12).default([]),
     /** 頼みの発言か、その返信先に付いていた写真。Discord の URL だけを受ける */
     photos: z.array(z.string().max(2_000).refine(isDiscordPhoto, "Discord の写真の URL だけです")).max(MAX_PHOTOS).default([]),

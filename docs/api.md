@@ -57,6 +57,7 @@ APIキーは `pnpm cli:keygen <user-email> <key-name> [permissions]` で発行�
 - `article_push`: 記事 1 本を公開リポジトリに push する（`POST /articles/:shortId/push`）。`write` とは別に持たせる。Discord bot のキーにだけ付ける（#209）
 - `clip`: クリップを 1 件作る（`POST /clips`）だけを通す。Discord の返信からクリップする bot 用（#286）。**clearance が internal の bot 専用ユーザー**に発行する（/clips の作成者はキーの持ち主になる）。`insta_worker` と同じく、「キーが有効なら誰でも読める」`GET /insta/targets` `/insta/account` `/tiktok/targets` `/ai-status` はこのキーからも読める
 - `fitan_relay`: Discord のふぃたんの中継（`POST /fitan/*`）だけを通す。**動くのは鍵の持ち主ではなく、`discordUserId` で引いた管理者として。** clearance が internal の bot 専用ユーザーに、この権限だけの鍵を発行する
+- `fitan_publish`: Discord から公開・削除を押す入口（`POST /fitan/decide`）だけを通す。**押せるのは鍵の持ち主本人だけ**なので、本人のユーザーに、この権限だけの鍵を 1 つ発行する（ほかの権限とは一緒に付けられない）
 
 ### エラーレスポンス
 
@@ -158,6 +159,7 @@ APIキーは `pnpm cli:keygen <user-email> <key-name> [permissions]` で発行�
 | POST | `/fitan/ask` | fitan_relay | Discord のふぃたんから、管理者の頼みを Akashic のふぃたんに渡す |
 | POST | `/fitan/press` | fitan_relay | 返ったカードのボタンを押す（実行・やめる・出し直す・元に戻す） |
 | POST | `/fitan/detail` | fitan_relay | 頼んだ本人だけに見せる中身 |
+| POST | `/fitan/decide` | fitan_publish | 公開・push・隠す・削除を、中身を見て 2 回押す。止める |
 | GET | `/lives` | read | ライブ（記事ワークフロー）一覧と進み具合 |
 | POST | `/lives` | write | ライブ作成（ドシエと X レポ収集を自動作成し、公演と曲を入れ、素材候補を返す） |
 | GET | `/lives/:id` | read | ライブ詳細 + 素材候補 |
@@ -1598,7 +1600,7 @@ Discord で 1 顔ずつ確認してもらう顔（#441）。`createdAfter` 以�
 
 ## Discord のふぃたんの中継 (Fitan)
 
-設計は `docs/discord-fitan-design.md`。どれも `fitan_relay` の鍵だけ。`discordUserId` は **Discord から受け取った発言者・押した人の ID** で、`User.discordId` が一致する admin でなければ 403。`FITAN_PANE_ENABLED` が無ければ 503。
+設計は `docs/discord-fitan-design.md`。`decide` は `fitan_publish`、ほかは `fitan_relay` の鍵だけ。`discordUserId` は **Discord から受け取った発言者・押した人の ID** で、`User.discordId` が一致する admin でなければ 403。`FITAN_PANE_ENABLED` が無ければ 503。
 
 ### POST /fitan/ask
 
@@ -1611,6 +1613,7 @@ Discord で 1 顔ずつ確認してもらう顔（#441）。`createdAfter` 以�
   "text": "「冬の散歩」って企画作って",
   "replyTo": "dcr-…",
   "photos": ["https://cdn.discordapp.com/attachments/…"],
+  "decide": true,
   "context": [{ "who": "member", "text": "散歩の話いいね" }]
 }
 ```
@@ -1623,6 +1626,7 @@ Discord で 1 顔ずつ確認してもらう顔（#441）。`createdAfter` 以�
 | `text` / `choice` | 元の文（2,000 字まで）か、選んだ選択肢 `{ "runId", "index" }`。どちらか 1 つ。選択肢 1 つにつき 1 回だけ動く |
 | `replyTo` | 返信先が前のカードなら、その `runId` |
 | `photos` | 頼んだ発言と返信先に付いている写真の URL（10 枚まで）。Discord の添付の URL だけで、ほかは 400。「入れて」と頼んだときだけ素材に登録する（未整理・`internal`） |
+| `decide` | `decide` の入口のボタンを受けられるなら true。無ければ、公開・削除はカードにせず、画面のリンクを返す |
 | `context` | 前に流れた発言（12 件・500 字まで）。`who` は `requester` / `member` / `fitan`。材料として扱い、頼みとは数えない |
 
 ```json
@@ -1642,7 +1646,7 @@ Discord で 1 顔ずつ確認してもらう顔（#441）。`createdAfter` 以�
 ```
 
 - `card` は、ほかの人のいる場所にそのまま出してよい文だけ。素材の題・調べた答えは入らない
-- 使えるのは、読む操作と、すぐ戻せる操作。公開・削除など、ほかを頼まれると、できる画面のリンクがボタンで返る
+- 使えるのは、読む操作と、すぐ戻せる操作。公開・push・隠す・削除は、`action: "decide"`（中身を見て決める）のボタンのカードになる。ほかを頼まれると、できる画面のリンクがボタンで返る
 - `tone` は `done` / `wait`（押すのを待っている。まだ何も変わっていない）/ `info` / `error`
 - 終わるまで待って返す（最長 300 秒）
 - 断ったときは `{ "code", "error" }`。402 = 今月の分を使い切った、409 = できない頼み、429 = 前の頼みが終わっていない
@@ -1654,6 +1658,34 @@ Discord で 1 顔ずつ確認してもらう顔（#441）。`createdAfter` 以�
 ### POST /fitan/detail
 
 `{ "discordUserId", "runId" }` → `{ "detail": { "lines": [{ "text", "url"? }], "choices": [{ "index", "label" }] } }`。**頼んだ本人だけに見える所に出す。** トークの文がある行は落としてある。
+
+### POST /fitan/decide
+
+公開・push・隠す・削除。`fitan_publish` の鍵の持ち主が押したときだけ動く。**自動で送り直さない。**
+
+| `step` | 送るもの | すること |
+|---|---|---|
+| `show` | `discordUserId` `runId` `private` `shown` | 中身を返し、見せた記録を残す |
+| `arm` | 同じ | 見せた中身のままなら、2 分で切れる 1 回だけの `token` を返す |
+| `run` | 上に加えて `token`、削除は `code`（認証アプリの 6 桁） | 実行する |
+| `cancel` | `show` と同じ | カードをやめる |
+| `hide` | 同じ | 公開したあと、「サイトから隠す」の確認を出す |
+| `stop` | `discordUserId` だけ | Discord からの公開と削除を全部止める。`{ "notice" }` が返る |
+
+```json
+{
+  "runId": "dcr-…",
+  "panel": { "title": "…", "lines": ["…"], "danger": true, "buttons": [{ "label": "6 桁を入れて完全に消す", "step": "code", "token": "…", "danger": true }] },
+  "reply": { "runId": "dcr-…", "card": {} },
+  "notice": "…",
+  "dm": { "title": "記録: …", "lines": [], "danger": false, "buttons": [{ "label": "止める", "step": "stop", "danger": true }] }
+}
+```
+
+- `runId` のほかは、あるときだけ。`panel` と `notice` は**押した本人だけに見える所**に、`dm` は本人との DM に、`reply` はチャンネルのカードに出す（`ask` の返事と同じ形）
+- ボタンの `step: "code"` は、6 桁の欄を出してから `run` を送る
+- 500（`code: "failed"`）と、返事を読めなかったときは、**済んでいるかもしれない**。断られた（何もしていない）とは扱わない
+- 1 日の上限（公開 5・削除 3）、6 桁の間違い、期限切れ、中身が変わったときは、実行せずに `notice` で返す
 
 ## ミーグリ記事ワークフロー (MeetGreets)
 

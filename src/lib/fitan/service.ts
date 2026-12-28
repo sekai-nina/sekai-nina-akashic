@@ -157,8 +157,8 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
         ...limits,
         tier,
         system: studio ? `${SYSTEM_PROMPT}\n\n${STUDIO_PROMPT}` : relay ? `${SYSTEM_PROMPT}\n\n${RELAY_PROMPT}` : SYSTEM_PROMPT,
-        tools: buildTools(user.role, !!studio, areas, !!relay),
-        moreTools: () => buildTools(user.role, !!studio, areas, !!relay),
+        tools: buildTools(user.role, !!studio, areas, relay?.decides ?? null),
+        moreTools: () => buildTools(user.role, !!studio, areas, relay?.decides ?? null),
         messages,
         // 足した知らせの分だけ増やす (前の回の実際の数に基づく)
         ...(resume ? { bound: resume.bound + tokenBound((messages.at(-1)!.content as Anthropic.ContentBlockParam[]).at(-1)) } : {}),

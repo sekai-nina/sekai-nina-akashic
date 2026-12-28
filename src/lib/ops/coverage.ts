@@ -193,6 +193,7 @@ export const COVERAGE: Record<string, FileCoverage> = {
   "app/(main)/status/actions.ts": { confirm: "evaluateNowAction testNotificationAction" },
   "app/(main)/costs/actions.ts": { never: "addCreditSnapshotAction ingestCostsNowAction" },
   "app/(main)/admin/ai/actions.ts": { never: "toggleAi" },
+  "app/(main)/admin/discord/actions.ts": { never: "startOtpAction finishOtpAction stopAction resumeAction" },
   "app/(main)/admin/article-prompts/actions.ts": { never: "saveArticlePrompt resetArticlePrompt" },
   "app/(main)/admin/sketch/actions.ts": { never: "saveSketchPrompt resetSketchPrompt pickStyleReference resetStyleReference" },
   "app/(main)/admin/tiktok/actions.ts": {
@@ -246,6 +247,7 @@ export const COVERAGE: Record<string, FileCoverage> = {
   "app/api/v1/faces/assets/[id]/route.ts": { machine: "PUT" },
   "app/api/v1/faces/reviews/route.ts": MACHINE_POST,
   "app/api/v1/fitan/ask/route.ts": MACHINE_POST,
+  "app/api/v1/fitan/decide/route.ts": MACHINE_POST,
   "app/api/v1/fitan/detail/route.ts": MACHINE_POST,
   "app/api/v1/fitan/press/route.ts": MACHINE_POST,
   "app/api/v1/insta/account/route.ts": MACHINE_POST,
