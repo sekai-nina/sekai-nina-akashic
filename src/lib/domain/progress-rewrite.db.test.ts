@@ -164,5 +164,6 @@ describe.skipIf(!ADMIN_URL)("進捗の書き換えで出るものが変わらな
     await f.db.materialClipStatus.createMany({ data: focus.filter((d) => !done.has(d)).map(mark) });
     await f.db.materialClipStatus.updateMany({ where: { dataSourceKey: "talk" }, data: { done: true } });
     expect(await talk.getNextUnfinishedTalkDay(clearance, "2026-12-31")).toBeNull();
-  });
+    // CI が混むと 5 秒を超える。時間切れのテストは裏で動き続け、次の権限のテストの表を書き換えてしまう
+  }, 30_000);
 });
