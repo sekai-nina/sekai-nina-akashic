@@ -1,6 +1,7 @@
 import { deleteAssetsOp, editAssetOp, recognizeOp, setClassificationOp, setNinaOp } from "./assets";
 import { deleteClipsOp, editClipNoteOp, listClipsOp, moveClipsOp } from "./clips";
 import { hideArticleOp, listPushOp, pushArticlesOp } from "./article";
+import { setHitokotoOp } from "./article-hitokoto";
 import { reviewArticleOp } from "./article-review";
 import { addSourcesOp, removeSourcesOp } from "./article-sources";
 import { changeTweetOp, listTweetsOp } from "./article-tweets";
@@ -77,6 +78,7 @@ export const OPS: readonly Op[] = [
   pushArticlesOp,
   hideArticleOp,
   reviewArticleOp,
+  setHitokotoOp,
   addSourcesOp,
   removeSourcesOp,
   listTweetsOp,

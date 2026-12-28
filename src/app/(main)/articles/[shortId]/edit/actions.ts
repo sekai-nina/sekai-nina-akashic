@@ -28,6 +28,9 @@ import {
 } from "@/lib/articles/edit";
 import { auditFootnotes, type FootnoteAudit } from "@/lib/articles/footnotes";
 import { renderArticleBody } from "@/lib/articles/render";
+import { cleanHitokoto, hitokotoError } from "@/lib/articles/hitokoto";
+import { saveHitokoto } from "@/lib/domain/article-hitokoto";
+import { suggestHitokoto, type HitokotoTarget, type SuggestHitokotoResult } from "@/lib/domain/article-hitokoto-ai";
 import { getArticleSourceContent, type ArticleSourceContent } from "@/lib/domain/article-source-content";
 
 /**
@@ -52,7 +55,7 @@ export type UpdateArticleState =
  * (楽観ロックの衝突で入力を消したくない)。タイトルを変えたときは `?renamedFrom=` を付けて
  * 飛び、詳細側で `[[旧タイトル]]` の参照元を数えて警告する (ブロックはしない)。
  *
- * 関連記事 (`related`)・記事出典 (`articleSources`、#320)・聖地 (`placeIds`) は本文・frontmatter の保存の後に、
+ * 関連記事 (`related`)・記事出典 (`articleSources`、#320)・ひとこと・「確認済みにする」・聖地 (`placeIds`) は本文・frontmatter の保存の後に、
  * 返ってきた `updatedAt` でこの順に続けて保存する (同じ楽観ロックに乗せる)。後段だけ失敗したら、前段は保存済みであることを添えて返す。
  */
 export async function updateArticleAction(
@@ -88,6 +91,11 @@ export async function updateArticleAction(
     ongoing: formData.get("ongoing") === "on",
   });
   if (!parsed.ok) return { error: "入力に誤りがあります", fieldErrors: parsed.errors };
+
+  // スナップのひとこと。`hitokoto` が無いのは「まだ書いていない」。使えない形なら何も書く前に断る
+  const hitokoto = formData.get("hitokotoField") === "1" ? { value: text("hitokoto") } : null;
+  const hitokotoProblem = hitokoto?.value ? hitokotoError(cleanHitokoto(hitokoto.value)) : null;
+  if (hitokotoProblem) return { error: hitokotoProblem };
 
   // 楽観ロック用。フォームが読み込んだ時点の updatedAt (ISO)
   const expected = new Date(text("updatedAt") ?? "");
@@ -190,6 +198,28 @@ export async function updateArticleAction(
     updatedAt = saved.updatedAt;
   }
 
+  // ひとことと「確認済みにする」(#327)。題と本文の指紋で確かめるので、本文の保存のあと。
+  // 聖地の保存は記事をもう一度書くことがある (公開リポジトリから抜く) ので、その前
+  let reviewedChanged = false;
+  const failReview = (what: string, reason: string) => {
+    revalidatePath("/articles", "layout");
+    const why = reason === "conflict" ? "別の保存か取り込みが先に入りました" : reason === "not_found" ? "記事が見つかりません" : "スナップではありません";
+    return { error: `${what} (${why})。本文などは保存済みです。再読み込みしてください` };
+  };
+  if (hitokoto) {
+    // 手で書いた言葉は、書いた人が確かめたもの。AI の案のままなら「確認済みにする」を待つ
+    const saved = await saveHitokoto(shortId, updatedAt, { value: hitokoto.value, confirmed: formData.get("hitokotoByHand") === "1" }, { id: user.id });
+    if (!saved.ok) return failReview("ひとことを保存できませんでした", saved.reason);
+    updatedAt = saved.updatedAt;
+    reviewedChanged = saved.changed;
+  }
+  if (formData.get("reviewed") === "1") {
+    const saved = await markArticleReviewed(shortId, { id: user.id }, updatedAt);
+    if (!saved.ok) return failReview("確認済みにできませんでした", saved.reason);
+    updatedAt = saved.updatedAt;
+    reviewedChanged ||= saved.changed;
+  }
+
   let placesChanged = false;
   if (formData.get("placesField") === "1") {
     // placeIds / placeCertainty / placeCertaintyNote は同じ並び (place-picker.tsx が 1 訪問ぶんずつ出す)
@@ -207,7 +237,7 @@ export async function updateArticleAction(
     );
     const saved = await saveArticlePlaces(shortId, updatedAt, visits, { id: user.id }, user.clearance);
     if (!saved.ok) {
-      if (result.changed.length || relatedChanged || sourcesChanged || numberedChanged) revalidatePath("/articles", "layout");
+      if (result.changed.length || relatedChanged || sourcesChanged || numberedChanged || reviewedChanged) revalidatePath("/articles", "layout");
       const why =
         saved.reason === "conflict"
           ? "別の保存か取り込みが先に入りました"
@@ -215,16 +245,10 @@ export async function updateArticleAction(
             ? "選べない聖地が含まれています"
             : "記事が見つかりません";
       return {
-        error: `聖地を保存できませんでした (${why})。${result.changed.length || relatedChanged || sourcesChanged || numberedChanged ? "本文などは保存済みです。" : ""}再読み込みしてください`,
+        error: `聖地を保存できませんでした (${why})。${result.changed.length || relatedChanged || sourcesChanged || numberedChanged || reviewedChanged ? "本文などは保存済みです。" : ""}再読み込みしてください`,
       };
     }
     placesChanged = saved.changed;
-  }
-
-  // 「確認済みにする」(#327)。push の出力に関係しないので dirty は立てない。楽観ロックの連鎖の最後に置く
-  let reviewedChanged = false;
-  if (formData.get("reviewed") === "1") {
-    reviewedChanged = await markArticleReviewed(shortId, { id: user.id });
   }
 
   // 監査ログ (article.update) は domain が書く。一覧・詳細・push 画面の「未 push」表示を
@@ -289,6 +313,13 @@ export async function previewArticleAction(
     new Set(titleIndex.keys()),
   );
   return { html, audit };
+}
+
+/** スナップのひとことを、編集中の題と本文から AI に書き直させる (保存しない。1 回 1 円くらい)。記事がまだ無いときは企画で頼む */
+export async function suggestHitokotoAction(target: HitokotoTarget, input: { type: string; title: string; body: string }): Promise<SuggestHitokotoResult> {
+  const user = await requireRole(["admin", "member"]);
+  const to: HitokotoTarget = "dossierId" in target ? { dossierId: String(target.dossierId) } : { shortId: String(target.shortId) };
+  return suggestHitokoto(user, to, { type: String(input.type), title: String(input.title), body: String(input.body) });
 }
 
 /** 編集しながら横で読む出典の中身。見つからなければ null */

@@ -72,7 +72,7 @@ export function Proposals({ set, all, newest, newestMeta, onMark, onFix }: {
       {meta && <MetaCard meta={meta} used={!metaLeft} onUse={(m) => studio?.adapter().applyMeta?.(m)} />}
       {here && left > 1 && (
         <button type="button" onClick={takeAll} disabled={busy || studio.busy} className={cn(BUTTON, "w-full border border-slate-900 bg-white text-slate-900 hover:bg-slate-50")}>
-          {busy ? "入れています" : `残り ${left} つ${metaLeft ? "とタグ・時期" : ""}を全部入れる`}
+          {busy ? "入れています" : `残り ${left} つ${metaLeft ? `と${metaName(meta)}` : ""}を全部入れる`}
         </button>
       )}
       {errors.length > 0 && (
@@ -88,12 +88,14 @@ export function Proposals({ set, all, newest, newestMeta, onMark, onFix }: {
 
 const BUTTON = "min-h-10 rounded-lg px-3 text-xs font-semibold disabled:opacity-40";
 
+const metaName = (meta: ProposalMeta) => (meta.hitokoto === undefined ? "タグ・時期" : "タグ・時期・ひとこと");
+
 /** 記事のタグ・時期の案。本文には入らず、最初の保存で記事に付く */
 function MetaCard({ meta, used, onUse }: { meta: ProposalMeta; used: boolean; onUse(meta: ProposalMeta | null): void }) {
-  const rows = [["題", meta.title], ["時期", meta.dateDisplay ?? meta.date], ["タグ", meta.tags.join("、")]].filter(([, v]) => v);
+  const rows = [["題", meta.title], ["時期", meta.dateDisplay ?? meta.date], ["タグ", meta.tags.join("、")], ["ひとこと", meta.hitokoto === "" ? "なし" : meta.hitokoto]].filter(([, v]) => v);
   return (
     <div className={cn("space-y-1.5 rounded-lg border px-3 py-2", used ? "border-emerald-200 bg-emerald-50" : "border-slate-300")}>
-      <p className="text-xs text-slate-600">{used ? "記事を作るときに付けます（あとで直せます）" : "記事に付けるタグ・時期の案"}</p>
+      <p className="text-xs text-slate-600">{used ? "記事を作るときに付けます（あとで直せます）" : `記事に付ける${metaName(meta)}の案`}</p>
       <dl className="space-y-0.5">
         {rows.map(([k, v]) => (
           <div key={k} className="flex gap-2">

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ArticleAiError, type GeneratedDraft } from "./llm";
-import { generateWithoutTalkCopies } from "./talk-guard";
+import { draftText, generateWithoutTalkCopies, talkRewritePrompt } from "./talk-guard";
 
 const prompt = { system: ["s"], user: "素材と指示", included: 1, truncated: 0 };
 const made = (body: string): GeneratedDraft => ({
@@ -31,6 +31,12 @@ describe("generateWithoutTalkCopies", () => {
     expect(second.user).toContain("素材と指示");
     expect(second.user).toContain("写しの文");
     expect(second.user).toContain("- 写し");
+  });
+
+  it("ひとことも確かめ、言い直しに前のひとことを渡す", () => {
+    const draft = { ...made("本文").draft, title: "題", hitokoto: "一番は餅巾着" };
+    expect([draftText(draft), draftText({ ...draft, title: null, hitokoto: "" })]).toEqual(["題\n本文\n\n一番は餅巾着", "本文"]);
+    expect(talkRewritePrompt(prompt, draft, [copy]).user).toContain("hitokoto: 一番は餅巾着");
   });
 
   it("言い直しは 1 回だけ。残ったら印を付けて返す", async () => {

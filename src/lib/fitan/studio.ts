@@ -81,6 +81,7 @@ const ProposeInput = z.object({
       date: z.string().nullish().describe("YYYY-MM-DD"),
       dateDisplay: z.string().nullish(),
       title: z.string().nullish(),
+      hitokoto: z.string().nullish().describe("スナップのひとこと。<article_meta> に決まりがあるときだけ"),
     })
     .optional()
     .describe("記事のタグ・時期の案。<article_meta> があるときだけ、その決め方で。本文の案と一緒に出す"),
@@ -240,7 +241,7 @@ export async function runPropose(user: OpUser, seen: Seen, s: StudioSession, raw
   const parsed = ProposeInput.safeParse(rawInput);
   if (!parsed.success) return fail(`入力が正しくありません: ${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join(".")} ${i.message}`).join(" / ")}`);
   const { edits, reply } = parsed.data;
-  const meta = s.meta && parsed.data.meta ? checkMeta(parsed.data.meta, s.meta.tags, s.template === "quote_situational") : null;
+  const meta = s.meta && parsed.data.meta ? checkMeta(parsed.data.meta, s.meta.tags, s.template === "quote_situational", s.template === "attribute") : null;
 
   const names = wikiTitles(edits.map((e) => e.text));
   const titles = new Set(names.length ? (await prisma.article.findMany({ where: { title: { in: names } }, select: { title: true } })).map((a) => a.title) : []);
@@ -290,7 +291,7 @@ export async function runPropose(user: OpUser, seen: Seen, s: StudioSession, raw
   }
 
   // トークの写し。会話で見せたもの全部 (検索の抜粋も) と突き合わせる
-  const texts = [...good.map((g) => g.text), ...(meta?.title ? [meta.title] : [])];
+  const texts = [...good.map((g) => g.text), ...(meta?.title ? [meta.title] : []), ...(meta?.hitokoto ? [meta.hitokoto] : [])];
   const copies = await findTalkCopies(user, texts.join("\n\n"), { assetIds: [...seen.assets.keys()], baseline: s.body }).catch((e: unknown) => {
     console.error("[fitan] トークの写しを確かめられませんでした", e);
     return null;

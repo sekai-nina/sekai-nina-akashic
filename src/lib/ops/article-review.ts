@@ -1,7 +1,8 @@
 import * as z from "zod";
 import { intentsOf } from "@/lib/fitan/intents";
+import { hitokotoNeedsCheck, hitokotoState } from "@/lib/articles/hitokoto";
 import { markArticleReviewed } from "@/lib/domain/articles";
-import { ARTICLE_REVIEW_LABELS, normalizeText } from "@/lib/utils";
+import { ARTICLE_REVIEW_LABELS, HITOKOTO_STATE_LABELS, normalizeText } from "@/lib/utils";
 import { assertNotEditing, checkedRows, loadArticles, SHORT_ID, titleOf } from "./article";
 import { assertSeen, CardStale, defineOp, OpError, type CardDraft, type CardResult, type OpContext } from "./define";
 
@@ -48,7 +49,8 @@ export const reviewArticleOp = defineOp({
     if (!ctx.confirmed && !isNamed(ctx, a)) {
       throw new OpError(`どの記事かを、頼んだ人が名指ししていません。[[choice:「${chosen(a)}」を確認済みにして]] を出して、選んでもらってください`);
     }
-    if (!a.needsReview) throw new OpError(`「${titleOf(a)}」は、もう確認済みです`);
+    const waits = hitokotoNeedsCheck(a);
+    if (!a.needsReview && !waits) throw new OpError(`「${titleOf(a)}」は、もう確認済みです`);
     assertNotEditing(ctx, a.shortId);
     const unsure = [...a.body.matchAll(UNSURE)].map((m) => m[0].trim());
     return {
@@ -56,10 +58,12 @@ export const reviewArticleOp = defineOp({
       button: "読んだので、確認済みにする",
       rows: [
         { label: "記事", lines: [titleOf(a)], strong: true },
-        { label: "今", lines: [`${ARTICLE_REVIEW_LABELS.needsReview} → ${ARTICLE_REVIEW_LABELS.reviewed}`] },
+        { label: "今", lines: [`${a.needsReview ? ARTICLE_REVIEW_LABELS.needsReview : `ひとことが${hitokotoState(a) === "stale" ? "古いかもしれない" : "未確認"}`} → ${ARTICLE_REVIEW_LABELS.reviewed}`] },
+        // 一緒に確認したことになるので、カードで必ず見せる
+        ...(waits ? [{ label: "ひとこと", lines: [a.hitokoto ? `「${a.hitokoto}」` : HITOKOTO_STATE_LABELS.none], strong: true }] : []),
         ...(unsure.length ? [{ label: `「要確認」が残っている所 ${unsure.length}`, lines: unsure.slice(0, 5), warn: true }] : []),
         ...(await checkedRows(ctx, [a], "")),
-        { label: "一緒に起きること", lines: ["公開・push ができるようになります。いまは、まだ何も送りません"] },
+        { label: "一緒に起きること", lines: [a.needsReview ? "公開・push ができるようになります。いまは、まだ何も送りません" : "次に push したとき、このひとことがサイトに出ます。いまは、まだ何も送りません"] },
       ],
       note: "人が読んだという印です。まだなら、先に記事を開いて読んでください。画面からこの印は付け直せません。",
       href: `/articles/${a.shortId}`,
@@ -69,7 +73,8 @@ export const reviewArticleOp = defineOp({
   async execute(ctx, i, draft): Promise<CardResult> {
     // カードを作り直してから印を付けるまでに保存された本文は、まだ読まれていない
     const { updatedAt } = draft.state as { updatedAt: string };
-    if (!(await markArticleReviewed(i.shortId, { id: ctx.user.id }, new Date(updatedAt)))) throw new CardStale();
+    const r = await markArticleReviewed(i.shortId, { id: ctx.user.id }, new Date(updatedAt));
+    if (!r.ok || !r.changed) throw new CardStale();
     return {
       title: "確認済みにしました",
       rows: draft.rows.slice(0, 1),

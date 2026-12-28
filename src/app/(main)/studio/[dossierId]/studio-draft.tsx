@@ -24,6 +24,9 @@ import { useFitanStudio } from "@/components/fitan/use-fitan-studio";
 import { useStudio } from "../studio-context";
 import type { AssistAdapter } from "./ai-assist";
 import { AskEntry, useCanAskFitan } from "./ask-entry";
+import { hitokotoError, cleanHitokoto, type HitokotoState } from "@/lib/articles/hitokoto";
+import { HitokotoField } from "@/components/hitokoto-field";
+import { suggestHitokotoAction } from "@/app/(main)/articles/[shortId]/edit/actions";
 import { creatingArticles, draftKey, readDraft, removeDraft, templateSources, type SavedDraft } from "./draft-storage";
 import { EmptyPartsBar } from "./empty-parts-bar";
 import { ShapeGuide } from "./shape-guide";
@@ -59,6 +62,11 @@ const NO_SOURCES_PREVIEW: ArticlePreview = {
   ai: null,
   aiDraft: null,
 };
+
+/** 人が確かめるまで「AI 書きたて（未確認）」で作るか。本文か、ひとことが AI の案のまま */
+const needsCheck = (s: SavedDraft) => s.fromAi || (!!s.hitokotoFromAi && (s.template ?? "attribute") === "attribute" && s.preview.aiDraft?.hitokoto != null);
+
+const EMPTY_AI_DRAFT: AiDraft = { body: "", tags: [], title: null, date: null, dateDisplay: null };
 
 /**
  * 画面に出すエラー文。サーバーの日本語の文はそのまま、英語の内部エラー (DB のトランザクション切れなど) は出さない
@@ -281,7 +289,13 @@ export function StudioDraft({
 
   function discard() {
     if (!window.confirm("書いた本文を消しますか？（記事はまだ作っていません）")) return;
-    setSaved((s) => (s ? { ...s, body: "", extras: [], fromAi: false, skipCards: [] } : s));
+    // 消した本文から書いたひとことも残さない
+    setSaved((s) => {
+      if (!s) return s;
+      const { hitokoto: _gone, ...meta } = s.preview.aiDraft ?? EMPTY_AI_DRAFT;
+      return { ...s, body: "", extras: [], fromAi: false, hitokotoFromAi: false, skipCards: [], preview: { ...s.preview, aiDraft: s.preview.aiDraft && meta } };
+    });
+    setReviewed(false);
     setMsg(null);
   }
 
@@ -302,6 +316,12 @@ export function StudioDraft({
       setMsg("本文が空です");
       return;
     }
+    const hitokoto = template === "attribute" && s.preview.aiDraft?.hitokoto != null ? cleanHitokoto(s.preview.aiDraft.hitokoto) : null;
+    const hitokotoProblem = hitokoto === null ? null : hitokotoError(hitokoto);
+    if (hitokotoProblem) {
+      setMsg(hitokotoProblem);
+      return;
+    }
     const ask = checkEmpty && emptyParts(s.body).length > 0;
     setAsking(ask);
     if (ask) return;
@@ -312,6 +332,7 @@ export function StudioDraft({
       title: base?.title ?? null,
       date: base?.date ?? null,
       dateDisplay: base?.dateDisplay ?? null,
+      ...(hitokoto === null ? {} : { hitokoto }),
     };
     // 本文で使っている足した出典だけを渡す (消した脚注の出典は作らない)
     const usedNos = new Set([...text.matchAll(/\^\[(\d+)/g)].map((m) => Number(m[1])));
@@ -320,7 +341,7 @@ export function StudioDraft({
     creatingArticles.add(dossierId);
     startTransition(async () => {
       const placeCards = template === "outing" ? { shown: facts.places.map((p) => p.name), skip: s.skipCards ?? [] } : undefined;
-      const res = await actions.save(dossierId, null, s.preview.digest, [], aiDraft, reviewed || !s.fromAi, extras, placeCards).catch(fail);
+      const res = await actions.save(dossierId, null, s.preview.digest, [], aiDraft, reviewed || !needsCheck(s), extras, placeCards).catch(fail);
       if (!res.ok) {
         creatingArticles.delete(dossierId);
         if (res.error.startsWith("内容が変わりました")) {
@@ -345,6 +366,7 @@ export function StudioDraft({
   const extras = saved?.extras ?? [];
   const times = footnoteTimesInBody(body);
   const draftMeta = preview?.aiDraft;
+  const hitokotoNow: HitokotoState = draftMeta?.hitokoto == null ? "unset" : saved && needsCheck(saved) && !reviewed ? "unconfirmed" : "ok";
   // 「AI に頼む」の対象: このエディタ。出典は同じアセットの番号に直す (無ければ足す。メモは時刻つき)
   const assistAdapter: AssistAdapter = {
     getSelection: () => editorRef.current?.getSelection() ?? { from: 0, to: 0, text: "" },
@@ -375,7 +397,22 @@ export function StudioDraft({
       if (s !== savedRef.current) setSaved(s);
       return map;
     },
-    applyMeta: (meta) => setSaved((s) => s && { ...s, preview: { ...s.preview, aiDraft: meta && { body: "", ...meta } } }),
+    applyMeta: (meta) => {
+      // ふぃたんが考えたひとことは、人が本文と見比べるまで未確認
+      if (meta?.hitokoto != null) setReviewed(false);
+      setSaved((s) => {
+        if (!s) return s;
+        // もう書いてあるひとことは消さない。案を外すときに一緒に外すのは、AI の案のままのものだけ
+        const kept = !meta && s.hitokotoFromAi ? null : s.preview.aiDraft?.hitokoto;
+        const hitokoto = meta?.hitokoto ?? kept;
+        const base = meta ? { ...EMPTY_AI_DRAFT, ...meta } : hitokoto == null ? null : EMPTY_AI_DRAFT;
+        return {
+          ...s,
+          ...(meta?.hitokoto != null ? { hitokotoFromAi: true } : hitokoto == null ? { hitokotoFromAi: false } : {}),
+          preview: { ...s.preview, aiDraft: base && { ...base, ...(hitokoto == null ? {} : { hitokoto }) } },
+        };
+      });
+    },
   };
 
   useFitanStudio({ dossierId, articleId: null, adapter: assistAdapter, body, busy: pending || !saved, meta: draftMeta });
@@ -489,6 +526,21 @@ export function StudioDraft({
               )}
               <div className="text-[11px] text-slate-400">タイトル・時期・タグは保存のあと直せます</div>
             </dl>
+            {template === "attribute" && (
+              <div className="max-w-md">
+                <HitokotoField
+                  value={draftMeta?.hitokoto ?? null}
+                  state={hitokotoNow}
+                  onChange={(value, by) => {
+                    if (by === "ai") setReviewed(false);
+                    setSaved((s) => s && { ...s, hitokotoFromAi: by === "ai", preview: { ...s.preview, aiDraft: { ...(s.preview.aiDraft ?? EMPTY_AI_DRAFT), hitokoto: value } } });
+                  }}
+                  suggest={() => suggestHitokotoAction({ dossierId }, { type: "attribute", title: preview?.title || title, body })}
+                  disabled={pending}
+                  labelClassName="text-xs font-medium text-slate-700"
+                />
+              </div>
+            )}
 
             <AskEntry
               template={template}
@@ -578,14 +630,14 @@ export function StudioDraft({
             )}
 
             <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3">
-              {saved.fromAi && (
+              {needsCheck(saved) && (
                 <label className="inline-flex items-center gap-1.5 text-xs text-slate-700">
                   <input type="checkbox" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} disabled={pending} />
-                  素材と見比べて確かめた
+                  {saved.fromAi ? "素材と見比べて確かめた" : "ひとことを本文と見比べて確かめた"}
                 </label>
               )}
               {saveButton}
-              {saved.fromAi && !reviewed && (
+              {needsCheck(saved) && !reviewed && (
                 <span className="text-[11px] text-slate-500">確かめていなければ「AI 書きたて（未確認）」として作ります（公開できません）</span>
               )}
               {body.trim() && (

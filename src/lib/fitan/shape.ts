@@ -1,4 +1,5 @@
 import type { ArticleTemplateDef } from "@/lib/article-workflow/templates";
+import { HITOKOTO_RULE } from "@/lib/article-workflow/hitokoto-rule";
 import { EDITORIAL_RULES } from "@/lib/article-workflow/templates/shared";
 
 /**
@@ -17,9 +18,11 @@ export function shapeText(def: ArticleTemplateDef, custom: string | null): strin
  * 設定画面で直した書き方は章ごと渡しているので、それを見るよう言うだけにする
  */
 export function metaText(def: ArticleTemplateDef, custom: string | null): string {
-  if (custom) return "決め方は <article_rules> の「出力」の章のとおり";
+  // ひとことの決まりは、書き方を設定画面で直していても同じ
+  const hitokoto = def.key === "attribute" ? `\n- hitokoto: 本文の案にあることだけから、記事のひとことも 1 つ書く。\n${HITOKOTO_RULE}` : "";
+  if (custom) return `決め方は <article_rules> の「出力」の章のとおり${hitokoto}`;
   const section = def.defaultRules?.match(/^## 出力\n([\s\S]*?)(?=^## )/m)?.[1] ?? "";
-  return section.replace(/^JSON で返す。?\n/m, "").replace(/^- body:.*\n(?: .*\n)*/m, "").trim();
+  return section.replace(/^JSON で返す。?\n/m, "").replace(/^- body:.*\n(?: .*\n)*/m, "").trim() + hitokoto;
 }
 
 /** 形にかかわる頼みの語。あれば必ず渡す */

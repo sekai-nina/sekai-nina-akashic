@@ -1,5 +1,6 @@
 import * as z from "zod";
 import { prisma, withSession } from "@/lib/db";
+import { publishableHitokoto } from "@/lib/articles/hitokoto";
 import { PUSH_CONFLICT_LABELS, type PushPlan } from "@/lib/articles/push";
 import { planArticlesAs, previewArticlePush, PushChangedError, type ExpectedPush, type PushedArticleItem } from "@/lib/domain/articles";
 import { runPush, runSiteVisibility, type PushRunState } from "@/lib/domain/article-push-run";
@@ -21,6 +22,7 @@ const PRESS_NOTE = "外に出ると「元に戻す」はできません。";
 
 const SELECT = {
   shortId: true, title: true, path: true, body: true, draft: true, dirty: true, unlisted: true, needsReview: true, dossierId: true, updatedAt: true,
+  type: true, hitokoto: true, hitokotoBodyHash: true,
   tweet: { select: { status: true, lastError: true } },
 } as const;
 
@@ -61,7 +63,7 @@ function problemOf(p: PushPlan, shortId: string): string | null {
 /** トークと同じ文がある記事。push のときに止めるものと同じ判定 */
 async function talkStops(articles: readonly Row[]): Promise<TalkStop[] | null> {
   try {
-    return await findTalkStops(articles);
+    return await findTalkStops(articles.map((a) => ({ ...a, hitokoto: publishableHitokoto(a) })));
   } catch (e) {
     if (e instanceof TalkCheckFailedError) return null;
     throw e;

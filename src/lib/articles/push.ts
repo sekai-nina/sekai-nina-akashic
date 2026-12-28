@@ -35,6 +35,8 @@ export type RenderedArticle =
       blobSha: string;
       /** 組み立てた本文と公開・非公開。送る直前に、トークと同じ文が無いかを見る */
       body: string;
+      /** サイトに出すひとこと (確認済みで古くないものだけ)。本文と一緒にトークの写しを見る */
+      hitokoto?: string | null;
       draft: boolean;
       /** タグが空のスナップ。新しくサイトに出すときに止める (`article-tag-stop.ts`) */
       untaggedSnap: boolean;

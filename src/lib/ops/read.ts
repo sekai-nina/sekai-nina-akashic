@@ -1,6 +1,7 @@
 import * as z from "zod";
 import { Prisma, type AssetKind } from "@prisma/client";
 import { prisma, withSession } from "@/lib/db";
+import { HITOKOTO_NONE, hasHitokotoField, hitokotoState, type HitokotoArticle } from "@/lib/articles/hitokoto";
 import { canEditDossier } from "@/lib/auth/dossier-permissions";
 import { accessibleClassifications } from "@/lib/classification";
 import { getAsset } from "@/lib/domain/assets";
@@ -11,7 +12,7 @@ import { getFaceSummary } from "@/lib/domain/faces";
 import { NINA_ENTITY_ID, ninaAppearanceOf } from "@/lib/nina";
 import { resolveEntityNames } from "@/lib/mcp/entity-resolution";
 import { search, SearchTooBroadError } from "@/lib/search";
-import { ASSET_KIND_LABELS, CLEARANCE_LABELS, jstDayEndExclusive, jstDayStart, normalizeText, stripImagePlaceholders, toJstDateOnly } from "@/lib/utils";
+import { ASSET_KIND_LABELS, CLEARANCE_LABELS, HITOKOTO_STATE_LABELS, jstDayEndExclusive, jstDayStart, normalizeText, stripImagePlaceholders, toJstDateOnly } from "@/lib/utils";
 import { readSegments } from "@/lib/video/captions";
 import { formatTime, youtubeId, youtubeTimeUrl } from "@/lib/video/watch";
 import { defineOp, ID, OpError, type OpUser, type Seen } from "./define";
@@ -453,6 +454,13 @@ export async function dossierContents({ user, seen }: { user: OpUser; seen: Seen
   };
 }
 
+/** ふぃたんに見せる、今のひとこと */
+function hitokotoForAi(a: HitokotoArticle) {
+  if (!hasHitokotoField(a.type)) return {};
+  const state = hitokotoState(a);
+  return { hitokoto: { text: a.hitokoto === "" ? HITOKOTO_NONE : (a.hitokoto ?? null), state: HITOKOTO_STATE_LABELS[state] } };
+}
+
 export const readArticle = defineOp({
   name: "article.read",
   tool: "read_article",
@@ -480,7 +488,7 @@ export const readArticle = defineOp({
       tx.article.findUnique({
         where: { shortId },
         select: {
-          shortId: true, title: true, draft: true, needsReview: true, body: true, dossierId: true,
+          shortId: true, title: true, draft: true, needsReview: true, body: true, dossierId: true, type: true, hitokoto: true, hitokotoBodyHash: true,
           sources: {
             where: { classification: { in: accessibleClassifications(user.clearance) } },
             orderBy: { sortOrder: "asc" },
@@ -499,6 +507,7 @@ export const readArticle = defineOp({
       published: !a.draft,
       ...(a.needsReview ? { reviewed: false } : {}),
       dossierId: a.dossierId,
+      ...hitokotoForAi(a),
       body: a.body.slice(i.from, i.from + TEXT_PAGE),
       ...(a.body.length > i.from + TEXT_PAGE ? { more: { nextFrom: i.from + TEXT_PAGE, total: a.body.length } } : {}),
       ...(a.sources.length > MAX_SOURCES ? { note: `出典は先頭の ${MAX_SOURCES} 件だけ。残りは記事のページで見てもらう` } : {}),

@@ -113,7 +113,12 @@ export const COVERAGE: Record<string, FileCoverage> = {
     never: "applyArticleSourceAction",
   },
   // updateArticleAction は公開の設定と本文も変えられるので渡さない。「確認済み」の印だけは article.review (確認カード) に分けて渡している
-  "app/(main)/articles/[shortId]/edit/actions.ts": { read: "previewArticleAction getSourceContentAction getArticlePeekAction", never: "updateArticleAction" },
+  "app/(main)/articles/[shortId]/edit/actions.ts": {
+    read: "previewArticleAction getSourceContentAction getArticlePeekAction",
+    // 保存はしない。ひとことの保存は updateArticleAction の中で、ふぃたんには article.setHitokoto だけを渡す
+    op: { suggestHitokotoAction: "article.setHitokoto" },
+    never: "updateArticleAction",
+  },
   "app/(main)/articles/push/actions.ts": { op: { pushArticlesAction: "article.push" } },
   "app/(main)/articles/tweets/actions.ts": { op: { updateTweetTextAction: "tweet.change", cancelTweetAction: "tweet.change", requeueTweetAction: "tweet.change" } },
 

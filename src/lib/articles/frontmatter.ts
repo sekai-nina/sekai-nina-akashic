@@ -1,6 +1,7 @@
 import { ArticleSourceStatus, ArticleType, ClearanceLevel, PlaceCertainty } from "@prisma/client";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { stripFootnoteTimes } from "./footnotes";
+import { hitokotoFingerprint, publishableHitokoto } from "./hitokoto";
 import { isShownLocation, locationMatches, redactBody, type PlaceIdentity } from "./place-redact";
 
 /**
@@ -29,6 +30,7 @@ export const KNOWN_FRONTMATTER_KEYS = [
   "slug",
   "type",
   "tags",
+  "hitokoto",
   "date",
   "date_display",
   "date_mode",
@@ -401,6 +403,9 @@ export interface ArticleColumns extends Omit<ArticleFrontmatterInput, "sources" 
   type: ArticleType | null;
   title: string;
   tags: unknown[];
+  /** 確認済みで出ているひとこと。無ければ null (DB の「なし」「未確認」はファイルからは分からない) */
+  hitokoto: string | null;
+  hitokotoBodyHash: string | null;
   frontmatterExtra: Record<string, unknown>;
   sources: ArticleSourceEntry[];
   /** `locations` の聖地 (ファイルの並び順)。DB の行にするのは取り込み CLI */
@@ -417,6 +422,8 @@ export interface ArticleColumns extends Omit<ArticleFrontmatterInput, "sources" 
 export function toArticleColumns(parsed: ParsedArticle, path: string): ArticleColumns {
   const { frontmatter: fm, sources, body } = parsed;
   const { places, extra } = splitLocations(parsed.extra);
+  // ファイルに載っているひとことは、確認済みだから載っている。いまの題と本文で確認したものとして読む
+  const hitokoto = str(fm.hitokoto) ?? null;
   return {
     shortId: fm.short_id == null ? "" : String(fm.short_id).trim(),
     path,
@@ -426,6 +433,8 @@ export function toArticleColumns(parsed: ParsedArticle, path: string): ArticleCo
     title: fm.title == null ? "" : String(fm.title),
     type: toType(fm.type),
     tags: Array.isArray(fm.tags) ? fm.tags : [],
+    hitokoto,
+    hitokotoBodyHash: hitokoto == null ? null : hitokotoFingerprint(fm.title == null ? "" : String(fm.title), body),
     body,
     date: parseFrontmatterDate(fm.date),
     dateDisplay: str(fm.date_display) ?? null,
@@ -481,6 +490,12 @@ export interface ArticleFrontmatterInput {
   title?: string | null;
   type?: ArticleType | string | null;
   tags?: unknown;
+  /**
+   * スナップの「ひとこと」と、確認したときの指紋。**サイトに出してよいかは `buildFrontmatter` が決める**
+   * (未確認・古いかもしれないもの・本文を渡さないときは書かない)
+   */
+  hitokoto?: string | null;
+  hitokotoBodyHash?: string | null;
   date?: Date | string | null;
   dateDisplay?: string | null;
   dateMode?: string | null;
@@ -567,7 +582,7 @@ export interface BuiltFrontmatter {
  * 「false / 空配列と書いてあった」を DB からは区別できない。Astro 側が
  * `.transform((v) => v ?? false)` で同じ既定を当てているので、省いても値は変わらない。
  */
-export function buildFrontmatter(input: ArticleFrontmatterInput): BuiltFrontmatter {
+export function buildFrontmatter(input: ArticleFrontmatterInput & { body?: string }): BuiltFrontmatter {
   const fm: Record<string, unknown> = {};
 
   const title = str(input.title);
@@ -583,6 +598,9 @@ export function buildFrontmatter(input: ArticleFrontmatterInput): BuiltFrontmatt
 
   const tags = Array.isArray(input.tags) ? input.tags.filter((t) => str(t)) : [];
   if (tags.length) fm.tags = tags;
+
+  const hitokoto = publishableHitokoto({ ...input, type });
+  if (hitokoto) fm.hitokoto = hitokoto;
 
   const date = formatFrontmatterDate(input.date);
   if (date) fm.date = date;

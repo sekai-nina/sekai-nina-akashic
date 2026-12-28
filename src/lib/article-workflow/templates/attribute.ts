@@ -12,6 +12,8 @@
  * AI が使えないときは骨組み (出典だけ採番済み、本文はプレースホルダ) を返し、人が書く。
  */
 
+import { cleanHitokoto, hitokotoError } from "@/lib/articles/hitokoto";
+import { DRAFT_HITOKOTO_RULE } from "../hitokoto-rule";
 import { buildMaterialsText } from "../materials";
 import {
   classifyMaterials,
@@ -101,6 +103,7 @@ export function attributePrompt(input: DossierRenderInput, context: AiContext): 
   const materials = buildMaterialsText(input);
   return {
     system: attributeSystemPrompt(context),
+    hitokotoRule: DRAFT_HITOKOTO_RULE,
     user: [
       `記事のタイトル (= まとめる属性): ${input.dossier.title}`,
       "",
@@ -122,6 +125,8 @@ export function renderAttributeArticle(input: DossierRenderInput, draft?: AiDraf
   const body = hasDraft ? normalizeAiBody(draft.body, sources.length) : `${ATTRIBUTE_BODY_PLACEHOLDER}\n`;
   const tags = hasDraft ? normalizeAiTags(draft.tags) : [];
 
+  const hitokoto = draft?.hitokoto == null ? null : cleanHitokoto(draft.hitokoto);
+
   // 追記の対象になる章は無い (本文は AI / 人が持つ)。出典だけ足せるよう内訳は空
   const parts: ArticleParts = { quotes: [], reports: [], tiktoks: [], talks: [], blogImages: [] };
 
@@ -132,6 +137,7 @@ export function renderAttributeArticle(input: DossierRenderInput, draft?: AiDraf
     sources,
     parts,
     dates: { date: null, dateDisplay: null, dateMode: null },
+    hitokoto: hitokoto === null || hitokotoError(hitokoto) ? null : hitokoto,
     // AI が書いた (または人が書く) 本文は、人が見るまで下書き
     draft: true,
     frontmatterExtra: { dossier: dossierSnapshot(input.dossier, input.today) },

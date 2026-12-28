@@ -1,7 +1,7 @@
 // 手元の確認用の偽の外部サービス (127.0.0.1 だけで待つ)。Supabase Auth・Claude・GitHub・見本の画像
 // - 認証: admin@ / member@ / viewer@example.com なら、どんなパスワードでも通る (MFA 済みの扱い)。
 //   JWT は本番と同じく公開鍵で確かめられる。鍵は起動のたびに作り、このプロセスの中だけに置く
-// - Claude: ふぃたんのペーンにだけ、台本どおりに返す。ほかの AI の機能には 400 を返す
+// - Claude: ふぃたんのペーンと、スナップの下書き・ひとことにだけ、台本どおりに返す。ほかの AI の機能には 400 を返す
 // - GitHub: 読み書きできるが、書いたものはこのプロセスの中にだけ残る (down で消える)
 import { PLACE_FILE } from "./place-article.mjs";
 import { createHash, generateKeyPairSync, randomUUID, sign, verify } from "node:crypto";
@@ -95,6 +95,10 @@ function reply(m) {
   const asked = (all.match(/<request>([\s\S]*?)<\/request>/g) ?? []).at(-1) ?? "";
   const onScreen = all.match(/\\"shortId\\":\\"([^"\\]+)\\"/)?.[1];
 
+  if (/ひとこと/.test(asked)) {
+    if (!result) return { tools: [["read_article", { shortId: onScreen }]] };
+    if (!result.is_error && !found.includes('"changed"')) return { tools: [["set_article_hitokoto", { shortId: onScreen, hitokoto: asked.match(/「([^」]+)」に/)?.[1] ?? "餅巾着がいちばん好き" }]] };
+  }
   const two = TWO_STEPS.find(([re]) => re.test(asked));
   if (two && !result) return { tools: [two[1]] };
   if (two && !result.is_error && m.messages.at(-2).content.some?.((b) => b.name === two[1][0])) return { tools: [typeof two[2] === "function" ? two[2](JSON.parse(found)) : two[2]] };
@@ -105,7 +109,7 @@ function reply(m) {
     return { tools: [["propose_edits", { reply: "ブログに帽子の話がありました。値段は見つかりませんでした。", edits: [
       { after: 0, text: "坂井新奈がもらった赤い帽子^[asset:mihonblog1]" },
       { after: 0, text: "- 値段は 3,000 円" },
-    ] }]] };
+    ], ...(/スナップ/.test(asked) ? { meta: { tags: ["見本タグ"], hitokoto: "赤い帽子をもらった" } } : {}) }]] };
   }
   // 聖地を記事に足す: 探す → つなぐ → カードの行き先を伝える
   if (result && !result.is_error && /聖地|場所/.test(asked) && found.includes('"onSite"')) {
@@ -219,6 +223,15 @@ function reply(m) {
 }
 
 async function claude(m, r, json) {
+  // スナップのひとこと (書き直し・下書きと同じ返事)
+  const fields = m.output_config?.format?.schema?.properties;
+  if (!m.stream && fields?.hitokoto) {
+    const value = fields.body
+      ? { body: "坂井新奈の好きなおでんの具についてまとめる。\n\n- 一番は餅巾着^[1]\n- 大根も好き^[1]", tags: ["見本タグ"], title: null, date: null, dateDisplay: null, hitokoto: "一番は餅巾着" }
+      : { evidence: "- 一番は餅巾着", hitokoto: "餅巾着がいちばん好き", concern: "" };
+    await wait(800);
+    return json(200, { id: `msg_${randomUUID()}`, type: "message", role: "assistant", model: m.model, content: [{ type: "text", text: JSON.stringify(value) }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1000, output_tokens: 80 } });
+  }
   if (!m.stream || !m.tools?.some((t) => t.name === "search_assets")) return json(400, { type: "error", error: { type: "invalid_request_error", message: "見本の AI は、ふぃたんのペーンにだけ答えます" } });
   const out = reply(m);
   await wait(500);

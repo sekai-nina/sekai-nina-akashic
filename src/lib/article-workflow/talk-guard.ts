@@ -19,6 +19,9 @@ export interface CheckedDraft extends GeneratedDraft {
   requests: number;
 }
 
+/** 案のうち、トークの写しが無いかを見る文 (題・本文・ひとこと) */
+export const draftText = (d: AiDraft) => [d.title, d.body].filter(Boolean).join("\n") + (d.hitokoto ? `\n\n${d.hitokoto}` : "");
+
 /** 言い直しの依頼。前の案と、写しになっている所を添える */
 export function talkRewritePrompt(prompt: AiPrompt, draft: AiDraft, copies: readonly TalkCopy[]): AiPrompt {
   return {
@@ -30,6 +33,7 @@ export function talkRewritePrompt(prompt: AiPrompt, draft: AiDraft, copies: read
       "",
       ...(draft.title ? [`title: ${draft.title}`, ""] : []),
       draft.body.trimEnd(),
+      ...(draft.hitokoto ? ["", `hitokoto: ${draft.hitokoto}`] : []),
       "",
       "## 言い直し",
       "",

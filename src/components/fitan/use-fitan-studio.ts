@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { AssistAdapter } from "@/app/(main)/studio/[dossierId]/ai-assist";
 import { useStudio, type StudioAssistNote } from "@/app/(main)/studio/studio-context";
-import { proposalSpots, type ProposalMeta } from "@/lib/fitan/proposal";
+import { proposalSpots, type StudioMeta } from "@/lib/fitan/proposal";
 import { fitanActions, useFitan } from "./store";
 
 const SYNC_MS = 200;
@@ -14,7 +14,7 @@ const ignore = () => {};
  * 作業台の本文を、ふぃたんのペーンにつなぐ。本文と選んだ所を渡し、まだ決めていない案の場所をエディタに出す。
  * ペーンの側から本文が変わるのは、人が「本文に入れる」を押したときだけ
  */
-export function useFitanStudio(input: { dossierId: string; articleId: string | null; adapter: AssistAdapter; body: string; busy: boolean; meta?: ProposalMeta | null }) {
+export function useFitanStudio(input: { dossierId: string; articleId: string | null; adapter: AssistAdapter; body: string; busy: boolean; meta?: StudioMeta | null }) {
   const { dossierId, articleId, body, busy, meta = null } = input;
   const studio = useStudio();
   const title = studio?.title ?? "";

@@ -17,7 +17,9 @@ import {
   cn,
   todayJst,
 } from "@/lib/utils";
-import { previewArticleAction, updateArticleAction, type ArticlePreview, type UpdateArticleState } from "./actions";
+import { hasHitokotoField, hitokotoFingerprint, hitokotoState, type StoredHitokoto } from "@/lib/articles/hitokoto";
+import { HitokotoField } from "@/components/hitokoto-field";
+import { previewArticleAction, suggestHitokotoAction, updateArticleAction, type ArticlePreview, type UpdateArticleState } from "./actions";
 import { FootnoteAuditWarnings } from "../footnote-audit-warnings";
 import { TagInput } from "./tag-input";
 import { PlacePicker, type PlaceOption, type PlaceVisit } from "./place-picker";
@@ -90,6 +92,7 @@ export function ArticleEditor({
   initialRelated,
   backlinks,
   needsReview,
+  initialHitokoto,
   studio,
 }: {
   shortId: string;
@@ -112,6 +115,8 @@ export function ArticleEditor({
   backlinks: ArticleBacklink[];
   /** 「AI 書きたて (未確認)」か (#327) */
   needsReview: boolean;
+  /** スナップのひとこと (スナップ以外では出さない) */
+  initialHitokoto: StoredHitokoto;
   /** 作業台から開いたとき */
   studio?: {
     dossierId: string;
@@ -147,6 +152,26 @@ export function ArticleEditor({
   const [related, setRelated] = useState(initialRelated);
   /** 「確認済みにする」を押したか (#327)。保存で印が外れる */
   const [reviewed, setReviewed] = useState(false);
+  /** スナップのひとこと。`by` は最後に書いたのがだれか (AI の案のままなら、確認を待つ) */
+  const [hitokoto, setHitokoto] = useState<{ value: string | null; by: "hand" | "ai" | null }>({ value: initialHitokoto.hitokoto, by: null });
+  const isSnap = hasHitokotoField(values.type);
+  const hitokotoChanged = isSnap && hitokoto.value !== initialHitokoto.hitokoto;
+  const hitokotoNow = useMemo(
+    () =>
+      hitokotoState({
+        title: values.title,
+        body: values.body,
+        hitokoto: hitokoto.value,
+        hitokotoBodyHash: !hitokotoChanged
+          ? initialHitokoto.hitokotoBodyHash
+          : hitokoto.by === "hand" && !needsReview
+            ? hitokotoFingerprint(values.title, values.body)
+            : null,
+      }),
+    [values.title, values.body, hitokoto, hitokotoChanged, initialHitokoto.hitokotoBodyHash, needsReview],
+  );
+  /** 確認を待っているひとことがある。「確認済みにする」で一緒に確認する */
+  const hitokotoWaits = isSnap && (hitokotoNow === "unconfirmed" || hitokotoNow === "stale");
   /** 記事パネルで予約した記事出典 (#320)。保存で確定する */
   const [reservedSources, setReservedSourcesState] = useState<{ shortId: string; title: string; sourceNo: number }[]>([]);
   const reservedRef = useRef(reservedSources);
@@ -205,7 +230,8 @@ export function ArticleEditor({
     JSON.stringify(related) !== JSON.stringify(initialRelated) ||
     reservedSources.length > 0 ||
     numberedSources.length > 0 ||
-    reviewed;
+    hitokotoChanged ||
+    (reviewed && (needsReview || hitokotoWaits));
   // --- 作業台: 端末への控え (合意 3) ---
   // 記事ごとに 1 つ。保存済みの本文と同じになったら消す。開いたときに残っていれば「戻す」を出す
   const draftKey = studio ? `akashic:studio-draft:${shortId}` : null;
@@ -494,7 +520,7 @@ export function ArticleEditor({
     >
       <input type="hidden" name="updatedAt" value={updatedAt} />
       {studio && <input type="hidden" name="stay" value="1" />}
-      {reviewed && <input type="hidden" name="reviewed" value="1" />}
+      {reviewed && (needsReview || hitokotoWaits) && <input type="hidden" name="reviewed" value="1" />}
       {/* 関連記事 (#319)。パネルの開閉に依らず送る */}
       <input type="hidden" name="relatedField" value="1" />
       {related.map((t) => (
@@ -804,6 +830,26 @@ export function ArticleEditor({
             />
           </div>
 
+          {isSnap && (
+            <>
+              {hitokotoChanged && <input type="hidden" name="hitokotoField" value="1" />}
+              {hitokotoChanged && hitokoto.value !== null && <input type="hidden" name="hitokoto" value={hitokoto.value} />}
+              {hitokotoChanged && hitokoto.by === "hand" && <input type="hidden" name="hitokotoByHand" value="1" />}
+              <HitokotoField
+                value={hitokoto.value}
+                state={hitokotoNow}
+                onChange={(value, by) => {
+                  // 前の言葉に付けた「確認済みにする」を、新しい案に使わない
+                  if (by === "ai") setReviewed(false);
+                  setHitokoto({ value, by });
+                }}
+                suggest={() => suggestHitokotoAction({ shortId }, { type: values.type, title: values.title, body: values.body })}
+                disabled={locked}
+                labelClassName="text-sm font-medium text-slate-700"
+              />
+            </>
+          )}
+
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="date" className={LABEL}>
@@ -1031,10 +1077,18 @@ export function ArticleEditor({
 
         {/* 保存 */}
         <div className="space-y-2">
-          {needsReview && (
+          {(needsReview || hitokotoWaits) && (
             <div className="text-sm rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 space-y-1.5">
               <p className="text-violet-800">
-                {ARTICLE_REVIEW_LABELS.needsReview}の記事です。手直しが済んだら「{ARTICLE_REVIEW_LABELS.markReviewed}」を付けてから保存してください（push 画面で選べるようになります）
+                {needsReview ? (
+                  <>
+                    {ARTICLE_REVIEW_LABELS.needsReview}の記事です。手直しが済んだら「{ARTICLE_REVIEW_LABELS.markReviewed}」を付けてから保存してください（push 画面で選べるようになります）
+                  </>
+                ) : (
+                  <>
+                    ひとことが{hitokotoNow === "stale" ? "古いかもしれません" : "未確認です"}。本文と見比べて、よければ「{ARTICLE_REVIEW_LABELS.markReviewed}」を付けてから保存してください（サイトに出せるようになります）
+                  </>
+                )}
               </p>
               <label className="inline-flex items-center gap-1.5 text-violet-900">
                 <input type="checkbox" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} disabled={locked} />

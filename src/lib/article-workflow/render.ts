@@ -128,6 +128,8 @@ export interface RenderedArticle<Extra extends Record<string, unknown> = Record<
   sources: RenderedSource[];
   parts: ArticleParts;
   dates: RenderedDates;
+  /** スナップのひとこと。"" = なし、無い・null = 書いていない */
+  hitokoto?: string | null;
   /** 新規作成時の下書きフラグ。機械で完成する型は false、AI が書いた本文は人が見るまで true */
   draft: boolean;
   /** frontmatterExtra に入れる dossier とテンプレート固有のブロック (meetgreet / live / locations …) */

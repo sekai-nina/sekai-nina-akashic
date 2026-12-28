@@ -72,6 +72,7 @@ import { shortIdFromArticleSourceUrl } from "@/lib/articles/source-article";
 import { removeArticleSourcesFromDossier, syncArticleSourcesToDossier } from "@/lib/domain/article-dossier-sync";
 import { sourceKey } from "@/lib/article-workflow/dossier-sync";
 import { hasChanged } from "@/lib/articles/changes";
+import { mergeImportedHitokoto } from "@/lib/articles/hitokoto";
 import { demotableSources, reconcileSources } from "@/lib/articles/reconcile";
 import { articlesDirFromArgs, compareCheckoutWithRemote, listArticleFiles } from "@/lib/articles/files";
 import { dirtyAfterImport } from "@/lib/articles/verify";
@@ -316,7 +317,7 @@ async function main() {
   const existing = await prisma.article.findMany({
     select: {
       id: true, shortId: true, path: true, slug: true, title: true, type: true, tags: true,
-      body: true, date: true, dateDisplay: true, dateMode: true, publishedAt: true,
+      body: true, hitokoto: true, hitokotoBodyHash: true, date: true, dateDisplay: true, dateMode: true, publishedAt: true,
       articleUpdatedAt: true, draft: true, unlisted: true, ongoing: true, lat: true, lng: true,
       frontmatterExtra: true,
       dirty: true, lastSyncedAt: true, githubSha: true, editedAt: true,
@@ -344,6 +345,7 @@ async function main() {
     const row = existingByShortId.get(p.shortId);
     if (!row) continue;
     if (row.body !== p.body && redactBody(row.body, redact.hiddenPlaces, redact.publishedPlaces) === p.body) p.body = row.body;
+    Object.assign(p, mergeImportedHitokoto(row, p));
     p.frontmatterExtra = keepUnshownLocations(row.frontmatterExtra, p.frontmatterExtra, redact.hiddenPlaces, redact.publishedPlaces) ?? p.frontmatterExtra;
   }
   /** 記事出典 (#320) の参照先を引くため。同じ取り込みで新しく作る記事は次の取り込みで埋まる */
