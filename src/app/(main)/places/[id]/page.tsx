@@ -370,7 +370,7 @@ function TakedownNotice({ at, result }: NonNullable<Awaited<ReturnType<typeof la
     <div className={`mb-6 rounded-lg border p-4 text-sm ${failed ? "border-red-200 bg-red-50 text-red-800" : "border-slate-200 bg-white text-slate-700"}`}>
       {result.state === "failed" && (
         <p>
-          サイトからまだ消せていません: {result.message}
+          サイトからまだ消せていません（{formatDate(at)}）: {result.message}
           <br />
           下の「保存」を押すとやり直します。
         </p>

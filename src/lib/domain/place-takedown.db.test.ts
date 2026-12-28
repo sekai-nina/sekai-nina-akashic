@@ -67,13 +67,14 @@ describe.skipIf(!ADMIN_URL)("限定にした聖地をサイトから取り除く
     await Promise.all([lib?.prisma.$disconnect(), lib?.prismaInternal.$disconnect()]);
   });
 
-  beforeEach(async () => {
+  beforeEach(reset);
+  async function reset() {
     Object.assign(repo, { files: new Map(), messages: [], down: false, conflicts: 0 });
     await db.$executeRaw`TRUNCATE "User", "Asset", "Dossier", "Article", "Entity", "Place", "AuditLog" CASCADE`;
     await db.user.create({ data: { id: OWNER.id, email: "owner@example.com", name: "owner", passwordHash: "", role: "admin", clearance: "restricted" } });
     await db.dossier.create({ data: { id: "d1", ownerId: "owner", title: "架空のおでかけ", articleTemplate: "outing" } });
     await db.dossierPlaceCandidate.create({ data: { id: "c1", dossierId: "d1", name: SHOP, latitude: 35.1234567, longitude: 139.7654321, googleMapsUrl: URL_, address: "架空県 1-1" } });
-  });
+  }
 
   const article = () => db.article.findFirstOrThrow({ include: { tweet: true } });
   const file = async () => repo.files.get((await article()).path)!;
@@ -192,6 +193,41 @@ describe.skipIf(!ADMIN_URL)("限定にした聖地をサイトから取り除く
     expect(r.takedown).toMatchObject({ state: "removed", mentions: ["架空のおでかけ"], locates: [] });
     expect(await file()).toContain(`- ${SHOP}で食べた`);
     expect(await file()).not.toMatch(/cid=111|35\.1234|cardlink/);
+  });
+
+  it("名前と URL と公開範囲をいちどに直しても、送る前に限定にしても、古い写しが残らない", async () => {
+    for (const together of [true, false]) {
+      await publishFromCandidate();
+      const { placeId } = await dossiers.promotePlaceCandidate(OWNER, "c1", "internal");
+      const renamed = { canonicalName: "あたらしい食堂", googleMapsUrl: "https://maps.google.com/?cid=777" };
+      if (!together) await places.updatePlace(placeId!, renamed, "restricted");
+      const r = await places.updatePlace(placeId!, { ...(together ? renamed : {}), classification: "confidential" }, "restricted");
+      expect(r.takedown).toMatchObject({ state: "removed" });
+      expect(await file()).not.toMatch(LEAK);
+      if (together) await reset();
+    }
+  });
+
+  it("記事から外して送らないまま限定にしても、公開リポジトリから消える", async () => {
+    await publishFromCandidate();
+    const { placeId } = await dossiers.promotePlaceCandidate(OWNER, "c1", "internal");
+    await db.articlePlace.deleteMany({ where: { placeId: placeId! } });
+    await db.article.update({ where: { id: (await article()).id }, data: { body: "書き直した文", frontmatterExtra: {}, dirty: true } });
+    const r = await places.updatePlace(placeId!, { classification: "confidential" }, "restricted");
+    expect(r.takedown).toMatchObject({ state: "removed" });
+    expect(await file()).not.toMatch(LEAK);
+    expect(await file()).not.toContain("書き直した文");
+  });
+
+  it("登録していない場所が載ったままの記事を、1 本だけ直せる。更新マークは変わらない", async () => {
+    await publishFromCandidate();
+    const before = await file();
+    const { takeDownUnregistered } = await import("./place-takedown");
+    expect(await takeDownUnregistered((await article()).id)).toMatchObject({ state: "removed" });
+    const after = await file();
+    expect(after).not.toMatch(LEAK);
+    expect(after.match(/^updated_at:.*$/m)?.[0]).toBe(before.match(/^updated_at:.*$/m)![0]);
+    expect(await article()).toMatchObject({ dirty: false, githubSha: gitBlobSha(after) });
   });
 
   it("文章に住所や地図の URL が残るときは、名前だけのときと分けて知らせる", async () => {

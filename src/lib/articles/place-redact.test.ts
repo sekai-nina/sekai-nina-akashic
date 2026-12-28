@@ -98,24 +98,38 @@ describe("公開リポジトリのファイルから 1 つの聖地だけを抜�
   const file = render({ ...input, hiddenPlaces: [], publishedPlaces: undefined });
 
   it("Akashic の書き出しと 1 文字も違わない", () => {
-    expect(redactMarkdown(file, hidden)).toBe(render({ ...input, publishedPlaces: undefined }));
+    expect(redactMarkdown(file, [hidden])).toBe(render({ ...input, publishedPlaces: undefined }));
   });
 
   it("place_id の要素も抜き、最後の 1 つなら locations ごと消す", () => {
     const raw = `---\ntitle: "引用符つき" # メモ\nlocations:\n  - name: 旧名\n    place_id: ${hidden.id}\ndraft: true\n---\n\n文。\n`;
-    expect(redactMarkdown(raw, hidden)).toBe(`---\ntitle: "引用符つき" # メモ\ndraft: true\n---\n\n文。\n`);
+    expect(redactMarkdown(raw, [hidden])).toBe(`---\ntitle: "引用符つき" # メモ\ndraft: true\n---\n\n文。\n`);
   });
 
   it("その聖地が無いファイルは 1 文字も変えない", () => {
     const raw = `---\ntitle:   'x'\nlocations:\n- {name: みんみん亭, place_id: p-open}\n---\n文。\n\n\n`;
-    expect(redactMarkdown(raw, hidden)).toBe(raw);
+    expect(redactMarkdown(raw, [hidden])).toBe(raw);
+  });
+
+  it("公開の聖地を渡すと、どれとも合わない古い名前・URL の写しも抜く", () => {
+    const renamed = { ...hidden, name: "あたらしい食堂", googleMapsUrl: "https://maps.google.com/?cid=777" };
+    const old = render({ body: `文。\n\n${card(hidden, false)}\n\n${card(open)}\n`, frontmatterExtra: { locations: [inline] }, hiddenPlaces: [], publishedPlaces: undefined });
+    const out = redactMarkdown(old, [renamed], [open]);
+    expect(out).not.toMatch(/ひみつ食堂|cid=111/);
+    expect(out).toContain(card(open));
+  });
+
+  it("手で書いたカード (引用符つきの URL・行末の空白・CRLF・前後の空行が片方だけ) も抜く", () => {
+    const quoted = `\`\`\`cardlink  \nurl: "${hidden.googleMapsUrl}"\ntitle: "別の書き方"\n\`\`\``;
+    expect(redactBody(`前。\n\n${quoted}\n後。`, [hidden])).toBe("前。\n\n後。");
+    expect(redactBody(`前。\n\n${quoted}\n\n後。`.replace(/\n/g, "\r\n"), [hidden])).toBe("前。\n\n後。");
   });
 
   it("文章に書いた店名は残し、残っていることが分かる", () => {
-    const out = redactMarkdown(file.replace("おわり。", "ひみつ食堂 架空店で食べた。"), hidden);
+    const out = redactMarkdown(file.replace("おわり。", "ひみつ食堂 架空店で食べた。"), [hidden]);
     expect(out).toContain("ひみつ食堂 架空店で食べた。");
     expect(placeTraces(out, hidden)).toBe("name");
-    expect(placeTraces(redactMarkdown(file, hidden), hidden)).toBeNull();
+    expect(placeTraces(redactMarkdown(file, [hidden]), hidden)).toBeNull();
   });
 
   it("どこにあるか分かるもの (URL・住所・座標) が残っていれば、名前だけのときと区別する", () => {
@@ -125,6 +139,8 @@ describe("公開リポジトリのファイルから 1 つの聖地だけを抜�
     }
     for (const text of ["", "見本台で食べた", "見本台1-7-2 の別の店", "35.1234 だけ"]) expect(placeTraces(`ひみつ食堂 架空店。${text}`, place)).toBe("name");
     expect(placeTraces("ひみつ食堂で食べた", place)).toBeNull();
+    // 桁の少ない座標でも、丸めの誤差で見落とさない
+    expect(placeTraces("35.1234, 139.7", { ...place, latitude: 35.1234, longitude: 139.7 })).toBe("where");
   });
 });
 

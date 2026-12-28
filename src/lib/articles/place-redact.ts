@@ -128,7 +128,8 @@ function extraLocations(extra: unknown): unknown[] {
   return Array.isArray(list) ? list : [];
 }
 
-const CARD = /(\n*)^```cardlink\n((?:(?!```)[^\n]*\n)*?)```$(\n*)/gm;
+const CARD = /((?:\r?\n)*)^```cardlink[ \t]*\r?\n((?:(?!```)[^\n]*\n)*?)```[ \t]*$((?:\r?\n)*)/gm;
+const newlines = (s: string) => s.split("\n").length - 1;
 const field = (inner: string, key: string) => inner.match(new RegExp(`^${key}:[ \\t]*"?(.+?)"?[ \\t]*$`, "m"))?.[1];
 
 function cardOf(inner: string): WrittenPlace {
@@ -137,7 +138,7 @@ function cardOf(inner: string): WrittenPlace {
 
 /** 場所のカードか (商品などのリンクのカードは、題名が聖地と同じでも触らない) */
 const isPlaceCard = (inner: string, w: WrittenPlace) =>
-  !!w.placeId || w.lat != null || /^url:[ \t]*https?:\/\/(?:maps\.|(?:www\.)?google\.[a-z.]+\/maps|goo\.gl\/maps)/m.test(inner);
+  !!w.placeId || w.lat != null || /^url:[ \t]*["']?https?:\/\/(?:maps\.|(?:www\.)?google\.[a-z.]+\/maps|goo\.gl\/maps)/m.test(inner);
 
 function dropCards(body: string, drop: (w: WrittenPlace) => boolean): string {
   let dropped = false;
@@ -145,7 +146,7 @@ function dropCards(body: string, drop: (w: WrittenPlace) => boolean): string {
     const w = cardOf(inner);
     if (!isPlaceCard(inner, w) || !drop(w)) return whole;
     dropped = true;
-    return before && after.length > 1 ? "\n\n" : before && !after ? "" : before ? after : "";
+    return before && after ? (Math.max(newlines(before), newlines(after)) > 1 ? "\n\n" : "\n") : "";
   });
   // カードだけを集めた「## 場所」の章 (`autoPlaceCards` が作る) は、空になったら見出しも消す
   return dropped ? out.replace(/(^|\n)## 場所[ \t]*(?:\n+(?=## )|\s*$(?![\s\S]))/g, "$1") : body;
@@ -160,21 +161,23 @@ export function redactBody(body: string, hidden: readonly PlaceIdentity[], publi
 const FILE = /^(---\r?\n)([\s\S]*?)(\r?\n---[ \t]*(?:\r?\n|$)\s*)([\s\S]*)$/;
 
 /**
- * 公開リポジトリにある記事のファイルから、1 つの聖地だけを除く。ほかは 1 文字も変えない
- * (Akashic で書きかけの変更を混ぜない)。無ければ元の文字列をそのまま返す
+ * 公開リポジトリにある記事のファイルから、サイトに出さない場所だけを除く。ほかは 1 文字も変えない
+ * (Akashic で書きかけの変更を混ぜない)。無ければ元の文字列をそのまま返す。
+ * `published` を渡すと、登録済みで公開のどの聖地とも合わない場所も除く (名前と URL を直してから限定にした聖地の、
+ * 古い値のままの写しもこれで消える)
  */
-export function redactMarkdown(raw: string, place: PlaceIdentity): string {
+export function redactMarkdown(raw: string, hidden: readonly PlaceIdentity[], published?: readonly PlaceIdentity[]): string {
   const m = raw.match(FILE);
-  if (!m) return redactBody(raw, [place]);
+  if (!m) return redactBody(raw, hidden, published);
   const [, open, yaml, close, body] = m;
-  return `${open}${redactYaml(yaml, place)}${close}${redactBody(body, [place])}`;
+  return `${open}${redactYaml(yaml, hidden, published)}${close}${redactBody(body, hidden, published)}`;
 }
 
-function redactYaml(yaml: string, place: PlaceIdentity): string {
+function redactYaml(yaml: string, hidden: readonly PlaceIdentity[], published?: readonly PlaceIdentity[]): string {
   const doc = parseDocument(yaml);
   const locations = doc.get("locations");
   if (!isSeq(locations)) return yaml;
-  const gone = locations.items.filter((i) => locationMatches(isMap(i) ? i.toJSON() : null, [place]));
+  const gone = locations.items.filter((i) => !isShownLocation(isMap(i) ? i.toJSON() : null, hidden, published));
   if (gone.length === 0) return yaml;
   if (gone.length === locations.items.length) doc.delete("locations");
   else locations.items = locations.items.filter((i) => !gone.includes(i));
@@ -200,7 +203,7 @@ export function placeTraces(markdown: string, place: PlaceIdentity): "where" | "
   const cid = url?.startsWith("cid:") ? url.slice(4) : null;
   const address = addressKey(place.address);
   // 座標は小数 4 桁 (約 10 m) まで見る。埋め込みの地図の URL にも入る
-  const near = (n: number) => markdown.includes(String(Math.trunc(n * 1e4) / 1e4));
+  const near = (n: number) => markdown.includes(String(n).match(/^-?\d+(?:\.\d{1,4})?/)![0]);
   if ((!!url && markdown.includes(cid ?? url)) || (!!address && addressText(markdown).includes(address)) || (near(place.latitude) && near(place.longitude))) {
     return "where";
   }

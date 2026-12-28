@@ -3,6 +3,7 @@ import { prisma, withClearance, type TransactionClient } from "@/lib/db";
 import { isPublishablePlace } from "@/lib/articles/frontmatter";
 import { placeTraces, redactMarkdown, type PlaceIdentity } from "@/lib/articles/place-redact";
 import { buildCommitMessage } from "@/lib/articles/push";
+import { mapWithConcurrency } from "@/lib/async";
 import { gitBlobSha } from "@/lib/github/blob";
 import { GithubApiError, commitFiles, getBlobText, isGithubConfigured } from "@/lib/github/client";
 import { PLACE_IDENTITY_SELECT, markPushed, readUpstream, renderArticlesForPush, toPlaceIdentity } from "./articles";
@@ -12,7 +13,7 @@ import { logAudit } from "./audit";
  * 聖地を限定にした・消したときに、公開リポジトリの**今あるファイル**からすぐ取り除く。
  *
  * 記事の push を待たない。記事に「未送信」の印を付けるだけだと、人が push するまでサイトに残り続けるため。
- * - Akashic の本文を送るのではなく、**GitHub のファイルからその聖地だけを抜いて**送る。書きかけの変更・衝突・
+ * - Akashic の本文を送るのではなく、**GitHub のファイルからサイトに出さない場所だけを抜いて**送る。書きかけの変更・衝突・
  *   「AI 書きたて」・非公開 (draft) のどの記事でも、余計なものを出さずに消せる
  * - 出しているものを減らすだけなので、トークの写しの検査も告知ツイートも通らない。`updated_at` も変えない
  *   (サイトの更新マークは付かない)
@@ -56,21 +57,24 @@ export async function findCarryingArticleIds(tx: Pick<TransactionClient, "articl
   return (await tx.article.findMany({ where: articlesCarrying(p), select: { id: true } })).map((a) => a.id);
 }
 
-/** 公開リポジトリのファイルのうち、この聖地が残っているもの (書き込まない) */
-export async function planTakedown(place: PlaceIdentity, articleIds: string[]) {
-  const [articles, { head, tree }] = await Promise.all([
+/**
+ * 公開リポジトリのファイルのうち、サイトに出さない場所が残っているもの (書き込まない)。
+ * `place` はいま限定にした・消した聖地。null なら、登録済みで公開の聖地と合わない場所だけを見る
+ */
+export async function planTakedown(place: PlaceIdentity | null, articleIds: string[]) {
+  const [published, articles, { head, tree }] = await Promise.all([
+    withClearance("internal", (tx) => tx.place.findMany({ select: PLACE_IDENTITY_SELECT })).then((rows) => rows.map(toPlaceIdentity)),
     // ArticlePlace は限定の聖地だと見えないので、ID で引く
     prisma.article.findMany({ where: { id: { in: articleIds } }, orderBy: { path: "asc" }, select: { id: true, shortId: true, title: true, path: true, githubSha: true } }),
     readUpstream(),
   ]);
   const present = articles.flatMap((a) => (tree.has(a.path) ? [{ ...a, treeSha: tree.get(a.path)! }] : []));
-  const files = await Promise.all(
-    present.map(async (a) => {
-      const before = await getBlobText(a.treeSha);
-      const content = redactMarkdown(before, place);
-      return { ...a, content, changed: content !== before, traces: placeTraces(content, place) };
-    }),
-  );
+  // 一斉に取ると GitHub の同時接続の制限に当たる
+  const files = await mapWithConcurrency(present, 8, async (a) => {
+    const before = await getBlobText(a.treeSha);
+    const content = redactMarkdown(before, place ? [place] : [], published);
+    return { ...a, content, changed: content !== before, traces: place && placeTraces(content, place) };
+  });
   return { head, files };
 }
 
@@ -79,12 +83,18 @@ export async function takeDownPlace(place: PlaceIdentity, options: { articleIds?
   let result: TakedownResult;
   let tried = false;
   try {
-    const ids = options.articleIds ?? (await withClearance("restricted", (tx) => findCarryingArticleIds(tx, place)));
-    // 一度も公開リポジトリに載っていない記事だけなら、GitHub を見に行かない
-    const pushed = ids.length ? await prisma.article.count({ where: { id: { in: ids }, githubSha: { not: null } } }) : 0;
-    if (pushed === 0) return { state: "clean", mentions: [], locates: [] };
-    tried = true;
-    result = await run(place, ids);
+    const carrying = options.articleIds ?? (await withClearance("restricted", (tx) => findCarryingArticleIds(tx, place)));
+    // 一度も公開リポジトリに載っていない記事は見に行かない。未送信の記事は、Akashic で外した場所が
+    // 公開リポジトリにだけ残っていることがあるので、いつも見る
+    const ids = (await prisma.article.findMany({ where: { githubSha: { not: null }, OR: [{ id: { in: carrying } }, { dirty: true }] }, select: { id: true } })).map((a) => a.id);
+    if (ids.length === 0) {
+      result = { state: "clean", mentions: [], locates: [] };
+      // 前の失敗の知らせを、画面に残さない
+      tried = (await lastTakedown(place.id)) !== null;
+    } else {
+      tried = true;
+      result = await run(place, ids);
+    }
   } catch (e) {
     console.error("[place-takedown] サイトから消せませんでした:", e);
     result = { state: "failed", message: e instanceof Error ? e.message : String(e) };
@@ -97,7 +107,17 @@ export async function takeDownPlace(place: PlaceIdentity, options: { articleIds?
   return result;
 }
 
-async function run(place: PlaceIdentity, ids: string[]): Promise<TakedownResult> {
+/**
+ * 記事 1 本の公開リポジトリのファイルから、聖地に登録していない場所・限定の聖地・消した聖地を取り除く
+ * (`pnpm cli:takedown-places --article`。限定にしたときの自動の取り除きに失敗し、画面からやり直せないときにも使う)
+ */
+export async function takeDownUnregistered(articleId: string): Promise<TakedownResult> {
+  const result = await run(null, [articleId]);
+  await logAudit({ action: "place.takedown", targetType: "Article", targetId: articleId, metadata: { ...result } });
+  return result;
+}
+
+async function run(place: PlaceIdentity | null, ids: string[]): Promise<TakedownResult> {
   if (!isGithubConfigured()) return { state: "failed", message: "ARTICLES_GITHUB_TOKEN が設定されていません" };
   for (let attempt = 1; ; attempt++) {
     const { head, files } = await planTakedown(place, ids);
