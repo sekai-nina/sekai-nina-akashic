@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useMemo, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Loader2, Save } from "lucide-react";
 import type { ArticleSourceStatus, ArticleTemplate } from "@prisma/client";
 import { flushSync } from "react-dom";
@@ -279,6 +280,7 @@ export function ArticleEditor({
       setMarks(marks) {
         editorRef.current?.setMarks(marks);
       },
+      focusTags: () => focusTags(),
       numberSource(id) {
         latest.current.numberSource(id);
       },
@@ -445,6 +447,32 @@ export function ArticleEditor({
   const fieldError = (key: keyof ArticleEditFormValues) => state?.fieldErrors?.[key];
   /** 作業台の右の欄のタブ */
   const [studioTab, setStudioTab] = useState<"article" | "ai">("article");
+  /** タグの欄を出して、すぐ打てるようにする (スマホは右の欄に切り替える) */
+  function focusTags() {
+    flushSync(() => {
+      setSide(null);
+      setStudioTab("article");
+      studioCtx?.showPane("side");
+    });
+    const input = formRef.current?.querySelector<HTMLInputElement>("#tags");
+    // ふぃたんのペーンで狭いとき、右の欄はタブの裏にある (`studio.css`)
+    if (input && !input.getClientRects().length) flushSync(() => setTab("side"));
+    input?.scrollIntoView({ block: "center" });
+    input?.focus({ preventScroll: true });
+  }
+  // 「タグを付ける」のリンク (`?focus=tags`) で開いたとき・開いたまま押したとき。保存で組み直されたときに繰り返さないよう、
+  // 移ったら URL から消す (state に null を渡すと Next のルーターにも伝わる。history.state のままだと保存で戻る)
+  const wantsTags = useSearchParams()?.get("focus") === "tags";
+  useEffect(() => {
+    if (!wantsTags) return;
+    const t = window.setTimeout(() => {
+      focusTags();
+      const url = new URL(window.location.href);
+      url.searchParams.delete("focus");
+      window.history.replaceState(null, "", url);
+    });
+    return () => window.clearTimeout(t);
+  }, [wantsTags]);
 
   return (
     <form

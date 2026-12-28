@@ -74,6 +74,7 @@ export default async function ArticlePushPage() {
   ]);
   const needsReview = new Set(unreviewed.map((a) => a.shortId));
   const ready = preview.state === "ready" ? preview : null;
+  const untagged = new Set(ready?.untagged);
   // 非公開の記事の衝突・公開以外の出典は、公開中の記事と同じ欄に並べる (どちらも push できない)
   const plan = ready
     ? {
@@ -143,6 +144,7 @@ export default async function ArticlePushPage() {
               path: i.article.path,
               isNew: i.kind === "ok" && i.isNew,
               needsReview: needsReview.has(i.article.shortId),
+              needsTag: untagged.has(i.article.shortId),
             }))}
             drafts={publishable.map((i) => ({
               shortId: i.article.shortId,
@@ -150,6 +152,7 @@ export default async function ArticlePushPage() {
               path: i.article.path,
               isNew: i.kind === "ok" && i.isNew,
               needsReview: needsReview.has(i.article.shortId),
+              needsTag: untagged.has(i.article.shortId),
             }))}
             unchangedShortIds={plan.unchanged.map((i) => i.article.shortId).filter((id) => !needsReview.has(id))}
             defaultSubjectFor={Object.fromEntries(

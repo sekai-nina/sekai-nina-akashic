@@ -393,6 +393,106 @@ describe.skipIf(!ADMIN_URL)("確認カード (ローカル DB)", () => {
       });
     });
 
+    describe("タグが空のスナップは、新しくサイトに出さない", () => {
+      const ASK = "タグを 1 つ付けてください";
+      const PUBLIC = "---\ntitle: 前からある\ntype: attribute\n---\n\n前の文。\n";
+      const HIDDEN = PUBLIC.replace("type: attribute", "type: attribute\ndraft: true");
+      const runs = () => import("@/lib/domain/article-push-run");
+      const snap = (id: string, data: object = {}) => db.article.update({ where: { id }, data: { type: "attribute", tags: [], ...data } });
+      /** 公開リポジトリにもうあるスナップ (live1) */
+      const upstream = async (text: string, data: object = {}) => {
+        github.files.set("a/live1.md", text);
+        await snap("A2", { githubSha: gitBlobSha(text), ...data });
+      };
+
+      it("画面: 「公開する」は止まり、更新日時も動かさない。タグを付ければ公開できる", async () => {
+        const { runSiteVisibility } = await runs();
+        await snap("A1", { tags: ["", " "] });
+        const before = await db.article.findUnique({ where: { id: "A1" } });
+        expect(await runSiteVisibility(OWNER, "draft1", false)).toMatchObject({ ok: false, error: expect.stringContaining(ASK), untagged: [{ shortId: "draft1", title: "クリスマスの記事" }] });
+        expect(await db.article.findUnique({ where: { id: "A1" } })).toEqual(before);
+        expect(github.commits).toEqual([]);
+        await snap("A1", { tags: ["お寿司"] });
+        expect(await runSiteVisibility(OWNER, "draft1", false)).toMatchObject({ ok: true });
+      });
+
+      it("スナップ以外は、タグが空でも公開できる", async () => {
+        const { runSiteVisibility } = await runs();
+        await snap("A1", { type: "item" });
+        expect(await runSiteVisibility(OWNER, "draft1", false)).toMatchObject({ ok: true });
+      });
+
+      it("公開中のスナップの更新と、隠すのは止めない。隠したものを公開に戻すときは止める", async () => {
+        const { runPush, runSiteVisibility } = await runs();
+        await upstream(PUBLIC);
+        expect(await runPush(OWNER, null, ["live1"], [])).toMatchObject({ ok: true, result: { pushed: 1 } });
+        expect(await runSiteVisibility(OWNER, "live1", true)).toMatchObject({ ok: true });
+        expect(github.commits).toHaveLength(2);
+        expect(await runSiteVisibility(OWNER, "live1", false)).toMatchObject({ ok: false, untagged: [{ shortId: "live1" }] });
+        expect(await db.article.findUnique({ where: { id: "A2" } })).toMatchObject({ draft: true });
+        expect(github.commits).toHaveLength(2);
+      });
+
+      it("API などで先に公開の設定にしてあっても、サイトに出ていなければ止める", async () => {
+        const { runPush } = await runs();
+        await upstream(HIDDEN, { draft: false });
+        expect(await runPush(OWNER, null, ["live1"], [])).toMatchObject({ ok: false, untagged: [{ shortId: "live1" }] });
+        // 公開の設定だが、まだ 1 回も送っていない
+        await snap("A1", { draft: false });
+        expect(await runPush(OWNER, null, ["draft1"], [])).toMatchObject({ ok: false, untagged: [{ shortId: "draft1" }] });
+        expect(github.commits).toEqual([]);
+      });
+
+      it("まとめて push の画面: 選べない記事として出し、混ざって届けば 1 本も送らない。外せばほかは送れる", async () => {
+        const { runPush } = await runs();
+        const { previewArticlePush } = await import("@/lib/domain/articles");
+        await snap("A1");
+        expect(await previewArticlePush()).toMatchObject({ state: "ready", untagged: ["draft1"] });
+        const before = await db.article.findMany({ orderBy: { id: "asc" } });
+        expect(await runPush(OWNER, null, ["live1"], ["draft1"])).toMatchObject({ ok: false, error: expect.stringContaining("クリスマスの記事") });
+        expect(await db.article.findMany({ orderBy: { id: "asc" } })).toEqual(before);
+        expect(await runPush(OWNER, null, ["live1"], [])).toMatchObject({ ok: true, result: { pushed: 1 } });
+      });
+
+      it("ペーン: 1 本ならカードを出さずに理由を返す", async () => {
+        await snap("A1");
+        const r = await publishDraft();
+        expect(r.cards).toEqual([]);
+        expect(r.results[0]).toMatchObject({ error: true, body: expect.stringMatching(new RegExp(`クリスマスの記事.*${ASK}`)) });
+      });
+
+      it("ペーン: まとめてなら、その記事だけ外して題とタグの欄へのリンクを出し、ほかは送れる", async () => {
+        await snap("A1");
+        const r = await both();
+        expect(r.results[0].body).toContain(ASK);
+        const [card] = r.cards;
+        expect(lines(card.confirm, "送らないもの")).toEqual([`クリスマスの記事: タグが空のスナップは公開できません。${ASK}`]);
+        expect(card.confirm!.links).toEqual([{ label: "「クリスマスの記事」にタグを付ける", href: "/articles/draft1/edit?focus=tags" }]);
+        expect((await press(card)).status).toBe("done");
+        expect(github.commits).toEqual([expect.objectContaining({ paths: ["a/live1.md"] })]);
+      });
+
+      it("ペーン: カードを出したあとでタグが消えたら、押しても送らない", async () => {
+        await snap("A1", { tags: ["お寿司"] });
+        const [card] = (await publishDraft()).cards;
+        await snap("A1");
+        expect(await press(card)).toMatchObject({ status: "stale", message: expect.stringContaining(ASK) });
+        expect(github.commits).toEqual([]);
+        expect(await db.article.findUnique({ where: { id: "A1" } })).toMatchObject({ draft: true });
+      });
+
+      it("bot の API: 新しく出るなら 409、公開中の更新なら通る", async () => {
+        const { POST } = await import("@/app/api/v1/articles/[shortId]/push/route");
+        const push = () => POST(new Request("http://localhost/x", { method: "POST" }), { params: Promise.resolve({ shortId: "live1" }) });
+        await upstream(HIDDEN);
+        const res = await push();
+        expect(res.status).toBe(409);
+        expect(await res.json()).toMatchObject({ reason: "no_tags" });
+        await upstream(PUBLIC);
+        expect(await (await push()).json()).toMatchObject({ pushed: 1 });
+      });
+    });
+
     it("隠すのも確認カード。公開の結果から続けて出せるが、押すまで隠れない", async () => {
       const { cards } = await publishDraft();
       const done = await press(cards[0]);

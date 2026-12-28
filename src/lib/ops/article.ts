@@ -6,7 +6,7 @@ import { runPush, runSiteVisibility, type PushRunState } from "@/lib/domain/arti
 import { willTweet } from "@/lib/domain/article-tweets";
 import { findTalkStops, TalkCheckFailedError, type TalkStop } from "@/lib/domain/article-talk-stop";
 import { GithubApiError } from "@/lib/github/client";
-import { ARTICLE_REVIEW_LABELS, formatDate } from "@/lib/utils";
+import { ARTICLE_REVIEW_LABELS, ARTICLE_TAG_STOP_LABELS, articleTagsHref, formatDate } from "@/lib/utils";
 import { assertSeen, CardStale, defineOp, OpError, type CardDraft, type CardResult, type CardRow, type OpContext } from "./define";
 
 /**
@@ -34,13 +34,16 @@ export async function loadArticles(ids: readonly string[]) {
 type Row = Awaited<ReturnType<typeof loadArticles>>[number];
 export const titleOf = (a: { title: string; path: string }) => a.title || a.path;
 
+/** リンクの文に入れる題 */
+const short = (title: string) => (title.length > 12 ? `${title.slice(0, 12)}…` : title);
+
 /** 編集中の記事は、あとの保存とぶつかるので外から変えない */
 export function assertNotEditing(ctx: OpContext, shortId: string) {
   if (ctx.editing.includes(shortId)) throw new OpError("この記事はいま編集中です。先に保存して編集画面を閉じてから、頼んでもらってください");
 }
 
 /** GitHub と突き合わせる。つながらないときは、直せる失敗として返す */
-async function plan(draftAs: ReadonlyMap<string, boolean>): Promise<PushPlan> {
+async function plan(draftAs: ReadonlyMap<string, boolean>) {
   try {
     return await planArticlesAs(draftAs);
   } catch (e) {
@@ -100,9 +103,10 @@ export const listPushOp = defineOp({
     if (p.state === "unconfigured") throw new OpError("GitHub につなぐ設定が無いので、push できません");
     if (p.state === "error") throw new OpError(`GitHub を読めませんでした: ${p.message}`);
     const wait = new Set(unreviewed.map((a) => a.shortId));
+    const untagged = new Set(p.untagged);
     const item = (i: { article: { shortId: string; title: string; path: string } }) => {
       seen.articles.set(i.article.shortId, { title: titleOf(i.article) });
-      return { shortId: i.article.shortId, title: titleOf(i.article), ...(wait.has(i.article.shortId) ? { cannot: ARTICLE_REVIEW_LABELS.needsReview } : {}) };
+      return { shortId: i.article.shortId, title: titleOf(i.article), ...(wait.has(i.article.shortId) ? { cannot: ARTICLE_REVIEW_LABELS.needsReview } : untagged.has(i.article.shortId) ? { cannot: ARTICLE_TAG_STOP_LABELS.message } : {}) };
     };
     return {
       update: [...p.plan.ok, ...p.plan.unchanged].map(item),
@@ -163,12 +167,15 @@ export const pushArticlesOp = defineOp({
             ? "もう送ってあります。新しい変更はありません"
             : a.draft && !a.dirty && ids.length > 1
               ? "前に隠した記事です。公開に戻すときは 1 本だけで頼んでください"
-              : problemOf(p, a.shortId);
+              : p.untagged.includes(a.shortId)
+                ? ARTICLE_TAG_STOP_LABELS.message
+                : problemOf(p, a.shortId);
       if (why) skipped.push(`${titleOf(a)}: ${why}`);
       return !why;
     });
     if (sending.length === 0) throw new OpError(`送れる記事がありません。${skipped.join(" ／ ")}`);
 
+    const needTags = articles.filter((a) => p.untagged.includes(a.shortId) && !sending.includes(a));
     const isNew = new Set(p.ok.filter((x) => x.isNew).map((x) => x.article.shortId));
     const same = new Set(p.unchanged.map((x) => x.article.shortId));
     const effect = (a: Row): Effect =>
@@ -221,6 +228,7 @@ export const pushArticlesOp = defineOp({
       href: one ? `/articles/${one.shortId}` : "/articles/push",
       state,
       ...(stops.length ? { stops: stops.map(({ shortId, title, copies }) => ({ shortId, title, copies })) } : {}),
+      ...(needTags.length ? { links: needTags.slice(0, 3).map((a) => ({ label: `「${short(titleOf(a))}」に${ARTICLE_TAG_STOP_LABELS.add}`, href: articleTagsHref(a.shortId) })) } : {}),
       articles: sending.map((a) => a.shortId),
     };
   },
@@ -253,7 +261,7 @@ export const pushArticlesOp = defineOp({
       note: "外に出たので「元に戻す」はありません。隠すときも、確認が出ます。",
       links: [
         ...(queued.length ? [{ label: "告知を見る", href: "/articles/tweets" }] : []),
-        ...left.slice(0, 3).map((x) => ({ label: `「${x.title.length > 12 ? `${x.title.slice(0, 12)}…` : x.title}」を直す`, href: `/articles/${x.shortId}/edit` })),
+        ...left.slice(0, 3).map((x) => ({ label: `「${short(x.title)}」を直す`, href: `/articles/${x.shortId}/edit` })),
       ],
       ...(one && one.outcome !== "unchanged" ? { follow: { label: "サイトから隠す", op: "article.hide", input: { shortId: one.shortId } } } : {}),
       href: one ? `/articles/${one.shortId}` : "/articles",

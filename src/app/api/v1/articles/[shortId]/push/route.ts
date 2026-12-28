@@ -5,6 +5,7 @@ import { parseUpdatedAt } from "@/lib/articles/patch";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/domain/audit";
 import { TalkCheckFailedError, TalkStopError } from "@/lib/domain/article-talk-stop";
+import { UntaggedSnapError } from "@/lib/domain/article-tag-stop";
 import { pushDirtyArticles } from "@/lib/domain/articles";
 import { GithubApiError, isGithubConfigured } from "@/lib/github/client";
 import { formatZodError } from "@/lib/zod-error";
@@ -19,6 +20,7 @@ type Params = { params: Promise<{ shortId: string }> };
  *   push せず 409。bot が書いた直後に人が足した編集を、bot の push でまとめて出さない
  * - 衝突 (GitHub 側が先に変わっている) は書かずに `conflicts: 1` を返す。取り込み直してから押し直す
  * - 本文にトークと同じ文があれば送らず 409 (`talk_copies`)。「それでも出す」は人が画面でだけ選べるので、ここには無い
+ * - タグが空のスナップが新しくサイトに出るなら送らず 409 (`no_tags`)
  * - GitHub の 422 (読んでから commit するまでにブランチが進んだ) は 409。少し待って再送すればよい
  *
  * `Article` は非保護テーブルなので存在確認は素の prisma
@@ -101,6 +103,7 @@ export async function POST(request: Request, { params }: Params) {
         { status: 409 },
       );
     }
+    if (e instanceof UntaggedSnapError) return NextResponse.json({ error: e.message, reason: "no_tags" }, { status: 409 });
     if (e instanceof TalkCheckFailedError) return NextResponse.json({ error: e.message, reason: "talk_check_failed" }, { status: 503 });
     if (e instanceof GithubApiError) {
       if (e.status === 422) {

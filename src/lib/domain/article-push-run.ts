@@ -10,6 +10,7 @@ import {
   type PushArticlesResult,
 } from "./articles";
 import { TalkStopError, type TalkAllowed, type TalkStop } from "./article-talk-stop";
+import { UntaggedSnapError, type UntaggedSnap } from "./article-tag-stop";
 import { logAudit } from "./audit";
 
 /**
@@ -20,8 +21,11 @@ import { logAudit } from "./audit";
  *
  * トークと同じ文がある記事が `allowed` の印なしで混ざっていたら、**1 本も送らずに** `stops` を返す。
  * 呼び出し側は同じ文を見せ、外して送るか、印を付けて一緒に送るかを選んでもらう。
+ *
+ * タグが空のスナップが新しくサイトに出るときも、1 本も送らずに `untagged` を返す (`allowed` では通らない)。
+ * 画面と確認カードは先に選べなくしているので、ここに来るのは見せたあとでタグが消えたときなど。
  */
-export type PushRunState = { ok: true; result: PushArticlesResult } | { ok: false; error: string; stops?: TalkStop[] };
+export type PushRunState = { ok: true; result: PushArticlesResult } | { ok: false; error: string; stops?: TalkStop[]; untagged?: UntaggedSnap[] };
 
 /** 選んだ記事を 1 コミットで送る。`publishIds` の非公開の記事は公開にしてから一緒に送る */
 export async function runPush(actor: ArticleActor, subject: string | null, ids: string[], publishIds: string[], expect?: ExpectedPush, allowed?: TalkAllowed): Promise<PushRunState> {
@@ -58,6 +62,7 @@ export async function runPush(actor: ArticleActor, subject: string | null, ids: 
   } catch (e) {
     if (e instanceof PushChangedError) throw e;
     if (e instanceof TalkStopError) return { ok: false, error: e.message, stops: e.stops };
+    if (e instanceof UntaggedSnapError) return { ok: false, error: e.message, untagged: e.untagged };
     if (e instanceof GithubApiError) {
       const hint =
         e.status === 422
@@ -92,6 +97,7 @@ export async function runSiteVisibility(actor: ArticleActor, shortId: string, hi
   } catch (e) {
     if (e instanceof PushChangedError) throw e;
     if (e instanceof TalkStopError) return { ok: false, error: e.message, stops: e.stops };
+    if (e instanceof UntaggedSnapError) return { ok: false, error: e.message, untagged: e.untagged };
     if (e instanceof GithubApiError) return { ok: false, error: `push に失敗しました（設定は元に戻しました）: ${e.message}` };
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }

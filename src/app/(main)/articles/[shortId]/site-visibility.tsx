@@ -1,10 +1,12 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { setSiteVisibilityAction, type SiteVisibilityState } from "../actions";
 import { TalkStopChoices } from "@/components/talk-stop";
-import { ARTICLE_REVIEW_LABELS, ARTICLE_VISIBILITY_LABELS } from "@/lib/utils";
+import { useStudio } from "@/app/(main)/studio/studio-context";
+import { ARTICLE_REVIEW_LABELS, ARTICLE_TAG_STOP_LABELS, ARTICLE_VISIBILITY_LABELS, articleTagsHref } from "@/lib/utils";
 
 /**
  * 記事がサイトに出ているかと、その切り替え (#327)。押すと確認を挟んで、その 1 本だけをすぐ push する。
@@ -16,6 +18,7 @@ export function SiteVisibility({
   pushed,
   dirty,
   needsReview,
+  untaggedSnap,
   canPush,
 }: {
   shortId: string;
@@ -25,6 +28,8 @@ export function SiteVisibility({
   /** 未 push の編集があるか */
   dirty: boolean;
   needsReview: boolean;
+  /** タグが空のスナップか (`isUntaggedSnap`)。公開できない */
+  untaggedSnap: boolean;
   /** admin だけが切り替えられる (push と同じ) */
   canPush: boolean;
 }) {
@@ -37,7 +42,10 @@ export function SiteVisibility({
   const status = !pushed && !draft ? L.unpushed : draft ? L.hidden : L.published;
   const hide = pushed && !draft;
   const action = hide ? L.hide : pushed ? L.publish : L.publishNow;
-  const blocked = !hide && needsReview;
+  const unreviewed = !hide && needsReview;
+  const untagged = !hide && untaggedSnap;
+  const blocked = unreviewed || untagged;
+  const studio = useStudio();
 
   // トークと同じ文があって止まっている。「それでも出す」を選ぶまで送れない
   const stops = (state && !state.ok && state.stops) || [];
@@ -64,19 +72,36 @@ export function SiteVisibility({
               setAllowed([]);
               setConfirming(true);
             }}
-            title={blocked ? `${ARTICLE_REVIEW_LABELS.needsReview}の記事は公開できません。編集画面で${ARTICLE_REVIEW_LABELS.markReviewed}を付けてください` : undefined}
+            title={unreviewed ? `${ARTICLE_REVIEW_LABELS.needsReview}の記事は公開できません。編集画面で${ARTICLE_REVIEW_LABELS.markReviewed}を付けてください` : untagged ? ARTICLE_TAG_STOP_LABELS.message : undefined}
             className="ml-auto px-2.5 py-1 rounded border border-slate-300 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             {action}
           </button>
         )}
       </div>
-      {blocked && canPush && (
+      {unreviewed && canPush && (
         <p className="text-xs text-violet-700">
           {ARTICLE_REVIEW_LABELS.needsReview}なので公開できません。編集画面で「{ARTICLE_REVIEW_LABELS.markReviewed}」を付けて保存してください
         </p>
       )}
-      {confirming && (
+      {untagged && canPush && (
+        <p className="flex flex-wrap items-center gap-x-2 text-xs text-amber-800">
+          {ARTICLE_TAG_STOP_LABELS.onPage}
+          <Link
+            href={articleTagsHref(shortId)}
+            onClick={(e) => {
+              // 作業台では、開いたままタグの欄へ移る (書きかけを残す)
+              if (!studio?.apiRef.current) return;
+              e.preventDefault();
+              studio.apiRef.current.focusTags();
+            }}
+            className="inline-flex min-h-11 items-center font-semibold underline sm:min-h-0"
+          >
+            {ARTICLE_TAG_STOP_LABELS.add}
+          </Link>
+        </p>
+      )}
+      {confirming && !blocked && (
         <div className="rounded bg-slate-50 border border-slate-200 px-3 py-2 space-y-2">
           <p className="text-xs text-slate-700">
             {hide

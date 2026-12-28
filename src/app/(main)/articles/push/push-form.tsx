@@ -8,7 +8,7 @@ import type { PushRunState } from "@/lib/domain/article-push-run";
 import type { TalkStop } from "@/lib/domain/article-talk-stop";
 import { TalkStopChoices } from "@/components/talk-stop";
 import type { PushedArticleItem } from "@/lib/domain/articles";
-import { ARTICLE_REVIEW_LABELS } from "@/lib/utils";
+import { ARTICLE_REVIEW_LABELS, ARTICLE_TAG_STOP_LABELS, articleTagsHref } from "@/lib/utils";
 
 export interface PushableArticle {
   shortId: string;
@@ -18,7 +18,11 @@ export interface PushableArticle {
   isNew: boolean;
   /** 「AI 書きたて (未確認)」。選べない (#327) */
   needsReview: boolean;
+  /** タグが空で、送ると新しくサイトに出るスナップ。選べない */
+  needsTag: boolean;
 }
+
+const canSelect = (a: PushableArticle) => !a.needsReview && !a.needsTag;
 
 /** 選んだ記事に起きること (押す前の印と一覧に出す) */
 type PlannedEffect = "publish" | "first" | "update";
@@ -92,9 +96,9 @@ export function PushForm({
   const [isPending, startTransition] = useTransition();
 
   // ページが作り直されて消えた記事は選択から外す
-  const selectable = pushable.filter((a) => !a.needsReview);
+  const selectable = pushable.filter(canSelect);
   const chosen = selectable.filter((a) => selected.has(a.shortId));
-  const chosenDrafts = drafts.filter((a) => !a.needsReview && selected.has(a.shortId));
+  const chosenDrafts = drafts.filter((a) => canSelect(a) && selected.has(a.shortId));
   const count = chosen.length + chosenDrafts.length;
   const nothingToDo = count === 0 && unchangedShortIds.length === 0;
   const allChecked = selectable.length > 0 && chosen.length === selectable.length;
@@ -152,14 +156,14 @@ export function PushForm({
   }
 
   const row = (a: PushableArticle, draft: boolean) => {
-    const on = !a.needsReview && selected.has(a.shortId);
+    const on = canSelect(a) && selected.has(a.shortId);
     const effect = effectOf(a, draft);
     return (
       <div key={a.shortId} className="px-4 py-2.5 flex items-center gap-2 flex-wrap">
         <input
           type="checkbox"
           checked={on}
-          disabled={isPending || a.needsReview}
+          disabled={isPending || !canSelect(a)}
           onChange={() => toggle(a.shortId)}
           aria-label={`${titleOf(a)} を push する`}
           className="h-4 w-4 cursor-pointer"
@@ -168,14 +172,22 @@ export function PushForm({
           {titleOf(a)}
         </Link>
         <span className="text-xs text-slate-400">{a.path}</span>
+        {a.needsTag && (
+          <span className="text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+            {ARTICLE_TAG_STOP_LABELS.badge}・
+            <Link href={articleTagsHref(a.shortId)} className="inline-flex min-h-11 items-center underline sm:min-h-0">
+              {ARTICLE_TAG_STOP_LABELS.add}
+            </Link>
+          </span>
+        )}
         {a.needsReview ? (
           <span className="text-xs px-1.5 py-0.5 rounded bg-violet-100 text-violet-700">
             {ARTICLE_REVIEW_LABELS.needsReview}・
-            <Link href={`/articles/${a.shortId}/edit`} className="underline">
+            <Link href={`/articles/${a.shortId}/edit`} className="inline-flex min-h-11 items-center underline sm:min-h-0">
               確認する
             </Link>
           </span>
-        ) : on ? (
+        ) : a.needsTag ? null : on ? (
           <span className={`text-xs px-1.5 py-0.5 rounded ${EFFECT_BADGE[effect]}`}>{EFFECT_LABELS[effect]}</span>
         ) : (
           <span className="text-xs px-1.5 py-0.5 rounded bg-slate-50 text-slate-500">

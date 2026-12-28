@@ -31,6 +31,7 @@ import { loadOutingSearchDefaults } from "./search-defaults-load";
 import { StudioExcerptPanel } from "./excerpt-panel";
 import { StudioSameTopicPanel } from "./same-topic-panel";
 import { ARTICLE_TEMPLATE_LABELS, ARTICLE_WORKFLOW_LABELS as L } from "@/lib/utils";
+import { isUntaggedSnap } from "@/lib/articles/push";
 import { ArticleEditor } from "@/app/(main)/articles/[shortId]/edit/article-editor";
 import { StudioShell } from "./studio-shell";
 import { StudioDraft } from "./studio-draft";
@@ -185,6 +186,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
             pushed={article.githubSha != null}
             dirty={article.dirty}
             needsReview={article.needsReview}
+            untaggedSnap={isUntaggedSnap(article)}
             canPush={user.role === "admin"}
           />
         ) : undefined

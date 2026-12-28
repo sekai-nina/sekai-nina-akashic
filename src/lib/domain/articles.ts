@@ -32,11 +32,12 @@ import {
 import { mergeArticleEditPatch, type ArticleEditPatch } from "@/lib/articles/patch";
 import { parseFrontmatterDate, renderArticleMarkdown, type ArticlePlaceRow } from "@/lib/articles/frontmatter";
 import type { PlaceIdentity } from "@/lib/articles/place-redact";
-import { buildCommitMessage, planPush, type PushPlan, type RenderedArticle } from "@/lib/articles/push";
+import { buildCommitMessage, isUntaggedSnap, planPush, type PushPlan, type RenderedArticle } from "@/lib/articles/push";
 import { gitBlobSha } from "@/lib/github/blob";
 import { todayJst } from "@/lib/utils";
 import { enqueueArticleTweets } from "@/lib/domain/article-tweets";
 import { assertNoTalkStops, TalkStopError, type TalkAllowed } from "@/lib/domain/article-talk-stop";
+import { findUntaggedSnaps, UntaggedSnapError } from "@/lib/domain/article-tag-stop";
 import {
   commitFiles,
   getArticlesRepo,
@@ -1430,6 +1431,7 @@ export type SetSiteVisibilityResult =
  * - 「AI 書きたて (未確認)」の記事は公開させない (隠すのはいつでもできる)
  * - 未 push の編集があれば一緒に push される
  * - 公開するときにトークと同じ文があれば、`allowed` に印が無いかぎり止める (隠すときは止めない)
+ * - タグが空のスナップを新しくサイトに出そうとしたら止める (隠すときは止めない)
  */
 export async function setArticleSiteVisibility(
   shortId: string,
@@ -1459,7 +1461,7 @@ export async function setArticleSiteVisibility(
   try {
     push = await pushDirtyArticles(subject, { shortId }, { includeDrafts: true, expect, allowed });
   } catch (e) {
-    if (!(e instanceof TalkStopError && after && (await undoFlip(article, after.updatedAt)))) await revert();
+    if (!(isStop(e) && after && (await undoFlip(article, after.updatedAt)))) await revert();
     throw e;
   }
   if (push.conflicts || push.blocked) {
@@ -1966,7 +1968,7 @@ export async function renderArticlesForPush(
     if (blocked.length) {
       throw new Error(`RLS を通過した非 public の ArticleSource があります (${article.path})`);
     }
-    return { ...base, ok: true as const, markdown, blobSha: gitBlobSha(markdown), body: article.body, draft };
+    return { ...base, ok: true as const, markdown, blobSha: gitBlobSha(markdown), body: article.body, draft, untaggedSnap: isUntaggedSnap(article) };
   });
 }
 
@@ -1999,6 +2001,8 @@ export type PushPreview =
       plan: PushPlan;
       /** 未 push の非公開の記事。push 画面でチェックを入れると公開して一緒に送る */
       drafts: PushPlan;
+      /** タグが空で、送ると新しくサイトに出るスナップ (shortId)。選ばせない */
+      untagged: string[];
     };
 
 /**
@@ -2026,33 +2030,48 @@ export async function previewArticlePush(): Promise<PushPreview> {
     ),
   ]);
   if (!upstream.ok) return { state: "error", repo, dirtyCount: rendered.length, message: upstream.error.message };
+  const plan = planPush(rendered, upstream.tree);
+  const draftPlan = planPush(drafts, upstream.tree);
+  let untagged: string[];
+  try {
+    untagged = (await findUntaggedSnaps([...plan.ok, ...draftPlan.ok, ...draftPlan.unchanged])).map((a) => a.shortId);
+  } catch (e) {
+    if (e instanceof GithubApiError) return { state: "error", repo, dirtyCount: rendered.length, message: e.message };
+    throw e;
+  }
   return {
     state: "ready",
     repo,
     head: upstream.head,
-    plan: planPush(rendered, upstream.tree),
-    drafts: planPush(drafts, upstream.tree),
+    plan,
+    drafts: draftPlan,
+    untagged,
   };
 }
 
 /**
  * 渡した記事を、公開・非公開を切り替えたあとの姿で組み立てて GitHub と突き合わせる (書き込まない)。
  * ふぃたんの確認カードが「押したら何が送られるか」を先に出すのに使う。ここで得た blob SHA を
- * push に `expect` で渡すと、その中身のときだけ送る
+ * push に `expect` で渡すと、その中身のときだけ送る。`untagged` は、タグが空で新しくサイトに出るスナップ (送れない)
  */
-export async function planArticlesAs(draftAs: ReadonlyMap<string, boolean>): Promise<PushPlan> {
+export async function planArticlesAs(draftAs: ReadonlyMap<string, boolean>): Promise<PushPlan & { untagged: string[] }> {
   if (!isGithubConfigured()) throw new GithubApiError(0, "ARTICLES_GITHUB_TOKEN が設定されていません");
   const [rendered, { tree }] = await Promise.all([
     renderArticlesForPush({ shortId: { in: [...draftAs.keys()] } }, draftAs),
     readUpstream(),
   ]);
-  return planPush(rendered, tree);
+  const plan = planPush(rendered, tree);
+  const untagged = await findUntaggedSnaps(plan.ok.filter((i) => !i.article.draft));
+  return { ...plan, untagged: untagged.map((a) => a.shortId) };
 }
 
 const FLIP_SELECT = { id: true, draft: true, dirty: true, editedAt: true, updatedAt: true } as const;
 
+/** 人が直してから押し直す止まり方 (トークと同じ文・タグが空のスナップ)。何も送っていない */
+const isStop = (e: unknown) => e instanceof TalkStopError || e instanceof UntaggedSnapError;
+
 /**
- * トークと同じ文で止まったとき、公開にしかけた記事を、更新日時まで元のとおりに戻す。
+ * 直してもらうために止まったとき (`isStop`)、公開にしかけた記事を、更新日時まで元のとおりに戻す。
  * このあと開いている編集画面で直して保存するので、更新日時が動いたままだと「ほかで変わった」と断られる。
  * 間にほかの編集が入っていたら何もせず false
  */
@@ -2215,7 +2234,7 @@ export async function pushArticlesPublishing(
     });
   } catch (e) {
     const undone = new Set<string>();
-    if (e instanceof TalkStopError) {
+    if (isStop(e)) {
       for (const { shortId: _, ...t } of targets) {
         const after = flipped.find((f) => f.id === t.id);
         if (after && (await undoFlip(t, after.updatedAt))) undone.add(t.id);
@@ -2259,7 +2278,9 @@ export async function pushDirtyArticles(
    * `includeDrafts`: 非公開の記事も送る (公開・非公開の切り替えだけが使う)。
    * `onPlan`: commit の前に、作った計画を受け取る (どの記事が送られたかを呼び出し側が知るため)。
    * `expect`: 送る中身がこれと違えば、何も送らずに PushChangedError。
-   * `allowed`: トークと同じ文があっても送ってよいと人が選んだ記事。印の無い記事があれば、何も送らずに TalkStopError
+   * `allowed`: トークと同じ文があっても送ってよいと人が選んだ記事。印の無い記事があれば、何も送らずに TalkStopError。
+   *
+   * タグが空のスナップが新しくサイトに出るときは、何も送らずに UntaggedSnapError (`allowed` では通らない)
    */
   options: { includeDrafts?: boolean; onPlan?: (plan: PushPlan) => void; expect?: ExpectedPush; allowed?: TalkAllowed } = {},
 ): Promise<PushArticlesResult> {
@@ -2278,7 +2299,10 @@ export async function pushDirtyArticles(
   const plan = planPush(rendered, tree);
   if (options.expect) assertExpected(plan, options.expect);
   // 隠す記事 (draft) は止めない。内容が同じ記事 (unchanged) は何も送らないので見ない
-  const passed = await assertNoTalkStops(plan.ok.map((i) => i.article).filter((a) => !a.draft), options.allowed);
+  const showing = plan.ok.filter((i) => !i.article.draft);
+  const untagged = await findUntaggedSnaps(showing);
+  if (untagged.length) throw new UntaggedSnapError(untagged);
+  const passed = await assertNoTalkStops(showing.map((i) => i.article), options.allowed);
   options.onPlan?.(plan);
   const result: PushArticlesResult = {
     pushed: 0,
