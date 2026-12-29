@@ -62,7 +62,7 @@ export function TranscribePanel({
           type="button"
           disabled={pending}
           onClick={handleClick}
-          className="inline-flex items-center gap-1.5 border border-slate-300 px-3 py-1.5 rounded text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          className="inline-flex items-center gap-1.5 border border-slate-300 px-3 py-1.5 rounded-full text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-60"
         >
           {pending && <Loader2 size={14} className="animate-spin" />}
           {pending ? "文字起こし中…" : transcribedAt ? "やり直す" : "文字起こしする"}

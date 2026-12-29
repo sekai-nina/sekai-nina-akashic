@@ -357,7 +357,7 @@ export default function NewAssetPage() {
           <button
             type="submit"
             disabled={uploading}
-            className="bg-blue-600 text-white px-6 py-2 rounded text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50 flex items-center gap-1.5"
+            className="bg-blue-600 text-white px-6 py-2 rounded-full text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50 flex items-center gap-1.5"
           >
             {uploading ? (
               <>

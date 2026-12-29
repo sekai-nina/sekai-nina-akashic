@@ -22,7 +22,7 @@ const STATE_COLORS: Record<Exclude<OcrState, "none">, string> = {
 export function OcrStateBadge({ state }: { state: OcrState | undefined }) {
   if (!state || state === "none") return null;
   return (
-    <span className={cn("absolute bottom-1 left-1 px-1.5 py-0.5 rounded text-[10px] font-medium pointer-events-none", STATE_COLORS[state])}>
+    <span className={cn("absolute bottom-1 left-1 px-1.5 py-0.5 rounded text-[0.72rem] font-medium pointer-events-none", STATE_COLORS[state])}>
       {STATE_LABELS[state]}
     </span>
   );
@@ -111,7 +111,7 @@ export function ChildOcrToolbar({
             type="button"
             disabled={pending || selected.size === 0}
             onClick={submit}
-            className="ml-auto inline-flex items-center gap-1 border border-slate-300 rounded px-2 py-1 text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="ml-auto inline-flex items-center gap-1 border border-slate-300 rounded-full px-2 py-1 text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             <ScanText size={12} aria-hidden />
             {pending ? "登録中…" : `選択した ${selected.size} 件を OCR`}

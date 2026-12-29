@@ -48,7 +48,7 @@ export function ApplySource({
             onKeyDown={(e) => {
               if (e.key === "Escape") setConfirming(false);
             }}
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 whitespace-nowrap"
           >
             {isPending ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
             反映する
@@ -57,7 +57,7 @@ export function ApplySource({
             type="button"
             disabled={isPending}
             onClick={() => setConfirming(false)}
-            className="px-1.5 py-0.5 rounded text-slate-500 hover:bg-slate-100 disabled:opacity-50 whitespace-nowrap"
+            className="px-2 py-0.5 rounded-full text-slate-500 hover:bg-slate-100 disabled:opacity-50 whitespace-nowrap"
           >
             キャンセル
           </button>
@@ -69,7 +69,7 @@ export function ApplySource({
             setError(null);
             setConfirming(true);
           }}
-          className="px-1.5 py-0.5 rounded border border-emerald-200 text-emerald-700 hover:bg-emerald-50 whitespace-nowrap"
+          className="px-2 py-0.5 rounded-full border border-emerald-200 text-emerald-700 hover:bg-emerald-50 whitespace-nowrap"
         >
           {ARTICLE_SOURCE_STATUS_LABELS.applied}にする
         </button>

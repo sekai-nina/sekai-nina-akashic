@@ -30,7 +30,7 @@ export function CsvDownloadButton({ href }: { href: string }) {
     <button
       onClick={handleClick}
       disabled={state === "downloading"}
-      className="flex items-center gap-1 text-xs border border-slate-300 text-slate-600 px-2.5 py-1 rounded hover:bg-slate-50 transition-colors disabled:opacity-70"
+      className="flex items-center gap-1 text-xs border border-slate-300 text-slate-600 px-2.5 py-1 rounded-full hover:bg-slate-50 transition-colors disabled:opacity-70"
     >
       {state === "downloading" ? (
         <Loader2 size={12} className="animate-spin" />

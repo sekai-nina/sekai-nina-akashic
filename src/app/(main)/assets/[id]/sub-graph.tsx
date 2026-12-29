@@ -49,7 +49,7 @@ export function SubGraph({ nodes, edges }: Props) {
         />
         <button
           onClick={() => setExpanded(true)}
-          className="absolute top-3 right-3 p-1.5 bg-white/80 backdrop-blur border border-slate-200 rounded-md text-slate-500 hover:text-slate-800 hover:bg-white transition-colors"
+          className="absolute top-3 right-3 p-1.5 bg-white/80 backdrop-blur border border-slate-200 rounded-full text-slate-500 hover:text-slate-800 hover:bg-white transition-colors"
           title="拡大表示"
         >
           <Maximize2 size={14} />
@@ -67,7 +67,7 @@ export function SubGraph({ nodes, edges }: Props) {
               <h3 className="label">リレーショングラフ</h3>
               <button
                 onClick={close}
-                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-md transition-colors"
+                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors"
               >
                 <X size={18} />
               </button>

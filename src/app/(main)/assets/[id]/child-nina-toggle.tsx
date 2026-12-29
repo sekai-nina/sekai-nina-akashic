@@ -53,7 +53,7 @@ export function ChildNinaToggle({ assetId, state }: { assetId: string; state: Ch
           aria-pressed={current === "appears"}
           title={NINA_APPEARANCE_LABELS.appears}
           className={cn(
-            "flex-1 h-6 inline-flex items-center justify-center gap-0.5 rounded border text-[11px] disabled:opacity-60",
+            "flex-1 h-6 inline-flex items-center justify-center gap-0.5 rounded-full border text-[0.72rem] disabled:opacity-60",
             current === "appears"
               ? "bg-purple-600 text-white border-purple-600"
               : "border-slate-200 text-slate-500 hover:bg-slate-50"
@@ -69,7 +69,7 @@ export function ChildNinaToggle({ assetId, state }: { assetId: string; state: Ch
           aria-pressed={current === "absent"}
           title={NINA_APPEARANCE_LABELS.absent}
           className={cn(
-            "flex-1 h-6 inline-flex items-center justify-center gap-0.5 rounded border text-[11px] disabled:opacity-60",
+            "flex-1 h-6 inline-flex items-center justify-center gap-0.5 rounded-full border text-[0.72rem] disabled:opacity-60",
             current === "absent"
               ? "bg-slate-600 text-white border-slate-600"
               : "border-slate-200 text-slate-500 hover:bg-slate-50"
@@ -79,7 +79,7 @@ export function ChildNinaToggle({ assetId, state }: { assetId: string; state: Ch
           なし
         </button>
       </div>
-      {error && <p className="mt-0.5 text-[10px] text-red-600">{error}</p>}
+      {error && <p className="mt-0.5 text-[0.72rem] text-red-600">{error}</p>}
     </div>
   );
 }
@@ -121,7 +121,7 @@ export function ChildNinaSummary({
           type="button"
           disabled={pending}
           onClick={markRestAbsent}
-          className="ml-auto border border-slate-300 rounded px-2 py-1 text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          className="ml-auto border border-slate-300 rounded-full px-2 py-1 text-slate-700 hover:bg-slate-50 disabled:opacity-60"
         >
           {pending ? "記録中…" : `未確認をすべて「${NINA_APPEARANCE_LABELS.absent}」にする`}
         </button>

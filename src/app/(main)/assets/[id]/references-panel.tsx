@@ -65,9 +65,9 @@ export function AssetReferencesPanel({ assetId, references, dossiers, clips, can
                     {r.article.title || r.article.path}
                   </Link>
                   {r.status === "applied" && r.sourceNo != null ? (
-                    <span className="text-[10px] text-slate-400">[{r.sourceNo}]</span>
+                    <span className="text-[0.72rem] text-slate-400">[{r.sourceNo}]</span>
                   ) : (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">
+                    <span className="text-[0.72rem] px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">
                       {ARTICLE_SOURCE_STATUS_LABELS[r.status] ?? r.status}
                     </span>
                   )}
@@ -84,7 +84,7 @@ export function AssetReferencesPanel({ assetId, references, dossiers, clips, can
                     ))}
                   </ul>
                 ) : r.status === "applied" ? (
-                  <p className="mt-1 text-[11px] text-slate-400">本文にまだ ^[{r.sourceNo}] がありません</p>
+                  <p className="mt-1 text-[0.72rem] text-slate-400">本文にまだ ^[{r.sourceNo}] がありません</p>
                 ) : r.excerpt ? (
                   <p className="mt-1 text-xs text-slate-500 border-l-2 border-slate-200 pl-2 line-clamp-3">
                     {r.excerpt}
@@ -117,7 +117,7 @@ export function AssetReferencesPanel({ assetId, references, dossiers, clips, can
               <Scissors className="h-3.5 w-3.5 text-sky-600" />
               クリップ ({clips.length})
             </span>
-            <Link href="/clips" className="tap text-[11px] font-normal normal-case tracking-normal text-indigo-600 hover:underline">
+            <Link href="/clips" className="tap text-[0.72rem] font-normal normal-case tracking-normal text-indigo-600 hover:underline">
               一覧へ →
             </Link>
           </h2>
@@ -157,7 +157,7 @@ function DossierRow({ dossier, assetId }: { dossier: DossierView; assetId: strin
         </Link>
         <span className="flex items-center gap-1.5 shrink-0">
           {dossier.itemCount > 1 && (
-            <span className="text-[10px] text-slate-400">({dossier.itemCount} 件)</span>
+            <span className="text-[0.72rem] text-slate-400">({dossier.itemCount} 件)</span>
           )}
           {dossier.canRemove && (
             <button
@@ -198,7 +198,7 @@ function ClipRow({ clip, canEdit }: { clip: ClipView; canEdit: boolean }) {
       {clip.owner && (
         <Link
           href={`/assets/${clip.owner.id}`}
-          className="block mb-1 text-[10px] text-slate-500 hover:text-indigo-600 hover:underline truncate"
+          className="block mb-1 text-[0.72rem] text-slate-500 hover:text-indigo-600 hover:underline truncate"
         >
           <span className="tabular-nums text-slate-400 mr-1">{clip.owner.position}.</span>
           {clip.owner.title || "(無題)"}
@@ -209,7 +209,7 @@ function ClipRow({ clip, canEdit }: { clip: ClipView; canEdit: boolean }) {
           <blockquote className="text-slate-700 whitespace-pre-wrap line-clamp-4">{clip.excerpt}</blockquote>
           {!clip.located && (
             <span
-              className="inline-block mt-1 text-[10px] px-1 rounded bg-slate-100 text-slate-500"
+              className="inline-block mt-1 text-[0.72rem] px-1 rounded bg-slate-100 text-slate-500"
               title="本文内の位置が確定していないため、本文上のハイライトは出ません"
             >
               位置未確定
@@ -222,7 +222,7 @@ function ClipRow({ clip, canEdit }: { clip: ClipView; canEdit: boolean }) {
           {clip.note}
         </p>
       )}
-      <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-slate-400">
+      <div className="mt-1 flex items-center justify-between gap-2 text-[0.72rem] text-slate-400">
         <span>
           {formatDate(clip.createdAt)}
           {clip.createdBy && <> ・ {clip.createdBy}</>}

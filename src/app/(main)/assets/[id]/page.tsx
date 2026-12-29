@@ -385,7 +385,7 @@ export default async function AssetDetailPage({
           <span className="ml-auto flex items-center gap-2">
             <Link
               href={`/studio/${targetDossier.id}`}
-              className="inline-flex items-center h-7 px-2.5 rounded-md bg-indigo-600 text-white hover:bg-indigo-700"
+              className="inline-flex items-center h-7 px-2.5 rounded-full bg-indigo-600 text-white hover:bg-indigo-700"
             >
               作業台で開く →
             </Link>
@@ -485,7 +485,7 @@ export default async function AssetDetailPage({
                   href={asset.storageUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="tap absolute bottom-3 right-3 text-xs bg-white/80 backdrop-blur text-slate-600 px-2.5 py-1 rounded-md hover:bg-white transition-colors border border-slate-200"
+                  className="tap absolute bottom-3 right-3 text-xs bg-white/80 backdrop-blur text-slate-600 px-2.5 py-1 rounded-full hover:bg-white transition-colors border border-slate-200"
                 >
                   オリジナルを開く →
                 </a>
@@ -821,7 +821,7 @@ export default async function AssetDetailPage({
               {asset.sha256 && (
                 <div className="contents">
                   <dt className="meta">SHA256</dt>
-                  <dd className="text-slate-800 font-mono text-[10px] break-all leading-relaxed">{asset.sha256}</dd>
+                  <dd className="text-slate-800 font-mono text-[0.72rem] break-all leading-relaxed">{asset.sha256}</dd>
                 </div>
               )}
             </dl>
@@ -853,7 +853,7 @@ export default async function AssetDetailPage({
                       {ENTITY_TYPE_LABELS[ae.entity.type] ?? ae.entity.type}
                     </span>
                     <span className="text-sm font-semibold">{ae.entity.canonicalName}</span>
-                    {ae.roleLabel && <span className="text-slate-400 text-[10px]">({ae.roleLabel})</span>}
+                    {ae.roleLabel && <span className="text-slate-400 text-[0.72rem]">({ae.roleLabel})</span>}
                   </li>
                 ))}
               </ul>

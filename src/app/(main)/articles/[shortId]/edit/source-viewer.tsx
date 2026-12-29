@@ -72,7 +72,7 @@ export function SourceViewer({
           type="button"
           onClick={onClose}
           aria-label="出典を閉じる"
-          className="shrink-0 p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+          className="shrink-0 p-1 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100"
         >
           <X size={16} />
         </button>
@@ -100,7 +100,7 @@ export function SourceViewer({
               onClick={() => onOpen(s.id)}
               title={s.pending && !s.numbered ? `${s.label} (番号なし)` : s.label}
               className={cn(
-                "h-6 min-w-7 px-1.5 rounded text-[11px] font-mono border",
+                "h-6 min-w-7 px-2 rounded-full text-[0.72rem] font-mono border",
                 s.id === openId
                   ? "bg-slate-900 text-white border-slate-900"
                   : "border-slate-200 text-slate-600 hover:bg-slate-50"

@@ -258,7 +258,7 @@ export function PushForm({
           <button
             type="submit"
             disabled={nothingToDo || isPending || (stops.length > 0 && sendCount === 0)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
           >
             {isPending ? <Loader2 size={14} className="animate-spin" /> : <UploadCloud size={14} />}
             {isPending

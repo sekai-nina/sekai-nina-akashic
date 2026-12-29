@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ScanFace } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { getCachedEntityList } from "@/lib/cache";
 import { getCachedReviewCounts, listReviewFaces, REVIEW_PAGE_SIZE, type ReviewMode } from "@/lib/domain/face-review";
@@ -49,8 +48,7 @@ export default async function FacesPage({ searchParams }: { searchParams: Promis
   return (
     <div className="tap-scope max-w-6xl mx-auto">
       <div className="mb-4">
-        <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-          <ScanFace className="h-6 w-6 text-sky-600" />
+        <h1 className="text-2xl font-bold text-slate-900">
           顔の確認
         </h1>
         <p className="text-sm text-slate-500 mt-1">
@@ -66,7 +64,7 @@ export default async function FacesPage({ searchParams }: { searchParams: Promis
       </div>
 
       <div className="flex flex-wrap items-center gap-3 mb-4">
-        <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-sm">
+        <div className="flex flex-wrap gap-1.5">
           {(
             [
               ["pending", "確認待ち"],
@@ -76,7 +74,8 @@ export default async function FacesPage({ searchParams }: { searchParams: Promis
             <Link
               key={m}
               href={`/faces?${new URLSearchParams({ mode: m, entity: entityId ?? "all" })}`}
-              className={`tap px-3 py-1.5 rounded-md ${mode === m ? "bg-sky-600 text-white" : "text-slate-600 hover:bg-slate-50"}`}
+              aria-current={mode === m ? "true" : undefined}
+              className="chip"
             >
               {label}
             </Link>

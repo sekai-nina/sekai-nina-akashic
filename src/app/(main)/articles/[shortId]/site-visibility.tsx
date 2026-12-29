@@ -115,7 +115,7 @@ export function SiteVisibility({
               type="button"
               onClick={run}
               disabled={isPending}
-              className="inline-flex items-center gap-1 px-3 py-1 rounded bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
             >
               {isPending && <Loader2 size={12} className="animate-spin" />}
               {isPending ? "push 中…" : `${action}（push する）`}
@@ -124,7 +124,7 @@ export function SiteVisibility({
               type="button"
               onClick={() => setConfirming(false)}
               disabled={isPending}
-              className="px-3 py-1 rounded border border-slate-300 text-xs text-slate-600 hover:bg-white"
+              className="px-3 py-1 rounded-full border border-slate-300 text-xs text-slate-600 hover:bg-white"
             >
               やめる
             </button>
@@ -141,7 +141,7 @@ export function SiteVisibility({
                 type="button"
                 onClick={run}
                 disabled={isPending}
-                className="inline-flex items-center gap-1 px-3 py-1 min-h-11 rounded bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
+                className="inline-flex items-center gap-1 px-3 py-1 min-h-11 rounded-full bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
               >
                 {isPending && <Loader2 size={12} className="animate-spin" />}
                 {isPending ? "push 中…" : `それでも${action}（push する）`}
@@ -151,7 +151,7 @@ export function SiteVisibility({
               type="button"
               onClick={() => setState(null)}
               disabled={isPending}
-              className="px-3 py-1 min-h-11 rounded border border-slate-300 text-xs text-slate-600 hover:bg-white"
+              className="px-3 py-1 min-h-11 rounded-full border border-slate-300 text-xs text-slate-600 hover:bg-white"
             >
               やめる
             </button>

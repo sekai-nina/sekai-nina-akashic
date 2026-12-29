@@ -120,7 +120,7 @@ export default async function DashboardPage() {
                 <Link
                   key={kind}
                   href={`/assets?kind=${kind}`}
-                  className="flex items-center justify-between py-1 hover:bg-slate-50 -mx-2 px-2 rounded-full transition-colors"
+                  className="flex items-center justify-between py-1 hover:bg-slate-50 -mx-2 px-2 rounded-lg transition-colors"
                 >
                   <span className="text-sm text-slate-600">
                     {ASSET_KIND_LABELS[kind] ?? kind}

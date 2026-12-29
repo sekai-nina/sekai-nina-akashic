@@ -34,7 +34,7 @@ export default async function MaterialProgressPage({ params, searchParams }: {
       <div className="rounded-lg border border-slate-200 bg-white p-4">
         <h2 className="font-semibold">{MATERIAL_SOURCE_LABELS[sourceKey]} — {percent}% {L.done}</h2>
         <p className="mt-1 text-sm text-slate-500">{progress.done} / {progress.total} 件</p>
-        <progress className="mt-2 h-2 w-full accent-emerald-600" value={progress.done} max={Math.max(1, progress.total)} aria-label={L.clipProgress} />
+        <progress className="mt-2 block h-2 w-full appearance-none overflow-hidden rounded-full bg-slate-200 [&::-moz-progress-bar]:bg-teal-600 [&::-webkit-progress-bar]:bg-slate-200 [&::-webkit-progress-value]:bg-teal-600" value={progress.done} max={Math.max(1, progress.total)} aria-label={L.clipProgress} />
         <p className="mt-2 text-xs text-slate-500">{L.description}</p>
       </div>
       {progress.authorTotals && (

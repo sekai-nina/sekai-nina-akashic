@@ -130,7 +130,7 @@ export default async function ArticleDetailPage({
           {canEdit && (
             <Link
               href={`/articles/${article.shortId}/edit`}
-              className="ml-auto border border-slate-300 text-slate-700 px-3 py-1.5 rounded text-sm hover:bg-slate-50 transition-colors"
+              className="ml-auto border border-slate-300 text-slate-700 px-3 py-1.5 rounded-full text-sm hover:bg-slate-50 transition-colors"
             >
               編集
             </Link>

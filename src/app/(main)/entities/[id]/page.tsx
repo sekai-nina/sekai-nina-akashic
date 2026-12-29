@@ -121,7 +121,7 @@ export default async function EntityDetailPage({
                 </option>
               ))}
             </select>
-            <SubmitButton className="bg-slate-700 text-white px-3 py-1.5 rounded text-sm hover:bg-slate-800 transition-colors">
+            <SubmitButton className="bg-slate-700 text-white px-3 py-1.5 rounded-full text-sm hover:bg-slate-800 transition-colors">
               保存
             </SubmitButton>
           </form>
@@ -161,7 +161,7 @@ export default async function EntityDetailPage({
             placeholder="別名を入力（例: にーな、Nina）"
             className="flex-1 border border-slate-300 rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
-          <SubmitButton className="bg-slate-700 text-white px-3 py-1.5 rounded text-sm hover:bg-slate-800 transition-colors">
+          <SubmitButton className="bg-slate-700 text-white px-3 py-1.5 rounded-full text-sm hover:bg-slate-800 transition-colors">
             追加
           </SubmitButton>
         </form>
@@ -186,7 +186,7 @@ export default async function EntityDetailPage({
               <Link
                 key={ae.asset.id}
                 href={`/assets/${ae.asset.id}`}
-                className="flex items-center gap-3 py-2 hover:bg-slate-50 transition-colors -mx-2 px-2 rounded"
+                className="flex items-center gap-3 py-2 hover:bg-slate-50 transition-colors -mx-2 px-2 rounded-lg"
               >
                 <span className="flex-1 text-sm text-slate-900 truncate">
                   {ae.asset.title || "(無題)"}
@@ -216,14 +216,14 @@ export default async function EntityDetailPage({
             {showMentions !== "1" ? (
               <LoadingLink
                 href={`/entities/${id}?showMentions=1${isExcludeLinked ? "" : "&excludeLinked=0"}`}
-                className="text-xs bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700 transition-colors"
+                className="text-xs bg-blue-600 text-white px-3 py-1 rounded-full hover:bg-blue-700 transition-colors"
               >
                 言及を検索
               </LoadingLink>
             ) : (
               <Link
                 href={`/entities/${id}`}
-                className="text-xs border border-slate-300 text-slate-600 px-3 py-1 rounded hover:bg-slate-50 transition-colors"
+                className="text-xs border border-slate-300 text-slate-600 px-3 py-1 rounded-full hover:bg-slate-50 transition-colors"
               >
                 閉じる
               </Link>
@@ -236,13 +236,13 @@ export default async function EntityDetailPage({
         <div className="flex items-center gap-4 mb-3">
           <LoadingLink
             href={`/entities/${id}?showMentions=1${isExcludeLinked ? "&excludeLinked=0" : ""}`}
-            className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded border transition-colors ${
+            className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-full border transition-colors ${
               isExcludeLinked
                 ? "bg-blue-50 border-blue-300 text-blue-700"
                 : "border-slate-300 text-slate-500 hover:bg-slate-50"
             }`}
           >
-            <span className={`inline-block w-3.5 h-3.5 rounded border text-center leading-3.5 text-[10px] ${
+            <span className={`inline-block w-3.5 h-3.5 rounded border text-center leading-3.5 text-[0.72rem] ${
               isExcludeLinked ? "bg-blue-600 border-blue-600 text-white" : "border-slate-400"
             }`}>
               {isExcludeLinked ? "✓" : ""}

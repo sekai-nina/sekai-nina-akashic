@@ -75,6 +75,6 @@ export default async function VideoScenesPage({ searchParams }: { searchParams: 
       </Link></li>;
     })}</ul>}
     {!videos.length && <div className="mt-4 rounded-xl border border-dashed border-slate-300 py-14 text-center"><Film aria-hidden className="mx-auto h-10 w-10 text-slate-300" /><p className="mt-3 text-sm text-slate-500">この条件の動画はありません。動画のアセット詳細からも開けます。</p></div>}
-    <nav className="mt-6 flex justify-between text-sm">{page > 1 ? <Link href={sceneVideoListHref(q, page - 1)} className="rounded-lg border border-slate-300 bg-white px-4 py-2 hover:bg-slate-50">← 前へ</Link> : <span />}{videos.length === 25 && <Link href={sceneVideoListHref(q, page + 1)} className="rounded-lg border border-slate-300 bg-white px-4 py-2 hover:bg-slate-50">次へ →</Link>}</nav>
+    <nav className="mt-6 flex justify-between text-sm">{page > 1 ? <Link href={sceneVideoListHref(q, page - 1)} className="rounded-full border border-slate-300 bg-white px-4 py-2 hover:bg-slate-50">← 前へ</Link> : <span />}{videos.length === 25 && <Link href={sceneVideoListHref(q, page + 1)} className="rounded-full border border-slate-300 bg-white px-4 py-2 hover:bg-slate-50">次へ →</Link>}</nav>
   </div>;
 }

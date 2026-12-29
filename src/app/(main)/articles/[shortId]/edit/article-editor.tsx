@@ -581,14 +581,14 @@ export function ArticleEditor({
                 );
                 setDraftOffer(null);
               }}
-              className="px-2 py-0.5 rounded border border-amber-300 bg-white hover:bg-amber-100"
+              className="px-2 py-0.5 rounded-full border border-amber-300 bg-white hover:bg-amber-100"
             >
               戻す
             </button>
             <button
               type="button"
               onClick={() => setDraftOffer(null)}
-              className="px-2 py-0.5 rounded border border-amber-200 hover:bg-amber-100"
+              className="px-2 py-0.5 rounded-full border border-amber-200 hover:bg-amber-100"
             >
               捨てる
             </button>
@@ -1151,7 +1151,7 @@ function StudioSaveBar({
             type="button"
             onClick={onCancelMerge}
             disabled={saving}
-            className="px-2 py-0.5 rounded border border-indigo-300 bg-white hover:bg-indigo-100 disabled:opacity-50"
+            className="px-2 py-0.5 rounded-full border border-indigo-300 bg-white hover:bg-indigo-100 disabled:opacity-50"
           >
             差し込みを取り消す
           </button>
@@ -1217,7 +1217,7 @@ function ActiveFootnoteBar({
       <button
         type="button"
         onClick={onShowMaterials}
-        className="md:hidden ml-auto shrink-0 rounded border border-indigo-300 bg-white px-2 py-0.5"
+        className="md:hidden ml-auto shrink-0 rounded-full border border-indigo-300 bg-white px-2 py-0.5"
       >
         素材で見る
       </button>

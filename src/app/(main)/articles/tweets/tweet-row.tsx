@@ -55,7 +55,7 @@ export function TweetRowActions({
             type="button"
             disabled={pending}
             onClick={() => act(() => updateTweetTextAction(id, draft), () => setEditing(false))}
-            className="ml-auto px-3 py-1 rounded-md bg-slate-900 text-white disabled:opacity-50"
+            className="ml-auto px-3 py-1 rounded-full bg-slate-900 text-white disabled:opacity-50"
           >
             {pending ? <Loader2 className="w-4 h-4 animate-spin" /> : "保存"}
           </button>

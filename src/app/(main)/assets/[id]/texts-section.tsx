@@ -206,7 +206,7 @@ export function TextsSection({
       <div className="flex items-center justify-between gap-2 mb-3">
         <h2 className="label shrink-0">{heading}</h2>
         {(canClip || editableDossiers.length > 0) && (
-          <span className="text-[10px] text-slate-400">
+          <span className="text-[0.72rem] text-slate-400">
             本文を選択すると{canClip ? "クリップや" : ""}企画への引用追加ができます
           </span>
         )}
@@ -570,7 +570,7 @@ function ExcerptFloater({
         className="bg-emerald-600 text-white rounded-lg shadow-lg px-3 py-1.5 flex items-center gap-2"
       >
         <Check className="h-3.5 w-3.5" />
-        <span className="text-[11px]">
+        <span className="text-[0.72rem]">
           記事「<span className="font-semibold">{articleConfirmation}</span>」に紐づけました
         </span>
       </div>
@@ -586,12 +586,12 @@ function ExcerptFloater({
         className="bg-emerald-600 text-white rounded-lg shadow-lg px-3 py-1.5 flex items-center gap-2"
       >
         <Check className="h-3.5 w-3.5" />
-        <span className="text-[11px]">
+        <span className="text-[0.72rem]">
           「<span className="font-semibold">{confirmation.title}</span>」に引用を追加しました
         </span>
         <Link
           href={`/studio/${confirmation.id}`}
-          className="inline-flex items-center gap-0.5 text-[11px] underline underline-offset-2 hover:text-emerald-100"
+          className="inline-flex items-center gap-0.5 text-[0.72rem] underline underline-offset-2 hover:text-emerald-100"
         >
           開く <ExternalLink className="h-3 w-3" />
         </Link>
@@ -607,26 +607,26 @@ function ExcerptFloater({
       className="bg-slate-950 text-white rounded-lg shadow-lg px-2 py-1 flex items-center gap-2"
     >
       <Quote className="h-3 w-3" />
-      <span className="text-[11px]">この箇所を引用</span>
+      <span className="text-[0.72rem]">この箇所を引用</span>
       {targetDossier && (
         <button
           type="button"
           onClick={addToTarget}
           disabled={addingToTarget}
           title={`「${targetDossier.title}」に抜粋を追加`}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs bg-indigo-500 hover:bg-indigo-400 disabled:opacity-60"
+          className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs bg-indigo-500 hover:bg-indigo-400 disabled:opacity-60"
         >
           {addingToTarget ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
           <span>言葉記事に追加</span>
         </button>
       )}
-      {targetError && <span className="text-[11px] text-red-300">{targetError}</span>}
+      {targetError && <span className="text-[0.72rem] text-red-300">{targetError}</span>}
       {canClip && (
         <button
           type="button"
           onClick={onClip}
           title="クリップ (記事未定のまま取っておく)"
-          className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs border border-sky-300 text-sky-100 hover:bg-sky-600/60"
+          className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs border border-sky-300 text-sky-100 hover:bg-sky-600/60"
         >
           <Scissors className="h-3.5 w-3.5" />
           <span>クリップ</span>
@@ -663,7 +663,7 @@ function ExcerptFloater({
       <button
         type="button"
         onClick={onDone}
-        className="text-white/60 hover:text-white text-[11px] ml-1"
+        className="text-white/60 hover:text-white text-[0.72rem] ml-1"
       >
         ×
       </button>

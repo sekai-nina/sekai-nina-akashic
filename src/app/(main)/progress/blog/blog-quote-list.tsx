@@ -17,7 +17,7 @@ const STATUS_STYLE: Record<BlogQuoteStatus, string> = {
   excluded: "border-slate-200 bg-white text-slate-400",
 };
 
-const BUTTON = "inline-flex items-center gap-1 h-7 px-2.5 rounded-md border text-xs disabled:opacity-50";
+const BUTTON = "inline-flex items-center gap-1 h-7 px-2.5 rounded-full border text-xs disabled:opacity-50";
 
 export function BlogQuoteList({ rows, editable }: { rows: BlogQuoteRow[]; editable: boolean }) {
   const [filter, setFilter] = useState<BlogQuoteStatus | "all">("todo");
@@ -82,7 +82,7 @@ function BlogRow({ row, editable }: { row: BlogQuoteRow; editable: boolean }) {
       <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
-            <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[11px]", STATUS_STYLE[row.status])}>
+            <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[0.72rem]", STATUS_STYLE[row.status])}>
               {BLOG_QUOTE_STATUS_LABELS[row.status]}
             </span>
             <Link href={`/assets/${row.assetId}`} className="text-sm font-medium text-slate-900 truncate hover:underline">

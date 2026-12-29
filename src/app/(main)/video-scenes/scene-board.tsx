@@ -9,9 +9,9 @@ import { generateVideoScenes, exportVideoScene } from "./actions";
 import { SceneDownloadButton } from "./download-button";
 import { LEGACY_SCENE_FAILED_MESSAGE, SCENE_FAILED_MESSAGE } from "@/lib/video-scenes/labels";
 
-const buttonClass = "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-50 disabled:opacity-50";
-const heroClass = "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-white/40 bg-white/15 px-3 py-2 text-sm font-medium text-white backdrop-blur-sm transition hover:bg-white/25 disabled:opacity-50";
-const primaryClass = "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-sky-700 px-3 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-sky-800 disabled:opacity-50";
+const buttonClass = "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-50 disabled:opacity-50";
+const heroClass = "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-white/40 bg-white/15 px-3 py-2 text-sm font-medium text-white backdrop-blur-sm transition hover:bg-white/25 disabled:opacity-50";
+const primaryClass = "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-sky-700 px-3 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-sky-800 disabled:opacity-50";
 
 export function VideoSceneBoard({ initial, editable, initialTime = 0, backHref = "/video-scenes" }: { initial: VideoScenesView; editable: boolean; initialTime?: number; backHref?: string }) {
   const [data, setData] = useState(initial);

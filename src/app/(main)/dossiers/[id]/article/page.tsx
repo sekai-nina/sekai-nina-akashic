@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, ExternalLink, FileText } from "lucide-react";
+import { ArrowLeft, ExternalLink } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { getDossierKind } from "@/lib/domain/dossiers";
@@ -50,7 +50,7 @@ export default async function DossierArticlePage({ params, searchParams }: Props
         <ArrowLeft size={14} /> {L.backToDossier}
       </Link>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-lg font-semibold text-slate-900 flex items-center gap-2"><FileText className="h-4 w-4 text-indigo-600" />{L.makeArticle}</h1>
+        <h1 className="text-lg font-semibold text-slate-900">{L.makeArticle}</h1>
       </div>
       <p className="text-xs text-slate-500 mt-1">{dossier.title}</p>
 
