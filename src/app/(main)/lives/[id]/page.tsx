@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { getLive, listMaterialCandidates, livePeriodLabel } from "@/lib/domain/lives";
 import { listSongKeys, listSongParticipation } from "@/lib/domain/songs";
 import { listMeetGreetKeeps } from "@/lib/domain/meetgreet-reports";
+import { listFrameRefs } from "@/lib/domain/live-frames";
 import { listSketchSources } from "@/lib/domain/live-sketch";
 import { getSketchSetting } from "@/lib/domain/sketch-setting";
 import { jsonStringArray, MATERIAL_WINDOW_DAYS, REPORT_WINDOW_DAYS, TALK_SUGGEST_DAYS } from "@/lib/meetgreet/config";
@@ -27,6 +28,7 @@ import {
   saveSketchCropsAction,
   selectSketchAction,
 } from "../actions";
+import { removeFrameRefAction } from "./frames/actions";
 import { MetaForm } from "./meta-form";
 import { describeReportSearch, isAutoReportSearch, minLikesOf } from "@/lib/live/report-query";
 import { ReportTagsForm } from "./report-tags-form";
@@ -52,13 +54,14 @@ export default async function LiveDetailPage({ params }: Props) {
   const live = await getLive(session.user, id);
   if (!live) notFound();
 
-  const [candidates, songKeys, songParticipation, keeps, sketchSources, sketchSetting] = await Promise.all([
+  const [candidates, songKeys, songParticipation, keeps, sketchSources, sketchSetting, frames] = await Promise.all([
     listMaterialCandidates(session.user, live),
     listSongKeys(),
     listSongParticipation(),
     listMeetGreetKeeps(session.user, live, live.reports?.keep ?? 0),
     listSketchSources(session.user, live),
     getSketchSetting(),
+    listFrameRefs(session.user, live.id),
   ]);
   // 新しい候補を先に出す (作り直すほど古いものが上に溜まらないように)
   const sketchCandidates = jsonStringArray(live.sketchCandidates)
@@ -205,6 +208,7 @@ export default async function LiveDetailPage({ params }: Props) {
 
       {/* 4. スケッチ */}
       <StepCard
+        id="sketch"
         no={4}
         title="衣装スケッチ"
         done={!!live.sketchKey}
@@ -233,6 +237,7 @@ export default async function LiveDetailPage({ params }: Props) {
             generate: generateSketchAction.bind(null, live.id),
             saveCrops: saveSketchCropsAction.bind(null, live.id),
             select: selectSketchAction.bind(null, live.id),
+            removeFrame: removeFrameRefAction.bind(null, live.id),
           }}
           sources={sketchSources}
           candidates={sketchCandidates}
@@ -240,6 +245,7 @@ export default async function LiveDetailPage({ params }: Props) {
           extraPrompt={live.extraSketchPrompt}
           crops={cropsFromJson(live.sketchCrops)}
           refs={refsFromJson(live.sketchRefs).map((r) => ({ ...r, url: getR2PublicUrl(r.key) }))}
+          frames={frames.registered ? { ...frames, href: `/lives/${live.id}/frames` } : null}
           styleReference={{
             url: sketchSetting.styleReferenceUrl,
             isDefault: sketchSetting.isDefaultStyleReference,
@@ -290,6 +296,7 @@ const linkCls =
   "inline-flex items-center gap-1 text-xs text-slate-600 hover:text-slate-900 underline underline-offset-2 shrink-0 whitespace-nowrap";
 
 function StepCard({
+  id,
   no,
   title,
   done,
@@ -297,6 +304,7 @@ function StepCard({
   action,
   children,
 }: {
+  id?: string;
   no: number;
   title: string;
   done: boolean;
@@ -305,7 +313,7 @@ function StepCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className="bg-white border border-slate-200 rounded-lg p-5 mb-4">
+    <section id={id} className="bg-white border border-slate-200 rounded-lg p-5 mb-4">
       <div className="flex items-center justify-between gap-3 mb-3">
         <div className="flex items-center gap-2 min-w-0">
           <span

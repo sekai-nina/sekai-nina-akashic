@@ -27,7 +27,7 @@ import { CreateLiveSchema, PerformanceSetlistSchema, SetlistSchema, UpdateLiveSc
 import {
   ApplyExcerptsSchema,
   ExclusionKeysSchema,
-  GenerateSketchSchema,
+  GenerateLiveSketchSchema,
   MAX_MATERIALS_PER_APPLY,
   SketchCropsSchema,
 } from "@/lib/meetgreet/api";
@@ -255,10 +255,10 @@ export async function applyExcerptsAction(id: string, inputs: ApplyExcerptInput[
 
 export async function generateSketchAction(
   id: string,
-  options: { assetIds: string[]; refKeys?: string[]; revisionOf?: string; revisionNote?: string }
+  options: { assetIds: string[]; refKeys?: string[]; frameIds?: string[]; revisionOf?: string; revisionNote?: string }
 ) {
   const user = await requireMember();
-  const parsed = GenerateSketchSchema.safeParse(options);
+  const parsed = GenerateLiveSketchSchema.safeParse(options);
   if (!parsed.success) return { ok: false as const, error: formatZodError(parsed.error) };
   try {
     const live = await getLive(user, id);

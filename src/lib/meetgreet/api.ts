@@ -91,29 +91,41 @@ export const ApplyExcerptsSchema = z
   })
   .strict();
 
-export const GenerateSketchSchema = z
-  .object({
-    assetIds: z.array(z.string().min(1)).max(MAX_REFERENCE_PHOTOS).default([]),
-    /** その回だけの参考画像の key (#159)。ドシエには入っていない */
-    refKeys: z.array(z.string().min(1)).max(MAX_REFERENCE_PHOTOS).optional(),
-    /** 作り直しの元にする候補の R2 key (sketch.candidates[].key) */
-    revisionOf: z.string().min(1).optional(),
-    revisionNote: z.string().max(MAX_REVISION_NOTE).optional(),
-  })
-  .strict()
-  .refine((v) => v.assetIds.length + (v.refKeys?.length ?? 0) >= 1, {
-    message: "参照にする写真を選んでください",
-  })
-  .refine((v) => !v.revisionNote || v.revisionOf, {
-    message: "revisionNote は revisionOf と一緒に指定してください",
-  })
+const sketchShape = {
+  assetIds: z.array(z.string().min(1)).max(MAX_REFERENCE_PHOTOS).default([]),
+  /** その回だけの参考画像の key (#159)。ドシエには入っていない */
+  refKeys: z.array(z.string().min(1)).max(MAX_REFERENCE_PHOTOS).optional(),
+  /** 作り直しの元にする候補の R2 key (sketch.candidates[].key) */
+  revisionOf: z.string().min(1).optional(),
+  revisionNote: z.string().max(MAX_REVISION_NOTE).optional(),
+};
+
+function checkSketchOptions(
+  v: { assetIds: string[]; refKeys?: string[]; frameIds?: string[]; revisionOf?: string; revisionNote?: string },
+  ctx: z.RefinementCtx
+) {
+  const count = v.assetIds.length + (v.refKeys?.length ?? 0) + (v.frameIds?.length ?? 0);
+  if (count < 1) ctx.addIssue({ code: "custom", message: "参照にする写真を選んでください" });
+  if (v.revisionNote && !v.revisionOf) {
+    ctx.addIssue({ code: "custom", message: "revisionNote は revisionOf と一緒に指定してください" });
+  }
   // 作り直しでは直す候補で 1 枚使うので、写真の上限が 1 枚下がる (合計 16 枚)
-  .refine(
-    (v) => v.assetIds.length + (v.refKeys?.length ?? 0) <= maxReferencePhotos(!!v.revisionOf),
-    {
-      message: `作り直しのときの参照写真は ${maxReferencePhotos(true)} 枚までです`,
-    }
-  );
+  const limit = maxReferencePhotos(!!v.revisionOf);
+  if (count > limit) {
+    ctx.addIssue({ code: "custom", message: `${v.revisionOf ? "作り直しのときの" : ""}参照写真は ${limit} 枚までです` });
+  }
+}
+
+export const GenerateSketchSchema = z.object(sketchShape).strict().superRefine(checkSketchOptions);
+
+/**
+ * ライブの画面からの生成。上の形に、参照に入れた映像のコマ (`LiveFrame` の id。docs/live-frames.md) を足したもの。
+ * **REST v1 の口では使わない** (コマは画面の中だけのもの)
+ */
+export const GenerateLiveSketchSchema = z
+  .object({ ...sketchShape, frameIds: z.array(z.string().min(1).max(100)).max(MAX_REFERENCE_PHOTOS).optional() })
+  .strict()
+  .superRefine(checkSketchOptions);
 
 /**
  * 除外キーの配列 (#134)。**Server Action も公開された口**なので同じものを通す

@@ -21,12 +21,13 @@ import {
 import {
   generateSketches,
   loadAssetImage,
+  loadFrameReference,
   loadR2Image,
   loadR2Reference,
   type GeneratedSketch,
 } from "@/lib/meetgreet/sketch";
 import { cropsFromJson, withCrops, type CropMap, type CropRect } from "@/lib/meetgreet/crop";
-import { sketchAddendumFor } from "@/lib/meetgreet/sketch-prompt";
+import { FRAME_SKETCH_ADDENDUM, sketchAddendumFor } from "@/lib/meetgreet/sketch-prompt";
 import { deleteFromR2 } from "@/lib/r2";
 import {
   isRefKeyOf,
@@ -70,6 +71,8 @@ export interface SketchStore {
   /** まだ確定が無いときだけ確定する。確定したら true (選んである 1 枚は置き換えない) */
   selectIfNone(tx: TransactionClient, id: string, key: string): Promise<boolean>;
   readRefs(tx: TransactionClient, id: string): Promise<unknown>;
+  /** 参照に入れたライブ映像のコマのうち、渡した id のもの (ライブだけ。docs/live-frames.md) */
+  findFrames?(tx: TransactionClient, id: string, frameIds: string[]): Promise<{ id: string; key: string }[]>;
   update(
     tx: TransactionClient,
     id: string,
@@ -118,6 +121,8 @@ export interface GenerateSketchOptions {
   assetIds: string[];
   /** その器だけの参考画像 (#159)。`sketchRefs` の key */
   refKeys?: string[];
+  /** 参照に入れたライブ映像のコマ (`LiveFrame` の id)。画面からだけ渡る (REST には無い) */
+  frameIds?: string[];
   /** 作り直すときの元候補 (R2 key) */
   revisionOf?: string;
   revisionNote?: string;
@@ -152,11 +157,13 @@ export async function generateSketch(
   const unknownRef = refKeys.find((k) => !knownRefs.includes(k));
   if (unknownRef) throw new Err("参考画像が見つかりません");
 
+  const frameIds = [...new Set(options.frameIds ?? [])];
   const limit = maxReferencePhotos(!!options.revisionOf);
-  if (ids.length + refKeys.length === 0) {
+  const requested = ids.length + refKeys.length + frameIds.length;
+  if (requested === 0) {
     throw new Err("参照にする写真を選んでください");
   }
-  if (ids.length + refKeys.length > limit) {
+  if (requested > limit) {
     throw new Err(
       options.revisionOf
         ? `作り直しでは直す候補の 1 枚を使うので、参照にできる写真は ${limit} 枚までです`
@@ -185,6 +192,12 @@ export async function generateSketch(
     throw new Err("企画にある画像を選んでください");
   }
 
+  // コマは器の機密 (上で確かめた) に従う。参照から外したもの・ほかのライブのものは使わせない
+  const findFrames = store.findFrames;
+  const frames =
+    frameIds.length > 0 && findFrames ? await withClearance(user.clearance, (tx) => findFrames(tx, owner.id, frameIds)) : [];
+  if (frames.length !== frameIds.length) throw new Err("参照に入れた映像のコマが見つかりません。画面を読み込み直してください");
+
   // 切り抜き枠があれば、その範囲だけを送る (ツーショットで隣の人を拾わないように)。
   // アップロードした参考画像も同じ枠の仕組みに乗る (キーは R2 key)
   const crops = cropsFromJson(owner.sketchCrops);
@@ -192,6 +205,7 @@ export async function generateSketch(
     await Promise.all([
       ...assets.map((a) => loadAssetImage(a, crops[a.id])),
       ...refKeys.map((k) => loadR2Reference(k, crops[k])),
+      ...frames.map((f) => loadFrameReference(f.id, f.key, crops[f.id])),
     ])
   ).filter((p): p is NonNullable<typeof p> => p !== null);
   if (photos.length === 0) throw new Err("参照画像を取得できませんでした");
@@ -203,7 +217,7 @@ export async function generateSketch(
   // プロンプトと画風の見本は画面から直せる (#136)。未設定なら組み込みの既定。
   // ライブは「ステージ衣装である」旨を追加指示の先頭に足す (本体は私服向けに書かれている)
   const setting = await getSketchSetting();
-  const extraPrompt = [sketchAddendumFor(store.kind), owner.extraSketchPrompt].filter((s) => s.trim()).join("\n");
+  const extraPrompt = [sketchAddendumFor(store.kind), frames.length > 0 ? FRAME_SKETCH_ADDENDUM : "", owner.extraSketchPrompt].filter((s) => s.trim()).join("\n");
   const candidates = await generateSketches({
     keyPrefix: sketchKeyPrefix(store.kind, owner.id),
     photos,
@@ -230,6 +244,7 @@ export async function generateSketch(
     metadata: {
       requested: ids.length,
       refs: refKeys.length,
+      frames: frames.length,
       photos: photos.length,
       generated: candidates.length,
       revision: !!options.revisionOf,
@@ -379,7 +394,12 @@ export async function saveSketchCrops(
   // **消す指定はドシエの中身を見ない。** ドシエから外した画像の枠が永久に消せなくなる。
   // その器の参考画像 (#159) はアセットではないので、ここで先に外しておく
   const refKeys = new Set(refsFromJson(owner.sketchRefs).map((r) => r.key));
-  const setIds = ids.filter((id) => changes[id] !== null && !refKeys.has(id));
+  const candidates = ids.filter((id) => changes[id] !== null && !refKeys.has(id));
+  // 参照に入れたライブ映像のコマも、アセットではない
+  const findFrames = store.findFrames;
+  const frames = findFrames && candidates.length > 0 ? await withClearance(user.clearance, (tx) => findFrames(tx, owner.id, candidates)) : [];
+  const frameIds = new Set(frames.map((f) => f.id));
+  const setIds = candidates.filter((id) => !frameIds.has(id));
   const known = await withSession(user, (tx) =>
     tx.asset.findMany({
       where: {

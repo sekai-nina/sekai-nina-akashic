@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Check, Crop, Maximize2, Sparkles, X } from "lucide-react";
 import type { SketchCandidate, SketchSourceAsset } from "@/lib/meetgreet/types";
 import type { CropMap, CropRect } from "@/lib/meetgreet/crop";
@@ -24,11 +24,25 @@ export interface SketchStepActions {
   generate: (options: {
     assetIds: string[];
     refKeys: string[];
+    frameIds?: string[];
     revisionOf?: string;
     revisionNote?: string;
   }) => Promise<{ ok: true; candidates: { key: string; url: string }[] } | Fail>;
   saveCrops: (changes: Record<string, CropRect | null>) => Promise<{ ok: true } | Fail>;
   select: (key: string) => Promise<{ ok: true } | Fail>;
+  /** 映像のコマを参照から外す (ライブだけ) */
+  removeFrame?: (frameId: string) => Promise<{ ok: true } | Fail>;
+}
+
+/** ライブ映像の衣装のコマ (docs/live-frames.md)。コマを入れていないライブには渡さない */
+export interface SketchFrames {
+  /** 選ぶ画面 */
+  href: string;
+  /** 登録してある衣装とコマの数 */
+  outfits: number;
+  total: number;
+  /** 参照に入れたコマ */
+  refs: { id: string; title: string; url: string | null }[];
 }
 
 interface Props {
@@ -44,6 +58,7 @@ interface Props {
   styleReference: { url: string | null; isDefault: boolean; canEdit: boolean };
   /** その回だけの参考画像 (#159)。ドシエには入っていない */
   refs: { key: string; name: string; url: string }[];
+  frames?: SketchFrames | null;
   /** 生成の前に「費用がかかります」の確認を挟む (作業台から押すとき) */
   confirmCost?: boolean;
 }
@@ -53,8 +68,8 @@ interface PickItem {
   id: string;
   title: string;
   url: string | null;
-  /** アップロードした参考画像か (#159)。切り抜きの元と消せるかが変わる */
-  isRef: boolean;
+  /** 企画の画像 / アップロードした参考画像 (#159) / 映像のコマ。切り抜きの元と消せるかが変わる */
+  from: "dossier" | "upload" | "frame";
 }
 
 const textareaCls =
@@ -75,6 +90,7 @@ export function SketchStep({
   crops,
   styleReference,
   refs,
+  frames = null,
   confirmCost = false,
 }: Props) {
   const router = useRouter();
@@ -85,23 +101,33 @@ export function SketchStep({
   /** 拡大表示している写真 (viewable の何番目か) */
   const [viewing, setViewing] = useState<number | null>(null);
 
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  // 映像のコマは、選ぶ画面で選んであるので最初から選んだ状態で出す
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(frames?.refs.map((f) => f.id)));
   const [extra, setExtra] = useState(extraPrompt);
   const [revisionOf, setRevisionOf] = useState<string | null>(null);
   const [revisionNote, setRevisionNote] = useState("");
 
   // 作り直しでは直す候補で 1 枚使うので、写真の上限がその分下がる
   const limit = maxReferencePhotos(!!revisionOf);
-  /** ドシエの画像 + アップロードした参考画像 (#159) */
+  /** 映像のコマ + ドシエの画像 + アップロードした参考画像 (#159) */
   const items = useMemo<PickItem[]>(
     () => [
-      ...sources.map((a) => ({ id: a.id, title: a.title, url: a.thumbnailUrl, isRef: false })),
-      ...refs.map((r) => ({ id: r.key, title: r.name, url: r.url, isRef: true })),
+      ...(frames?.refs ?? []).map((f) => ({ ...f, from: "frame" as const })),
+      ...sources.map((a) => ({ id: a.id, title: a.title, url: a.thumbnailUrl, from: "dossier" as const })),
+      ...refs.map((r) => ({ id: r.key, title: r.name, url: r.url, from: "upload" as const })),
     ],
-    [sources, refs]
+    [frames, sources, refs]
   );
   const sourceIds = useMemo(() => new Set(items.map((a) => a.id)), [items]);
   const refKeys = useMemo(() => new Set(refs.map((r) => r.key)), [refs]);
+  const frameIds = useMemo(() => new Set(frames?.refs.map((f) => f.id)), [frames]);
+  // 開いたまま選び直したとき、増えたコマも選んだ状態にする
+  const seenFrames = useRef(frameIds);
+  useEffect(() => {
+    const added = [...frameIds].filter((id) => !seenFrames.current.has(id));
+    seenFrames.current = frameIds;
+    if (added.length > 0) setPicked((s) => new Set([...s, ...added]));
+  }, [frameIds]);
   // ドシエから外された画像が選ばれたままにならないようにする
   useEffect(() => {
     setPicked((s) => {
@@ -153,8 +179,9 @@ export function SketchStep({
       }
       const res = await actions.generate({
         // アセットと参考画像は別々に渡す (サーバー側の検査が違う)
-        assetIds: [...picked].filter((id) => !refKeys.has(id)),
+        assetIds: [...picked].filter((id) => !refKeys.has(id) && !frameIds.has(id)),
         refKeys: [...picked].filter((id) => refKeys.has(id)),
+        ...(frameIds.size > 0 ? { frameIds: [...picked].filter((id) => frameIds.has(id)) } : {}),
         ...(revisionOf ? { revisionOf, revisionNote } : {}),
       }).catch((e: unknown) => ({
         ok: false as const,
@@ -213,6 +240,17 @@ export function SketchStep({
     });
   }
 
+  /** 映像のコマを参照から外す。コマは選ぶ画面に残る */
+  function removeFrame(id: string) {
+    const remove = actions.removeFrame;
+    if (!remove) return;
+    setMsg("外しています…");
+    startTransition(async () => {
+      const res = await remove(id).catch(() => ({ ok: false as const, error: "通信に失敗しました" }));
+      setMsg(res.ok ? "参照から外しました（映像の衣装を選ぶ画面で戻せます）" : `エラー: ${res.error}`);
+    });
+  }
+
   function select(key: string) {
     startTransition(async () => {
       const res = await actions.select(key).catch((e: unknown) => ({
@@ -223,6 +261,16 @@ export function SketchStep({
     });
   }
 
+  const canUseAi = sources.length > 0 || (frames?.refs.length ?? 0) > 0;
+  const frameEntry = frames && (
+    // Link にしない。作業台の本文が未保存のとき、ブラウザの確認 (beforeunload) を出すため
+    <a
+      href={frames.href}
+      className="flex min-h-11 w-full items-center justify-center rounded-md border border-slate-900 px-4 text-sm font-semibold text-slate-900 hover:bg-slate-50 sm:w-fit"
+    >
+      {frames.refs.length > 0 ? "映像の衣装を選び直す" : `映像の衣装を見る（${frames.outfits} 着・${frames.total} 枚）`}
+    </a>
+  );
   const ownUpload = (
     <SketchUpload owner={owner} candidates={candidates} selectedKey={selectedKey} select={actions.select} />
   );
@@ -268,7 +316,7 @@ export function SketchStep({
                     これにする
                   </button>
                 )}
-                {sources.length > 0 && (
+                {canUseAi && (
                   <button
                     type="button"
                     onClick={() => {
@@ -289,12 +337,15 @@ export function SketchStep({
     </div>
   );
 
-  if (sources.length === 0) {
+  if (!canUseAi) {
     return (
       <div className="space-y-4">
         {ownUpload}
+        {frameEntry}
         <p className="text-xs text-slate-500">
-          AI で作るには、企画の画像が要ります。先に素材を反映してください。
+          {frames
+            ? "AI で作るには、企画の画像か、映像の衣装のコマが要ります。"
+            : "AI で作るには、企画の画像が要ります。先に素材を反映してください。"}
         </p>
         <p role="status" className="text-xs text-slate-500">{msg}</p>
         {candidateList}
@@ -305,6 +356,7 @@ export function SketchStep({
   return (
     <div className="space-y-4">
       {ownUpload}
+      {frameEntry}
 
       <div>
         <div className="flex items-baseline justify-between mb-1.5">
@@ -313,12 +365,17 @@ export function SketchStep({
           </span>
           <span className="text-[11px] text-slate-500">その日の服装・髪型が分かるものを選ぶ</span>
         </div>
-        <ul className="grid grid-cols-3 sm:grid-cols-5 gap-2" role="group" aria-label="参照にする写真">
+        {frames && overLimit && (
+          <p role="alert" className="mb-1.5 text-xs font-medium text-red-700">
+            {picked.size - limit} 枚多く選んでいます。写真を押して外してください（映像のコマと企画の写真を合わせて {limit} 枚まで）
+          </p>
+        )}
+        <ul className={"grid grid-cols-3 sm:grid-cols-5 gap-2" + (frames ? " items-start" : "")} role="group" aria-label="参照にする写真">
           {items.map((a) => {
             const on = picked.has(a.id);
             const crop = crops[a.id];
             return (
-              <li key={a.id} className="relative">
+              <li key={a.id} className={"relative" + (a.from === "frame" ? " mb-3" : "")}>
                 <button
                   type="button"
                   onClick={() => togglePhoto(a.id)}
@@ -334,7 +391,7 @@ export function SketchStep({
                     <img
                       src={a.url}
                       alt={a.title}
-                      className="w-full h-20 object-cover bg-slate-100"
+                      className={"w-full h-20 object-cover bg-slate-100" + (a.from === "frame" ? " object-top" : "")}
                       loading="lazy"
                       decoding="async"
                     />
@@ -373,17 +430,21 @@ export function SketchStep({
                     {crop ? "済" : ""}
                   </button>
                 )}
-                {a.isRef && (
+                {a.from !== "dossier" && (
                   <button
                     type="button"
-                    onClick={() => removeRef(a.id, a.title)}
+                    onClick={() => (a.from === "frame" ? removeFrame(a.id) : removeRef(a.id, a.title))}
                     disabled={pending}
-                    aria-label={`${a.title} を消す`}
-                    title="この参考画像を消す"
+                    aria-label={`${a.title} を${a.from === "frame" ? "参照から外す" : "消す"}`}
+                    title={a.from === "frame" ? "参照から外す" : "この参考画像を消す"}
                     className="absolute top-1 right-1 inline-flex h-5 w-5 items-center justify-center rounded bg-white/90 text-slate-500 shadow-sm hover:bg-white hover:text-rose-600 disabled:opacity-50"
                   >
                     <X size={11} aria-hidden />
                   </button>
+                )}
+                {a.from === "frame" && (
+                  // 作業台の幅では写真が小さく、上に重ねるとボタンに隠れる
+                  <p className="absolute inset-x-0 top-full text-center text-[10px] leading-4 text-slate-600">{a.title.split(" ").slice(0, 2).join(" ")}</p>
                 )}
               </li>
             );
@@ -500,9 +561,9 @@ export function SketchStep({
           // **サムネイルではなく、サーバーが実際に切る画像**の上で枠を引く
           // (サムネイルは出どころで向きが変わり、座標系が揃わない)
           // 参考画像は R2 の実体 (保存時に正立にしてある)、ドシエの画像は
-          // 「サーバーが実際に切る画像」を返す route。どちらも正立で座標系が揃う
+          // 「サーバーが実際に切る画像」を返す route。どちらも正立で座標系が揃う (映像のコマも実体そのもの)
           src={
-            cropping.isRef
+            cropping.from !== "dossier"
               ? (cropping.url ?? "")
               : `${ownerApiPath(owner)}/sketch-reference/${cropping.id}`
           }

@@ -126,6 +126,13 @@ async function main() {
   await db.song.createMany({ data: [1, 2].map((n) => ({ id: `kyoku${n}`, title: `見本の曲 ${n}`, normalizedTitle: `見本の曲${n}` })) });
   await db.liveSetlistItem.createMany({ data: [1, 2].map((n) => ({ liveId: "mihonlive", performanceId: "kouen1", songId: `kyoku${n}`, position: n - 1, participated: n === 1 })) });
   await db.liveSong.create({ data: { liveId: "mihonlive", performanceId: "kouen1", songId: "kyoku1", role: "performed" } });
+  // 映像の衣装のコマ。衣装 3 着・7 枚と、自信のない 1 枚。絵は fake.mjs が番号から作る
+  await db.liveFrame.createMany({
+    data: ([[10, 1, "03", 1], [11, 1, "04", 1], [12, 1, "03", 1], [20, 2, "03", 2], [21, 2, "04", 2], [30, 3, "03", 2], [31, 3, "04", 1], [22, 2, "04", 1]] as const).map(([n, outfit, d, song], i) => ({
+      liveId: "mihonlive", date: `2026-11-${d}`, atMs: n * 300_000, song: `見本の曲 ${song}`, outfit, sortOrder: i, unsure: n === 22,
+      rect: { x: 0.313, y: 0, w: 0.375, h: 1 }, cropKey: `live-frames/mihon/${n}-crop.webp`, fullKey: `live-frames/mihon/${n}-full.webp`,
+    })),
+  });
   // 進捗: 出演一覧に行が無い回 1 つ
   await db.asset.create({ data: { id: "bangumi400", kind: "video", title: "日向坂で会いましょう【みほんの回】#400", canonicalDate: day(12) } });
 

@@ -34,6 +34,7 @@ export function StudioShell({
   hasSide,
   studio,
   fitan = null,
+  initialTab = null,
 }: {
   /** 「作業台に送る」の宛先として覚える */
   studio: { dossierId: string; title: string; articleId: string | null };
@@ -45,15 +46,17 @@ export function StudioShell({
   hasSide: boolean;
   /** ふぃたんの今月の残り。使えないなら null (本文の上に「AI に頼む」を出す) */
   fitan?: BudgetView | null;
+  /** 開いたときに出す素材の欄のタブ (`?tab=sketch`。映像の衣装を選んだあとに来る) */
+  initialTab?: "sketch" | null;
 }) {
-  const [pane, setPane] = useState<StudioPane>("body");
+  const [pane, setPane] = useState<StudioPane>(initialTab ? "materials" : "body");
   const [editor, setEditor] = useState<StudioEditorState | null>(null);
   const apiRef = useRef<StudioEditorApi | null>(null);
   const unsavedRef = useRef<StudioUnsavedApi | null>(null);
   const [activeNo, setActiveNo] = useState<number | null>(null);
   const [watching, setWatching] = useState(false);
   const [assistNotes, setAssistNotes] = useState<StudioAssistNote[]>([]);
-  const [tabRequest, setTabRequest] = useState<StudioContextValue["tabRequest"]>(null);
+  const [tabRequest, setTabRequest] = useState<StudioContextValue["tabRequest"]>(initialTab ? { tab: initialTab } : null);
   const [typeChanged, setTypeChanged] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   useEffect(() => {

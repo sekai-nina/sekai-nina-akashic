@@ -177,6 +177,8 @@ export const COVERAGE: Record<string, FileCoverage> = {
     // スケッチは目で見て決める。サイトに出すファンのレポは、人が 1 件ずつ読んで選ぶ
     never: "saveSketchCropsAction saveExtraSketchPromptAction selectSketchAction generateSketchAction setReportFeaturedAction",
   },
+  // 映像の衣装のコマは、本人か・どの衣装かを目で見て選ぶ。画像は AI に見せない (docs/live-frames.md)
+  "app/(main)/lives/[id]/frames/actions.ts": { never: "setFrameRefsAction removeFrameRefAction rejectFrameAction mergeOutfitAction splitOutfitAction" },
   "app/api/lives/[id]/sketch-refs/route.ts": { never: "POST DELETE" },
   "app/api/meetgreets/[id]/sketch-refs/route.ts": { never: "POST DELETE" },
   // 手元のファイルを選ぶ操作なので、画面でする

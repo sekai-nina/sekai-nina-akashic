@@ -125,6 +125,10 @@ export const LIVE_SKETCH_ADDENDUM = `今回の写真セットはライブのス�
 - 衣装が複数ある場合は、補助スケッチに別の衣装 (アンコールの T シャツ、曲ごとの衣装など) を描いてください。髪型の違いより衣装の違いを優先してください
 - 衣装の装飾 (リボン、レース、ベルト、ワッペン、ペンライトなどの持ち物) は写真で確認できる範囲で描いてください`;
 
+/** ライブ映像のコマ (docs/live-frames.md) を参照に入れたときだけ、追加指示の先頭へ足す文面 */
+export const FRAME_SKETCH_ADDENDUM =
+  "写真セットには、配信映像から切り出したコマが含まれます。画面の字幕・曲名・ロゴと、端に写り込んだ隣の人は描かず、中央の 1 人の衣装だけを参考にしてください";
+
 /** 器の種類ごとの、回ごとの追加指示の前に置く文面 */
 export function sketchAddendumFor(kind: "meetgreet" | "live"): string {
   return kind === "live" ? LIVE_SKETCH_ADDENDUM : "";

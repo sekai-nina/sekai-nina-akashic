@@ -53,7 +53,7 @@ import "katex/dist/katex.min.css";
 
 interface Props {
   params: Promise<{ dossierId: string }>;
-  searchParams: Promise<{ article?: string }>;
+  searchParams: Promise<{ article?: string; tab?: string }>;
 }
 
 /** AI の下書き・組み込みを含む (記事の生成画面と同じ) */
@@ -66,7 +66,7 @@ export const maxDuration = 300;
  */
 export default async function StudioPage({ params, searchParams }: Props) {
   const { dossierId } = await params;
-  const { article: chosen } = await searchParams;
+  const { article: chosen, tab } = await searchParams;
   const session = await auth();
   if (!session?.user) notFound();
   const user = session.user;
@@ -233,6 +233,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
       header={header}
       hasSide={!!article || unsavedEditor}
       fitan={fitan}
+      initialTab={container && tab === "sketch" ? "sketch" : null}
       materials={
         <MaterialsPane
           dossierId={dossierId}
