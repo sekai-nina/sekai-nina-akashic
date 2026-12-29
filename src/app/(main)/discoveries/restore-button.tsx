@@ -18,7 +18,7 @@ export function RestoreButton({ assetId }: { assetId: string }) {
             setError(res.ok ? null : res.error);
           })
         }
-        className="px-2 py-1 rounded-md border border-slate-300 bg-white text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+        className="px-2 py-1 rounded-full border border-slate-300 bg-white text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
       >
         {pending ? "戻しています…" : "棄却を取り消す"}
       </button>

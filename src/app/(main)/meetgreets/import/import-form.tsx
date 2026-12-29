@@ -104,7 +104,7 @@ export function ImportForm({ candidates }: { candidates: ImportCandidate[] }) {
                     {c.dossierTitle}
                   </span>
                 </span>
-                <span className="flex items-center gap-1.5 shrink-0 text-[11px]">
+                <span className="flex items-center gap-1.5 shrink-0 text-[0.72rem]">
                   <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-600 tabular-nums">
                     素材 {c.itemCount}
                   </span>
@@ -129,7 +129,7 @@ export function ImportForm({ candidates }: { candidates: ImportCandidate[] }) {
           type="button"
           onClick={importSelected}
           disabled={pending || picked.size === 0}
-          className="inline-flex items-center gap-1 h-9 px-4 rounded-md bg-slate-900 text-white text-sm hover:bg-slate-800 disabled:opacity-50"
+          className="inline-flex items-center gap-1 h-9 px-4 rounded-full bg-slate-900 text-white text-sm hover:bg-slate-800 disabled:opacity-50"
         >
           <Download size={14} /> 取り込む ({picked.size})
         </button>

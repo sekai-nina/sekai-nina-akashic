@@ -7,7 +7,7 @@ import { updateSongAction } from "../actions";
 
 const inputCls =
   "w-full px-2 py-1 rounded-md border border-slate-200 bg-white text-sm text-slate-900 outline-none focus:border-slate-400";
-const labelCls = "block text-[11px] text-slate-500 mb-0.5";
+const labelCls = "block text-[0.72rem] text-slate-500 mb-0.5";
 
 export function SongEditForm({
   id,
@@ -52,7 +52,7 @@ export function SongEditForm({
               aria-pressed={p === k}
               onClick={() => setP(k)}
               className={
-                "px-3 py-1 rounded-md border text-xs " +
+                "px-3 py-1 rounded-full border text-xs " +
                 (p === k ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50")
               }
             >
@@ -70,7 +70,7 @@ export function SongEditForm({
           type="button"
           onClick={save}
           disabled={pending}
-          className="h-8 px-3 rounded-md bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
+          className="h-8 px-3 rounded-full bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
         >
           保存
         </button>

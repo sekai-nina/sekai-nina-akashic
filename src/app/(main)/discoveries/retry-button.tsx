@@ -18,7 +18,7 @@ export function RetryButton({ assetId }: { assetId: string }) {
             setMsg(res.ok ? "次の cron で試します" : `エラー: ${res.error}`);
           })
         }
-        className="px-2 py-1 rounded-md border border-amber-300 bg-white text-xs text-amber-800 hover:bg-amber-50 disabled:opacity-50"
+        className="px-2 py-1 rounded-full border border-amber-300 bg-white text-xs text-amber-800 hover:bg-amber-50 disabled:opacity-50"
       >
         もう一度試す
       </button>

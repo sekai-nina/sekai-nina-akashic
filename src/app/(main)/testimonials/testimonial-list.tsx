@@ -186,7 +186,7 @@ export function TestimonialList({ items }: { items: Testimonial[] }) {
               {t.status !== "approved" && (
                 <button
                   onClick={() => handleStatus(t.id, "approved")}
-                  className="px-3 py-1 text-xs bg-green-50 text-green-700 rounded hover:bg-green-100"
+                  className="px-3 py-1 text-xs bg-green-50 text-green-700 rounded-full hover:bg-green-100"
                 >
                   承認
                 </button>
@@ -194,7 +194,7 @@ export function TestimonialList({ items }: { items: Testimonial[] }) {
               {t.status !== "rejected" && (
                 <button
                   onClick={() => handleStatus(t.id, "rejected")}
-                  className="px-3 py-1 text-xs bg-red-50 text-red-700 rounded hover:bg-red-100"
+                  className="px-3 py-1 text-xs bg-red-50 text-red-700 rounded-full hover:bg-red-100"
                 >
                   却下
                 </button>

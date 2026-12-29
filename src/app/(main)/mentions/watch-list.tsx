@@ -52,7 +52,7 @@ export function WatchList({ items, canEdit }: { items: WatchItem[]; canEdit: boo
           <button
             type="submit"
             disabled={isPending || !draft.trim()}
-            className="inline-flex items-center gap-1 px-3 py-2 rounded bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50 shrink-0"
+            className="inline-flex items-center gap-1 px-3 py-2 rounded-full bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50 shrink-0"
           >
             {isPending ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
             追加
@@ -136,14 +136,14 @@ function WatchRow({
         {canEdit && (
           <div className="flex gap-1 shrink-0">
             {dirty && (
-              <button type="button" onClick={save} disabled={isPending} className="text-xs px-2 py-1 rounded bg-slate-900 text-white hover:bg-slate-800">
+              <button type="button" onClick={save} disabled={isPending} className="text-xs px-2 py-1 rounded-full bg-slate-900 text-white hover:bg-slate-800">
                 保存
               </button>
             )}
-            <button type="button" onClick={toggle} disabled={isPending} className="text-xs px-2 py-1 rounded text-slate-500 hover:bg-slate-100">
+            <button type="button" onClick={toggle} disabled={isPending} className="text-xs px-2 py-1 rounded-full text-slate-500 hover:bg-slate-100">
               {item.enabled ? "無効にする" : "有効にする"}
             </button>
-            <button type="button" onClick={remove} disabled={isPending} className="text-xs px-2 py-1 rounded text-red-600 hover:bg-red-50">
+            <button type="button" onClick={remove} disabled={isPending} className="text-xs px-2 py-1 rounded-full text-red-600 hover:bg-red-50">
               削除
             </button>
           </div>

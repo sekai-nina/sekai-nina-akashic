@@ -54,7 +54,7 @@ export function PassageToggles({
             </blockquote>
             <div className="shrink-0 flex flex-col items-end gap-1">
               {p.unbalanced ? (
-                <span className="text-[11px] text-amber-700" title="引用をまたいで {q} が付いています">
+                <span className="text-[0.72rem] text-amber-700" title="引用をまたいで {q} が付いています">
                   編集画面で直す
                 </span>
               ) : (
@@ -64,7 +64,7 @@ export function PassageToggles({
                     disabled={pending}
                     onClick={() => toggle(p)}
                     className={cn(
-                      "inline-flex items-center gap-1 h-7 px-2.5 rounded-md border text-xs disabled:opacity-50",
+                      "inline-flex items-center gap-1 h-7 px-2.5 rounded-full border text-xs disabled:opacity-50",
                       p.quoted
                         ? "border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700"
                         : "border-slate-200 text-slate-700 hover:bg-slate-50"

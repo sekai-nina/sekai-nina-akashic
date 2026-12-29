@@ -100,14 +100,14 @@ export function MetaForm({
         type="button"
         onClick={save}
         disabled={pending}
-        className="h-8 px-3 rounded-md bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
+        className="h-8 px-3 rounded-full bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
       >
         保存
       </button>
       <button
         type="button"
         onClick={() => setEditing(false)}
-        className="h-8 px-3 rounded-md border border-slate-200 text-xs text-slate-600 hover:bg-slate-50"
+        className="h-8 px-3 rounded-full border border-slate-200 text-xs text-slate-600 hover:bg-slate-50"
       >
         取消
       </button>
@@ -115,7 +115,7 @@ export function MetaForm({
         type="button"
         onClick={remove}
         disabled={pending}
-        className="h-8 px-3 rounded-md text-xs text-red-600 hover:bg-red-50 ml-auto"
+        className="h-8 px-3 rounded-full text-xs text-red-600 hover:bg-red-50 ml-auto"
       >
         削除
       </button>

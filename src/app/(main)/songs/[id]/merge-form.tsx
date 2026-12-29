@@ -55,7 +55,7 @@ export function MergeForm({
         type="button"
         onClick={merge}
         disabled={pending || !targetId}
-        className="h-8 px-3 rounded-md text-xs text-red-600 border border-red-200 hover:bg-red-50 disabled:opacity-40"
+        className="h-8 px-3 rounded-full text-xs text-red-600 border border-red-200 hover:bg-red-50 disabled:opacity-40"
       >
         この曲を統合先に寄せて消す
       </button>

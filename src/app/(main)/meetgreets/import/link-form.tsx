@@ -83,7 +83,7 @@ export function ArticleLinkForm({ candidates }: { candidates: ArticleLinkCandida
           type="button"
           onClick={link}
           disabled={pending || picked.size === 0}
-          className="inline-flex items-center gap-1 h-9 px-4 rounded-md bg-slate-900 text-white text-sm hover:bg-slate-800 disabled:opacity-50"
+          className="inline-flex items-center gap-1 h-9 px-4 rounded-full bg-slate-900 text-white text-sm hover:bg-slate-800 disabled:opacity-50"
         >
           <Link2 size={14} /> 紐づける ({picked.size})
         </button>

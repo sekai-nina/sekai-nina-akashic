@@ -61,7 +61,7 @@ export default async function TestimonialsPage({
             className={`px-3 py-1 rounded-full text-sm ${
               statusFilter === s
                 ? "bg-slate-900 text-white"
-                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                : "bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:text-teal-600 hover:ring-teal-500"
             }`}
           >
             {s in TESTIMONIAL_STATUS_LABELS ? TESTIMONIAL_STATUS_LABELS[s as TestimonialStatus] : "全て"}
@@ -81,7 +81,7 @@ export default async function TestimonialsPage({
             {page > 1 && (
               <Link
                 href={`/testimonials?status=${statusFilter}&page=${page - 1}`}
-                className="px-3 py-1 text-sm bg-slate-100 rounded hover:bg-slate-200"
+                className="px-3 py-1 text-sm bg-slate-100 rounded-full hover:bg-slate-200"
               >
                 前へ
               </Link>
@@ -89,7 +89,7 @@ export default async function TestimonialsPage({
             {page < totalPages && (
               <Link
                 href={`/testimonials?status=${statusFilter}&page=${page + 1}`}
-                className="px-3 py-1 text-sm bg-slate-100 rounded hover:bg-slate-200"
+                className="px-3 py-1 text-sm bg-slate-100 rounded-full hover:bg-slate-200"
               >
                 次へ
               </Link>

@@ -85,7 +85,7 @@ export function toSetlistInput(draft: SetlistDraft): SetlistInput & { commonSong
 
 const inputCls =
   "w-full px-2 py-1 rounded-md border border-slate-200 bg-white text-sm text-slate-900 outline-none focus:border-slate-400";
-const labelCls = "block text-[11px] text-slate-500 mb-0.5";
+const labelCls = "block text-[0.72rem] text-slate-500 mb-0.5";
 
 /**
  * 公演と披露曲の編集 (作成フォームと詳細画面で共用)。
@@ -163,7 +163,7 @@ export function SetlistEditor({
       <div className="mt-3 space-y-2">
         {rows.map((r, i) => (
           <fieldset key={r.key} className="rounded-md border border-slate-200 p-3">
-            <legend className="px-1 text-[11px] text-slate-500">
+            <legend className="px-1 text-[0.72rem] text-slate-500">
               {i + 1} 公演目{r.id ? "" : " (新規)"}
             </legend>
             <div className="grid grid-cols-1 sm:grid-cols-[9.5rem_1fr_7rem] gap-2">
@@ -245,7 +245,7 @@ export function SetlistEditor({
                 type="button"
                 onClick={() => move(i, -1)}
                 disabled={disabled || i === 0}
-                className="h-8 w-8 inline-flex items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40"
+                className="h-8 w-8 inline-flex items-center justify-center rounded-full border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40"
                 aria-label={`${i + 1} 公演目を上へ`}
               >
                 <ArrowUp size={14} />
@@ -254,7 +254,7 @@ export function SetlistEditor({
                 type="button"
                 onClick={() => move(i, 1)}
                 disabled={disabled || i === rows.length - 1}
-                className="h-8 w-8 inline-flex items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40"
+                className="h-8 w-8 inline-flex items-center justify-center rounded-full border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40"
                 aria-label={`${i + 1} 公演目を下へ`}
               >
                 <ArrowDown size={14} />
@@ -263,7 +263,7 @@ export function SetlistEditor({
                 type="button"
                 onClick={() => remove(i)}
                 disabled={disabled || rows.length <= 1}
-                className="h-8 w-8 inline-flex items-center justify-center rounded-md border border-slate-200 text-red-600 hover:bg-red-50 disabled:opacity-40"
+                className="h-8 w-8 inline-flex items-center justify-center rounded-full border border-slate-200 text-red-600 hover:bg-red-50 disabled:opacity-40"
                 aria-label={`${i + 1} 公演目を削除`}
               >
                 <Trash2 size={14} />
@@ -289,7 +289,7 @@ export function SetlistEditor({
 function UnknownSongs({ titles }: { titles: string[] }) {
   if (titles.length === 0) return null;
   return (
-    <p className="mt-0.5 text-[11px] text-amber-700">
+    <p className="mt-0.5 text-[0.72rem] text-amber-700">
       曲マスタに無い: {titles.join(" / ")} (誤字なら直してください。未収録の曲ならそのまま保存できます)
     </p>
   );

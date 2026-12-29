@@ -10,7 +10,7 @@ import { rejectBlogAction, saveBlogAction } from "./actions";
 
 const inputCls =
   "w-full px-2 py-1 rounded-md border border-slate-200 bg-white text-sm text-slate-900 outline-none focus:border-slate-400";
-const labelCls = "block text-[11px] text-slate-500 mb-0.5";
+const labelCls = "block text-[0.72rem] text-slate-500 mb-0.5";
 
 export interface EditorBlog {
   assetId: string;
@@ -164,7 +164,7 @@ export function DiscoveryEditor({ blog, mode, canEdit }: { blog: EditorBlog; mod
             アセット
           </a>
         </div>
-        <p className="text-[11px] text-slate-500 mt-3 mb-1">bot が抜き出した「今日の発見」の部分</p>
+        <p className="text-[0.72rem] text-slate-500 mt-3 mb-1">bot が抜き出した「今日の発見」の部分</p>
         <pre className="whitespace-pre-wrap text-sm text-slate-800 font-sans bg-slate-50 rounded-md p-3">
           {blog.excerpt || "(抜き出した本文がありません)"}
         </pre>
@@ -224,7 +224,7 @@ export function DiscoveryEditor({ blog, mode, canEdit }: { blog: EditorBlog; mod
                   <button key={k} type="button" aria-pressed={d.confidence === k} disabled={!canEdit}
                     onClick={() => update(i, { confidence: k })}
                     className={
-                      "px-3 py-1 rounded-md border text-xs " +
+                      "px-3 py-1 rounded-full border text-xs " +
                       (d.confidence === k
                         ? "border-slate-900 bg-slate-900 text-white"
                         : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50")
@@ -240,9 +240,9 @@ export function DiscoveryEditor({ blog, mode, canEdit }: { blog: EditorBlog; mod
         {canEdit && (
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" onClick={save} disabled={pending}
-              className="px-4 py-2 rounded-md bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50">
+              className="px-4 py-2 rounded-full bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50">
               {mode === "review" ? "確定して次へ" : "保存"}
-              <span className="ml-2 text-[11px] opacity-70">⌘↵</span>
+              <span className="ml-2 text-[0.72rem] opacity-70">⌘↵</span>
             </button>
             <button type="button" disabled={pending}
               onClick={() =>
@@ -252,13 +252,13 @@ export function DiscoveryEditor({ blog, mode, canEdit }: { blog: EditorBlog; mod
                   { uid: nextUid.current++, no: null, heading: "", excerpt: blog.excerpt, isFood: true, ingredients: "", result: "", confidence: "certain" },
                 ])
               }
-              className="inline-flex items-center gap-1 px-3 py-2 rounded-md border border-slate-200 bg-white text-sm text-slate-700 hover:bg-slate-50">
+              className="inline-flex items-center gap-1 px-3 py-2 rounded-full border border-slate-200 bg-white text-sm text-slate-700 hover:bg-slate-50">
               <Plus className="h-4 w-4" /> 発見を足す
             </button>
             {blog.discoveries.length > 0 && (
               <button type="button" onClick={reject} disabled={pending}
                 title="載せる発見が無いブログの下書きを一覧・サイトから外します。「棄却済み」タブから戻せます"
-                className="inline-flex items-center gap-1 px-3 py-2 rounded-md border border-rose-200 bg-white text-sm text-rose-700 hover:bg-rose-50 disabled:opacity-50">
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-full border border-rose-200 bg-white text-sm text-rose-700 hover:bg-rose-50 disabled:opacity-50">
                 <Ban className="h-4 w-4" /> 発見なしで棄却
               </button>
             )}

@@ -144,7 +144,7 @@ export function NewCollectionForm() {
               <button
                 type="button"
                 onClick={() => removeGroup(i)}
-                className="px-3 py-2 text-xs text-red-600 border border-red-200 rounded-md hover:bg-red-50 shrink-0"
+                className="px-3 py-2 text-xs text-red-600 border border-red-200 rounded-full hover:bg-red-50 shrink-0"
               >
                 ×
               </button>
@@ -155,7 +155,7 @@ export function NewCollectionForm() {
       <button
         type="button"
         onClick={addGroup}
-        className="mt-2 text-xs px-3 py-1.5 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-100"
+        className="mt-2 text-xs px-3 py-1.5 rounded-full border border-slate-200 text-slate-600 hover:bg-slate-100"
       >
         ＋ 条件グループを追加
       </button>
@@ -229,7 +229,7 @@ export function NewCollectionForm() {
         <button
           onClick={handleCreate}
           disabled={isPending}
-          className="px-4 py-2 text-sm rounded-md bg-slate-900 text-white hover:bg-slate-900/90 disabled:opacity-50"
+          className="px-4 py-2 text-sm rounded-full bg-slate-900 text-white hover:bg-slate-900/90 disabled:opacity-50"
         >
           {isPending ? "処理中…" : "作成して収集"}
         </button>

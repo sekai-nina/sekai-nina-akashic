@@ -68,14 +68,14 @@ export function CollectionList({ items }: { items: CollectionItem[] }) {
               <button
                 onClick={() => handleRename(c)}
                 disabled={isPending}
-                className="text-xs px-2 py-1 rounded text-slate-500 hover:bg-slate-100"
+                className="text-xs px-2 py-1 rounded-full text-slate-500 hover:bg-slate-100"
               >
                 名前変更
               </button>
               <button
                 onClick={() => handleDelete(c)}
                 disabled={isPending}
-                className="text-xs px-2 py-1 rounded text-red-600 hover:bg-red-50"
+                className="text-xs px-2 py-1 rounded-full text-red-600 hover:bg-red-50"
               >
                 削除
               </button>

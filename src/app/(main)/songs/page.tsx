@@ -63,7 +63,7 @@ export default async function SongsPage({ searchParams }: Props) {
               <h2 className="text-sm font-semibold text-slate-800 mb-2 flex flex-wrap items-baseline gap-2">
                 {g.release ? (
                   <>
-                    <span className="inline-flex items-center rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+                    <span className="inline-flex items-center rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[0.72rem] font-medium text-slate-600">
                       {RELEASE_KIND_LABELS[g.release.kind]}
                     </span>
                     <span>{g.release.title}</span>
@@ -74,7 +74,7 @@ export default async function SongsPage({ searchParams }: Props) {
                   </>
                 ) : (
                   <>
-                    <span className="inline-flex items-center rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700">
+                    <span className="inline-flex items-center rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[0.72rem] font-medium text-amber-700">
                       未収録
                     </span>
                     <span className="text-xs font-normal text-slate-500">ライブ限定アレンジ、けやき坂46 の曲、公演フォームの誤字など</span>
@@ -97,7 +97,7 @@ export default async function SongsPage({ searchParams }: Props) {
                       {s.participation !== "unknown" && (
                         <span
                           className={
-                            "shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] " +
+                            "shrink-0 rounded-full border px-1.5 py-0.5 text-[0.72rem] " +
                             (s.participation === "member"
                               ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                               : "border-slate-200 bg-slate-50 text-slate-500")
@@ -107,7 +107,7 @@ export default async function SongsPage({ searchParams }: Props) {
                         </span>
                       )}
                       {s.releaseCount > 1 && (
-                        <span className="shrink-0 text-[11px] text-slate-400">他 {s.releaseCount - 1} 作品にも収録</span>
+                        <span className="shrink-0 text-[0.72rem] text-slate-400">他 {s.releaseCount - 1} 作品にも収録</span>
                       )}
                     </div>
                     <div className="shrink-0 text-right">

@@ -67,7 +67,7 @@ export default async function DiscoveriesPage({ searchParams }: { searchParams: 
             <Link
               key={t}
               href={`/discoveries?tab=${t}`}
-              className={`px-3 py-1.5 rounded-md ${tab === t ? "bg-amber-500 text-white" : "text-slate-600 hover:bg-slate-50"}`}
+              className={`px-3 py-1.5 rounded-full ${tab === t ? "bg-amber-500 text-white" : "text-slate-600 hover:bg-slate-50"}`}
             >
               {label}
               {t === "review" && queue.length > 0 && <span className="ml-1 tabular-nums">{queue.length}</span>}

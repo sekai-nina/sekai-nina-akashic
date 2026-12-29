@@ -18,7 +18,7 @@ import {
 const fieldCls =
   "w-full px-2 py-1 rounded-md border border-slate-200 bg-white text-xs text-slate-900 outline-none focus:border-slate-400";
 const buttonCls =
-  "h-8 px-3 rounded-md border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50";
+  "h-8 px-3 rounded-full border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50";
 
 type ActionResult = { ok: true; id?: string } | { ok: false; error: string };
 
@@ -134,7 +134,7 @@ export function ReportSearchForm({
 
       <div className="mt-3 space-y-3">
         <div>
-          <label className="block text-[11px] text-slate-500 mb-0.5" htmlFor="report-preset">
+          <label className="block text-[0.72rem] text-slate-500 mb-0.5" htmlFor="report-preset">
             プリセット (選ぶと下の欄に入ります)
           </label>
           <select
@@ -154,7 +154,7 @@ export function ReportSearchForm({
         </div>
 
         <div>
-          <label className="block text-[11px] text-slate-500 mb-0.5" htmlFor="report-tags">
+          <label className="block text-[0.72rem] text-slate-500 mb-0.5" htmlFor="report-tags">
             ハッシュタグ (1 行 = 1 条件。行の中は空白で AND、OR を挟むと OR。行どうしは OR)
           </label>
           <textarea
@@ -169,7 +169,7 @@ export function ReportSearchForm({
         </div>
 
         <div>
-          <label className="block text-[11px] text-slate-500 mb-0.5" htmlFor="report-extra">
+          <label className="block text-[0.72rem] text-slate-500 mb-0.5" htmlFor="report-extra">
             追加条件 (X の検索式をそのまま。例: 坂井新奈 ミーグリ -from:example)
           </label>
           <input
@@ -182,12 +182,12 @@ export function ReportSearchForm({
         </div>
 
         {notEditable && (
-          <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
+          <p className="text-[0.72rem] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
             今の検索式はこの欄では表せません。保存すると、下の式に置き換わります。
           </p>
         )}
 
-        <p className="text-[11px] text-slate-500 break-all">
+        <p className="text-[0.72rem] text-slate-500 break-all">
           {parsed.ok ? (preview ?? "条件を入れてください") : <span className="text-red-700">{parsed.error}</span>}
         </p>
 
@@ -196,12 +196,12 @@ export function ReportSearchForm({
             type="button"
             onClick={saveToCollection}
             disabled={pending || !preview}
-            className="h-8 px-3 rounded-md bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
+            className="h-8 px-3 rounded-full bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
           >
             この回に保存
           </button>
           {msg && (
-            <span role="status" className="text-[11px] text-slate-500">
+            <span role="status" className="text-[0.72rem] text-slate-500">
               {msg}
             </span>
           )}

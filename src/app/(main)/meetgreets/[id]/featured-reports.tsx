@@ -57,7 +57,7 @@ export function FeaturedReports({ id, data }: { id: string; data: MeetGreetArtic
                 aria-pressed={r.featured}
                 aria-label={r.featured ? "ミーグリページから外す" : "ミーグリページに出す"}
                 className={cn(
-                  "mt-0.5 shrink-0 rounded p-1 hover:bg-slate-100 disabled:opacity-50",
+                  "mt-0.5 shrink-0 rounded-full p-1 hover:bg-slate-100 disabled:opacity-50",
                   busy === r.tweetId && "animate-pulse"
                 )}
               >
