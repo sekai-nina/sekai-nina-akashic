@@ -36,13 +36,13 @@ export default async function MeetGreetsPage({ searchParams }: { searchParams: P
         <div className="flex items-center gap-2 shrink-0">
           <Link
             href="/meetgreets/import"
-            className="inline-flex items-center gap-1 h-9 px-3 rounded-md border border-slate-200 text-sm text-slate-700 hover:bg-slate-50"
+            className="inline-flex items-center gap-1 h-9 px-3 rounded-full border border-slate-200 text-sm text-slate-700 hover:bg-slate-50"
           >
             <Download size={14} /> 過去の企画を取り込む
           </Link>
           <Link
             href="/meetgreets/new"
-            className="inline-flex items-center gap-1 h-9 px-3 rounded-md bg-slate-900 text-white text-sm hover:bg-slate-800"
+            className="inline-flex items-center gap-1 h-9 px-3 rounded-full bg-slate-900 text-white text-sm hover:bg-slate-800"
           >
             <Plus size={14} /> 新規作成
           </Link>
@@ -113,7 +113,7 @@ function Step({ label, done, detail }: { label: string; done: boolean; detail?: 
   return (
     <span
       className={
-        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] " +
+        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[0.72rem] " +
         (done
           ? "border-emerald-200 bg-emerald-50 text-emerald-700"
           : "border-slate-200 bg-slate-50 text-slate-400")

@@ -110,7 +110,7 @@ export function NewLiveForm({ events, songKeys }: { events: EventOption[]; songK
           type="button"
           onClick={handleCreate}
           disabled={pending}
-          className="h-9 px-4 rounded-md bg-slate-900 text-white text-sm hover:bg-slate-800 disabled:opacity-50"
+          className="h-9 px-4 rounded-full bg-slate-900 text-white text-sm hover:bg-slate-800 disabled:opacity-50"
         >
           作成する
         </button>

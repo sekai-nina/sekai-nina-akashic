@@ -34,7 +34,7 @@ export function RebuildSiteButton({ onRequested }: { onRequested?: () => void } 
             }, COOLDOWN_MS);
           })
         }
-        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md border border-slate-200 bg-white text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-slate-200 bg-white text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
       >
         <RefreshCw className={`h-4 w-4 ${pending ? "animate-spin" : ""}`} />
         サイトを再ビルド

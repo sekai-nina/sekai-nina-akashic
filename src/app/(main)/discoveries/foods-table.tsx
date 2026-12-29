@@ -116,10 +116,10 @@ function FoodRow({ row, canEdit }: { row: FoodTableRow; canEdit: boolean }) {
             </p>
             <div className="flex gap-2">
               <button type="button" onClick={rename} disabled={pending || !to.trim() || to.trim() === row.name}
-                className="px-2 py-1 rounded-md bg-slate-900 text-white text-xs disabled:opacity-50">
+                className="px-2 py-1 rounded-full bg-slate-900 text-white text-xs disabled:opacity-50">
                 書き換える
               </button>
-              <button type="button" onClick={() => setRenaming(false)} className="px-2 py-1 rounded-md border border-slate-200 text-xs">
+              <button type="button" onClick={() => setRenaming(false)} className="px-2 py-1 rounded-full border border-slate-200 text-xs">
                 やめる
               </button>
             </div>
@@ -127,7 +127,7 @@ function FoodRow({ row, canEdit }: { row: FoodTableRow; canEdit: boolean }) {
         ) : (
           <>
             <span className="text-slate-900">{row.name}</span>
-            {row.addedOn && <div className="text-[11px] text-slate-400 tabular-nums">{row.addedOn} 追加</div>}
+            {row.addedOn && <div className="text-[0.72rem] text-slate-400 tabular-nums">{row.addedOn} 追加</div>}
           </>
         )}
         {msg && <div className="text-xs text-slate-500 mt-1" role="status">{msg}</div>}
@@ -192,7 +192,7 @@ function FoodIcon({ row, canEdit }: { row: FoodTableRow; canEdit: boolean }) {
         // eslint-disable-next-line @next/next/no-img-element
         <img src={url} alt={`${row.name} のアイコン`} width={48} height={48} className="h-12 w-12" />
       ) : (
-        <div className="h-12 w-12 rounded-md border border-dashed border-slate-300 grid place-items-center text-[10px] text-slate-400 text-center leading-tight whitespace-pre-line">
+        <div className="h-12 w-12 rounded-md border border-dashed border-slate-300 grid place-items-center text-[0.72rem] text-slate-400 text-center leading-tight whitespace-pre-line">
           {row.iconBlocked
             ? "機密の\nため\n作らない"
             : !row.category
@@ -221,10 +221,10 @@ function FoodIcon({ row, canEdit }: { row: FoodTableRow; canEdit: boolean }) {
           />
           <div className="flex gap-2">
             <button type="button" onClick={regenerate} disabled={pending}
-              className="px-2 py-1 rounded-md bg-slate-900 text-white text-xs disabled:opacity-50">
+              className="px-2 py-1 rounded-full bg-slate-900 text-white text-xs disabled:opacity-50">
               作る
             </button>
-            <button type="button" onClick={() => setOpen(false)} disabled={pending} className="px-2 py-1 rounded-md border border-slate-200 text-xs">
+            <button type="button" onClick={() => setOpen(false)} disabled={pending} className="px-2 py-1 rounded-full border border-slate-200 text-xs">
               やめる
             </button>
           </div>

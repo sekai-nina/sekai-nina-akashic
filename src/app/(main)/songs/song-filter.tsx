@@ -58,7 +58,7 @@ export function SongFilter({ q, participation, orphan }: { q: string; participat
       </label>
       <button
         type="submit"
-        className="h-8 px-3 rounded-md bg-slate-900 text-white text-xs hover:bg-slate-800"
+        className="h-8 px-3 rounded-full bg-slate-900 text-white text-xs hover:bg-slate-800"
       >
         絞り込む
       </button>

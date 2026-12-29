@@ -200,13 +200,13 @@ export function RepoCuration({
         <button
           onClick={handleFetch}
           disabled={fetching}
-          className="text-sm px-3 py-1.5 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-50"
+          className="text-sm px-3 py-1.5 rounded-full border border-slate-200 text-slate-600 hover:bg-slate-100 disabled:opacity-50"
         >
           {fetching ? "収集中…" : "追加収集"}
         </button>
         <button
           onClick={handleRejectRest}
-          className="text-sm px-3 py-1.5 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-100"
+          className="text-sm px-3 py-1.5 rounded-full border border-slate-200 text-slate-600 hover:bg-slate-100"
         >
           未選別を全却下
         </button>
@@ -333,7 +333,7 @@ function TweetCard({
             e.stopPropagation();
             onStatus("keep");
           }}
-          className="px-3 py-1 text-xs rounded bg-green-50 text-green-700 hover:bg-green-100"
+          className="px-3 py-1 text-xs rounded-full bg-green-50 text-green-700 hover:bg-green-100"
         >
           採用
         </button>
@@ -342,7 +342,7 @@ function TweetCard({
             e.stopPropagation();
             onStatus("reject");
           }}
-          className="px-3 py-1 text-xs rounded bg-red-50 text-red-700 hover:bg-red-100"
+          className="px-3 py-1 text-xs rounded-full bg-red-50 text-red-700 hover:bg-red-100"
         >
           却下
         </button>
@@ -351,7 +351,7 @@ function TweetCard({
             e.stopPropagation();
             onStatus("undecided");
           }}
-          className="px-3 py-1 text-xs rounded bg-slate-100 text-slate-600 hover:bg-slate-200"
+          className="px-3 py-1 text-xs rounded-full bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:text-teal-600 hover:ring-teal-500"
         >
           戻す
         </button>
@@ -386,7 +386,7 @@ function ExportButton({ collectionId }: { collectionId: string }) {
     <>
       <button
         onClick={openModal}
-        className="text-sm px-3 py-1.5 rounded-md bg-green-600 text-white hover:bg-green-700"
+        className="text-sm px-3 py-1.5 rounded-full bg-green-600 text-white hover:bg-green-700"
       >
         採用をエクスポート
       </button>
@@ -406,7 +406,7 @@ function ExportButton({ collectionId }: { collectionId: string }) {
                 <button
                   key={f}
                   onClick={() => load(f)}
-                  className={`text-xs px-3 py-1 rounded-md border ${
+                  className={`text-xs px-3 py-1 rounded-full border ${
                     fmt === f
                       ? "bg-slate-900 text-white border-slate-900"
                       : "border-slate-200 text-slate-600 hover:bg-slate-100"
@@ -421,13 +421,13 @@ function ExportButton({ collectionId }: { collectionId: string }) {
                   taRef.current?.select();
                   navigator.clipboard.writeText(text);
                 }}
-                className="text-xs px-3 py-1 rounded-md bg-slate-900 text-white hover:bg-slate-900/90"
+                className="text-xs px-3 py-1 rounded-full bg-slate-900 text-white hover:bg-slate-900/90"
               >
                 コピー
               </button>
               <button
                 onClick={() => setOpen(false)}
-                className="text-xs px-3 py-1 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-100"
+                className="text-xs px-3 py-1 rounded-full border border-slate-200 text-slate-600 hover:bg-slate-100"
               >
                 閉じる
               </button>

@@ -253,13 +253,13 @@ export default async function MeetGreetDetailPage({ params, searchParams }: Prop
         }
       >
         {mg.needsSync && (
-          <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2 mb-3">
+          <p className="text-[0.72rem] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2 mb-3">
             記事を書いた後に企画が変わっています。差分を見て追記してください。
           </p>
         )}
         <p className="mb-3 text-xs text-slate-500">{L.generationHelp}</p>
         {mg.dossier ? <div className="flex flex-wrap gap-2">
-          <Link href={`/studio/${mg.dossierId}`} className="inline-flex rounded-md bg-indigo-600 px-3 py-2 text-xs text-white hover:bg-indigo-700">
+          <Link href={`/studio/${mg.dossierId}`} className="inline-flex rounded-full bg-indigo-600 px-3 py-2 text-xs text-white hover:bg-indigo-700">
             {L.openStudio}
           </Link>
         </div> : <p className="text-xs text-slate-500">{L.unavailableDossier}</p>}

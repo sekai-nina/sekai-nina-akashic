@@ -56,7 +56,7 @@ export default async function SongDetailPage({ params }: Props) {
             {song.tracks.map((t) => (
               <li key={`${t.release.id}`} className="py-2 text-sm">
                 <div className="flex items-baseline gap-2">
-                  <span className="text-[11px] rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-600 shrink-0">
+                  <span className="text-[0.72rem] rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-600 shrink-0">
                     {RELEASE_KIND_LABELS[t.release.kind]}
                   </span>
                   <span className="font-medium text-slate-900">{t.release.title}</span>

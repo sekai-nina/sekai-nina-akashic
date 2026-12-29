@@ -36,7 +36,7 @@ export function RunControls({
               type="button"
               onClick={() => run(runNowAction)}
               disabled={isPending}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
             >
               {isPending ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
               今すぐ実行
@@ -46,7 +46,7 @@ export function RunControls({
               onClick={() => run(backfillAction)}
               disabled={isPending}
               title={`前回の続きではなく、直近 ${BACKFILL_DAYS} 日ぶんを取り直す (X が遡れる上限)。保存済みのものは重複しない`}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 disabled:opacity-50"
             >
               <History size={14} />
               過去 {BACKFILL_DAYS} 日を取り直す

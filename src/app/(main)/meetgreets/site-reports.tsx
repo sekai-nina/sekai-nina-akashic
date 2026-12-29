@@ -49,7 +49,7 @@ export function SiteReports({ reports }: { reports: SiteReport[] }) {
                   <span className="text-xs text-slate-400">{r.url}</span>
                 )}
               </span>
-              {r.articleDirty && <span className="shrink-0 text-[10px] text-amber-700">push 待ち</span>}
+              {r.articleDirty && <span className="shrink-0 text-[0.72rem] text-amber-700">push 待ち</span>}
               {r.meetGreetId ? (
                 <Link href={`/meetgreets/${r.meetGreetId}`} className="shrink-0 text-xs text-slate-500 hover:text-slate-800">
                   回を開く

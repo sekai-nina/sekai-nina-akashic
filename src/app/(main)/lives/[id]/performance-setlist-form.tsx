@@ -81,7 +81,7 @@ const toRows = (items: LiveSetlistItemView[]): Row[] => items.map((it) => ({ ...
 const inputCls =
   "w-full px-2 py-1 rounded-md border border-slate-200 bg-white text-sm text-slate-900 outline-none focus:border-slate-400";
 const iconBtn =
-  "h-7 w-7 inline-flex items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40";
+  "h-7 w-7 inline-flex items-center justify-center rounded-full border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40";
 
 function PerformanceEditor({
   liveId,
@@ -223,7 +223,7 @@ function PerformanceEditor({
             type="button"
             onClick={() => loadSu()}
             disabled={pending}
-            className="h-8 px-3 rounded-md border border-slate-300 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="h-8 px-3 rounded-full border border-slate-300 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             Sakamichi Universe から読み込む
           </button>
@@ -247,7 +247,7 @@ function PerformanceEditor({
             type="button"
             onClick={load}
             disabled={pending || !paste.trim()}
-            className="h-8 px-3 rounded-md border border-slate-300 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="h-8 px-3 rounded-full border border-slate-300 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             読み込む{rows.length > 0 ? " (置き換え)" : ""}
           </button>
@@ -274,7 +274,7 @@ function PerformanceEditor({
         <div className="mt-3 overflow-x-auto overscroll-x-contain">
         <table className="w-full min-w-[34rem] text-sm">
           <thead>
-            <tr className="text-[11px] text-slate-500 text-left">
+            <tr className="text-[0.72rem] text-slate-500 text-left">
               <th className="w-8 font-normal">#</th>
               <th className="font-normal">曲名</th>
               <th className="w-28 font-normal">区切り</th>
@@ -296,9 +296,9 @@ function PerformanceEditor({
                     aria-label={`${i + 1} 曲目の曲名`}
                   />
                   {r.title.trim() && !known.has(normalizeSongTitle(r.title)) && (
-                    <span className="text-[11px] text-amber-700">曲マスタに無い曲です (誤字なら直してください)</span>
+                    <span className="text-[0.72rem] text-amber-700">曲マスタに無い曲です (誤字なら直してください)</span>
                   )}
-                  {r.hint && <span className="block text-[11px] text-slate-500">{r.hint}</span>}
+                  {r.hint && <span className="block text-[0.72rem] text-slate-500">{r.hint}</span>}
                 </td>
                 <td className="pr-2">
                   <select
@@ -382,7 +382,7 @@ function PerformanceEditor({
               disabled={pending}
             />
           </label>
-          <p className="sm:col-span-2 text-[11px] text-slate-500">
+          <p className="sm:col-span-2 text-[0.72rem] text-slate-500">
             どこから写したかを残します。公開サイトではセトリの下に「セトリ出典」として出ます
           </p>
         </div>
@@ -401,7 +401,7 @@ function PerformanceEditor({
           type="button"
           onClick={save}
           disabled={pending || !dirty || rows.some((r) => !r.title.trim()) || (rows.length > 0 && !sourceLabel.trim())}
-          className="h-8 px-4 rounded-md bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
+          className="h-8 px-4 rounded-full bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
         >
           セトリを保存
         </button>

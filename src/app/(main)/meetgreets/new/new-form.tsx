@@ -73,7 +73,7 @@ export function NewMeetGreetForm({
             aria-pressed={format === f}
             onClick={() => setFormat(f)}
             className={
-              "px-3 py-1.5 rounded-md border text-sm " +
+              "px-3 py-1.5 rounded-full border text-sm " +
               (format === f
                 ? "border-slate-900 bg-slate-900 text-white"
                 : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50")
@@ -123,7 +123,7 @@ export function NewMeetGreetForm({
         ))}
       </select>
       {dossierId && (
-        <p className="text-[11px] text-slate-400 mt-1">
+        <p className="text-[0.72rem] text-slate-400 mt-1">
           既存の企画を使います。企画名は変わりません。X レポ収集は新しく作られます
           （まとめて取り込むなら「過去の企画を取り込む」のほうが早いです）。
         </p>
@@ -134,7 +134,7 @@ export function NewMeetGreetForm({
           type="button"
           onClick={handleCreate}
           disabled={pending}
-          className="h-9 px-4 rounded-md bg-slate-900 text-white text-sm hover:bg-slate-800 disabled:opacity-50"
+          className="h-9 px-4 rounded-full bg-slate-900 text-white text-sm hover:bg-slate-800 disabled:opacity-50"
         >
           作成する
         </button>

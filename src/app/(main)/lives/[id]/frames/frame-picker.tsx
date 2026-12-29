@@ -10,8 +10,8 @@ import { mergeOutfitAction, rejectFrameAction, setFrameRefsAction, splitOutfitAc
 
 type Result = { ok: true } | { ok: false; error: string };
 
-const textBtn = "min-h-9 px-1 text-xs text-indigo-700 hover:underline disabled:opacity-50";
-const boxBtn = "inline-flex min-h-11 items-center justify-center gap-1 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-800 hover:bg-slate-50 disabled:opacity-50";
+const textBtn = "min-h-9 px-2 text-xs text-indigo-700 hover:underline disabled:opacity-50";
+const boxBtn = "inline-flex min-h-11 items-center justify-center gap-1 rounded-full border border-slate-300 bg-white px-3 text-sm text-slate-800 hover:bg-slate-50 disabled:opacity-50";
 
 /** 衣装ごとの候補を並べ、使うものを選んで「参照に入れる」。選ぶ・外すは押すまで保存しない (分け方と「違う人」はすぐ保存する) */
 export function FramePicker({ liveId, outfitId, groupOnly, frames, max, next }: { liveId: string; /** 衣装 1 着の分だけを選ぶとき */ outfitId?: string; /** 分け方だけを直す (参照は衣装ごとに選ぶ) */ groupOnly?: boolean; frames: LiveFrameView[]; max: number; next: string }) {
@@ -137,12 +137,12 @@ export function FramePicker({ liveId, outfitId, groupOnly, frames, max, next }: 
             {groupOnly ? <span className="font-semibold">衣装 {outfits.length} 着</span> : <><span className="font-semibold">選択中 {chosen.length} / {max} 枚</span>・{new Set(chosen.map((f) => f.outfit)).size} 着</>}{over > 0 && `（${over} 枚外してください）`}
           </p>
           {groupOnly ? (
-            <a href={next} className="inline-flex min-h-11 shrink-0 items-center rounded-md bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800">スケッチへ戻る</a>
+            <a href={next} className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800">スケッチへ戻る</a>
           ) : <button
             type="button"
             disabled={pending || over > 0 || (chosen.length === 0 && !hadRefs)}
             onClick={() => run(() => setFrameRefsAction(liveId, chosen.map((f) => f.id), outfitId), () => router.push(next))}
-            className="min-h-11 shrink-0 rounded-md bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+            className="min-h-11 shrink-0 rounded-full bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
           >
             {pending ? "保存中…" : chosen.length === 0 && hadRefs ? "参照から全部外す" : "参照に入れる"}
           </button>}
@@ -174,7 +174,7 @@ function FrameImage({ frame, className, decorative }: { frame: LiveFrameView; cl
     // eslint-disable-next-line @next/next/no-img-element
     <img src={frame.thumbUrl} alt={decorative ? "" : label(frame)} loading="lazy" decoding="async" className={cn("aspect-[2/3] w-full bg-slate-100 object-cover", className)} />
   ) : (
-    <span className="flex aspect-[2/3] items-center justify-center bg-slate-100 px-1 text-center text-[10px] text-slate-500">画像を読めません</span>
+    <span className="flex aspect-[2/3] items-center justify-center bg-slate-100 px-1 text-center text-[0.72rem] text-slate-500">画像を読めません</span>
   );
 }
 
@@ -188,10 +188,10 @@ function Cell({ frame, on, onToggle, onZoom }: { frame: LiveFrameView; on: boole
       ) : (
         <FrameImage frame={frame} decorative className="rounded-md" />
       )}
-      <button type="button" onClick={onZoom} aria-label={`${label(frame)} を大きく見る`} className="absolute right-1.5 top-1.5 inline-flex h-9 w-9 items-center justify-center rounded-md bg-white/90 text-slate-700 shadow-sm hover:bg-white">
+      <button type="button" onClick={onZoom} aria-label={`${label(frame)} を大きく見る`} className="absolute right-1.5 top-1.5 inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-slate-700 shadow-sm hover:bg-white">
         <Maximize2 size={14} aria-hidden />
       </button>
-      <p className="mt-0.5 text-[11px] leading-snug text-slate-600">
+      <p className="mt-0.5 text-[0.72rem] leading-snug text-slate-600">
         <span className="font-semibold tabular-nums text-slate-900">{frameDay(frame.date)} {frameTime(frame.atMs)}</span> {frame.song}
       </p>
     </li>

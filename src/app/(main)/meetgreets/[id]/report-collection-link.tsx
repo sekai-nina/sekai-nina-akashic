@@ -62,7 +62,7 @@ export function ReportCollectionLink({
           <summary className="text-xs font-medium text-slate-700 cursor-pointer">
             既存のレポ収集を結びつける
           </summary>
-          <p className="text-[11px] text-slate-500 mt-2">
+          <p className="text-[0.72rem] text-slate-500 mt-2">
             今の収集は、取得 0 件なら消し、ツイートが入っていれば /repo に残します。
           </p>
           <div className="flex gap-2 mt-2">
@@ -84,7 +84,7 @@ export function ReportCollectionLink({
               type="button"
               onClick={link}
               disabled={pending || !picked}
-              className="inline-flex items-center gap-1 h-8 px-3 rounded-md border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50 shrink-0"
+              className="inline-flex items-center gap-1 h-8 px-3 rounded-full border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50 shrink-0"
             >
               <Link2 size={12} />
               結びつける
@@ -93,7 +93,7 @@ export function ReportCollectionLink({
         </details>
       )}
       {msg && (
-        <p role="status" className="text-[11px] text-slate-500 mt-1">
+        <p role="status" className="text-[0.72rem] text-slate-500 mt-1">
           {msg}
         </p>
       )}
