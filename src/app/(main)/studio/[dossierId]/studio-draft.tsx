@@ -422,7 +422,7 @@ export function StudioDraft({
       type="button"
       onClick={() => create()}
       disabled={pending || !template || !saved || saved.sourcesLoaded === false || !body.trim()}
-      className="inline-flex h-9 items-center gap-1 rounded-md bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+      className="btn"
     >
       {pending ? <Loader2 size={13} className="animate-spin" /> : <FilePlus2 size={13} />} 保存（記事を作る）
     </button>
@@ -460,7 +460,7 @@ export function StudioDraft({
           // ペーンを開いて狭くなった作業台だけに出る (studio.css)
           <div className="studio-side-tab">
             <Tabs value={sideTab ? "side" : "edit"} onValueChange={(v) => setSideTab(v === "side")}>
-              <TabsList className="h-8">
+              <TabsList>
                 <TabsTrigger type="button" value="edit" className="py-1 text-xs">
                   編集
                 </TabsTrigger>

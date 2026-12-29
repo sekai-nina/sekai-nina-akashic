@@ -833,3 +833,9 @@ export const FITAN_PRESS_OUTCOME_LABELS: Record<string, string> = {
   error: "失敗",
   running: "実行中か、途中で止まった",
 };
+
+/** 「2026年4月28日」(公開サイトの日付の書き方)。JST */
+export function formatDateJa(date: Date | string | null | undefined): string {
+  if (!date) return "";
+  return new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", year: "numeric", month: "long", day: "numeric" }).format(new Date(date));
+}

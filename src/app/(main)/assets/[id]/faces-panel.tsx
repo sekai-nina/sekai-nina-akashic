@@ -61,8 +61,8 @@ export function FacesPanel({
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-lg p-4">
-      <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-1.5 mb-3">
+    <div className="side-sec">
+      <h3 className="label">
         <ScanFace className="h-4 w-4 text-sky-600" />
         写っている人 (顔認識)
       </h3>

@@ -156,7 +156,7 @@ export function AddToArticle({
         title="記事に紐づける"
         className={
           variant === "button"
-            ? "inline-flex items-center gap-1 px-2 py-1 rounded text-xs border border-slate-300 hover:bg-slate-50"
+            ? "chip"
             : `inline-flex items-center justify-center rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100 ${
                 size === "sm" ? "w-6 h-6" : "w-8 h-8"
               }`

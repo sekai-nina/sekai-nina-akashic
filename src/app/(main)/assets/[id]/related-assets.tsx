@@ -88,8 +88,8 @@ export function ParentAssets({
   if (embedded) return content;
 
   return (
-    <div className="bg-white border border-slate-200 rounded-lg p-5">
-      <h2 className="text-sm font-semibold text-slate-700 mb-3">親アセット</h2>
+    <div className="side-sec">
+      <h2 className="label">親アセット</h2>
       {content}
     </div>
   );
@@ -213,8 +213,8 @@ export function ChildAssets({
   if (embedded) return content;
 
   return (
-    <div className="bg-white border border-slate-200 rounded-lg p-5">
-      <h2 className="text-sm font-semibold text-slate-700 mb-3">
+    <div className="side-sec">
+      <h2 className="label">
         関連アセット ({relations.length})
       </h2>
       {content}

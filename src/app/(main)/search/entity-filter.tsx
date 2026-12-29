@@ -39,7 +39,7 @@ export function EntityFilter({
 
       {selected.size > 1 && (
         <div className="flex items-center gap-1.5 mb-2">
-          <span className="text-xs text-slate-500">絞り込み方</span>
+          <span className="label !mb-0">絞り込み方</span>
           {([
             { key: "any", label: "いずれかを含む" },
             { key: "all", label: "すべてを含む" },
@@ -48,11 +48,8 @@ export function EntityFilter({
               key={opt.key}
               type="button"
               onClick={() => onMatchChange(opt.key)}
-              className={`px-2 py-0.5 rounded-full text-xs transition-colors ${
-                match === opt.key
-                  ? "bg-blue-600 text-white"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-              }`}
+              className="chip"
+              aria-pressed={match === opt.key}
             >
               {opt.label}
             </button>
@@ -70,20 +67,20 @@ export function EntityFilter({
                 key={id}
                 type="button"
                 onClick={() => onToggle(id)}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-700 hover:bg-blue-200 transition-colors"
+                className="chip" aria-pressed="true"
               >
                 {ent.canonicalName}
-                <span className="text-blue-400">&times;</span>
+                <span aria-hidden>&times;</span>
               </button>
             );
           })}
         </div>
       )}
 
-      <div className="flex flex-wrap gap-3">
+      <div className="grid gap-4 sm:grid-cols-3">
         {entityTypes.map((t) => (
           <div key={t}>
-            <label className="block text-xs text-slate-500 mb-1">
+            <label className="label">
               {typeLabels[t] ?? t}
             </label>
             <select
@@ -91,7 +88,7 @@ export function EntityFilter({
               onChange={(e) => {
                 if (e.target.value) onToggle(e.target.value);
               }}
-              className="border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="input"
             >
               <option value="">
                 {entitiesByType[t].some((e) => selected.has(e.id))

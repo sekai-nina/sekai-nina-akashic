@@ -59,8 +59,8 @@ export function SiteVisibility({
     });
 
   return (
-    <div className="mt-3 text-sm rounded-lg border border-slate-200 bg-white px-3 py-2 space-y-1.5">
-      <div className="flex items-center gap-2 flex-wrap">
+    <div className="text-sm space-y-1.5">
+      <div className="flex items-center gap-2.5 flex-wrap">
         {draft ? <EyeOff size={14} className="text-slate-400" /> : <Eye size={14} className="text-slate-400" />}
         <span className="text-slate-700">{status}</span>
         {canPush && !confirming && stops.length === 0 && (
@@ -73,7 +73,7 @@ export function SiteVisibility({
               setConfirming(true);
             }}
             title={unreviewed ? `${ARTICLE_REVIEW_LABELS.needsReview}の記事は公開できません。編集画面で${ARTICLE_REVIEW_LABELS.markReviewed}を付けてください` : untagged ? ARTICLE_TAG_STOP_LABELS.message : undefined}
-            className="ml-auto px-2.5 py-1 rounded border border-slate-300 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="chip disabled:opacity-50"
           >
             {action}
           </button>

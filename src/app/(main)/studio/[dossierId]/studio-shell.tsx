@@ -111,7 +111,7 @@ export function StudioShell({
               : "md:grid-cols-[var(--studio-left,260px)_16px_minmax(0,1fr)]"
           )}
         >
-          <aside className="studio-materials min-w-0 md:sticky md:top-0 md:max-h-[calc(100dvh-3rem)] md:overflow-auto">
+          <aside className="studio-materials min-w-0 md:sticky md:top-0 md:max-h-[calc(100dvh-3rem-var(--site-header))] md:overflow-auto">
             {materials}
           </aside>
           <ResizeHandle
@@ -127,13 +127,13 @@ export function StudioShell({
           <div className="@container min-w-0">{children}</div>
         </div>
         {toast && (
-          <div role="status" className="md:hidden fixed inset-x-4 bottom-16 z-40 rounded-lg bg-slate-900/90 px-3 py-2 text-center text-xs text-white shadow-lg">
+          <div role="status" className="md:hidden fixed inset-x-4 bottom-16 z-40 rounded-lg bg-slate-900 px-3 py-2 text-center text-sm text-white shadow-lg">
             {toast}
           </div>
         )}
         <nav
           aria-label="作業台の表示"
-          className="md:hidden fixed bottom-0 inset-x-0 z-30 flex border-t border-slate-200 bg-white/95 backdrop-blur pb-[env(safe-area-inset-bottom)]"
+          className="studio-tabs md:hidden"
         >
           {panes.map((p) => (
             <button
@@ -141,10 +141,6 @@ export function StudioShell({
               type="button"
               aria-pressed={pane === p.key}
               onClick={() => setPane(p.key)}
-              className={cn(
-                "flex-1 py-3 text-xs",
-                pane === p.key ? "text-indigo-700 font-semibold border-t-2 border-indigo-600 -mt-px" : "text-slate-500"
-              )}
             >
               {p.label}
               {p.key === "body" && editor?.changed ? " ●" : ""}

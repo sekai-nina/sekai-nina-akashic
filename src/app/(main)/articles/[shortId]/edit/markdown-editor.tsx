@@ -256,7 +256,7 @@ export function MarkdownEditor({
       }}
       className={cn(
         // 高さはエディタの起動前から確保する (後から伸びて下の欄がずれないように)
-        "min-h-[60vh] border border-slate-300 rounded bg-white focus-within:ring-2 focus-within:ring-blue-500",
+        "min-h-[60vh] rounded-lg border border-slate-200 bg-white focus-within:border-teal-500",
         footer && "[--editor-min:3rem]",
         disabled && "bg-slate-50",
         className,
@@ -360,51 +360,51 @@ const proposalMarks = StateField.define<DecorationSet>({
 });
 
 const highlightStyle = HighlightStyle.define([
-  { tag: tags.heading1, fontWeight: "700", fontSize: "1.25em", color: "#0f172a" },
-  { tag: tags.heading2, fontWeight: "700", fontSize: "1.15em", color: "#0f172a" },
-  { tag: [tags.heading3, tags.heading4, tags.heading5, tags.heading6], fontWeight: "700", color: "#0f172a" },
+  { tag: tags.heading1, fontWeight: "700", fontSize: "1.25em", color: "var(--text)" },
+  { tag: tags.heading2, fontWeight: "700", fontSize: "1.15em", color: "var(--text)" },
+  { tag: [tags.heading3, tags.heading4, tags.heading5, tags.heading6], fontWeight: "700", color: "var(--text)" },
   { tag: tags.strong, fontWeight: "700" },
   { tag: tags.emphasis, fontStyle: "italic" },
   { tag: tags.strikethrough, textDecoration: "line-through" },
-  { tag: [tags.link, tags.url], color: "#2563eb" },
-  { tag: tags.quote, color: "#475569" },
-  { tag: tags.monospace, color: "#9333ea" },
-  { tag: [tags.processingInstruction, tags.contentSeparator, tags.meta], color: "#94a3b8" },
+  { tag: [tags.link, tags.url], color: "var(--brand-teal-ink)" },
+  { tag: tags.quote, color: "var(--muted)" },
+  { tag: tags.monospace, color: "var(--muted)", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: "0.86em" },
+  { tag: [tags.processingInstruction, tags.contentSeparator, tags.meta], color: "var(--muted)" },
 ]);
 
 const theme = EditorView.theme({
-  "&": { fontSize: "0.875rem", minHeight: "var(--editor-min, 60vh)" },
+  "&": { fontSize: "1rem", minHeight: "var(--editor-min, 60vh)" },
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": {
-    fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-    lineHeight: "1.625",
+    fontFamily: "inherit",
+    lineHeight: "1.9",
   },
   // 高さは文字の欄に持たせる (外枠に持たせると、空いた所を押しても書き始められない)
-  ".cm-content": { padding: "0.375rem 0.75rem", minHeight: "var(--editor-min, 60vh)" },
+  ".cm-content": { padding: "0.75rem 1rem", minHeight: "var(--editor-min, 60vh)" },
   ".cm-line": { padding: "0" },
-  ".cm-wiki-link": { color: "#2563eb", backgroundColor: "#eff6ff", borderRadius: "2px" },
+  ".cm-wiki-link": { color: "var(--brand-teal-ink)", backgroundColor: "var(--color-teal-50)", borderRadius: "2px" },
   // 脚注は常に青。`[n]` は Markdown のリンクとしても色が付くので、内側の span ごと揃える
-  ".cm-footnote-ref, .cm-footnote-ref *": { color: "#2563eb !important" },
+  ".cm-footnote-ref, .cm-footnote-ref *": { color: "var(--brand-teal-ink) !important" },
   // 宛先の出典が無い ^[n] は赤の波線
   ".cm-footnote-dangling, .cm-footnote-dangling *": {
-    color: "#dc2626 !important",
-    textDecoration: "underline wavy #dc2626",
+    color: "#ad4e2f !important",
+    textDecoration: "underline wavy #ad4e2f",
   },
   // ふぃたんの案: 書き直す行は左の線と薄い地、足す所は行の下の点線
-  ".cm-proposal-replace": { backgroundColor: "#eef2ff", boxShadow: "inset 3px 0 0 #6366f1" },
-  ".cm-proposal-insert": { borderBottom: "2px dashed #818cf8" },
+  ".cm-proposal-replace": { backgroundColor: "var(--color-teal-50)", boxShadow: "inset 3px 0 0 #5a9a92" },
+  ".cm-proposal-insert": { borderBottom: "2px dashed #5a9a92" },
   ".cm-proposal[data-proposal]::after": {
     content: "attr(data-proposal)",
     marginLeft: "0.5rem",
     padding: "0 0.375rem",
     borderRadius: "0.25rem",
-    backgroundColor: "#e0e7ff",
-    color: "#3730a3",
+    backgroundColor: "var(--color-teal-100)",
+    color: "var(--color-teal-800)",
     fontFamily: "system-ui, sans-serif",
     fontSize: "0.6875rem",
     whiteSpace: "normal",
   },
   ".cm-tooltip.cm-tooltip-autocomplete > ul": { fontFamily: "inherit", maxHeight: "16rem" },
   ".cm-tooltip.cm-tooltip-autocomplete > ul > li": { padding: "0.25rem 0.5rem" },
-  ".cm-completionDetail": { marginLeft: "0.75rem", color: "#94a3b8", fontStyle: "normal", fontSize: "0.75rem" },
+  ".cm-completionDetail": { marginLeft: "0.75rem", color: "var(--muted)", fontStyle: "normal", fontSize: "0.75rem" },
 });

@@ -13,12 +13,6 @@ const STATUS_WORKFLOW = [
   { from: "archived", to: "organized" as const, label: "整理済みに戻す" },
 ];
 
-const statusColors: Record<string, string> = {
-  inbox: "bg-yellow-100 text-yellow-800",
-  triaging: "bg-blue-100 text-blue-800",
-  organized: "bg-green-100 text-green-800",
-  archived: "bg-slate-100 text-slate-600",
-};
 
 export function StatusWorkflow({ assetId, initialStatus }: { assetId: string; initialStatus: string }) {
   const [optimisticStatus, setOptimisticStatus] = useOptimistic(initialStatus);
@@ -34,10 +28,10 @@ export function StatusWorkflow({ assetId, initialStatus }: { assetId: string; in
   }
 
   return (
-    <div className="bg-white border border-slate-200 rounded-lg p-4">
-      <div className="flex items-center gap-3 mb-3">
-        <h2 className="text-sm font-semibold text-slate-700">ステータス</h2>
-        <span className={`inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium ${statusColors[optimisticStatus] ?? "bg-slate-100 text-slate-600"}`}>
+    <div className="side-sec">
+      <div className="mb-2 flex items-baseline gap-3">
+        <h2 className="label !mb-0">ステータス</h2>
+        <span className="text-sm font-semibold">
           {ASSET_STATUS_LABELS[optimisticStatus] ?? optimisticStatus}
         </span>
       </div>
@@ -48,7 +42,7 @@ export function StatusWorkflow({ assetId, initialStatus }: { assetId: string; in
               key={t.to}
               type="button"
               onClick={() => handleChange(t.to)}
-              className="border border-slate-300 text-slate-700 px-3 py-1.5 rounded text-sm hover:bg-slate-50 transition-colors"
+              className="chip"
             >
               {t.label}
             </button>

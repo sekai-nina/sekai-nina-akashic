@@ -33,6 +33,7 @@ import {
   Settings,
   Sparkles,
   Tag,
+  Tv,
   Twitter,
 } from "lucide-react";
 import { COVERAGE_LABELS } from "@/lib/utils";
@@ -67,6 +68,18 @@ export const STUDIO_ITEM: NavItem = {
 
 export const SEARCH_ITEM: NavItem = { href: "/search", label: "検索", icon: Search };
 
+export const GALLERY_ITEM: NavItem = { href: "/gallery", label: "ギャラリー", icon: Image };
+export const SHOWS_ITEM: NavItem = { href: "/shows", label: "番組", icon: Tv };
+
+/** 上の段にいつも出す主なページ。検索と「すべてのページ」を入れて 7 つまで (公開サイトの DESIGN.md I1) */
+export const BAR_ITEMS: NavItem[] = [
+  STUDIO_ITEM,
+  { href: "/clips", label: "クリップ", icon: Scissors, badge: "clips" },
+  GALLERY_ITEM,
+  SHOWS_ITEM,
+  { href: "/discoveries", label: "今日の発見", icon: Lightbulb },
+];
+
 export const NAV_GROUPS: NavGroup[] = [
   { key: "pinned", label: "", items: [SEARCH_ITEM, STUDIO_ITEM] },
   {
@@ -94,7 +107,8 @@ export const NAV_GROUPS: NavGroup[] = [
     key: "view",
     label: "見る",
     items: [
-      { href: "/gallery", label: "ギャラリー", icon: Image },
+      GALLERY_ITEM,
+      SHOWS_ITEM,
       { href: "/video-scenes", label: SCENE_LABELS.title, icon: Clapperboard },
       { href: "/assets", label: "アセット", icon: Archive },
     ],

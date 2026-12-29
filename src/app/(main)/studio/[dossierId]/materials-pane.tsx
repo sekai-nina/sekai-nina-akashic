@@ -141,8 +141,8 @@ export function MaterialsPane({
   };
 
   return (
-    <div className="space-y-2 pb-4">
-      <div className="flex overflow-x-auto rounded-lg border border-slate-200 bg-white p-0.5 text-xs" role="tablist" aria-label="素材の欄">
+    <div className="space-y-3 pb-4">
+      <div className="tab-row tab-row--fit" role="tablist" aria-label="素材の欄">
         {tabs.map((t) => (
           <button
             key={t.key}
@@ -150,10 +150,7 @@ export function MaterialsPane({
             role="tab"
             aria-selected={tab === t.key}
             onClick={() => open(t.key)}
-            className={cn(
-              "flex-1 shrink-0 rounded-md px-2 py-1.5 whitespace-nowrap",
-              tab === t.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-50"
-            )}
+            className="tab"
           >
             {t.label}
           </button>

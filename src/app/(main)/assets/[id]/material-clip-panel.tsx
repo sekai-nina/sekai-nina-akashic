@@ -5,8 +5,8 @@ import Link from "next/link";
 
 export function MaterialClipPanel({ items, editable }: { items: AssetMaterialProgress[]; editable: boolean }) {
   if (!items.length) return null;
-  return <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
-    <h2 className="text-sm font-semibold text-slate-700">{L.clipProgress}</h2>
+  return <section className="side-sec space-y-3">
+    <h2 className="label">{L.clipProgress}</h2>
     {items.map((item) => <div key={JSON.stringify([item.sourceKey, item.itemKey])} className="space-y-1">
       <Link href={`/progress/materials/${item.sourceKey}`} className="block text-xs text-indigo-700 hover:underline">
         {MATERIAL_SOURCE_LABELS[item.sourceKey]} · {item.itemTitle || item.itemKey}

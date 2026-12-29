@@ -6,6 +6,7 @@ import { excerptOf, listClipsForAsset } from "@/lib/domain/clips";
 import { AddToDossier } from "@/components/add-to-dossier";
 import { AddToArticle } from "@/components/add-to-article";
 import { SendToStudio } from "@/components/send-to-studio";
+import { MoreActions } from "./more-actions";
 import { ClipButton } from "@/components/clip-dialog";
 import { findMaterialClipProgressForAsset } from "@/lib/domain/material-clip-progress";
 import { MaterialClipPanel } from "./material-clip-panel";
@@ -22,7 +23,7 @@ import {
   TRUST_LEVEL_LABELS,
   ENTITY_TYPE_LABELS,
   RELATION_TYPE_LABELS,
-  formatDate,
+  formatDate, formatDateJa,
 } from "@/lib/utils";
 import { getAssetRelations, getAssetGraph } from "@/lib/domain/relations";
 import { getClipMedia } from "@/lib/domain/nina-appearance";
@@ -31,7 +32,6 @@ import { getOcrStates, ocrBlockedReason } from "@/lib/domain/ocr";
 import { getNinaTerms } from "@/lib/domain/coverage-items";
 import type { ClearanceLevel } from "@prisma/client";
 import { SubmitButton } from "@/components/submit-button";
-import { BackButton } from "@/components/back-button";
 import { StatusWorkflow } from "./status-workflow";
 import { NinaAppearancePanel } from "./nina-appearance-panel";
 import { FacesPanel } from "./faces-panel";
@@ -393,45 +393,9 @@ export default async function AssetDetailPage({
         </div>
       )}
       {asset.kind === "video" && asset.storageProvider === "gdrive" && asset.storageKey && (
-        <Link href={`/video-scenes/${asset.id}`} className="mb-4 block rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm font-medium text-sky-800">
+        <Link href={`/video-scenes/${asset.id}`} className="section-link">
           {SCENE_LABELS.title} → 元動画・スクショ・切り抜きから選ぶ
         </Link>
-      )}
-      {(prevAsset || nextAsset) && (
-        <nav className="mb-3 flex items-stretch gap-2 text-xs">
-          {prevAsset ? (
-            <Link
-              href={`/assets/${prevAsset.id}`}
-              className="flex-1 min-w-0 flex items-center gap-2 bg-white border border-slate-200 hover:border-indigo-300 rounded-lg px-3 py-2 transition-colors"
-            >
-              <span className="text-slate-400 shrink-0">←</span>
-              <div className="min-w-0">
-                <div className="text-[10px] text-slate-400">
-                  前: {prevAsset.canonicalDate ? formatDate(prevAsset.canonicalDate) : ""}
-                </div>
-                <div className="truncate text-slate-700">{prevAsset.title || "(無題)"}</div>
-              </div>
-            </Link>
-          ) : (
-            <div className="flex-1" />
-          )}
-          {nextAsset ? (
-            <Link
-              href={`/assets/${nextAsset.id}`}
-              className="flex-1 min-w-0 flex items-center gap-2 bg-white border border-slate-200 hover:border-indigo-300 rounded-lg px-3 py-2 text-right transition-colors"
-            >
-              <div className="min-w-0 ml-auto">
-                <div className="text-[10px] text-slate-400">
-                  次: {nextAsset.canonicalDate ? formatDate(nextAsset.canonicalDate) : ""}
-                </div>
-                <div className="truncate text-slate-700">{nextAsset.title || "(無題)"}</div>
-              </div>
-              <span className="text-slate-400 shrink-0">→</span>
-            </Link>
-          ) : (
-            <div className="flex-1" />
-          )}
-        </nav>
       )}
 
       {/* ===== Header (full width) =====
@@ -439,27 +403,18 @@ export default async function AssetDetailPage({
           ボタンが増えたとき (作業台に送る など) にタイトルが細い列に押し込まれる */}
       <div className="flex flex-col gap-3">
         <div className="min-w-0">
-          <div className="mb-2"><BackButton /></div>
-          <h1 className="text-2xl font-bold text-slate-900 break-words">{asset.title || "(無題)"}</h1>
-          <div className="flex items-center gap-2 mt-2 flex-wrap">
-            <span className="inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700">
-              {ASSET_KIND_LABELS[asset.kind] ?? asset.kind}
-            </span>
-            <span className={`inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium ${{
-              inbox: "bg-yellow-100 text-yellow-800",
-              triaging: "bg-blue-100 text-blue-800",
-              organized: "bg-green-100 text-green-800",
-              archived: "bg-slate-100 text-slate-600",
-            }[asset.status] ?? "bg-slate-100 text-slate-600"}`}>
-              {ASSET_STATUS_LABELS[asset.status] ?? asset.status}
-            </span>
-            <span className="text-xs text-slate-400">登録: {formatDate(asset.createdAt)}</span>
-            {asset.canonicalDate && (
-              <span className="text-xs text-slate-400">日付: {formatDate(asset.canonicalDate)}</span>
-            )}
-          </div>
+          <header className="page-header !mb-0">
+            <p className="kicker items-baseline">
+              <span className={`kind kind-${asset.kind}`}>{ASSET_KIND_LABELS[asset.kind] ?? asset.kind}</span>
+              <span>{formatDateJa(asset.canonicalDate ?? asset.createdAt)}</span>
+              <span>{ASSET_STATUS_LABELS[asset.status] ?? asset.status}</span>
+            </p>
+            <h1 className="break-words">{asset.title || "(無題)"}</h1>
+          </header>
         </div>
-        <div className="flex flex-wrap gap-2 items-center">
+        <div className="asset-actions flex flex-wrap items-center gap-2">
+          {/* 最後に開いた記事の作業台 (/studio) の企画へ素材として送る。編集できる人だけ */}
+          {isEditor && <SendToStudio assetId={asset.id} caption={asset.title || ""} variant="button" />}
           <AddToDossier
             assetId={asset.id}
             dossiers={editableDossiers}
@@ -477,8 +432,7 @@ export default async function AssetDetailPage({
             variant="button"
           />
           {canClip && <ClipButton assetId={asset.id} hasTexts={asset.texts.length > 0} />}
-          {/* 最後に開いた記事の作業台 (/studio) の企画へ素材として送る。編集できる人だけ */}
-          {isEditor && <SendToStudio assetId={asset.id} caption={asset.title || ""} variant="button" />}
+          <MoreActions>
           <CopySourceRef
             assetId={asset.id}
             title={asset.title || "(無題)"}
@@ -488,10 +442,11 @@ export default async function AssetDetailPage({
           {previewTargets && <MeetGreetPreviewButton assetId={asset.id} targets={previewTargets} />}
           <Link
             href={`/assets/${id}/edit`}
-            className="border border-slate-300 text-slate-700 px-3 py-1.5 rounded text-sm hover:bg-slate-50 transition-colors"
+            className="chip"
           >
             編集
           </Link>
+          </MoreActions>
         </div>
       </div>
 
@@ -511,19 +466,19 @@ export default async function AssetDetailPage({
       )}
 
       {/* ===== Two-column body ===== */}
-      <div className="mt-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="mt-9 grid grid-cols-1 gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_17rem]">
 
         {/* === Left column (2/3) === */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className="min-w-0 space-y-10">
 
           {/* Hero image preview */}
           {previewUrl && (
-            <div className="relative bg-slate-50 border border-slate-200 rounded-xl p-6 flex justify-center">
+            <div className="relative">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={previewUrl}
                 alt={asset.title || "プレビュー"}
-                className="max-h-[560px] max-w-full object-contain rounded-lg"
+                className="max-h-[720px] w-full rounded-lg object-contain object-left"
               />
               {asset.storageUrl && (
                 <a
@@ -544,7 +499,9 @@ export default async function AssetDetailPage({
               <TextsSection
                 assetId={asset.id}
                 assetTitle={asset.title || "(無題)"}
-                texts={asset.texts.map((t) => ({ id: t.id, textType: t.textType, content: t.content }))}
+                texts={[...asset.texts]
+                  .sort((a, b) => Number(b.textType === "body") - Number(a.textType === "body"))
+                  .map((t) => ({ id: t.id, textType: t.textType, content: t.content }))}
                 embeddedImages={embeddedImages}
                 editableDossiers={editableDossiers}
                 articles={pickerArticles}
@@ -558,13 +515,13 @@ export default async function AssetDetailPage({
                     .map((t) => [t.id, t.revisions.map((r) => ({ ...r, fetchedAt: r.fetchedAt.toISOString() }))])
                 )}
               />
-              <div className="bg-white border border-slate-200 rounded-lg p-5 mt-4">
-                <details className="border border-slate-200 rounded p-3">
-                  <summary className="text-sm text-slate-600 cursor-pointer hover:text-slate-800">テキストを追加</summary>
+              <div className="mt-2">
+                <details className="fold">
+                  <summary>テキストを追加</summary>
                   <form action={addAssetText.bind(null, id)} className="mt-3 space-y-3">
                     <div>
                       <label className="block text-xs text-slate-500 mb-1">テキストタイプ</label>
-                      <select name="textType" className="border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                      <select name="textType" className="input">
                         {Object.entries(TEXT_TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                       </select>
                     </div>
@@ -572,7 +529,7 @@ export default async function AssetDetailPage({
                       <label className="block text-xs text-slate-500 mb-1">内容 <span className="text-red-500">*</span></label>
                       <textarea name="content" rows={4} required className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
                     </div>
-                    <SubmitButton className="bg-teal-600 text-white px-3 py-1 rounded text-sm hover:bg-teal-700 transition-colors">追加</SubmitButton>
+                    <SubmitButton className="btn-secondary">追加</SubmitButton>
                   </form>
                 </details>
               </div>
@@ -603,8 +560,8 @@ export default async function AssetDetailPage({
           )}
 
           {/* Relations + Graph */}
-          <div className="bg-white border border-slate-200 rounded-lg p-5">
-            <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">
+          <div className="side-sec">
+            <h2 className="label">
               リレーション
               {totalRelations > 0 && <span className="text-slate-400 font-normal ml-1 normal-case">({totalRelations})</span>}
             </h2>
@@ -661,35 +618,35 @@ export default async function AssetDetailPage({
               </div>
             )}
 
-            <details className="border border-slate-200 rounded p-3 mt-3">
-              <summary className="text-sm text-slate-600 cursor-pointer hover:text-slate-800">リレーションを追加</summary>
+            <details className="fold">
+              <summary>リレーションを追加</summary>
               <form action={addAssetRelation.bind(null, id)} className="mt-3 flex flex-wrap gap-3 items-end">
                 <div className="flex-1 min-w-[200px]">
                   <label className="block text-xs text-slate-500 mb-1">対象アセットID <span className="text-red-500">*</span></label>
-                  <input type="text" name="targetId" required className="w-full border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono" placeholder="cuid..." />
+                  <input type="text" name="targetId" required className="input" placeholder="cuid..." />
                 </div>
                 <div>
                   <label className="block text-xs text-slate-500 mb-1">種別</label>
-                  <select name="relationType" className="border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <select name="relationType" className="input">
                     {Object.entries(RELATION_TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                   </select>
                 </div>
-                <SubmitButton className="bg-blue-600 text-white px-3 py-1 rounded text-sm hover:bg-blue-700 transition-colors">追加</SubmitButton>
+                <SubmitButton className="btn-secondary">追加</SubmitButton>
               </form>
             </details>
           </div>
 
           {/* Source Records */}
-          <div className="bg-white border border-slate-200 rounded-lg p-5">
-            <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">出典記録</h2>
+          <div className="side-sec">
+            <h2 className="label">出典記録</h2>
             {asset.sourceRecords.length === 0 ? (
               <p className="text-sm text-slate-400 mb-3">出典記録なし</p>
             ) : (
               <ul className="space-y-3 mb-4">
                 {asset.sourceRecords.map((src) => (
-                  <li key={src.id} className="border border-slate-100 rounded-lg p-3 text-sm">
+                  <li key={src.id} className="text-sm">
                     <div className="mb-1">
-                      <span className="text-xs font-medium bg-orange-100 text-orange-700 px-2 py-0.5 rounded">
+                      <span className="kind">
                         {SOURCE_KIND_LABELS[src.sourceKind] ?? src.sourceKind}
                       </span>
                     </div>
@@ -705,51 +662,51 @@ export default async function AssetDetailPage({
                 ))}
               </ul>
             )}
-            <details className="border border-slate-200 rounded p-3">
-              <summary className="text-sm text-slate-600 cursor-pointer hover:text-slate-800">出典を追加</summary>
+            <details className="fold">
+              <summary>出典を追加</summary>
               <form action={addSourceRecord.bind(null, id)} className="mt-3 space-y-3">
                 <div className="flex flex-wrap gap-3">
                   <div>
                     <label className="block text-xs text-slate-500 mb-1">種別</label>
-                    <select name="sourceKind" className="border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <select name="sourceKind" className="input">
                       {Object.entries(SOURCE_KIND_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                     </select>
                   </div>
                   <div className="flex-1 min-w-[200px]">
                     <label className="block text-xs text-slate-500 mb-1">タイトル</label>
-                    <input type="text" name="sourceTitle" className="w-full border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                    <input type="text" name="sourceTitle" className="input" />
                   </div>
                 </div>
                 <div>
                   <label className="block text-xs text-slate-500 mb-1">URL</label>
-                  <input type="url" name="sourceUrl" className="w-full border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="https://..." />
+                  <input type="url" name="sourceUrl" className="input" placeholder="https://..." />
                 </div>
                 <div className="flex flex-wrap gap-3">
                   <div className="flex-1 min-w-[140px]">
                     <label className="block text-xs text-slate-500 mb-1">発行者</label>
-                    <input type="text" name="publisher" className="w-full border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                    <input type="text" name="publisher" className="input" />
                   </div>
                   <div>
                     <label className="block text-xs text-slate-500 mb-1">発行日</label>
-                    <input type="date" name="publishedAt" className="border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                    <input type="date" name="publishedAt" className="input" />
                   </div>
                 </div>
-                <SubmitButton className="bg-orange-600 text-white px-3 py-1 rounded text-sm hover:bg-orange-700 transition-colors">追加</SubmitButton>
+                <SubmitButton className="btn-secondary">追加</SubmitButton>
               </form>
             </details>
           </div>
 
           {/* Add text form (when no texts exist) */}
           {asset.texts.length === 0 && (
-            <div className="bg-white border border-slate-200 rounded-lg p-5">
-              <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">テキスト</h2>
+            <div className="side-sec">
+              <h2 className="label">テキスト</h2>
               <p className="text-sm text-slate-400 mb-3">テキストなし</p>
-              <details className="border border-slate-200 rounded p-3">
-                <summary className="text-sm text-slate-600 cursor-pointer hover:text-slate-800">テキストを追加</summary>
+              <details className="fold">
+                <summary>テキストを追加</summary>
                 <form action={addAssetText.bind(null, id)} className="mt-3 space-y-3">
                   <div>
                     <label className="block text-xs text-slate-500 mb-1">テキストタイプ</label>
-                    <select name="textType" className="border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <select name="textType" className="input">
                       {Object.entries(TEXT_TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                     </select>
                   </div>
@@ -757,7 +714,7 @@ export default async function AssetDetailPage({
                     <label className="block text-xs text-slate-500 mb-1">内容 <span className="text-red-500">*</span></label>
                     <textarea name="content" rows={4} required className="w-full border border-slate-300 rounded px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
                   </div>
-                  <SubmitButton className="bg-teal-600 text-white px-3 py-1 rounded text-sm hover:bg-teal-700 transition-colors">追加</SubmitButton>
+                  <SubmitButton className="btn-secondary">追加</SubmitButton>
                 </form>
               </details>
             </div>
@@ -765,7 +722,7 @@ export default async function AssetDetailPage({
         </div>
 
         {/* === Right column (sidebar 1/3) === */}
-        <div className="space-y-5">
+        <div className="space-y-5 lg:pt-1">
 
           {/* Status */}
           <StatusWorkflow assetId={id} initialStatus={asset.status} />
@@ -826,44 +783,44 @@ export default async function AssetDetailPage({
           )}
 
           {/* Metadata */}
-          <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">メタデータ</h2>
-            <dl className="space-y-2.5 text-sm">
-              <div>
-                <dt className="text-xs text-slate-400">信頼度</dt>
-                <dd className="text-slate-800 font-medium">{TRUST_LEVEL_LABELS[asset.trustLevel] ?? asset.trustLevel}</dd>
+          <div className="side-sec">
+            <h2 className="label">ファイル</h2>
+            <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
+              <div className="contents">
+                <dt className="meta">信頼度</dt>
+                <dd className="text-slate-800">{TRUST_LEVEL_LABELS[asset.trustLevel] ?? asset.trustLevel}</dd>
               </div>
-              <div>
-                <dt className="text-xs text-slate-400">ソース種別</dt>
+              <div className="contents">
+                <dt className="meta">ソース種別</dt>
                 <dd className="text-slate-800">{asset.sourceType}</dd>
               </div>
               {asset.storageProvider && asset.storageProvider !== "local_none" && (
-                <div>
-                  <dt className="text-xs text-slate-400">プロバイダー</dt>
+                <div className="contents">
+                  <dt className="meta">プロバイダー</dt>
                   <dd className="text-slate-800">{asset.storageProvider}</dd>
                 </div>
               )}
               {asset.originalFilename && (
-                <div>
-                  <dt className="text-xs text-slate-400">ファイル名</dt>
-                  <dd className="text-slate-800 truncate">{asset.originalFilename}</dd>
+                <div className="contents">
+                  <dt className="meta">ファイル名</dt>
+                  <dd className="break-all">{asset.originalFilename}</dd>
                 </div>
               )}
               {asset.mimeType && (
-                <div>
-                  <dt className="text-xs text-slate-400">MIMEタイプ</dt>
+                <div className="contents">
+                  <dt className="meta">MIMEタイプ</dt>
                   <dd className="text-slate-800">{asset.mimeType}</dd>
                 </div>
               )}
               {asset.fileSize != null && (
-                <div>
-                  <dt className="text-xs text-slate-400">サイズ</dt>
-                  <dd className="text-slate-800">{asset.fileSize.toLocaleString()} bytes</dd>
+                <div className="contents">
+                  <dt className="meta">サイズ</dt>
+                  <dd className="text-slate-800">{asset.fileSize.toLocaleString()} バイト</dd>
                 </div>
               )}
               {asset.sha256 && (
-                <div>
-                  <dt className="text-xs text-slate-400">SHA256</dt>
+                <div className="contents">
+                  <dt className="meta">SHA256</dt>
                   <dd className="text-slate-800 font-mono text-[10px] break-all leading-relaxed">{asset.sha256}</dd>
                 </div>
               )}
@@ -884,28 +841,28 @@ export default async function AssetDetailPage({
           </div>
 
           {/* Entities */}
-          <div className="bg-white border border-slate-200 rounded-lg p-4">
-            <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">エンティティ</h2>
+          <div className="side-sec">
+            <h2 className="label">エンティティ</h2>
             {asset.entities.length === 0 ? (
               <p className="text-sm text-slate-400 mb-3">エンティティなし</p>
             ) : (
               <ul className="space-y-2 mb-3">
                 {asset.entities.map((ae) => (
                   <li key={ae.entityId} className="flex items-center gap-2 text-sm">
-                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-purple-100 text-purple-800">
+                    <span className="kind w-12 shrink-0">
                       {ENTITY_TYPE_LABELS[ae.entity.type] ?? ae.entity.type}
                     </span>
-                    <span className="text-slate-800 font-medium text-xs">{ae.entity.canonicalName}</span>
+                    <span className="text-sm font-semibold">{ae.entity.canonicalName}</span>
                     {ae.roleLabel && <span className="text-slate-400 text-[10px]">({ae.roleLabel})</span>}
                   </li>
                 ))}
               </ul>
             )}
-            <details className="border border-slate-200 rounded p-2.5">
-              <summary className="text-xs text-slate-600 cursor-pointer hover:text-slate-800">エンティティを追加</summary>
+            <details className="fold">
+              <summary>エンティティを追加</summary>
               <form action={addEntityToAsset.bind(null, id)} className="mt-2 space-y-2">
                 <div className="flex gap-2">
-                  <select name="entityType" className="border border-slate-300 rounded px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <select name="entityType" className="input">
                     {Object.entries(ENTITY_TYPE_LABELS)
                       .filter(([v]) => v !== "place")
                       .map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -914,7 +871,7 @@ export default async function AssetDetailPage({
                 </div>
                 <div className="flex gap-2 items-center">
                   <input type="text" name="roleLabel" className="flex-1 border border-slate-300 rounded px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="役割ラベル" />
-                  <SubmitButton className="bg-purple-600 text-white px-2.5 py-1 rounded text-xs hover:bg-purple-700 transition-colors">追加</SubmitButton>
+                  <SubmitButton className="btn-secondary">追加</SubmitButton>
                 </div>
               </form>
             </details>
@@ -922,6 +879,23 @@ export default async function AssetDetailPage({
 
         </div>
       </div>
+
+      {(prevAsset || nextAsset) && (
+        <nav aria-label="前後の素材" className="mt-12 grid gap-x-8 border-t border-slate-200 sm:grid-cols-2">
+          {([["前", prevAsset], ["次", nextAsset]] as const).map(([label, a]) =>
+            a ? (
+              <Link key={label} href={`/assets/${a.id}`} className="group block min-w-0 border-b border-slate-200 py-3 sm:border-0">
+                <span className="meta block">
+                  {label}の素材{a.canonicalDate ? ` · ${formatDateJa(a.canonicalDate)}` : ""}
+                </span>
+                <span className="line-clamp-2 font-bold group-hover:text-teal-600 group-hover:underline">{a.title || "(無題)"}</span>
+              </Link>
+            ) : (
+              <span key={label} className="max-sm:hidden" />
+            ),
+          )}
+        </nav>
+      )}
     </div>
   );
 }

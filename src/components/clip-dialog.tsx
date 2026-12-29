@@ -207,7 +207,7 @@ export function ClipButton({ assetId, hasTexts }: { assetId: string; hasTexts: b
         type="button"
         onClick={() => setOpen(true)}
         title="クリップ (記事未定のまま取っておく)"
-        className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs border border-sky-300 text-sky-700 hover:bg-sky-50 transition-colors"
+        className="chip"
       >
         <Scissors size={14} />
         <span>クリップ</span>
