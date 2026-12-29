@@ -1484,9 +1484,50 @@ model Live {
   performances LivePerformance[]
   songs        LiveSong[]
   setlistItems LiveSetlistItem[]
+  frames       LiveFrame[]
 
   @@index([classification])
   @@index([entityId])
+}
+
+/// ライブ映像から切り出した、坂井新奈の衣装のコマ (docs/live-frames.md)。**スケッチの参照専用**で、
+/// アセットにも企画の素材にもしない (ギャラリー・関連メディア・記事の出典・公開サイト・公開 API はその 2 つから作られる)。
+/// 画像は公開ドメインの無い R2 バケットに置き、期限つきの URL で見せる。RLS は親 Live の機密レベルで判定する
+model LiveFrame {
+  id     String @id @default(cuid())
+  liveId String
+  live   Live   @relation(fields: [liveId], references: [id], onDelete: Cascade)
+
+  /// どの公演か (JST "YYYY-MM-DD")。公演の行は保存のたびに作り直されうるので、id ではなく日付で持つ
+  date         String
+  /// 録画の頭からの位置 (ミリ秒)
+  atMs         Int
+  /// 曲名 (MC は「MC」)
+  song         String  @default("")
+  /// 元の映像のアセット。どこから切り出したかの控えで、画面には出さない
+  videoAssetId String?
+
+  /// 衣装の番号 (1 から)。「上とまとめる」「この曲から別の衣装にする」で振り直す
+  outfit    Int
+  /// 衣装の中の並び。先頭の 2 枚が、最初に選ばれた状態で出る
+  sortOrder Int     @default(0)
+  /// 本人か自信がない (閉じた欄に分けて出す)
+  unsure    Boolean @default(false)
+  /// 人が「違う人・使えない」にした
+  rejected  Boolean @default(false)
+  /// スケッチの参照に入れてある
+  isRef     Boolean @default(false)
+
+  /// 全体のコマの中の、切り抜いた範囲 (割合。{x,y,w,h})
+  rect    Json
+  /// 本人のまわりだけに切り抜いた画像 (AI に渡すのはこれだけ) と、全体のコマの key。非公開バケット
+  cropKey String
+  fullKey String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([liveId, date, atMs])
 }
 
 /// 公演 1 回分。ツアーなら日付 × 会場ごとに 1 行 (昼 / 夜は label で分ける)
