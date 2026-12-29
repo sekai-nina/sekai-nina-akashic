@@ -54,26 +54,28 @@ export async function buildLiveArticle(
     );
   }
 
-  const [loaded, outfits] = await Promise.all([
+  const [loaded, { outfits, setlists }] = await Promise.all([
     loadContainerMaterials(
       user,
       { dossierId: live.dossierId, repoCollectionId: live.repoCollectionId, includeKeeps },
       (message) => new LiveInputError(message)
     ),
-    loadOutfitsForArticle(user, live.id),
+    loadOutfitsForArticle(user, live.id, live.performances),
   ]);
 
   return {
     ...renderLiveArticle({
       name: live.name,
       note: live.note,
-      performances: live.performances.map((p) => ({
+      performances: live.performances.map((p, i) => ({
         date: p.date,
         venue: p.venue,
         label: p.label,
         note: p.note,
         songs: p.songs,
         centerSongs: p.centerSongs,
+        setlist: setlists[i],
+        setlistSource: p.setlistSource,
       })),
       commonSongs: live.commonSongs,
       outfits,

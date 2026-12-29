@@ -80,6 +80,8 @@ export interface MarkerBlock {
   end: string;
   /** 区間の中身 (マーカーの行は含まない) */
   lines: string[];
+  /** 今の中身から、人が足した行を選ぶ。差し替えても、新しい中身の後ろに残す */
+  handWritten?: (current: string[]) => string[];
   section: { heading: string; before: string[] };
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDraftSongs, draftOutfitSongs, framesInOutfitOrder, groupByPerformance, outfitsForArticle, outfitsWithChangedSongs, performanceName, planOutfitLinks, songsVersion, type OutfitSong } from "./outfits";
+import { addDraftSongs, draftOutfitSongs, framesInOutfitOrder, groupByPerformance, outfitsForArticle, outfitsWithChangedSongs, performanceName, planOutfitLinks, setlistsForArticle, songsVersion, type OutfitSong } from "./outfits";
 
 const D1 = "2026-07-15";
 const D2 = "2026-07-16";
@@ -94,4 +94,35 @@ it("公演ごとの並びと呼び名、版", () => {
   expect(groupByPerformance([row("a", D2, "x"), row("a", D1, "y"), row("a", D2, "z")]).map((g) => g.rows.map((r) => r.title))).toEqual([["y"], ["x", "z"]]);
   expect([performanceName({ date: D1, label: "" }), performanceName({ date: D1, label: "昼" })]).toEqual(["7/15", "7/15 昼"]);
   expect(songsVersion([{ id: "2", outfitId: null }, { id: "1", outfitId: "a" }])).toBe(songsVersion([{ id: "1", outfitId: "a" }, { id: "2", outfitId: null }]));
+});
+
+describe("公演ごとの全曲", () => {
+  const item = (title: string, over = {}) => ({ title, section: "", participated: true, center: false, ...over });
+  const show = (date: string, label: string, setlist: ReturnType<typeof item>[]) => ({ date, label, setlist });
+  const all = new Set(["a", "b"]);
+
+  it("衣装は、出た曲で、記事に出す衣装のときだけ付く。区分とセンターも、あるときだけ", () => {
+    const songs = [row("a", D1, "曲1"), row("b", D1, "曲2", { unsure: true }), row(null, D1, "曲3"), row("c", D1, "曲4"), row("a", D1, "曲5")];
+    const setlist = [item("曲1", { center: true }), item("曲2"), item("曲3"), item("曲4"), item("曲5", { participated: false }), item("曲6", { section: "アンコール" })];
+    expect(setlistsForArticle([show(D1, "", setlist)], songs, all)).toEqual([[
+      { title: "曲1", participated: true, center: true, outfit: "a" },
+      { title: "曲2", participated: true, outfit: "b", outfit_unsure: true },
+      { title: "曲3", participated: true },
+      { title: "曲4", participated: true },
+      { title: "曲5", participated: false },
+      { title: "曲6", section: "アンコール", participated: true },
+    ]]);
+  });
+
+  it("同じ曲を 2 回やった公演は、出てきた順に合わせる。数が合わなければ自信なし", () => {
+    const twice = [show(D1, "", [item("曲1"), item("曲1", { section: "アンコール" })])];
+    expect(setlistsForArticle(twice, [row("a", D1, "曲1"), row("b", D1, "曲1")], all)[0].map((s) => [s.outfit, s.outfit_unsure])).toEqual([["a", undefined], ["b", undefined]]);
+    expect(setlistsForArticle(twice, [row("a", D1, "曲1")], all)[0].map((s) => [s.outfit, s.outfit_unsure])).toEqual([["a", true], [undefined, undefined]]);
+  });
+
+  it("同じ日に 2 公演あれば呼び分けも見る。1 公演なら、呼び分けが変わっていても切れない", () => {
+    const songs = [row("a", D1, "曲1", { label: "昼" }), row("b", D1, "曲1", { label: "夜" }), row("a", D2, "曲1")];
+    const got = setlistsForArticle([show(D1, "昼", [item("曲1")]), show(D1, "夜", [item("曲1")]), show(D2, "千秋楽", [item("曲1")]), show("2026-07-17", "", [])], songs, all);
+    expect(got.map((p) => p.map((s) => s.outfit))).toEqual([["a"], ["b"], ["a"], []]);
+  });
 });
