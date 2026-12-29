@@ -7,10 +7,11 @@ import type { DictionaryKind } from "@prisma/client";
 import { lookupWords, mergeSenses, placeOf, senseMark, SUPPLEMENT, type Sense } from "@/lib/dictionary/senses";
 import { DICTIONARY_SOURCE_LABELS, type DictionarySource } from "@/lib/dictionary/text";
 import type { ChosenExample, EntryStats } from "@/lib/domain/dictionary";
+import type { SiteChange } from "@/lib/site/change";
 import { formatTime } from "@/lib/video/watch";
 import { DICTIONARY_KIND_LABELS, formatDate } from "@/lib/utils";
 import { deleteEntryAction, placeExampleAction, recountEntryAction, removeExampleAction, saveEntryAction, toggleExampleAction } from "../actions";
-import { RebuildSiteButton } from "../../discoveries/rebuild-site-button";
+import { RebuildPanel } from "../../discoveries/rebuild-panel";
 import { ManualExampleForm } from "./manual-example-form";
 import { MonthlyBars } from "../monthly-bars";
 import { SenseFields } from "./sense-fields";
@@ -94,7 +95,7 @@ export function EntryEditor({
   }
   const [msg, setMsg] = useState<string | null>(null);
   // この画面でサイトの中身を変えたので、再ビルドが要る (show = 載せる / hide = 消す)
-  const [stale, setStale] = useState<"show" | "hide" | null>(null);
+  const [stale, setStale] = useState<SiteChange | null>(null);
   const [pending, startTransition] = useTransition();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [shown, setShown] = useState(OCC_PAGE);
@@ -121,7 +122,7 @@ export function EntryEditor({
     setForm((f) => ({ ...f, [k]: f[k].includes(id) ? f[k].filter((x) => x !== id) : [...f[k], id] }));
 
   /** `change` は、うまくいったときのサイトの変わり方 (null = 変わらない) */
-  const run = (fn: () => Promise<{ ok: boolean; error?: string }>, okMsg: string, change: "show" | "hide" | null = entry.published ? "show" : null) =>
+  const run = (fn: () => Promise<{ ok: boolean; error?: string }>, okMsg: string, change: SiteChange | null = entry.published ? "show" : null) =>
     startTransition(async () => {
       const res = await fn();
       setMsg(res.ok ? okMsg : `エラー: ${res.error}`);
@@ -361,15 +362,9 @@ export function EntryEditor({
           )}
 
           {canEdit && (
-            <div className={`flex flex-wrap items-center gap-2 rounded-lg ${stale ? "border border-amber-200 bg-amber-50 px-3 py-2" : ""}`}>
-              {stale && (
-                <p role="status" className="w-full text-sm text-amber-900">
-                  {stale === "show" ? "サイトに載せるには再ビルド" : "サイトから消すには再ビルド"} (約 6 分)。何語か直してから最後に 1 回でよい
-                </p>
-              )}
-              <RebuildSiteButton onRequested={() => setStale(null)} />
+            <RebuildPanel change={stale} onRequested={() => setStale(null)} unit="語">
               {!same(form, saved) && <span className="text-xs text-amber-700">保存していない変更は載りません</span>}
-            </div>
+            </RebuildPanel>
           )}
         </section>
 

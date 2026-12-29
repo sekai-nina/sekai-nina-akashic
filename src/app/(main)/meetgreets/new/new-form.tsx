@@ -48,7 +48,8 @@ export function NewMeetGreetForm({
         return;
       }
       // 遷移すると setMsg は読めないので、開いた先で知らせる
-      router.push(`/meetgreets/${res.id}${res.reused ? "?reused=1" : ""}`);
+      // `site` は再ビルドの案内 (サイトに出ない回なら、開いた先が無視する)
+      router.push(`/meetgreets/${res.id}?${res.reused ? "reused=1" : "site=show"}`);
     });
   }
 

@@ -11,12 +11,10 @@ import { jsonStringArray } from "@/lib/meetgreet/config";
 import { cropsFromJson } from "@/lib/meetgreet/crop";
 import { refsFromJson } from "@/lib/meetgreet/sketch-refs";
 import { getR2PublicUrl } from "@/lib/r2";
-import { todayJst } from "@/lib/utils";
 import { SketchStep } from "@/components/workflow/sketch-step";
 import * as mgActions from "@/app/(main)/meetgreets/actions";
 import * as liveActions from "@/app/(main)/lives/actions";
-import { MetaForm as MeetGreetMetaForm } from "@/app/(main)/meetgreets/[id]/meta-form";
-import { PreviewForm } from "@/app/(main)/meetgreets/[id]/preview-form";
+import { MeetGreetFields } from "@/app/(main)/meetgreets/[id]/meetgreet-fields";
 import { MetaForm as LiveMetaForm } from "@/app/(main)/lives/[id]/meta-form";
 import { SetlistForm } from "@/app/(main)/lives/[id]/setlist-form";
 import { PerformanceSetlistForm } from "@/app/(main)/lives/[id]/performance-setlist-form";
@@ -115,16 +113,7 @@ export async function StudioContainerInfo({ user, kind, id }: { user: User; kind
         </div>
         <p className="mt-1 text-sm font-medium text-slate-800">{meetGreetTitle(mg)}</p>
         <div className="studio-info-form">
-          <MeetGreetMetaForm
-            id={mg.id}
-            single={mg.single}
-            label={mg.label}
-            venue={mg.venue}
-            edition={mg.edition}
-            pairMember={mg.pairMember}
-            isReal={mg.format === "real"}
-          />
-          <PreviewForm id={mg.id} outfit={mg.previewOutfit} sources={previewSources} upcoming={mg.date >= todayJst()} />
+          <MeetGreetFields mg={mg} sources={previewSources} role={user.role} />
         </div>
       </section>
     );

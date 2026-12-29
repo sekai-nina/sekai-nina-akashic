@@ -68,7 +68,7 @@ export async function listArticlesForPlace(placeId: string, clearance: string) {
       select: {
         certainty: true,
         certaintyNote: true,
-        article: { select: { shortId: true, title: true, date: true, dateDisplay: true, draft: true } },
+        article: { select: { shortId: true, title: true, date: true, dateDisplay: true, draft: true, dirty: true, githubSha: true } },
       },
     }),
   ).then((rows) => rows.map((r) => ({ ...r.article, certainty: r.certainty, certaintyNote: r.certaintyNote })));

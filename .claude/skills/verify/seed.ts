@@ -166,6 +166,10 @@ async function main() {
     "【ブログ】坂井新奈ブログ「見本の帽子」", "【SHOWROOM】見本の配信",
   ];
   await db.article.create({ data: { ...base, id: "a_kanren", shortId: "kanren", path: "item/kanren.md", title: "見本の記事 (関連メディア)", dirty: false, githubSha: blobSha("old"), publishedAt: day(18), body: `${base.body}\n## 関連メディア\n\n${media.map((m) => `- ${m}`).join("\n")}\n` } });
+  // 聖地: cafe = 公開中の記事に載っている (サイトに出る)、himitsu = 限定 (サイトに出ない)
+  await db.articlePlace.create({ data: { articleId: "a_kanren", placeId: "cafe" } });
+  await db.entity.create({ data: { id: "enthimitsu", type: "place", canonicalName: "見本の限定の場所", normalizedName: "見本の限定の場所" } });
+  await db.place.create({ data: { id: "himitsu", entityId: "enthimitsu", latitude: 35.7, longitude: 139.7, classification: "confidential" } });
   // site = 公開サイトに合わせた変換ひととおり (Google マップ・中央寄せ・番号で出典を指すリンク・表の直後の注記)
   const siteBody = [
     "## 番号で指す出典\n\n[[1|坂井新奈ブログ「見本の帽子」]]によると、赤い帽子を選んだ。出典の無い番号は[[9|見本の題名]]。",

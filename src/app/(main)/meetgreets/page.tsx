@@ -5,25 +5,29 @@ import { auth } from "@/lib/auth";
 import { listMeetGreets, meetGreetTitle } from "@/lib/domain/meetgreets";
 import { formatDate } from "@/lib/utils";
 import { listSiteFeaturedReports } from "@/lib/domain/meetgreet-featured";
+import { siteChangeOf } from "@/lib/site/change";
+import { SavedRebuildPanel } from "../discoveries/rebuild-panel";
 import { SiteReports } from "./site-reports";
 
 /**
  * ミーグリ記事の作成ワークフロー (#106)。
  * 1 回のミーグリ = 1 行で、素材 (ドシエ) → レポ (X) → スケッチ → 記事 の進み具合を一覧する。
  */
-export default async function MeetGreetsPage() {
+export default async function MeetGreetsPage({ searchParams }: { searchParams: Promise<{ site?: string }> }) {
   const session = await auth();
   if (!session?.user) notFound();
 
-  const [rows, siteReports] = await Promise.all([
+  const canEdit = ["admin", "member"].includes(session.user.role);
+  const [rows, siteReports, { site }] = await Promise.all([
     listMeetGreets(session.user),
     listSiteFeaturedReports(session.user),
+    searchParams,
   ]);
 
   return (
     <div className="max-w-4xl mx-auto">
-      <div className="flex items-start justify-between mb-6 gap-4">
-        <div>
+      <div className="flex flex-wrap items-start justify-between mb-6 gap-4">
+        <div className="min-w-0 flex-1 basis-60">
           <h1 className="text-2xl font-bold text-slate-900">ミーグリ</h1>
           <p className="text-slate-500 text-sm mt-1">
             日付と形式から素材の企画と X レポ収集を自動で作り、記事まで持っていく
@@ -44,6 +48,12 @@ export default async function MeetGreetsPage() {
           </Link>
         </div>
       </div>
+
+      {canEdit && (
+        <div className="mb-6">
+          <SavedRebuildPanel saved={siteChangeOf(site)} what="次回以降の回の日程・予告コーデと、各回の会場・盤・ペアの相手" />
+        </div>
+      )}
 
       <SiteReports reports={siteReports} />
 

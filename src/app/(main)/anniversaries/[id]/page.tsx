@@ -5,18 +5,31 @@ import { ArrowLeft, CalendarHeart, ExternalLink, Trash2 } from "lucide-react";
 import { SubmitButton } from "@/components/submit-button";
 import { getAnniversaryById, listArticlesForAnniversaryPicker } from "@/lib/domain/anniversaries";
 import { ASSET_KIND_LABELS, formatDate, toJstDateOnly } from "@/lib/utils";
+import { isOnSiteLevel, siteChangeOf } from "@/lib/site/change";
+import { SavedRebuildPanel } from "../../discoveries/rebuild-panel";
 import { AnniversaryForm } from "../anniversary-form";
 import { deleteAnniversaryAction, updateAnniversaryAction } from "../actions";
 
-export default async function AnniversaryDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function AnniversaryDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  /** `?site=` は保存した直後の印。再ビルドの案内を出す */
+  searchParams: Promise<{ site?: string }>;
+}) {
   const session = await auth();
   if (!session?.user) notFound();
 
-  const { id } = await params;
+  const [{ id }, { site }] = await Promise.all([params, searchParams]);
   const row = await getAnniversaryById(id, session.user.clearance);
   if (!row) notFound();
 
   const canEdit = ["admin", "member"].includes(session.user.role);
+  const onSite = isOnSiteLevel(row.classification);
+  const saved = siteChangeOf(site);
+  // 限定にしたあと再ビルドの前に直しても、「消すには再ビルド」の案内を残す
+  const maybeOnSite = onSite || saved === "hide";
   const articles = canEdit ? await listArticlesForAnniversaryPicker() : [];
   const record = row.asset?.sourceRecords[0];
   const sourceUrl = row.sourceUrl || record?.url || null;
@@ -40,6 +53,16 @@ export default async function AnniversaryDetailPage({ params }: { params: Promis
           {y}年{m}月{d}日{row.description && ` — ${row.description}`}
         </p>
       </div>
+
+      {canEdit && maybeOnSite && (
+        <div className="mb-6">
+          <SavedRebuildPanel
+            key={row.updatedAt.toISOString()}
+            saved={saved === (onSite ? "show" : "hide") ? saved : null}
+            what={onSite ? "日付・呼び名・説明・出典・関連記事の直し" : undefined}
+          />
+        </div>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
         <div className="bg-white border border-slate-200 rounded-lg p-4">
@@ -91,7 +114,7 @@ export default async function AnniversaryDetailPage({ params }: { params: Promis
           {/* ふぃたんが直したら、欄も新しい中身で作り直す */}
           <AnniversaryForm
             key={row.updatedAt.toISOString()}
-            action={updateAnniversaryAction.bind(null, row.id)}
+            action={updateAnniversaryAction.bind(null, row.id, maybeOnSite)}
             articles={articles}
             asset={
               row.asset
@@ -111,7 +134,7 @@ export default async function AnniversaryDetailPage({ params }: { params: Promis
           />
 
           <div className="mt-6 pt-4 border-t border-slate-200">
-            <form action={deleteAnniversaryAction.bind(null, row.id)}>
+            <form action={deleteAnniversaryAction.bind(null, row.id, maybeOnSite)}>
               <SubmitButton
                 className="px-4 py-2 text-sm font-medium text-red-600 border border-red-200 hover:bg-red-50 rounded-lg"
                 pendingText="削除中..."

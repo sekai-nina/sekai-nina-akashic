@@ -13,6 +13,7 @@ import { isPublishablePlace } from "@/lib/articles/frontmatter";
 import { listArticlesForPlace } from "@/lib/domain/article-places";
 import { lastTakedown } from "@/lib/domain/place-takedown";
 import { listDossiersForPlace } from "@/lib/domain/dossiers";
+import { PlaceSaveForm } from "./place-save-form";
 import { PlaceDetailMap } from "./place-detail-map";
 import { listAreaHints } from "@/lib/domain/places";
 
@@ -47,6 +48,9 @@ export default async function PlaceDetailPage({
     canEdit ? listAreaHints(session.user.clearance) : Promise.resolve([]),
     published ? null : lastTakedown(place.id),
   ]);
+
+  // 公開サイトの聖地マップに出るのは、公開中の記事につながっている聖地だけ
+  const siteArticles = published ? linkedArticles.filter((a) => !a.draft && a.githubSha) : [];
 
   return (
     <div className="max-w-4xl mx-auto">
@@ -225,7 +229,11 @@ export default async function PlaceDetailPage({
       {canEdit && (
         <div className="border border-slate-200 rounded-lg p-4 bg-white">
           <h2 className="text-lg font-semibold text-slate-900 mb-4">編集</h2>
-          <form action={updatePlaceAction.bind(null, place.id)} className="space-y-4">
+          <PlaceSaveForm
+            action={updatePlaceAction.bind(null, place.id)}
+            onSite={siteArticles.length > 0}
+            waitingPush={siteArticles.some((a) => a.dirty)}
+          >
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">名前</label>
               <input
@@ -340,7 +348,7 @@ export default async function PlaceDetailPage({
             >
               保存
             </SubmitButton>
-          </form>
+          </PlaceSaveForm>
 
           {/* Delete */}
           <div className="mt-6 pt-4 border-t border-slate-200">

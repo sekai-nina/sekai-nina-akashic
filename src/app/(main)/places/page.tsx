@@ -4,6 +4,7 @@ import Link from "next/link";
 import { MapPin, Plus } from "lucide-react";
 import { notFound } from "next/navigation";
 import type { ClearanceLevel } from "@prisma/client";
+import { SavedRebuildPanel } from "../discoveries/rebuild-panel";
 import { PlacesMap } from "./places-map";
 import { buildPlaceMapData, NEW_PLACE_DAYS } from "@/lib/places/map";
 
@@ -15,6 +16,7 @@ export default async function PlacesPage({ searchParams }: { searchParams: Promi
   const places = await getCachedPlaces(session.user.clearance as ClearanceLevel);
   // NEW の判定はキャッシュの外で行う (キャッシュに入れると最大 60 秒ぶん古い「今」で切られる)
   const data = buildPlaceMapData(places);
+  const canEdit = ["admin", "member"].includes(session.user.role);
   const newCount = data.places.filter((p) => p.isNew).length;
 
   // 地図を画面いっぱいに広げるため、レイアウトの余白を打ち消す (スマホは上の 48px がヘッダー)
@@ -41,6 +43,11 @@ export default async function PlacesPage({ searchParams }: { searchParams: Promi
           新規登録
         </Link>
       </div>
+      {canEdit && (
+        <div className="border-b border-slate-200 bg-white px-4 py-1.5">
+          <SavedRebuildPanel saved={null} what="サイトに載っている聖地の住所・位置・種類などの直し" />
+        </div>
+      )}
       {takedown === "failed" && (
         <p className="border-b border-red-200 bg-red-50 px-4 py-2 text-sm text-red-800">
           聖地は消しましたが、サイトからはまだ消せていません。

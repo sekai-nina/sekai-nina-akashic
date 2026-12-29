@@ -8,7 +8,7 @@ import { setMeetGreetPreviewAction } from "../actions";
 const inputCls =
   "w-full px-2 py-1 rounded-md border border-slate-200 bg-white text-sm text-slate-900 outline-none focus:border-slate-400";
 
-interface Source {
+export interface PreviewSource {
   assetId: string;
   title: string;
   date: string | null;
@@ -23,12 +23,14 @@ export function PreviewForm({
   outfit,
   sources,
   upcoming,
+  onSaved,
 }: {
   id: string;
   outfit: string;
-  sources: Source[];
+  sources: PreviewSource[];
   /** 開催日が今日 (JST) 以降か。過去の回は予告と実際を比べる記録として残すだけ */
   upcoming: boolean;
+  onSaved: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -45,6 +47,7 @@ export function PreviewForm({
       }
       setMsg(null);
       setEditing(false);
+      onSaved();
     });
   }
 
