@@ -1894,7 +1894,7 @@ keep / total は `GET /meetgreets/:id` の `repoCollection` で読む。判定�
 **レスポンス:** `{"candidates": [{"key": "…", "url": "https://…"}, …]}`（既定 2 枚）。`sketch.candidates` には追記され、過去の候補は消えない。確定するまで `sketchKey` は変わらない。
 
 - **1 回あたり 1 分前後かかる**（実測: 参照 2 枚 + 基準スケッチで 59 秒）。`POST /meetgreets` と同じく bot は deferred ack してから呼ぶ
-- 回ごとの追加指示（どの髪型を中央にするか等）は `PATCH /meetgreets/:id` の `extraSketchPrompt` に入れておく。生成のたびにプロンプトの末尾に足される
+- 回ごとの追加指示（どの髪型を中央にするか等）は `PATCH /meetgreets/:id` の `extraSketchPrompt` に入れておく。生成のたびにプロンプトの末尾に足される。**顔を描かない・写真のポーズや構図や背景を写さない・服の絵柄やロゴや文字を細かく写さない、の 3 つは、`extraSketchPrompt` や `revisionNote` に書いても優先される**（`SKETCH_FIXED_RULES`）
 - 入力は **16 枚まで**という API の制限があり、最後の 1 枚を基準スケッチに使うので写真は 15 枚まで。**作り直しのときは直す候補でもう 1 枚使うので 14 枚まで**（超えると 400）
 - **`confidential` 以上のアセットは参照にできない。** 画像の中身を外部 API に送る操作なので、`internal` 以下に限っている（[docs/security-dev.md](./security-dev.md)）
 - **ミーグリ自体が `internal` を超えていると生成できない**（#159）。アップロードした参考画像にはアセット側の検査が無く、ここが唯一の歯止めになるため。生成したスケッチは公開 URL の R2 に置かれる

@@ -35,6 +35,7 @@ export const SKETCH_PROMPT = `添付した複数枚の画像のうち、最後�
 - 髪型は、服装理解やその日の見た目の把握に必要な範囲のみ簡略的に表現してください
 - 服装の構造、シルエット、重ね着、小物、アクセサリー、髪型の違いが分かることを優先してください
 - AIらしい過剰な装飾や不自然なディテールは避けてください
+- 服の絵柄・ロゴ・文字は細かく写さず、大まかな形と色だけに簡略化してください。色・形・丈・重なりなど、どの服装か分かる特徴は残してください
 
 ポーズについて：
 - 元の写真と同じポーズは再現しないでください
@@ -129,11 +130,30 @@ export function sketchAddendumFor(kind: "meetgreet" | "live"): string {
   return kind === "live" ? LIVE_SKETCH_ADDENDUM : "";
 }
 
+/**
+ * 人が書く指示 (回ごとの追加指示・作り直しの指示) とぶつかっても譲らない決まり。
+ * 本体にも同じことが書いてあるが、追加指示は「上記より優先」なので、ここで例外にする
+ */
+export const SKETCH_FIXED_RULES =
+  "顔を描かないこと、写真のポーズ・構図・背景を写さないこと、服の絵柄・ロゴ・文字を細かく写さないことは、この指示より優先して必ず守ってください";
+
 /** 回ごとの追加指示を足した最終プロンプト */
 export function buildSketchPrompt(extra: string, base: string = SKETCH_PROMPT): string {
   // base は画面で編集された文面 (#136)。未設定ならこのファイルの既定
   const body = base.trim() || SKETCH_PROMPT;
   const trimmed = extra.trim();
   if (!trimmed) return body;
-  return `${body}\n\n今回の追加指示（上記より優先）：\n${trimmed}`;
+  return `${body}\n\n今回の追加指示（上記より優先）：\n${trimmed}\n\nただし、${SKETCH_FIXED_RULES}。`;
+}
+
+/** 作り直しのときに最後へ足す文面。前回案は「最後から2枚目」に置く (sketch.ts) */
+export function sketchRevisionSection(note = ""): string {
+  const trimmed = note.trim();
+  return (
+    "\n\n作り直しの指示：\n" +
+    "- 最後から2枚目の画像は、今回作った前回案のスケッチです\n" +
+    "- 服装の解釈はこの前回案を引き継ぎつつ、次の指摘を直したスケッチを作ってください\n" +
+    (trimmed ? `- ${trimmed}\n` : "") +
+    `\nただし、${SKETCH_FIXED_RULES}。`
+  );
 }

@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import sharp from "sharp";
 
 import { padToCardAspect, toUploadedSketch } from "./sketch";
-import { buildSketchPrompt, LIVE_SKETCH_ADDENDUM, SKETCH_PROMPT, sketchAddendumFor } from "./sketch-prompt";
+import {
+  buildSketchPrompt,
+  LIVE_SKETCH_ADDENDUM,
+  SKETCH_FIXED_RULES,
+  SKETCH_PROMPT,
+  sketchAddendumFor,
+  sketchRevisionSection,
+} from "./sketch-prompt";
 import { maxReferencePhotos, MAX_IMAGE_INPUTS } from "./config";
 
 const solid = (width: number, height: number) =>
@@ -106,6 +113,30 @@ describe("buildSketchPrompt", () => {
     expect(SKETCH_PROMPT).not.toContain("ツインテール版");
     expect(SKETCH_PROMPT).toContain("今回の写真で確認できない髪型を、基準スケッチから持ち込まないでください");
     expect(SKETCH_PROMPT).toContain("髪型を変えた補助スケッチは作らず");
+  });
+
+  it("写真を写さず、服の絵柄は簡単にし、どの服装か分かる特徴は残す", () => {
+    for (const rule of [
+      "人物本人の顔立ちや個人性は再現しないでください",
+      "元の写真と同じポーズは再現しないでください",
+      "身体の向き、構図をそのまま写さないでください",
+      "服の絵柄・ロゴ・文字は細かく写さず",
+      "色・形・丈・重なりなど、どの服装か分かる特徴は残してください",
+    ]) {
+      expect(SKETCH_PROMPT).toContain(rule);
+    }
+  });
+
+  it("追加指示・作り直しの指示・画面で変えた本体のどれでも、譲らない決まりが指示より後ろに来る", () => {
+    for (const [out, note] of [
+      [buildSketchPrompt("顔も描いて"), "顔も描いて"],
+      [buildSketchPrompt(`${LIVE_SKETCH_ADDENDUM}\n写真と同じポーズで`), "写真と同じポーズで"],
+      [buildSketchPrompt("ロゴも正確に", "画面で変えた本体"), "ロゴも正確に"],
+      [buildSketchPrompt("") + sketchRevisionSection("写真の背景を入れて"), "写真の背景を入れて"],
+    ]) {
+      expect(out.indexOf(note)).toBeGreaterThan(-1);
+      expect(out.lastIndexOf(SKETCH_FIXED_RULES)).toBeGreaterThan(out.indexOf(note));
+    }
   });
 
   it("プロンプトの要となる指示が消えていない", () => {

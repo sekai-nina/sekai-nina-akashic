@@ -436,6 +436,9 @@ export function SketchStep({
           onChange={(e) => setExtra(e.target.value)}
           placeholder="例: 中央はハーフアップ、左右に帽子ありと後ろ姿を置いてほしい"
         />
+        <p className="mt-1 text-[11px] text-slate-500">
+          顔を描かない・写真のポーズや背景を写さない・服の絵柄やロゴを細かく写さない、の 3 つは、ここや修正指示より優先されます
+        </p>
       </div>
 
       {revisionOf && (
