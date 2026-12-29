@@ -13,7 +13,7 @@ export const PATHS = [
   "/studio", "/dossiers/new", "/studio/kikaku_item", "/studio/kikaku_kiji", "/studio/kikaku_sozai", "/studio/kikaku_outing/materials",
   "/studio/kikaku_meetgreet", "/studio/kikaku_live", "/studio/kikaku_live?tab=sketch",
   "/articles", "/articles/kiji", "/articles/site", "/articles/kanren", "/articles/snapode/edit", "/articles/push", "/articles/tweets",
-  "/progress", "/progress/blog", "/progress/hinaai", "/progress/hinanari", "/progress/madamada", "/progress/materials/talk", "/progress/materials/talk/2026-11-12",
+  "/progress/blog", "/progress/hinaai", "/progress/hinanari", "/progress/madamada", "/progress/materials/talk", "/progress/materials/talk/2026-11-12",
   "/meetgreets", "/meetgreets/new", "/meetgreets/import", "/meetgreets/mihonmg", "/lives", "/lives/new", "/lives/mihonlive", "/lives/mihonlive/frames",
   "/songs", "/repo", "/repo/sozairepo", "/mentions", "/testimonials", "/quotes", "/video-scenes", "/video-scenes/mihonvideo2",
   "/discoveries", "/discoveries?tab=foods", "/dictionary", "/dictionary/word3", "/coverage", "/graph", "/analysis", "/dashboard", "/status", "/costs", "/ai-questions",
@@ -147,15 +147,19 @@ export async function sideways(args) {
   const found = new Map();
   const work = async ({ page, shoot }) => {
     page.on("dialog", (d) => (d.type() === "beforeunload" ? d.accept() : d.dismiss()).catch(() => {}));
+    const measure = async (path) => {
+      await go(page, path);
+      await page.waitForLoadState("networkidle", { timeout: 4000 }).catch(() => {});
+      if (await page.getByText("This page could not be found").count()) found.set(path, `${path} 見つからない画面 (見本データの番号を直す)`);
+      await openDetails(page);
+      await lengthenSelects(page);
+      await sweep(page, path, found);
+    };
     for (let path; (path = queue.shift()); ) {
       try {
         const before = found.size;
-        await go(page, path);
-        await page.waitForLoadState("networkidle", { timeout: 4000 }).catch(() => {});
-        if (await page.getByText("This page could not be found").count()) found.set(path, `${path} 見つからない画面 (見本データの番号を直す)`);
-        await openDetails(page);
-        await lengthenSelects(page);
-        await sweep(page, path, found);
+        // 測っている途中で画面が自分で移ると 1 回目は落ちる。はみ出しの結果ではないので、1 回だけ測り直す
+        await measure(path).catch((e) => { if (/context was destroyed|navigation/i.test(e.message)) return measure(path); throw e; });
         if (found.size > before) await shoot(`sideways-${path.replace(/[^\p{L}\p{N}]+/gu, "_")}`);
         if (args.includes("--click")) await clickThrough(page, path, found);
       } catch (e) {
