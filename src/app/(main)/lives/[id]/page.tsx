@@ -28,7 +28,7 @@ import {
   selectSketchAction,
 } from "../actions";
 import { MetaForm } from "./meta-form";
-import { describeReportSearch, isAutoReportSearch } from "@/lib/live/report-query";
+import { describeReportSearch, isAutoReportSearch, minLikesOf } from "@/lib/live/report-query";
 import { ReportTagsForm } from "./report-tags-form";
 import { PerformanceSetlistForm } from "./performance-setlist-form";
 import { SetlistForm } from "./setlist-form";
@@ -181,7 +181,8 @@ export default async function LiveDetailPage({ params }: Props) {
           <ReportTagsForm
             liveId={live.id}
             tags={jsonStringArray(live.reportTags)}
-            description={describeReportSearch(jsonStringArray(live.reportTags))}
+            minLikes={minLikesOf(live.repoCollection.extra)}
+            description={describeReportSearch(jsonStringArray(live.reportTags), minLikesOf(live.repoCollection.extra))}
             editedQuery={isAutoReportSearch(live.repoCollection, jsonStringArray(live.reportTags)) ? null : live.repoCollection.query}
           />
         )}

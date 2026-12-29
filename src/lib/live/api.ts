@@ -20,6 +20,7 @@ import {
   MAX_SONGS_PER_LIST,
   MAX_VENUE,
 } from "./config";
+import { MAX_REPORT_MIN_LIKES, minLikesOf } from "@/lib/live/report-query";
 import { MAX_SETLIST_ITEMS, SETLIST_SECTIONS } from "./setlist";
 
 const SongList = z.array(z.string().max(MAX_SONG_TITLE)).max(MAX_SONGS_PER_LIST);
@@ -90,6 +91,8 @@ export const UpdateLiveSchema = z
     note: z.string().max(MAX_LIVE_NOTE).optional(),
     /** X レポ収集のハッシュタグ (#150)。`#` は付けても付けなくてもよい */
     reportTags: z.array(z.string().max(MAX_REPORT_TAG_LENGTH)).max(MAX_REPORT_TAGS).optional(),
+    /** X レポ収集のいいね数の下限。null で外す */
+    reportMinLikes: z.number().int().min(1).max(MAX_REPORT_MIN_LIKES).nullable().optional(),
     /** 手直しした収集の条件を捨てて、ハッシュタグから組み直す */
     rebuildReportQuery: z.boolean().optional(),
     extraSketchPrompt: z.string().max(MAX_EXTRA_SKETCH_PROMPT).optional(),
@@ -134,6 +137,8 @@ export function projectLive(live: LiveSummary | LiveDetail) {
     dossierId: live.dossierId,
     /** X レポ収集のハッシュタグ (名前か呼び名のどれか AND タグのどれか) */
     reportTags: jsonStringArray(live.reportTags),
+    /** X レポ収集のいいね数の下限 (無ければ null) */
+    reportMinLikes: live.repoCollection ? minLikesOf(live.repoCollection.extra) : null,
     repoCollection: live.repoCollection
       ? {
           id: live.repoCollection.id,

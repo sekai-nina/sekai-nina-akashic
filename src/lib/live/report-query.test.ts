@@ -2,12 +2,15 @@ import { describe, expect, it } from "vitest";
 import { buildQuery } from "@/lib/twitter/x-search";
 import {
   collectionPlan,
+  describeReportSearch,
   isAutoReportSearch,
   liveReportSearch,
   MAX_ARCHIVE_QUERY,
+  minLikesOf,
   REPORT_PERSON_WORDS,
   reportWindows,
   userExtraOf,
+  withMinLikes,
   type StoredReportSearch,
 } from "./report-query";
 import { MAX_REPORT_TAG_LENGTH, MAX_REPORT_TAGS } from "./config";
@@ -42,6 +45,24 @@ describe("liveReportSearch", () => {
   it("タグが上限まで入っていても、X の長さの上限に収まる", () => {
     const tags = Array.from({ length: MAX_REPORT_TAGS }, (_, i) => `${i}`.padEnd(MAX_REPORT_TAG_LENGTH, "あ"));
     expect([...store(tags).query].length).toBeLessThan(MAX_ARCHIVE_QUERY);
+  });
+});
+
+describe("いいね数の下限", () => {
+  it("検索文に min_likes が 1 つだけ入り、名前とタグの条件は変わらない", () => {
+    const s = store(["a"], withMinLikes("", 20));
+    expect(s.query).toBe(store(["a"]).query.replace(" lang:ja", " min_likes:20 lang:ja"));
+    expect(minLikesOf(s.extra)).toBe(20);
+    expect(isAutoReportSearch(s, ["a"])).toBe(true);
+    expect(collectionPlan({ ...s, startDate: null, endDate: null, live: { reportTags: ["a"], performances: [] } }).query).toBe(s.query);
+  });
+
+  it("差し替え・外すときに、ほかの追加条件は残る。空なら今までと同じ", () => {
+    expect(withMinLikes("min_likes:5 -is:quote", 20)).toBe("-is:quote min_likes:20");
+    expect(withMinLikes("-is:quote min_likes:20", null)).toBe("-is:quote");
+    expect(minLikesOf("")).toBeNull();
+    expect(store(["a"], withMinLikes("", null))).toEqual(store(["a"]));
+    expect(describeReportSearch(["a"], 20)).toBe(`いいねが 20 以上で、${describeReportSearch(["a"])}`);
   });
 });
 
