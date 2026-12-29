@@ -101,7 +101,7 @@ export default async function AdminInstaPage() {
 
       <TargetForm />
 
-      <div className="mt-6 border border-slate-200 rounded-lg overflow-hidden">
+      <div className="mt-6 border border-slate-200 rounded-lg overflow-x-auto overscroll-x-contain">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-slate-500 text-xs">
             <tr>
@@ -182,7 +182,7 @@ export default async function AdminInstaPage() {
 
       <JobForm />
 
-      <div className="mt-6 border border-slate-200 rounded-lg overflow-hidden">
+      <div className="mt-6 border border-slate-200 rounded-lg overflow-x-auto overscroll-x-contain">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-slate-500 text-xs">
             <tr>

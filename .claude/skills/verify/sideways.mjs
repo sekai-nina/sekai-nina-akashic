@@ -65,9 +65,9 @@ export function findSideways() {
       }
     }
     if (ok || (r.right <= right + 1 && r.left >= left - 1)) continue;
-    // 隠す入れ物の中 (角丸の写真・「…」で省く文など) は、押せる物が切れているときだけ
+    // 隠す入れ物の中 (角丸の写真・「…」で省く文など) は、押せる物と表が切れているときだけ
     if (cut && cut !== main) {
-      if (!e.matches("button, a, input, select, textarea") || getComputedStyle(cut).textOverflow === "ellipsis") continue;
+      if (!e.matches("button, a, input, select, textarea, table") || getComputedStyle(cut).textOverflow === "ellipsis") continue;
       if (e.matches("a") && css.display === "inline") continue;
     }
     // 画面の外にすっかり出してある物 (閉じたペーンなど) は、画面を広げていなければよい
