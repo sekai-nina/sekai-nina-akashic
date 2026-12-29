@@ -1,7 +1,7 @@
 import { auth } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, CalendarHeart, ExternalLink, Trash2 } from "lucide-react";
+import { ArrowLeft, ExternalLink, Trash2 } from "lucide-react";
 import { SubmitButton } from "@/components/submit-button";
 import { getAnniversaryById, listArticlesForAnniversaryPicker } from "@/lib/domain/anniversaries";
 import { ASSET_KIND_LABELS, formatDate, toJstDateOnly } from "@/lib/utils";
@@ -45,8 +45,7 @@ export default async function AnniversaryDetailPage({
           <ArrowLeft className="h-4 w-4" />
           記念日一覧に戻る
         </Link>
-        <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-          <CalendarHeart className="h-6 w-6 text-green-600" />
+        <h1 className="text-2xl font-bold text-slate-900">
           {m}/{d} {row.title}
         </h1>
         <p className="text-slate-500 text-sm mt-1">
@@ -136,7 +135,7 @@ export default async function AnniversaryDetailPage({
           <div className="mt-6 pt-4 border-t border-slate-200">
             <form action={deleteAnniversaryAction.bind(null, row.id, maybeOnSite)}>
               <SubmitButton
-                className="px-4 py-2 text-sm font-medium text-red-600 border border-red-200 hover:bg-red-50 rounded-lg"
+                className="px-4 py-2 text-sm font-medium text-red-600 border border-red-200 hover:bg-red-50 rounded-full"
                 pendingText="削除中..."
               >
                 <Trash2 className="h-4 w-4" />

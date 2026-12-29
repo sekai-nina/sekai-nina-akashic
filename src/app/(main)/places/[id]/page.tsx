@@ -4,7 +4,7 @@ import { withClearance } from "@/lib/db";
 import { updatePlaceAction, deletePlaceAction } from "@/lib/actions";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, MapPin, ExternalLink, Trash2 } from "lucide-react";
+import { ArrowLeft, ExternalLink, Trash2 } from "lucide-react";
 import { SubmitButton } from "@/components/submit-button";
 import { ASSET_KIND_LABELS, PLACE_CERTAINTY_HINTS, PLACE_CERTAINTY_LABELS, PLACE_CLASSIFICATION_LABELS, PLACE_KIND_LABELS, formatDate } from "@/lib/utils";
 import type { ClearanceLevel, PlaceKind } from "@prisma/client";
@@ -65,8 +65,7 @@ export default async function PlaceDetailPage({
         </Link>
         <div className="flex items-start justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-              <MapPin className="h-6 w-6 text-green-600" />
+            <h1 className="text-2xl font-bold text-slate-900">
               {place.entity.canonicalName}
             </h1>
             {place.entity.description && (
@@ -78,7 +77,7 @@ export default async function PlaceDetailPage({
               href={place.googleMapsUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm text-green-700 bg-green-50 hover:bg-green-100 rounded-lg transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm text-green-700 bg-green-50 hover:bg-green-100 rounded-full transition-colors"
             >
               <ExternalLink className="h-4 w-4" />
               Google Maps
@@ -152,7 +151,7 @@ export default async function PlaceDetailPage({
                 {a.draft && <span className="text-xs text-slate-400 shrink-0">下書き</span>}
                 {a.certainty === "likely" && (
                   <span
-                    className="text-[11px] shrink-0 px-1.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300"
+                    className="text-[0.72rem] shrink-0 px-1.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300"
                     title={a.certaintyNote || PLACE_CERTAINTY_HINTS.likely}
                   >
                     {PLACE_CERTAINTY_LABELS.likely}
@@ -343,7 +342,7 @@ export default async function PlaceDetailPage({
               />
             </div>
             <SubmitButton
-              className="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg"
+              className="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-full"
               pendingText="保存中..."
             >
               保存
@@ -354,7 +353,7 @@ export default async function PlaceDetailPage({
           <div className="mt-6 pt-4 border-t border-slate-200">
             <form action={deletePlaceAction.bind(null, place.id)}>
               <SubmitButton
-                className="px-4 py-2 text-sm font-medium text-red-600 border border-red-200 hover:bg-red-50 rounded-lg"
+                className="px-4 py-2 text-sm font-medium text-red-600 border border-red-200 hover:bg-red-50 rounded-full"
                 pendingText="削除中..."
               >
                 <Trash2 className="h-4 w-4" />

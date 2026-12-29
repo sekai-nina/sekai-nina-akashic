@@ -1,7 +1,7 @@
 import { auth } from "@/lib/auth";
 import { getCachedPlaces } from "@/lib/cache";
 import Link from "next/link";
-import { MapPin, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { notFound } from "next/navigation";
 import type { ClearanceLevel } from "@prisma/client";
 import { SavedRebuildPanel } from "../discoveries/rebuild-panel";
@@ -19,12 +19,11 @@ export default async function PlacesPage({ searchParams }: { searchParams: Promi
   const canEdit = ["admin", "member"].includes(session.user.role);
   const newCount = data.places.filter((p) => p.isNew).length;
 
-  // 地図を画面いっぱいに広げるため、レイアウトの余白を打ち消す (スマホは上の 48px がヘッダー)
+  // 地図を画面いっぱいに広げるため、レイアウトの余白を打ち消す (スマホは上のヘッダーと下のタブの分を引く)
   return (
-    <div className="-mx-4 -mt-6 -mb-28 md:-mx-6 md:-mt-9 md:-mb-16 h-[calc(100dvh-var(--site-header))] flex flex-col">
+    <div className="-mx-4 -mt-6 -mb-28 md:-mx-6 md:-mt-9 md:-mb-16 h-[calc(100dvh-var(--site-header)-3.5rem-env(safe-area-inset-bottom))] md:h-[calc(100dvh-var(--site-header))] flex flex-col">
       <div className="flex items-center gap-3 px-4 py-2 border-b border-slate-200">
-        <h1 className="shrink-0 text-base font-bold text-slate-900 flex items-center gap-1.5">
-          <MapPin className="h-5 w-5 text-green-600" />
+        <h1 className="shrink-0 text-base font-bold text-slate-900">
           聖地マップ
         </h1>
         <p className="text-slate-500 text-xs">
@@ -37,7 +36,7 @@ export default async function PlacesPage({ searchParams }: { searchParams: Promi
         </p>
         <Link
           href="/places/new"
-          className="ml-auto shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-green-600 hover:bg-green-700 rounded-lg transition-colors"
+          className="ml-auto shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-green-600 hover:bg-green-700 rounded-full transition-colors"
         >
           <Plus className="h-4 w-4" />
           新規登録

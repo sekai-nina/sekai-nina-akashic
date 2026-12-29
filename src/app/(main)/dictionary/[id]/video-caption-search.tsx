@@ -68,7 +68,7 @@ export function VideoCaptionSearch({
           className="w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-teal-500 focus:outline-none"
           placeholder="字幕で探す語"
         />
-        <button type="submit" disabled={pending} className="shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+        <button type="submit" disabled={pending} className="shrink-0 rounded-full border border-slate-300 px-3 py-1.5 text-slate-700 hover:bg-slate-50 disabled:opacity-50">
           探す
         </button>
       </form>
@@ -99,7 +99,7 @@ export function VideoCaptionSearch({
                     type="button"
                     disabled={pending}
                     onClick={() => toggle(h, !on)}
-                    className={`ml-auto rounded px-2 py-0.5 disabled:opacity-50 ${on ? "bg-teal-600 text-white" : "border border-slate-300 bg-white text-slate-600"}`}
+                    className={`ml-auto rounded-full px-2 py-0.5 disabled:opacity-50 ${on ? "bg-teal-600 text-white" : "border border-slate-300 bg-white text-slate-600"}`}
                   >
                     {on ? "使用例にした" : "使用例に足す"}
                   </button>

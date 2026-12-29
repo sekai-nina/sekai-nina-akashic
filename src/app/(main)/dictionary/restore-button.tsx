@@ -11,7 +11,7 @@ export function RestoreButton({ id }: { id: string }) {
       type="button"
       disabled={pending}
       onClick={() => startTransition(async () => void (await setCandidateStatusAction(id, "pending")))}
-      className="rounded border border-slate-200 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+      className="rounded-full border border-slate-200 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50"
     >
       候補に戻す
     </button>

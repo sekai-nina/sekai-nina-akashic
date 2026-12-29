@@ -1,7 +1,7 @@
 import { auth } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { Megaphone, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { listAnnouncements } from "@/lib/domain/announcements";
 import { ANNOUNCEMENT_KIND_LABELS, formatDate } from "@/lib/utils";
 
@@ -23,17 +23,17 @@ export default async function AnnouncementsPage() {
   const Row = ({ a }: { a: (typeof rows)[number] }) => (
     <Link
       href={`/announcements/${a.id}`}
-      className="flex items-center gap-4 px-4 py-3 hover:bg-slate-50 transition-colors"
+      className="flex items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-slate-50 transition-colors max-md:flex-wrap"
     >
-      <span className="shrink-0 w-24 font-mono text-xs text-slate-500">
+      <span className="shrink-0 md:w-24 font-mono text-xs text-slate-500">
         {a.publishedAt ? formatDate(a.publishedAt) : "下書き"}
       </span>
-      <span className="shrink-0 w-10 text-xs text-slate-500">{ANNOUNCEMENT_KIND_LABELS[a.kind]}</span>
-      <div className="min-w-0 flex-1">
+      <span className="shrink-0 md:w-10 text-xs text-slate-500">{ANNOUNCEMENT_KIND_LABELS[a.kind]}</span>
+      <div className="min-w-0 flex-1 max-md:basis-full">
         <span className="text-sm font-medium text-slate-900">{a.title}</span>
         {a.body && <p className="text-xs text-slate-500 mt-0.5 truncate">{a.body.split("\n")[0]}</p>}
       </div>
-      {a.url && <span className="shrink-0 text-xs text-slate-400 truncate max-w-48">{a.url}</span>}
+      {a.url && <span className="shrink-0 text-xs text-slate-400 truncate max-w-48 max-md:max-w-full">{a.url}</span>}
     </Link>
   );
 
@@ -41,8 +41,7 @@ export default async function AnnouncementsPage() {
     <div className="max-w-4xl mx-auto">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <Megaphone className="h-6 w-6 text-green-600" />
+          <h1 className="text-2xl font-bold text-slate-900">
             お知らせ
           </h1>
           <p className="text-slate-500 text-sm mt-1">
@@ -52,7 +51,7 @@ export default async function AnnouncementsPage() {
         {canEdit && (
           <Link
             href="/announcements/new"
-            className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-white bg-green-600 hover:bg-green-700 rounded-lg transition-colors"
+            className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-white bg-green-600 hover:bg-green-700 rounded-full transition-colors"
           >
             <Plus className="h-4 w-4" />
             新規作成

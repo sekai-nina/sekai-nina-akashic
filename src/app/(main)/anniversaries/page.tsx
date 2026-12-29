@@ -1,7 +1,7 @@
 import { auth } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { CalendarHeart, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import {
   ANNIVERSARY_TOTAL_DAYS,
   countFilledDays,
@@ -30,8 +30,7 @@ export default async function AnniversariesPage({ searchParams }: { searchParams
     <div className="max-w-4xl mx-auto">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <CalendarHeart className="h-6 w-6 text-green-600" />
+          <h1 className="text-2xl font-bold text-slate-900">
             記念日
           </h1>
           <p className="text-slate-500 text-sm mt-1">
@@ -42,7 +41,7 @@ export default async function AnniversariesPage({ searchParams }: { searchParams
         {canEdit && (
           <Link
             href="/anniversaries/new"
-            className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-white bg-green-600 hover:bg-green-700 rounded-lg transition-colors"
+            className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-white bg-green-600 hover:bg-green-700 rounded-full transition-colors"
           >
             <Plus className="h-4 w-4" />
             新規登録

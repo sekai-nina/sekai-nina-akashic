@@ -57,7 +57,7 @@ export function ManualExampleForm({ entryId, senseId, placeName, onAdded }: { en
             key={k}
             type="button"
             onClick={() => setType(k)}
-            className={`rounded-md px-2.5 py-1 ${type === k ? "bg-slate-800 text-white" : "bg-white text-slate-600 hover:bg-slate-100"}`}
+            className={`rounded-full px-2.5 py-1 ${type === k ? "bg-slate-800 text-white" : "bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:text-teal-600 hover:ring-teal-500"}`}
           >
             {label}
           </button>
@@ -110,7 +110,7 @@ export function ManualExampleForm({ entryId, senseId, placeName, onAdded }: { en
         </>
       )}
       <div className="flex items-center gap-2">
-        <button type="button" onClick={submit} disabled={pending} className="rounded-lg bg-teal-600 px-3 py-1.5 text-sm text-white hover:bg-teal-700 disabled:opacity-50">
+        <button type="button" onClick={submit} disabled={pending} className="rounded-full bg-teal-600 px-3 py-1.5 text-sm text-white hover:bg-teal-700 disabled:opacity-50">
           {placeName ? `${placeName}に足す` : "足す"}
         </button>
         {msg && <span className={`text-xs ${msg.ok ? "text-teal-700" : "text-rose-700"}`}>{msg.text}</span>}

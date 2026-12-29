@@ -1,7 +1,7 @@
 import { auth } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, MapPin } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { NewPlaceForm } from "./new-place-form";
 import { listAreaHints } from "@/lib/domain/places";
 import { accessibleClassifications } from "@/lib/classification";
@@ -24,8 +24,7 @@ export default async function NewPlacePage() {
           <ArrowLeft className="h-4 w-4" />
           聖地一覧に戻る
         </Link>
-        <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-          <MapPin className="h-6 w-6 text-green-600" />
+        <h1 className="text-2xl font-bold text-slate-900">
           聖地を登録
         </h1>
       </div>

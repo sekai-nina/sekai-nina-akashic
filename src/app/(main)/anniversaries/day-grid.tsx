@@ -7,8 +7,8 @@ const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 export function DayGrid({ filled, today }: { filled: string[]; today: string }) {
   const set = new Set(filled);
   return (
-    <div className="bg-white border border-slate-200 rounded-lg p-4 overflow-x-auto">
-      <div className="grid gap-y-1" style={{ gridTemplateColumns: "2.5rem repeat(31, minmax(0.55rem, 1fr))", columnGap: "2px" }}>
+    <div className="bg-white border border-slate-200 rounded-lg p-4 max-md:p-3">
+      <div className="grid gap-x-[2px] gap-y-1 grid-cols-[2.5rem_repeat(31,minmax(0,1fr))] max-md:gap-x-px max-md:grid-cols-[2rem_repeat(31,minmax(0,1fr))]">
         {DAYS_IN_MONTH.map((days, mi) => {
           const month = mi + 1;
           const mm = String(month).padStart(2, "0");
@@ -26,7 +26,7 @@ export function DayGrid({ filled, today }: { filled: string[]; today: string }) 
                 <span
                   key={key}
                   title={`${month}/${day}${on ? "（記念日あり）" : ""}`}
-                  className={`aspect-square rounded-[2px] ${on ? "bg-green-600" : "bg-slate-100"} ${isToday ? "ring-2 ring-offset-1 ring-slate-900" : ""}`}
+                  className={`aspect-square rounded-[2px] ${on ? "bg-green-600" : "bg-slate-100"} ${isToday ? "relative z-10 ring-2 ring-offset-1 max-md:ring-offset-0 ring-slate-900" : ""}`}
                 />
               );
             }),
