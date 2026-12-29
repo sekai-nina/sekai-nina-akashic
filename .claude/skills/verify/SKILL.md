@@ -71,7 +71,7 @@ try {
 | 作業台 (記事の前) | `/studio/kikaku_<種類>`。種類は `item` `outing` `quote_blog` `quote_situational` `attribute` `meetgreet` `live` | 種類ごとの案内の行と、灰色の行の値。案内の文が本文に入らない。書くと行が消える (章は `## 見出し` だけで、冒頭と箇条書きは出典 `^[1]` も付けて)。スマホは下のタブ 3 つ |
 | 作業台 (記事あり) | `/studio/kikaku_kiji` | 本文・出典・「公開する」の帯 |
 | 作業台の素材の一覧 | `/studio/kikaku_sozai` (種類ひととおり) `/studio/kikaku_ooi` (40 件) | カードで中身が読めるか。スマホは下のタブの「素材」。member には「機密の本文」が出ない |
-| スケッチ | `/studio/kikaku_meetgreet` `/studio/kikaku_live` の「スケッチ」、`/meetgreets/mihonmg2` (企画に画像が無い回) `/lives/mihonlive` | 「手元の絵をスケッチにする」で絵を入れると、確定して候補の一覧に「手元の絵」と出る。2 枚目は候補に足すだけで、確定は変わらない。置き場は偽の R2。AI で作るのは試せない |
+| スケッチ | `/studio/kikaku_meetgreet` `/studio/kikaku_live` の「スケッチ」、`/meetgreets/mihonmg2` (企画に画像が無い回) `/lives/mihonlive` | 「手元の絵をスケッチにする」で絵を入れると、確定して候補の一覧に「手元の絵」と出る。2 枚目は候補に足すだけで、確定は変わらない。置き場は偽の R2。AI で作るのは試せない。`kikaku_meetgreet` は写真 6 枚。押すと青い枠・白いすき間・青い丸のチェックになり、「選択中 N」が上に残る |
 | 映像の衣装のコマ | `/lives/mihonlive/frames` (入口は `/lives/mihonlive` と `/studio/kikaku_live?tab=sketch`) | 衣装 3 着・7 枚と、自信のない 1 枚 (閉じた欄)。「参照に入れる」で作業台のスケッチへ移り、入れたコマが選ばれている。企画に写真が無くても「候補を生成」が押せる (AI は試せない)。viewer には入口も出ない。コマの絵は偽の R2 が作る |
 | ライブの X レポ | `/lives/mihonlive` の「X レポ」 | 集める条件が手直しされている知らせ。「組み直す」にチェックを入れてタグを保存すると、「集めるもの: …」に変わる。「いいね N 以上」は、手直し中は押せず、組み直すと一緒に保存できる。上限の欄と「件数だけ数える」(X は呼べないので、押すとエラー) |
 | 作業台のほかの一覧 | `/studio/kikaku_meetgreet` の「候補」「感想」「レポ」、`/studio/kikaku_sozai` の「検索」「クリップ」 | 題名だけの行が無いか。候補は開催日から 10 日のトーク 4 件、レポは 2 件 |

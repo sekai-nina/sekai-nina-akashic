@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { Check, ChevronLeft, ChevronRight, Maximize2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Maximize2 } from "lucide-react";
 import { frameDay, frameTime, initialPick, outfitNumbers, outfitSongs, PRESELECT_PER_OUTFIT, splitFromSong, type LiveFrameView } from "@/lib/live/frames";
+import { PickImage } from "@/components/pick-image";
 import { cn } from "@/lib/utils";
 import { mergeOutfitAction, rejectFrameAction, setFrameRefsAction, splitOutfitAction } from "./actions";
 
@@ -58,7 +59,7 @@ export function FramePicker({ liveId, frames, max, next }: { liveId: string; fra
   }
 
   const cells = (list: LiveFrameView[]) => (
-    <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+    <ul className="grid grid-cols-3 gap-2 @[30rem]:grid-cols-5">
       {list.map((f) => <Cell key={f.id} frame={f} on={picked.has(f.id)} onToggle={() => toggle(f.id)} onZoom={() => setZoomed(f.id)} />)}
     </ul>
   );
@@ -68,7 +69,8 @@ export function FramePicker({ liveId, frames, max, next }: { liveId: string; fra
 
   return (
     <div>
-      <div className="rounded-lg border border-slate-200 bg-white p-3 sm:p-4">
+      {/* 列の数はこの欄の幅で決める (狭いタブレット幅で、丸と拡大のボタンが重ならないように) */}
+      <div className="@container rounded-lg border border-slate-200 bg-white p-3 sm:p-4">
         {outfits.map((o, i) => {
           const on = o.sure.filter((f) => picked.has(f.id));
           return (
@@ -115,7 +117,7 @@ export function FramePicker({ liveId, frames, max, next }: { liveId: string; fra
         {rejected.length > 0 && (
           <details className="mt-2 border-t border-slate-200 pt-2">
             <summary className="min-h-9 cursor-pointer py-2 text-sm text-slate-500">「違う人・使えない」にしたコマ {rejected.length} 枚</summary>
-            <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+            <ul className="grid grid-cols-3 gap-2 @[30rem]:grid-cols-5">
               {rejected.map((f) => (
                 <li key={f.id} className="text-center">
                   <FrameImage frame={f} className="opacity-50" />
@@ -132,7 +134,7 @@ export function FramePicker({ liveId, frames, max, next }: { liveId: string; fra
         {error && <p role="alert" className="mb-1 text-xs text-red-700">{error}</p>}
         <div className="flex items-center justify-between gap-3">
           <p role="status" className={cn("text-sm tabular-nums", over > 0 ? "font-semibold text-red-700" : "text-slate-700")}>
-            {new Set(chosen.map((f) => f.outfit)).size} 着・{chosen.length} / {max} 枚{over > 0 && `（${over} 枚外してください）`}
+            <span className="font-semibold">選択中 {chosen.length} / {max} 枚</span>・{new Set(chosen.map((f) => f.outfit)).size} 着{over > 0 && `（${over} 枚外してください）`}
           </p>
           <button
             type="button"
@@ -165,10 +167,10 @@ export function FramePicker({ liveId, frames, max, next }: { liveId: string; fra
 
 const label = (f: LiveFrameView) => `${frameDay(f.date)} ${frameTime(f.atMs)} ${f.song}`;
 
-function FrameImage({ frame, className }: { frame: LiveFrameView; className?: string }) {
+function FrameImage({ frame, className, decorative }: { frame: LiveFrameView; className?: string; decorative?: boolean }) {
   return frame.thumbUrl ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={frame.thumbUrl} alt={label(frame)} loading="lazy" decoding="async" className={cn("aspect-[2/3] w-full bg-slate-100 object-cover", className)} />
+    <img src={frame.thumbUrl} alt={decorative ? "" : label(frame)} loading="lazy" decoding="async" className={cn("aspect-[2/3] w-full bg-slate-100 object-cover", className)} />
   ) : (
     <span className="flex aspect-[2/3] items-center justify-center bg-slate-100 px-1 text-center text-[10px] text-slate-500">画像を読めません</span>
   );
@@ -177,12 +179,9 @@ function FrameImage({ frame, className }: { frame: LiveFrameView; className?: st
 function Cell({ frame, on, onToggle, onZoom }: { frame: LiveFrameView; on: boolean; onToggle: () => void; onZoom: () => void }) {
   return (
     <li className="relative min-w-0">
-      <button type="button" aria-pressed={on} aria-label={`${label(frame)} を${on ? "外す" : "選ぶ"}`} onClick={onToggle} className={cn("block w-full overflow-hidden rounded-lg border-[3px]", on ? "border-slate-900" : "border-transparent hover:border-slate-300")}>
-        <FrameImage frame={frame} />
-      </button>
-      <span aria-hidden className={cn("pointer-events-none absolute left-2 top-2 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white", on ? "bg-slate-900 text-white" : "bg-slate-900/35")}>
-        {on && <Check size={13} />}
-      </span>
+      <PickImage on={on} onToggle={onToggle} label={`${label(frame)} を選ぶ`} large>
+        <FrameImage frame={frame} decorative />
+      </PickImage>
       <button type="button" onClick={onZoom} aria-label={`${label(frame)} を大きく見る`} className="absolute right-1.5 top-1.5 inline-flex h-9 w-9 items-center justify-center rounded-md bg-white/90 text-slate-700 shadow-sm hover:bg-white">
         <Maximize2 size={14} aria-hidden />
       </button>
@@ -237,6 +236,7 @@ function ZoomDialog({ frame, strip, on, pending, canSplit, onMove, onClose, onTo
       <div className="space-y-2 p-3">
         <p className="text-sm">
           <span className="font-semibold tabular-nums">{frameDay(frame.date)} {frameTime(frame.atMs)}</span> {frame.song}
+          {on && <span className="ml-2 inline-flex items-center rounded-full bg-blue-600 px-2 text-xs font-semibold leading-5 text-white">✓ 選択中</span>}
           <span className="ml-2 text-xs text-slate-500">緑の枠の中だけを使います</span>
         </p>
         <div className="flex flex-wrap justify-between gap-2">
