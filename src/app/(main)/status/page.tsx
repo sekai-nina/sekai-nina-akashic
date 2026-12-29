@@ -173,7 +173,7 @@ export default async function StatusPage() {
           <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-100">
             {jobs.map((job) => (
               <details key={job.id} className="group">
-                <summary className="px-4 py-2.5 flex items-center gap-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                <summary className="px-4 py-2.5 flex items-center gap-x-3 gap-y-1 max-md:flex-wrap cursor-pointer list-none [&::-webkit-details-marker]:hidden">
                   <ChevronRight size={14} className="shrink-0 text-slate-400 transition-transform group-open:rotate-90" />
                   <span className="font-medium text-slate-900">{job.name}</span>
                   <span className="text-xs text-slate-400 font-mono">{job.key}</span>
@@ -186,7 +186,7 @@ export default async function StatusPage() {
                     )}
                   </span>
                 </summary>
-                <div className="px-4 pb-3">
+                <div className="mx-4 mb-3 overflow-x-auto overscroll-x-contain">
                   <table className="w-full text-xs">
                     <tbody>
                       {job.runs.map((r) => (
@@ -201,7 +201,7 @@ export default async function StatusPage() {
                             {r.count != null && `${r.count} 件`}
                             {r.durationMs != null && <span className="ml-2">{(r.durationMs / 1000).toFixed(1)}s</span>}
                           </td>
-                          <td className="py-1 text-slate-700 font-mono break-all">{r.message}</td>
+                          <td className="min-w-32 py-1 text-slate-700 font-mono break-all">{r.message}</td>
                         </tr>
                       ))}
                     </tbody>

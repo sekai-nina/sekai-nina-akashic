@@ -22,7 +22,7 @@
 
 ## 書くとき
 
-- 横に送るのが正しい所 (表・横並びのタブ・ギャラリーの絞り込み) は、その部分だけを `overflow-x-auto overscroll-x-contain` で包む。縦横どちらにも送る `overflow-auto` は使わない
+- 横に送るのが正しい所 (表・横並びのタブ・ギャラリーの絞り込み) は、その部分だけを `overflow-x-auto overscroll-x-contain` で包む。縦横どちらにも送る `overflow-auto` は使わない。表を `overflow-hidden` で包むと、右の列のボタンが切れて押せない
 - `flex-1` の `input` には `min-w-0` を付ける (付けないと 200px ほどより縮まない)
 - 横幅を数で決めたら (`w-96` など) `max-w-full` を添える。読み込み中の骨組み (`loading.tsx`) も同じ
 - 押すと出る小さな窓は、`absolute right-0` のままだとスマホで左の外に出て押せなくなる。スマホでは `fixed inset-x-3` にする (例: `assets/[id]/meetgreet-preview-button.tsx`)
