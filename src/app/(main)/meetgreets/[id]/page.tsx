@@ -34,6 +34,7 @@ import {
 import { ExcerptStep } from "@/components/workflow/excerpt-step";
 import { ReportsStep } from "@/components/workflow/reports-step";
 import { SketchStep } from "@/components/workflow/sketch-step";
+import { PageBackLink } from "@/components/page-back-link";
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -86,9 +87,9 @@ export default async function MeetGreetDetailPage({ params, searchParams }: Prop
 
   return (
     <div className="max-w-4xl mx-auto">
-      <Link href="/meetgreets" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
+      <PageBackLink href="/meetgreets" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
         <ArrowLeft size={14} /> ミーグリ一覧へ
-      </Link>
+      </PageBackLink>
 
       {reused === "1" && (
         <p className="mt-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
@@ -7,6 +6,7 @@ import { countAssetsByEntityType } from "@/lib/domain/entities";
 import { listSongKeys } from "@/lib/domain/songs";
 import { REPORT_WINDOW_DAYS } from "@/lib/meetgreet/config";
 import { NewLiveForm } from "./new-form";
+import { PageBackLink } from "@/components/page-back-link";
 
 export default async function NewLivePage() {
   const session = await auth();
@@ -29,9 +29,9 @@ export default async function NewLivePage() {
 
   return (
     <div className="max-w-2xl mx-auto">
-      <Link href="/lives/work" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
+      <PageBackLink href="/lives/work" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
         <ArrowLeft size={14} /> ライブ一覧へ
-      </Link>
+      </PageBackLink>
       <h1 className="text-2xl font-bold text-slate-900 mt-2 mb-1">ライブを追加</h1>
       <p className="text-slate-500 text-sm mb-6">
         素材の企画と X レポ収集 (公演ごとに当日〜

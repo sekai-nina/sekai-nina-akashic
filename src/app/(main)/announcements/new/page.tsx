@@ -1,10 +1,10 @@
 import { auth } from "@/lib/auth";
 import { notFound } from "next/navigation";
-import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { toJstDateTimeLocal } from "@/lib/utils";
 import { AnnouncementForm } from "../announcement-form";
 import { createAnnouncementAction } from "../actions";
+import { PageBackLink } from "@/components/page-back-link";
 
 /** 新規作成。既定は「今すぐ公開」(書く場面のほとんどは出したい時) */
 export default async function NewAnnouncementPage() {
@@ -15,13 +15,13 @@ export default async function NewAnnouncementPage() {
   return (
     <div className="max-w-2xl mx-auto">
       <div className="mb-6">
-        <Link
+        <PageBackLink
           href="/announcements"
           className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700 mb-3"
         >
           <ArrowLeft className="h-4 w-4" />
           お知らせ一覧に戻る
-        </Link>
+        </PageBackLink>
         <h1 className="text-2xl font-bold text-slate-900">
           お知らせを書く
         </h1>

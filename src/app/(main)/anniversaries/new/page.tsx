@@ -1,12 +1,12 @@
 import { auth } from "@/lib/auth";
 import { withClearance } from "@/lib/db";
 import { notFound } from "next/navigation";
-import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { listArticlesForAnniversaryPicker } from "@/lib/domain/anniversaries";
 import { isValidDateString, toJstDateOnly } from "@/lib/utils";
 import { AnniversaryForm, type AnniversaryFormAsset } from "../anniversary-form";
 import { createAnniversaryAction } from "../actions";
+import { PageBackLink } from "@/components/page-back-link";
 
 /**
  * 登録。アセットページの「記念日に登録」からは ?assetId= で来て、日付 (canonicalDate の JST)
@@ -36,13 +36,13 @@ export default async function NewAnniversaryPage({
   return (
     <div className="max-w-2xl mx-auto">
       <div className="mb-6">
-        <Link
+        <PageBackLink
           href="/anniversaries"
           className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700 mb-3"
         >
           <ArrowLeft className="h-4 w-4" />
           記念日一覧に戻る
-        </Link>
+        </PageBackLink>
         <h1 className="text-2xl font-bold text-slate-900">
           記念日を登録
         </h1>

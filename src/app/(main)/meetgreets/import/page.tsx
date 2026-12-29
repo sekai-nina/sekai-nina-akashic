@@ -1,10 +1,10 @@
-import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { listArticleLinkCandidates, listImportCandidates } from "@/lib/domain/meetgreet-import";
 import { ImportForm } from "./import-form";
 import { ArticleLinkForm } from "./link-form";
+import { PageBackLink } from "@/components/page-back-link";
 
 /**
  * 過去のドシエの取り込み (#118)。
@@ -21,9 +21,9 @@ export default async function ImportMeetGreetsPage() {
 
   return (
     <div className="max-w-4xl mx-auto">
-      <Link href="/meetgreets" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
+      <PageBackLink href="/meetgreets" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
         <ArrowLeft size={14} /> ミーグリ一覧へ
-      </Link>
+      </PageBackLink>
       <h1 className="text-2xl font-bold text-slate-900 mt-2 mb-1">過去の企画を取り込む</h1>
       <p className="text-slate-500 text-sm mb-6">
         ミーグリごとに手で作ってあった企画と X レポ収集を、そのままミーグリとして扱えるようにします。

@@ -9,6 +9,7 @@ import { suggestTemplate } from "@/lib/domain/dossier-article";
 import { getTemplate, selectableTemplates } from "@/lib/article-workflow/templates";
 import { ARTICLE_TEMPLATE_LABELS, ARTICLE_WORKFLOW_LABELS as L, cn } from "@/lib/utils";
 import { TemplatePicker } from "./template-picker";
+import { PageBackLink } from "@/components/page-back-link";
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -33,7 +34,7 @@ export default async function DossierArticlePage({ params, searchParams }: Props
   if (!workflow) notFound();
   if ("error" in workflow) {
     return <div className="max-w-4xl mx-auto">
-      <Link href={`/studio/${id}/materials`} className="text-xs text-indigo-700 hover:underline">{L.backToDossier}</Link>
+      <PageBackLink href={`/studio/${id}/materials`} className="text-xs text-indigo-700 hover:underline">{L.backToDossier}</PageBackLink>
       <h1 className="mt-3 text-lg font-semibold">{L.makeArticle}</h1>
       <p role="alert" className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{workflow.error}</p>
     </div>;
@@ -46,9 +47,9 @@ export default async function DossierArticlePage({ params, searchParams }: Props
 
   return (
     <div className="max-w-4xl mx-auto">
-      <Link href={`/studio/${dossier.id}/materials`} className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
+      <PageBackLink href={`/studio/${dossier.id}/materials`} className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
         <ArrowLeft size={14} /> {L.backToDossier}
-      </Link>
+      </PageBackLink>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-lg font-semibold text-slate-900">{L.makeArticle}</h1>
       </div>

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ASSET_KIND_LABELS, TRUST_LEVEL_LABELS } from "@/lib/utils";
 import Link from "next/link";
 import { Upload, X, Loader2, ChevronDown } from "lucide-react";
+import { PageBackLink } from "@/components/page-back-link";
 
 export default function NewAssetPage() {
   const router = useRouter();
@@ -106,13 +107,13 @@ export default function NewAssetPage() {
   return (
     <div className="max-w-2xl mx-auto">
       <div className="mb-6 flex items-center gap-3">
-        <Link
+        <PageBackLink
           href="/assets"
           className="text-slate-400 hover:text-slate-600 text-sm"
         >
           ← アセット一覧
-        </Link>
-        <span className="text-slate-300">/</span>
+        </PageBackLink>
+        <span className="text-slate-300 max-md:hidden">/</span>
         <h1 className="text-xl font-bold text-slate-900">新規アセット登録</h1>
       </div>
 

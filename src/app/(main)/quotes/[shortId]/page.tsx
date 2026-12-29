@@ -4,6 +4,7 @@ import { ArrowLeft, ExternalLink } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { getQuoteArticlePassages } from "@/lib/domain/blog-quotes";
 import { PassageToggles } from "./passage-toggles";
+import { PageBackLink } from "@/components/page-back-link";
 
 interface Props {
   params: Promise<{ shortId: string }>;
@@ -23,9 +24,9 @@ export default async function QuotePassagesPage({ params }: Props) {
 
   return (
     <div className="max-w-3xl mx-auto">
-      <Link href="/progress/blog" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
+      <PageBackLink href="/progress/blog" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
         <ArrowLeft size={14} /> ブログ → 言葉記事
-      </Link>
+      </PageBackLink>
       <h1 className="mt-2 text-lg font-semibold text-slate-900">{article.title}</h1>
       <div className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-slate-500">
         <span>名言集に載る一節 {article.quoteCount}</span>

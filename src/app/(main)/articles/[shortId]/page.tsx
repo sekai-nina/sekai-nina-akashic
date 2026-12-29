@@ -25,6 +25,7 @@ import { ArticleDossier } from "./article-dossier";
 import { renderArticleBody } from "@/lib/articles/render";
 import { isUntaggedSnap } from "@/lib/articles/push";
 import { isListArticle } from "@/lib/articles/list-article";
+import { PageBackLink } from "@/components/page-back-link";
 import "../article-content.css";
 import "katex/dist/katex.min.css";
 
@@ -104,9 +105,9 @@ export default async function ArticleDetailPage({
 
   return (
     <div className="max-w-4xl mx-auto">
-      <Link href="/articles" className="text-sm text-slate-500 hover:underline">
+      <PageBackLink href="/articles" className="text-sm text-slate-500 hover:underline">
         ← 記事一覧
-      </Link>
+      </PageBackLink>
 
       <div className="mt-3 mb-6">
         <div className="flex items-baseline gap-2 flex-wrap">

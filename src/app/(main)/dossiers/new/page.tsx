@@ -1,9 +1,9 @@
-import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { SubmitButton } from "@/components/submit-button";
 import { createDossierAction } from "../actions";
+import { PageBackLink } from "@/components/page-back-link";
 
 export default async function NewDossierPage() {
   const session = await auth();
@@ -11,9 +11,9 @@ export default async function NewDossierPage() {
 
   return (
     <div className="max-w-2xl mx-auto">
-      <Link href="/studio" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
+      <PageBackLink href="/studio" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
         <ArrowLeft size={14} /> 企画一覧へ
-      </Link>
+      </PageBackLink>
       <h1 className="text-xl font-bold tracking-tight mt-3 mb-4">新規企画</h1>
       <form action={createDossierAction} className="space-y-4 bg-white border border-slate-200 rounded-lg p-5">
         <div>

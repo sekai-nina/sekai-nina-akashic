@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
@@ -6,6 +5,7 @@ import { listLiveFrames } from "@/lib/domain/live-frames";
 import { getLive } from "@/lib/domain/lives";
 import { maxReferencePhotos } from "@/lib/meetgreet/config";
 import { FramePicker } from "./frame-picker";
+import { PageBackLink } from "@/components/page-back-link";
 
 /**
  * ライブ映像の衣装のコマから、スケッチの参照に使うものを選ぶ (docs/live-frames.md)。
@@ -27,9 +27,9 @@ export default async function LiveFramesPage({ params, searchParams }: { params:
 
   return (
     <div className="max-w-4xl mx-auto">
-      <Link href={`/lives/${id}`} className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700">
+      <PageBackLink href={`/lives/${id}`} className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700">
         <ArrowLeft size={14} /> {live.name}
-      </Link>
+      </PageBackLink>
       <h1 className="mt-2 text-xl font-bold text-slate-900">{outfitId ? `衣装 ${frames[0].outfit} のコマを選ぶ` : groupOnly ? "衣装の分け方を直す" : "映像の衣装を選ぶ"}</h1>
       <p className="mt-1 mb-4 text-xs text-slate-500">
         {groupOnly

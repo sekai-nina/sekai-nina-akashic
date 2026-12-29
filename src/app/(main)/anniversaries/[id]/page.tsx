@@ -9,6 +9,7 @@ import { isOnSiteLevel, siteChangeOf } from "@/lib/site/change";
 import { SavedRebuildPanel } from "../../discoveries/rebuild-panel";
 import { AnniversaryForm } from "../anniversary-form";
 import { deleteAnniversaryAction, updateAnniversaryAction } from "../actions";
+import { PageBackLink } from "@/components/page-back-link";
 
 export default async function AnniversaryDetailPage({
   params,
@@ -38,13 +39,13 @@ export default async function AnniversaryDetailPage({
   return (
     <div className="max-w-2xl mx-auto">
       <div className="mb-6">
-        <Link
+        <PageBackLink
           href="/anniversaries"
           className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700 mb-3"
         >
           <ArrowLeft className="h-4 w-4" />
           記念日一覧に戻る
-        </Link>
+        </PageBackLink>
         <h1 className="text-2xl font-bold text-slate-900">
           {m}/{d} {row.title}
         </h1>
