@@ -106,8 +106,8 @@ export function SketchStep({
   const [cropping, setCropping] = useState<PickItem | null>(null);
   /** 拡大表示している写真 (viewable の何番目か) */
   const [viewing, setViewing] = useState<number | null>(null);
-  /** 衣装 1 着のとき、候補ができたら描く道具はたたむ (絵を決めて曲へ進めるように) */
-  const [toolsOpen, setToolsOpen] = useState(false);
+  /** 衣装 1 着のとき、描く道具は候補があればたたんでおく (絵を決めて曲へ進めるように) */
+  const [toolsOpen, setToolsOpen] = useState(candidates.length === 0);
 
   // 映像のコマは、選ぶ画面で選んであるので最初から選んだ状態で出す
   const [picked, setPicked] = useState<Set<string>>(() => new Set(frames?.refs.slice(0, maxReferencePhotos(false)).map((f) => f.id)));
@@ -207,6 +207,7 @@ export function SketchStep({
         return;
       }
       setMsg(`${res.candidates.length} 枚できました`);
+      if (candidates.length === 0) setToolsOpen(false);
       setRevisionOf(null);
       setRevisionNote("");
     });
@@ -620,13 +621,14 @@ export function SketchStep({
     </>
   );
 
-  if (outfitId && candidates.length > 0) {
+  if (outfitId) {
+    // 候補の有無で枠の形を変えない。変えると、最初の 1 枚を入れたときに SketchUpload が作り直され、完了の知らせが消える
     return (
       <div className="space-y-3">
         {candidateList}
         {!toolsOpen && msg && <p role="status" className="text-xs text-slate-500">{msg}</p>}
         <details open={toolsOpen} onToggle={(e) => setToolsOpen(e.currentTarget.open)} className="rounded-md border border-slate-200 px-3">
-          <summary className="min-h-11 cursor-pointer py-3 text-sm text-slate-700">描き直す・候補を足す</summary>
+          <summary className="min-h-11 cursor-pointer py-3 text-sm text-slate-700">{candidates.length > 0 ? "描き直す・候補を足す" : "絵を描く・手元の絵を入れる"}</summary>
           <div className="space-y-4 pb-3">{tools}</div>
         </details>
       </div>

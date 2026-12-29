@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("./upload-image", () => ({ uploadImage: async () => ({ ok: true, key: "k1" }) }));
 
 import { SketchStep, type SketchFrames, type SketchStepActions } from "./sketch-step";
 
@@ -72,4 +73,25 @@ it("外したコマを選ぶ画面で入れ直すと、また選択中で出る"
   await draw({ ...FRAMES, refs: FRAMES.refs.slice(1) });
   await draw(FRAMES);
   expect(button("衣装 1 f1 を参照にする")!.getAttribute("aria-pressed")).toBe("true");
+});
+
+it("衣装に最初の絵を入れても、完了の知らせが消えない", async () => {
+  const drawOutfit = (keys: string[]) =>
+    act(async () =>
+      root.render(
+        <SketchStep
+          owner={{ kind: "live", id: "l" }} outfitId="o1"
+          actions={{ saveExtraPrompt: vi.fn(), generate: vi.fn(), saveCrops: vi.fn(), select: vi.fn(), removeFrame }}
+          sources={SOURCES} candidates={keys.map((key) => ({ key, url: `/${key}` }))} selectedKey={keys[0] ?? null}
+          extraPrompt="" crops={{}} refs={[]} styleReference={{ url: null, isDefault: true, canEdit: false }}
+        />
+      )
+    );
+  await drawOutfit([]);
+  const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+  Object.defineProperty(input, "files", { value: [new File(["x"], "a.png", { type: "image/png" })] });
+  await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
+  await drawOutfit(["k1"]);
+  expect(host.textContent).toContain("この絵に確定しました");
+  expect(host.querySelector("details")!.open).toBe(true);
 });

@@ -63,6 +63,9 @@ export function OutfitsPanel({ liveId, outfits, songs, performances, titles, ini
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const outfit = outfits.find((o) => o.id === chosen) ?? outfits.find((o) => !done(o)) ?? outfits[0];
+  /** 一度開いた衣装。絵の欄を隠すだけにして、書きかけの指示・選んだ写真・知らせを残す */
+  const [opened, setOpened] = useState<string[]>([]);
+  if (outfit && !opened.includes(outfit.id)) setOpened([...opened, outfit.id]);
 
   const dirty = songsDirty || nameDirty;
   useEffect(() => {
@@ -160,27 +163,30 @@ export function OutfitsPanel({ liveId, outfits, songs, performances, titles, ini
 
         <div>
           <h4 className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-900">1. 絵 <Mark on={!!outfit.sketchKey} text={outfit.sketchKey ? "確定" : "まだ"} /></h4>
-          <SketchStep
-            key={outfit.id}
-            owner={{ kind: "live", id: liveId }}
-            outfitId={outfit.id}
-            actions={{
-              saveExtraPrompt: (extraSketchPrompt) => updateOutfitAction(liveId, outfit.id, { extraSketchPrompt }),
-              generate: (options) => generate(outfit.id, options),
-              saveCrops: (changes) => saveSketchCropsAction(liveId, changes),
-              select: (key) => selectOutfitSketchAction(liveId, outfit.id, key),
-              removeFrame: (frameId) => removeFrameRefAction(liveId, frameId),
-            }}
-            sources={sources}
-            candidates={outfit.candidates}
-            selectedKey={outfit.sketchKey}
-            extraPrompt={outfit.extraPrompt}
-            crops={crops}
-            refs={[]}
-            frames={outfit.frames}
-            styleReference={styleReference}
-            confirmCost
-          />
+          {outfits.filter((o) => o.id === outfit.id || opened.includes(o.id)).map((o) => (
+            <div key={o.id} hidden={o.id !== outfit.id}>
+              <SketchStep
+                owner={{ kind: "live", id: liveId }}
+                outfitId={o.id}
+                actions={{
+                  saveExtraPrompt: (extraSketchPrompt) => updateOutfitAction(liveId, o.id, { extraSketchPrompt }),
+                  generate: (options) => generate(o.id, options),
+                  saveCrops: (changes) => saveSketchCropsAction(liveId, changes),
+                  select: (key) => selectOutfitSketchAction(liveId, o.id, key),
+                  removeFrame: (frameId) => removeFrameRefAction(liveId, frameId),
+                }}
+                sources={sources}
+                candidates={o.candidates}
+                selectedKey={o.sketchKey}
+                extraPrompt={o.extraPrompt}
+                crops={crops}
+                refs={[]}
+                frames={o.frames}
+                styleReference={styleReference}
+                confirmCost
+              />
+            </div>
+          ))}
         </div>
 
         <div className="border-t border-slate-200 pt-3">
