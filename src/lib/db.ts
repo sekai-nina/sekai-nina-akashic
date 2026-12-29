@@ -129,7 +129,7 @@ const DEFAULT_TX_MAX_WAIT_MS = 10_000;
  */
 const SLOW_TX_MS = 1_000;
 
-async function logIfSlow<T>(run: () => Promise<T>): Promise<T> {
+export async function logIfSlow<T>(run: () => Promise<T>): Promise<T> {
   // スタックの文字列化は参照したときにだけ走るので、遅くなかったときの負担は Error の生成 (とスタックの記録) だけ
   const origin = new Error("slow-tx");
   const start = performance.now();

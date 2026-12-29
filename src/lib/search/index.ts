@@ -1,6 +1,7 @@
-import { withClearance } from "@/lib/db";
+import { logIfSlow, prismaInternal, withClearance } from "@/lib/db";
+import { accessibleClassifications, classificationFilterSql } from "@/lib/classification";
 import { normalizeText, jstDayStart, jstDayEndExclusive } from "@/lib/utils";
-import { Prisma, AssetKind, AssetStatus, TrustLevel, SourceType } from "@prisma/client";
+import { Prisma, AssetKind, AssetStatus, ClearanceLevel, TrustLevel, SourceType } from "@prisma/client";
 import { NINA_ENTITY_ID, type NinaAppearance } from "@/lib/nina";
 import { buildSnippets } from "./snippets";
 
@@ -313,6 +314,9 @@ export function splitQueryTerms(q: string): string[] {
   return trimmed.split("/").map((t) => t.trim()).filter(Boolean);
 }
 
+/** 広い検索でも DB を占め続けないよう、一致するものを探す問い合わせを打ち切る時間 (withClearance の上限と同じ) */
+const DEFAULT_STATEMENT_TIMEOUT_MS = 15_000;
+
 interface AssetRow {
   id: string;
   title: string;
@@ -346,12 +350,19 @@ export function dateRangeCondition(from?: Date, to?: Date): Prisma.Sql {
 }
 
 /**
+ * 一致するものを探して数える問い合わせは RLS を通さず (`prismaInternal`)、区分を SQL で明示して絞る。
+ * RLS 越しだと、区分の判定が行ごとに走るうえ件数の見積もりが 1/3 ずつに外れ、数万件の一致を 1 件ずつ引く計画になる
+ * (画像・動画を五期生で絞ると本番で 13〜108 秒かかり、15 秒の上限で画面ごと落ちていた。明示すると 0.1 秒ほど)。
+ * 画面に出す中身 (題名・本文・人物・タグ) は、見つけた 20 件の ID で `withClearance` の中から引き直す。
+ *
  * `statementTimeoutMs` を渡すと、一致するものを探す問い合わせをその時間で打ち切り、SearchTooBroadError にする。
  * 自動で何度も探す呼び手 (ふぃたん) が、「ブログ」のような広い語で DB を長く占めないため
  */
 export async function search(query: SearchQuery, clearance: string, opts: { statementTimeoutMs?: number } = {}): Promise<SearchResult> {
   const { q, target = "all", page = 1, perPage = 20 } = query;
   const offset = (page - 1) * perPage;
+  // 知らないクリアランスには何も見せない (RLS の fail-closed と同じ。`IN ()` は構文エラーになるので先に返す)
+  if (accessibleClassifications(clearance as ClearanceLevel).length === 0) return { items: [], total: 0, page, perPage };
 
   // URL は "/" を含むので、OR 分割せず1語として扱う
   const urlCandidates = urlMatchCandidates(q);
@@ -372,7 +383,7 @@ export async function search(query: SearchQuery, clearance: string, opts: { stat
 
   const assetWhereConditions: Prisma.Sql[] = [];
 
-  // Base filters (no classificationFilterSql needed — RLS handles it)
+  // 区分の絞り込みはここではなく、ID を返す SELECT (matchSql) に必ず掛ける
   const kinds = [...new Set([...(query.kind ? [query.kind] : []), ...(query.kinds ?? [])])];
   if (kinds.length > 0) {
     assetWhereConditions.push(
@@ -404,9 +415,9 @@ export async function search(query: SearchQuery, clearance: string, opts: { stat
     : Prisma.empty;
 
   // Entity の RLS は素通しで、AssetEntity の RLS は親 Asset しか見ないので、Entity を一致条件に
-  // 使うと上位機密の聖地から紐づくアセットが引ける。Place の RLS を通して見える聖地だけに絞る
-  // (entityClearanceWhere と同じ結果になる。withClearance の中でだけ有効。#345)
-  const visibleEntity = Prisma.sql`(e."type" <> 'place' OR EXISTS (SELECT 1 FROM "Place" p WHERE p."entityId" = e."id"))`;
+  // 使うと上位機密の聖地から紐づくアセットが引ける。見える区分の聖地だけに絞る
+  // (entityClearanceWhere と同じ結果になる。#345)
+  const visibleEntity = Prisma.sql`(e."type" <> 'place' OR EXISTS (SELECT 1 FROM "Place" p WHERE p."entityId" = e."id" AND ${classificationFilterSql(clearance, "p")}))`;
 
   // Entity filter as subquery.
   // 既定は OR（いずれかのタグ/人物を含む）。entityMatch: "all" で AND になる。
@@ -500,7 +511,8 @@ export async function search(query: SearchQuery, clearance: string, opts: { stat
 
   const assetFilters = Prisma.sql`${baseFilter} ${entityFilter} ${authorFilter} ${appearingFilter}`;
   // Asset 側の絞り込みが無いなら、AssetText / AssetEntity から引くブランチで
-  // Asset を JOIN する必要がない (RLS は各テーブル側でも親の分類を見ている)。
+  // Asset を JOIN する必要がない。ここでは見えない区分の ID も混ざるので、matchSql の区分の絞り込みを
+  // 件数 (count) と LIMIT より前に必ず掛ける (RLS は通っていない)。
   // 無駄な JOIN を外すと素のキーワード検索が 1810ms → 1354ms になる。
   const hasAssetFilters =
     assetWhereConditions.length > 0 || allEntityIds.length > 0 || authorIds.length > 0 || appearingIds.length > 0;
@@ -558,53 +570,49 @@ export async function search(query: SearchQuery, clearance: string, opts: { stat
         ${joinAssetForTextFilters}
         WHERE ${matchAny(Prisma.sql`t."normalizedContent"`, normalizedTerms)} ${filtersIfJoined}`);
     }
-  } else {
-    // キーワード無しはフィルタだけで絞る
-    branches.push(Prisma.sql`
-      SELECT a."id", 1 AS rank FROM "Asset" a WHERE TRUE ${assetFilters}`);
   }
 
   // 以前は「タイトル等」「タグ名」「本文」を別々のクエリで LIMIT していたため、
   // マージ時に溢れた一致がどのページにも現れなかった。候補を1つに束ねて
   // count(*) OVER () で総数も同時に取る。
   //
-  // count(*) OVER () は窓の全行を実体化するので、その段では id / rank /
-  // ソート日付だけに絞る (ordered CTE)。description や messageBodyPreview まで
-  // 載せると 1 文字クエリ (「の」= 70,156 件) で tuplestore が膨れ、
-  // 本体クエリだけで 13.0s かかっていた。表示用の列は 20 件に絞ってから引く。
-  const { statementTimeoutMs } = opts;
-  const rows = await withClearance(clearance, async (tx) => {
-    if (statementTimeoutMs) await tx.$executeRaw`SELECT set_config('statement_timeout', ${String(statementTimeoutMs)}, true)`;
-    return tx.$queryRaw<Array<AssetRow & { rank: number; total_count: bigint }>>`
+  // count(*) OVER () は窓の全行を実体化するので、ここでは id だけを返す。
+  // description や messageBodyPreview まで載せると 1 文字クエリ (「の」= 70,156 件) で
+  // tuplestore が膨れ、13.0s かかっていた。表示用の列は 20 件に絞ってから引く。
+  const newestFirst = Prisma.sql`COALESCE(a."canonicalDate", a."createdAt") DESC, a."id" ASC`;
+  const matchSql = isUrlQuery || hasKeyword
+    ? Prisma.sql`
       WITH matched AS (
         ${Prisma.join(branches, " UNION ALL ")}
       ), ranked AS (
         SELECT id, max(rank) AS rank FROM matched GROUP BY id
-      ), ordered AS (
-        SELECT r."id", r."rank",
-          COALESCE(a."canonicalDate", a."createdAt") AS sort_date,
-          count(*) OVER () AS total_count
-        FROM ranked r
-        JOIN "Asset" a ON a."id" = r."id"
-        ORDER BY r."rank" DESC, sort_date DESC, r."id" ASC
-        LIMIT ${perPage} OFFSET ${offset}
       )
-      SELECT
-        a."id", a."title", a."description", a."kind", a."status",
-        a."thumbnailUrl", a."storageUrl", a."storageProvider", a."storageKey",
-        a."messageBodyPreview", a."createdAt", a."canonicalDate",
-        o."rank", o."total_count"
-      FROM ordered o
-      JOIN "Asset" a ON a."id" = o."id"
-      ORDER BY o."rank" DESC, o."sort_date" DESC, o."id" ASC
-    `;
-  }).catch((e: unknown) => {
+      SELECT a."id", count(*) OVER () AS total_count
+      FROM ranked r
+      JOIN "Asset" a ON a."id" = r."id"
+      WHERE ${classificationFilterSql(clearance)}
+      ORDER BY r."rank" DESC, ${newestFirst}
+      LIMIT ${perPage} OFFSET ${offset}`
+    // 絞り込みだけなら一致元は Asset の 1 つで重複も無い。上の形にすると、一致した数万件を束ねてから
+    // Asset を主キーでもう 1 度ずつ引くので、読むページが 10 倍になる
+    : Prisma.sql`
+      SELECT a."id", count(*) OVER () AS total_count
+      FROM "Asset" a
+      WHERE ${classificationFilterSql(clearance)} ${assetFilters}
+      ORDER BY ${newestFirst}
+      LIMIT ${perPage} OFFSET ${offset}`;
+
+  const { statementTimeoutMs } = opts;
+  const [, matches] = await logIfSlow(() => prismaInternal.$transaction([
+    prismaInternal.$executeRaw`SELECT set_config('statement_timeout', ${String(statementTimeoutMs ?? DEFAULT_STATEMENT_TIMEOUT_MS)}, true)`,
+    prismaInternal.$queryRaw<Array<{ id: string; total_count: bigint }>>(matchSql),
+  ])).catch((e: unknown) => {
     throw statementTimeoutMs && isStatementTimeout(e) ? new SearchTooBroadError() : e;
   });
 
-  const total = rows.length > 0 ? Number(rows[0].total_count) : 0;
+  const total = matches.length > 0 ? Number(matches[0].total_count) : 0;
 
-  if (rows.length === 0) {
+  if (matches.length === 0) {
     return { items: [], total, page, perPage };
   }
 
@@ -619,20 +627,27 @@ export async function search(query: SearchQuery, clearance: string, opts: { stat
       return normalizedTerms.some((t) => normalized.includes(t));
     })();
 
-  // アセット行だけで一致箇所が分かるものと、本文/タグを引き当てる必要があるものを分ける。
-  // messageBodyPreview は本文の先頭の切り詰めなので、一致しても本文全体を引いて数える
-  const needsLookup = rows.filter(
-    (row) =>
-      hasKeyword &&
-      !(searchAssetFields &&
-        (matchesAny(row.title) || matchesAny(row.description)))
-  );
-  const lookupIds = needsLookup.map((row) => row.id);
-  const assetIds = rows.map((row) => row.id);
+  const assetIds = matches.map((m) => m.id);
 
-  const { persons, tags, appearing, textMatches, entityNameHits, bodyPreviews } = await withClearance(
+  const { rows, persons, tags, appearing, textMatches, entityNameHits, bodyPreviews } = await withClearance(
     clearance,
     async (tx) => {
+      const found: AssetRow[] = await tx.asset.findMany({
+        where: { id: { in: assetIds } },
+        select: {
+          id: true, title: true, description: true, kind: true, status: true, thumbnailUrl: true, storageUrl: true,
+          storageProvider: true, storageKey: true, messageBodyPreview: true, createdAt: true, canonicalDate: true,
+        },
+      });
+      const byId = new Map(found.map((row) => [row.id, row]));
+      // 探した直後に消えた・区分が上がったものは落ちる
+      const rows = assetIds.flatMap((id) => byId.get(id) ?? []);
+      // アセット行だけで一致箇所が分かるものと、本文/タグを引き当てる必要があるものを分ける。
+      // messageBodyPreview は本文の先頭の切り詰めなので、一致しても本文全体を引いて数える
+      const lookupIds = rows
+        .filter((row) => hasKeyword && !(searchAssetFields && (matchesAny(row.title) || matchesAny(row.description))))
+        .map((row) => row.id);
+
       const [names, appearingNames, texts, entityHits] = await Promise.all([
         getEntityNames(assetIds, tx),
         getAppearingNames(assetIds, tx),
@@ -649,6 +664,7 @@ export async function search(query: SearchQuery, clearance: string, opts: { stat
         .map((row) => row.id);
       const previews = await getBodyPreviews(previewIds, tx);
       return {
+        rows,
         persons: names.persons,
         tags: names.tags,
         appearing: appearingNames,

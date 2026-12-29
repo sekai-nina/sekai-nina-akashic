@@ -504,6 +504,79 @@ describe.skipIf(!ADMIN_URL)("ふぃたんのペーン (ローカル DB)", () => 
     expect((await run({ q: "餃子", page: 2 })).nina).toBeUndefined();
   });
 
+  it("検索の件数・並び・ページ送りは、見える区分のものだけで数える (一致を探すところは RLS を通さないため)", async () => {
+    await db.$executeRaw`DROP OPERATOR IF EXISTS &@ (text, text)`;
+    await db.$executeRaw`CREATE OR REPLACE FUNCTION has_word(text, text) RETURNS boolean LANGUAGE sql IMMUTABLE AS $$ SELECT position($2 in $1) > 0 $$`;
+    await db.$executeRaw`CREATE OPERATOR &@ (LEFTARG = text, RIGHTARG = text, FUNCTION = has_word)`;
+    const levels = ["public", "internal", "confidential", "restricted"] as const;
+    const at = (n: number) => new Date(Date.UTC(2026, 0, 1) + n * 86_400_000);
+    // 区分ごとに 3 件ずつ。新しい順に s0, s1, …。日付の無いものは登録日で並ぶ
+    const rows = Array.from({ length: 12 }, (_, i) => ({ id: `s${i}`, classification: levels[i % 4], date: at(100 - i) }));
+    await db.asset.createMany({
+      data: rows.map(({ id, classification, date }, i) => ({
+        id, classification, kind: "video" as const, title: `検索の見本 ${id}`,
+        ...(i % 3 === 0 ? { createdAt: date } : { canonicalDate: date }),
+      })),
+    });
+    await db.assetText.createMany({ data: rows.map(({ id }) => ({ assetId: id, textType: "body" as const, content: "本文のことば", normalizedContent: "本文のことば" })) });
+    await db.entity.createMany({
+      data: [
+        { id: "se-person", type: "person", canonicalName: "見本の書き手", normalizedName: "見本の書き手" },
+        { id: "se-open", type: "place", canonicalName: "見える場所", normalizedName: "見える場所" },
+        { id: "se-hidden", type: "place", canonicalName: "隠れた場所", normalizedName: "隠れた場所" },
+      ],
+    });
+    await db.place.createMany({
+      data: [
+        { entityId: "se-open", latitude: 35, longitude: 139, classification: "public" },
+        { entityId: "se-hidden", latitude: 35, longitude: 139, classification: "restricted" },
+      ],
+    });
+    await db.assetEntity.createMany({
+      data: rows.flatMap(({ id }) => [
+        { assetId: id, entityId: "se-person", roleLabel: "author" },
+        { assetId: id, entityId: "se-open" },
+        { assetId: id, entityId: "se-hidden" },
+      ]),
+    });
+    await db.sourceRecord.createMany({ data: rows.map(({ id }) => ({ assetId: id, sourceKind: "url", url: "https://example.com/diary" })) });
+    await db.faceDetection.createMany({
+      data: rows.map(({ id }) => ({
+        assetId: id, modelVersion: "m@1", x1: 0, y1: 0, x2: 1, y2: 1, detScore: 0.9, embedding: Buffer.from([1]), status: "auto" as const, predictedEntityId: "se-person",
+      })),
+    });
+    const { search } = await import("@/lib/search");
+    const videos = { q: "", kinds: ["video" as const] };
+    for (const [n, clearance] of levels.entries()) {
+      const visible = rows.filter((r) => levels.indexOf(r.classification) <= n).map((r) => r.id);
+      for (const query of [
+        videos,
+        { ...videos, authorIds: ["se-person"] },
+        { ...videos, entityIds: ["se-open"] },
+        { q: "検索の見本" },
+        { q: "本文のことば" },
+        { q: "見本の書き手" },
+        { q: "見える場所" },
+        { q: "検索の見本", kinds: ["video" as const], authorIds: ["se-person"] },
+        { q: "本文のことば", target: "texts" as const, entityIds: ["se-open"] },
+        { ...videos, appearingIds: ["se-person"] },
+        { ...videos, ninaAppearance: "unchecked" as const },
+        { q: "https://example.com/diary?ima=0000" },
+      ]) {
+        const all = await search(query, clearance);
+        expect([all.total, all.items.map((i) => i.assetId)]).toEqual([visible.length, visible]);
+        const second = await search({ ...query, page: 2, perPage: 2 }, clearance);
+        expect([second.total, second.items.map((i) => i.assetId)]).toEqual([visible.length, visible.slice(2, 4)]);
+      }
+      // 見えない聖地では、紐づくアセットが見える区分でも引けない (#345)
+      const viaHidden = clearance === "restricted" ? visible.length : 0;
+      expect((await search({ ...videos, entityIds: ["se-hidden"] }, clearance)).total).toBe(viaHidden);
+      expect((await search({ ...videos, entityIds: ["se-hidden"], entityMatch: "all" }, clearance)).total).toBe(viaHidden);
+      expect((await search({ q: "隠れた場所" }, clearance)).total).toBe(viaHidden);
+    }
+    expect((await search(videos, "unknown")).total).toBe(0);
+  });
+
   it("期間の絞り込みは、日付の無い素材を登録日で見る (JST の日の境目)", async () => {
     const at = (s: string) => new Date(s);
     await db.asset.createMany({
