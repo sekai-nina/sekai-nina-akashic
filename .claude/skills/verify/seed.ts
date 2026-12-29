@@ -31,6 +31,9 @@ async function main() {
       { id: NINA, type: "person", canonicalName: "坂井新奈", normalizedName: "坂井新奈", generation: 5, reading: "さかいにいな" },
       { id: "tagblog", type: "tag", canonicalName: "ブログ", normalizedName: "ブログ" },
       { id: "tagtalk", type: "tag", canonicalName: "トーク", normalizedName: "トーク" },
+      // 長い名前。閉じた select はいちばん長い選択肢の幅になるので、スマホ幅ではみ出さないかを見る
+      { id: "tagnagai", type: "tag", canonicalName: "見本のとても長い名前の番組で会いましょうスペシャル 秋の夜長の二時間生放送", normalizedName: "見本のとても長い名前の番組で会いましょうスペシャル 秋の夜長の二時間生放送" },
+      { id: "eventnagai", type: "event", canonicalName: "見本の全国ツアー 2026 千秋楽 とても長い名前の会場で開かれた二日目の夜公演", normalizedName: "見本の全国ツアー 2026 千秋楽 とても長い名前の会場で開かれた二日目の夜公演" },
       { id: "entcafe", type: "place", canonicalName: "見本カフェ", normalizedName: "見本カフェ" },
     ],
   });

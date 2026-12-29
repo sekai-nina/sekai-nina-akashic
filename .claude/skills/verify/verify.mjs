@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 画面の動作確認の道具 (使い方は SKILL.md)。up / shot / status / down
+// 画面の動作確認の道具 (使い方は SKILL.md)。up / shot / sideways / status / down
 // つなぐ先は、ここで立てた使い捨ての Postgres (127.0.0.1) だけ。URL は .env からも環境変数からも受け取らない
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -151,6 +151,7 @@ async function down() {
 const [cmd, ...args] = process.argv.slice(2);
 if (cmd === "up") await up();
 else if (cmd === "shot") await (await import("./browser.mjs")).shot(args);
+else if (cmd === "sideways") await (await import("./sideways.mjs")).sideways(args);
 else if (cmd === "status") status();
 else if (cmd === "down") await down();
-else die("使い方: verify.mjs up | shot [--as member] [--only pc|sp] <パス>… | status | down");
+else die("使い方: verify.mjs up | shot [--as member] [--only pc|sp] <パス>… | sideways [--webkit] [<パス>…] | status | down");

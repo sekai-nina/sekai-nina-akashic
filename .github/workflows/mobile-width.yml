@@ -1,0 +1,36 @@
+name: スマホの横幅
+
+on:
+  pull_request:
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chrome, webkit]
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile && pnpm db:generate
+      - run: |
+          npm i --prefix ~/.cache/akashic-verify --no-audit --no-fund --silent playwright-core@1
+          cd ~/.cache/akashic-verify && npx playwright-core install --with-deps webkit > /dev/null
+      - run: node .claude/skills/verify/verify.mjs up
+      - run: node .claude/skills/verify/verify.mjs sideways --part=${{ matrix.part }}/4 ${{ matrix.engine == 'webkit' && '--webkit' || '' }}
+      - if: always()
+        run: node .claude/skills/verify/verify.mjs sideways --click --part=${{ matrix.part }}/4 ${{ matrix.engine == 'webkit' && '--webkit' || '' }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.engine }}-${{ matrix.part }}
+          path: |
+            /tmp/akashic-verify/*/shots
+            /tmp/akashic-verify/*/next.log

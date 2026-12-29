@@ -23,6 +23,7 @@ function playwright() {
 
 /**
  * ログインして、タブ 1 枚を返す。`size` は pc / sp、`as` は admin / member / viewer。
+ * `engine` は chrome / webkit (webkit は先に `npx --prefix ~/.cache/akashic-verify playwright-core install webkit`)。
  *
  * - `page` … Playwright の Page。`goto("/studio")` のようにパスだけで開ける
  * - `errors` … 画面のエラーと失敗した通信がたまる
@@ -30,14 +31,14 @@ function playwright() {
  * - `ask(文)` … ふぃたんのペーンを開き、新しい会話で頼んで、返事が終わるまで待つ
  * - `tab()` … 同じログインでもう 1 枚開く (page・errors・shoot・ask を返す)
  */
-export async function open({ size = "pc", as = "admin" } = {}) {
+export async function open({ size = "pc", as = "admin", engine = "chrome" } = {}) {
   const s = readState();
   if (!s?.ready) throw new Error("先に `verify.mjs up`");
   if (!VIEW[size]) throw new Error(`幅は ${Object.keys(VIEW).join(" / ")}: ${size}`);
   if (!["admin", "member", "viewer"].includes(as)) throw new Error(`ログインする人は admin / member / viewer: ${as}`);
   const base = `http://localhost:${s.port}`;
   const isLocal = (u) => ["localhost", "127.0.0.1"].includes(new URL(u).hostname);
-  const browser = await playwright().chromium.launch({ channel: "chrome" });
+  const browser = engine === "webkit" ? await playwright().webkit.launch() : await playwright().chromium.launch({ channel: "chrome" });
   const fetchFake = (u) => ctx.request.get(u);
   const ctx = await browser.newContext({ ...VIEW[size], baseURL: base, locale: "ja-JP", timezoneId: "Asia/Tokyo" });
   await ctx.route((u) => u.protocol.startsWith("http") && !isLocal(u), (r) => r.abort());
