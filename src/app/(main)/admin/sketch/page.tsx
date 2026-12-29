@@ -53,7 +53,7 @@ export default async function AdminSketchPage() {
         )}
       </div>
 
-      <section className="border border-slate-200 rounded-lg p-5 mb-6">
+      <section className="bg-white border border-slate-200 rounded-lg p-5 mb-6">
         <h2 className="text-sm font-semibold text-slate-900">画風の見本</h2>
         <p className="text-xs text-slate-500 mt-1">
           毎回この 1 枚を参考に描かせています。直前の生成結果を参照し続けると、コピーのコピーで
@@ -82,7 +82,7 @@ export default async function AdminSketchPage() {
             <p className="break-all text-slate-400">{setting.styleReferenceKey}</p>
             {!setting.isDefaultStyleReference && (
               <form action={resetStyleReference}>
-                <SubmitButton className="h-8 px-3 rounded-md border border-slate-200 text-xs text-slate-700 hover:bg-slate-50">
+                <SubmitButton className="h-8 px-3 rounded-full border border-slate-200 text-xs text-slate-700 hover:bg-slate-50">
                   既定の見本に戻す
                 </SubmitButton>
               </form>
@@ -110,7 +110,7 @@ export default async function AdminSketchPage() {
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={s.url} alt={s.label} className="w-full bg-slate-100" />
-                      <span className="block px-1 py-1 text-[11px] text-slate-500 truncate">
+                      <span className="block px-1 py-1 text-[0.72rem] text-slate-500 truncate">
                         {s.label}
                       </span>
                     </SubmitButton>
@@ -122,7 +122,7 @@ export default async function AdminSketchPage() {
         )}
       </section>
 
-      <section className="border border-slate-200 rounded-lg p-5">
+      <section className="bg-white border border-slate-200 rounded-lg p-5">
         <h2 className="text-sm font-semibold text-slate-900">プロンプト</h2>
         <p className="text-xs text-slate-500 mt-1">
           画像生成に渡す本文。
@@ -138,13 +138,13 @@ export default async function AdminSketchPage() {
             className="w-full px-3 py-2 rounded-md border border-slate-200 bg-white font-mono text-xs text-slate-900 outline-none focus:border-slate-400"
           />
           <div className="mt-2 flex items-center gap-2">
-            <SubmitButton className="h-9 px-4 rounded-md bg-slate-900 text-white text-sm hover:bg-slate-800">
+            <SubmitButton className="h-9 px-4 rounded-full bg-slate-900 text-white text-sm hover:bg-slate-800">
               保存
             </SubmitButton>
             {!setting.isDefaultPrompt && (
               <SubmitButton
                 formAction={resetSketchPrompt}
-                className="h-9 px-3 rounded-md border border-slate-200 text-sm text-slate-700 hover:bg-slate-50"
+                className="h-9 px-3 rounded-full border border-slate-200 text-sm text-slate-700 hover:bg-slate-50"
               >
                 既定に戻す
               </SubmitButton>

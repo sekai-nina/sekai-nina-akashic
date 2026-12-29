@@ -122,7 +122,7 @@ export default async function AdminUsersPage() {
               </select>
             </div>
           </div>
-          <SubmitButton className="bg-blue-600 text-white px-4 py-1.5 rounded text-sm font-medium hover:bg-blue-700 transition-colors">
+          <SubmitButton className="bg-blue-600 text-white px-4 py-1.5 rounded-full text-sm font-medium hover:bg-blue-700 transition-colors">
             ユーザーを作成
           </SubmitButton>
         </form>
@@ -219,7 +219,7 @@ export default async function AdminUsersPage() {
                           <option value="restricted">極秘</option>
                         </select>
                       </div>
-                      <SubmitButton className="bg-blue-600 text-white px-3 py-1 rounded text-xs hover:bg-blue-700 transition-colors">
+                      <SubmitButton className="bg-blue-600 text-white px-3 py-1 rounded-full text-xs hover:bg-blue-700 transition-colors">
                         保存
                       </SubmitButton>
                     </form>

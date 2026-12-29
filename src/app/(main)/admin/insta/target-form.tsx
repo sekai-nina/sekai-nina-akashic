@@ -93,7 +93,7 @@ export function TargetForm() {
         <button
           type="submit"
           disabled={isPending || !handle.trim()}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
         >
           {isPending ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
           追加
@@ -118,7 +118,7 @@ export function RowActions({ id, enabled, handle }: { id: string; enabled: boole
         type="button"
         disabled={isPending}
         onClick={() => startTransition(async () => void (await toggleInstaTargetAction(id, !enabled)))}
-        className="text-xs px-2 py-1 rounded border border-slate-300 text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+        className="text-xs px-2 py-1 rounded-full border border-slate-300 text-slate-600 hover:bg-slate-50 disabled:opacity-50"
       >
         {enabled ? "外す" : "再開"}
       </button>
@@ -128,7 +128,7 @@ export function RowActions({ id, enabled, handle }: { id: string; enabled: boole
           type="button"
           disabled={isPending}
           onClick={() => startTransition(async () => void (await deleteInstaTargetAction(id)))}
-          className="text-xs px-2 py-1 rounded bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
+          className="text-xs px-2 py-1 rounded-full bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
         >
           {handle} を削除
         </button>
@@ -136,7 +136,7 @@ export function RowActions({ id, enabled, handle }: { id: string; enabled: boole
         <button
           type="button"
           onClick={() => setConfirming(true)}
-          className="text-xs p-1 rounded text-slate-400 hover:text-red-600"
+          className="text-xs p-1 rounded-full text-slate-400 hover:text-red-600"
           aria-label="削除"
         >
           <Trash2 size={14} />

@@ -52,7 +52,7 @@ export function AccountForm({
       <button
         type="submit"
         disabled={isPending || !username.trim()}
-        className="inline-flex itemsemphasis-center items-center gap-1.5 px-4 py-2 rounded bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
+        className="inline-flex itemsemphasis-center items-center gap-1.5 px-4 py-2 rounded-full bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
       >
         {isPending ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
         保存

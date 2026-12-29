@@ -368,7 +368,7 @@ export function AnalysisClient({
             <div className="flex gap-1">
               <button
                 onClick={() => setGranularity("month")}
-                className={`px-3 py-1.5 rounded text-sm border transition-colors ${
+                className={`px-3 py-1.5 rounded-full text-sm border transition-colors ${
                   granularity === "month"
                     ? "bg-slate-700 text-white border-slate-700"
                     : "border-slate-300 text-slate-600 hover:bg-slate-50"
@@ -378,7 +378,7 @@ export function AnalysisClient({
               </button>
               <button
                 onClick={() => setGranularity("week")}
-                className={`px-3 py-1.5 rounded text-sm border transition-colors ${
+                className={`px-3 py-1.5 rounded-full text-sm border transition-colors ${
                   granularity === "week"
                     ? "bg-slate-700 text-white border-slate-700"
                     : "border-slate-300 text-slate-600 hover:bg-slate-50"
@@ -463,7 +463,7 @@ export function AnalysisClient({
           <button
             onClick={handleAnalyze}
             disabled={isPending}
-            className="bg-blue-600 text-white px-5 py-2 rounded text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50 shrink-0"
+            className="bg-blue-600 text-white px-5 py-2 rounded-full text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50 shrink-0"
           >
             {isPending ? "分析中..." : "分析する"}
           </button>
@@ -480,7 +480,7 @@ export function AnalysisClient({
             <div className="flex gap-1">
               <button
                 onClick={() => setWordChartTab("count")}
-                className={`px-3 py-1 rounded text-xs border transition-colors ${
+                className={`px-3 py-1 rounded-full text-xs border transition-colors ${
                   wordChartTab === "count"
                     ? "bg-slate-700 text-white border-slate-700"
                     : "border-slate-300 text-slate-600 hover:bg-slate-50"
@@ -490,7 +490,7 @@ export function AnalysisClient({
               </button>
               <button
                 onClick={() => setWordChartTab("rate")}
-                className={`px-3 py-1 rounded text-xs border transition-colors ${
+                className={`px-3 py-1 rounded-full text-xs border transition-colors ${
                   wordChartTab === "rate"
                     ? "bg-slate-700 text-white border-slate-700"
                     : "border-slate-300 text-slate-600 hover:bg-slate-50"
@@ -566,7 +566,7 @@ export function AnalysisClient({
             <div className="flex gap-1">
               <button
                 onClick={() => setVolumeChartTab("volume")}
-                className={`px-3 py-1 rounded text-xs border transition-colors ${
+                className={`px-3 py-1 rounded-full text-xs border transition-colors ${
                   volumeChartTab === "volume"
                     ? "bg-slate-700 text-white border-slate-700"
                     : "border-slate-300 text-slate-600 hover:bg-slate-50"
@@ -576,7 +576,7 @@ export function AnalysisClient({
               </button>
               <button
                 onClick={() => setVolumeChartTab("avgLength")}
-                className={`px-3 py-1 rounded text-xs border transition-colors ${
+                className={`px-3 py-1 rounded-full text-xs border transition-colors ${
                   volumeChartTab === "avgLength"
                     ? "bg-slate-700 text-white border-slate-700"
                     : "border-slate-300 text-slate-600 hover:bg-slate-50"

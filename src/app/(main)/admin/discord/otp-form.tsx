@@ -28,7 +28,7 @@ export function OtpForm({ registered }: { registered: boolean }) {
   return (
     <div className="mt-3">
       {!setup && (
-        <button type="button" onClick={begin} disabled={pending} className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50">
+        <button type="button" onClick={begin} disabled={pending} className="rounded-full bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50">
           {pending ? "用意しています…" : registered ? "登録し直す" : "登録を始める"}
         </button>
       )}
@@ -67,10 +67,10 @@ export function OtpForm({ registered }: { registered: boolean }) {
                 placeholder="123456"
                 className="w-32 rounded border border-slate-300 px-3 py-2 text-base tracking-widest"
               />
-              <button type="submit" disabled={pending || code.length !== 6} className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50">
+              <button type="submit" disabled={pending || code.length !== 6} className="rounded-full bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50">
                 {pending ? "確かめています…" : "登録する"}
               </button>
-              <button type="button" onClick={() => setSetup(null)} disabled={pending} className="rounded border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50">
+              <button type="button" onClick={() => setSetup(null)} disabled={pending} className="rounded-full border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50">
                 やめる
               </button>
             </form>

@@ -90,7 +90,7 @@ export default async function AdminTiktokPage() {
 
       <TargetForm />
 
-      <div className="mt-6 border border-slate-200 rounded-lg overflow-x-auto">
+      <div className="mt-6 bg-white border border-slate-200 rounded-lg overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-slate-500 text-xs">
             <tr>
@@ -184,7 +184,7 @@ export default async function AdminTiktokPage() {
         対象を足した時点で既に在った動画で、個別に取り込みたければ「取り込む」を押します
         （次の巡回で DL。Discord には流しません）。
       </p>
-      <div className="border border-slate-200 rounded-lg overflow-x-auto">
+      <div className="bg-white border border-slate-200 rounded-lg overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-slate-500 text-xs">
             <tr>

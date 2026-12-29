@@ -67,7 +67,7 @@ export default async function AdminArticlePromptsPage({
         ))}
       </nav>
 
-      <section className="border border-slate-200 rounded-lg p-5">
+      <section className="bg-white border border-slate-200 rounded-lg p-5">
         <h2 className="text-sm font-semibold text-slate-900">
           {ARTICLE_TEMPLATE_LABELS[current.template]} のルール文
         </h2>
@@ -93,13 +93,13 @@ export default async function AdminArticlePromptsPage({
             className="w-full px-3 py-2 rounded-md border border-slate-200 bg-white font-mono text-xs text-slate-900 outline-none focus:border-slate-400"
           />
           <div className="mt-2 flex items-center gap-2">
-            <SubmitButton className="h-9 px-4 rounded-md bg-slate-900 text-white text-sm hover:bg-slate-800">
+            <SubmitButton className="h-9 px-4 rounded-full bg-slate-900 text-white text-sm hover:bg-slate-800">
               保存
             </SubmitButton>
             {!current.isDefault && (
               <SubmitButton
                 formAction={resetArticlePrompt}
-                className="h-9 px-3 rounded-md border border-slate-200 text-sm text-slate-700 hover:bg-slate-50"
+                className="h-9 px-3 rounded-full border border-slate-200 text-sm text-slate-700 hover:bg-slate-50"
               >
                 既定に戻す
               </SubmitButton>

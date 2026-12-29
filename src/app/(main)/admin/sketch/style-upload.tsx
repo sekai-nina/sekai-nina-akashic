@@ -46,7 +46,7 @@ export function StyleReferenceUpload() {
       <button
         type="submit"
         disabled={pending}
-        className="h-8 px-3 rounded-md bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
+        className="h-8 px-3 rounded-full bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
       >
         差し替える
       </button>

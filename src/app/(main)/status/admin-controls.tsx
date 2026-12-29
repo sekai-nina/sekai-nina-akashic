@@ -23,7 +23,7 @@ export function AdminControls({ discordConfigured }: { discordConfigured: boolea
         type="button"
         onClick={() => run(evaluateNowAction)}
         disabled={isPending}
-        className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
+        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
       >
         {isPending ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
         今すぐ評価
@@ -32,7 +32,7 @@ export function AdminControls({ discordConfigured }: { discordConfigured: boolea
         type="button"
         onClick={() => run(testNotificationAction)}
         disabled={isPending || !discordConfigured}
-        className="inline-flex items-center gap-1.5 px-4 py-2 rounded border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 disabled:opacity-50"
+        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 disabled:opacity-50"
       >
         <Bell size={14} />
         通知テスト

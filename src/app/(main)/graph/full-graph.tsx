@@ -96,10 +96,10 @@ export function FullGraph({ nodes, edges }: Props) {
             <button
               key={k.value}
               onClick={() => toggleKind(k.value)}
-              className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
+              className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
                 kindFilter.size === 0 || kindFilter.has(k.value)
                   ? "bg-slate-800 text-white"
-                  : "bg-slate-100 text-slate-400"
+                  : "border border-slate-200 bg-white text-slate-500"
               }`}
             >
               {k.label}
@@ -108,7 +108,7 @@ export function FullGraph({ nodes, edges }: Props) {
           {kindFilter.size > 0 && (
             <button
               onClick={() => setKindFilter(new Set())}
-              className="px-2.5 py-1 rounded text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200"
+              className="px-2.5 py-1 rounded-full text-xs font-medium bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:text-teal-600 hover:ring-teal-500"
             >
               リセット
             </button>

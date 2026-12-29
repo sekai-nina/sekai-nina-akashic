@@ -119,7 +119,7 @@ export default async function CostsPage() {
                 </dd>
               </div>
             </dl>
-            <p className="text-[11px] text-slate-400 mt-2">
+            <p className="text-[0.72rem] text-slate-400 mt-2">
               {LLM_POSTPAID_PROVIDERS.has(s.provider) ? (
                 "後払い（月末にカードへ請求）"
               ) : s.snapshotAt ? (
@@ -143,7 +143,7 @@ export default async function CostsPage() {
               href={LLM_PROVIDER_BILLING_URLS[s.provider]}
               target="_blank"
               rel="noopener noreferrer"
-              className={`mt-3 inline-flex items-center gap-1 px-3 py-1.5 rounded text-sm font-medium ${
+              className={`mt-3 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-sm font-medium ${
                 needsTopUp(s.judgement.status)
                   ? "bg-slate-900 text-white hover:bg-slate-800"
                   : "border border-slate-300 text-slate-700 hover:bg-slate-50"
@@ -199,7 +199,7 @@ export default async function CostsPage() {
               <div key={`${t.provider}-${t.feature}-${t.source}`} className="px-4 py-2">
                 <div className="flex items-baseline gap-2 text-sm">
                   <span className="font-mono text-xs">{t.feature}</span>
-                  <span className="text-[11px] text-slate-400">
+                  <span className="text-[0.72rem] text-slate-400">
                     {LLM_PROVIDER_LABELS[t.provider]} · {LLM_USAGE_SOURCE_LABELS[t.source]}
                     {t.requests > 0 && ` · ${t.requests.toLocaleString("ja-JP")} 回`}
                   </span>

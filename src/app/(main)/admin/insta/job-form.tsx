@@ -50,7 +50,7 @@ export function JobForm() {
         <button
           type="submit"
           disabled={isPending || !url.trim()}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
         >
           {isPending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
           送る
@@ -60,7 +60,7 @@ export function JobForm() {
           onClick={tick}
           disabled={isPending}
           title="失効したジョブを片付け、取り残された pending を送り直す"
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded border border-slate-300 text-slate-600 text-sm hover:bg-slate-50 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full border border-slate-300 text-slate-600 text-sm hover:bg-slate-50 disabled:opacity-50"
         >
           <RefreshCw size={14} />
           キューを進める

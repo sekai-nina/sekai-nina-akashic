@@ -134,7 +134,7 @@ export default async function StatusPage() {
                     <span className="min-w-0 text-sm text-slate-600 truncate max-md:flex-1">{s.summary}</span>
                     <span className="ml-auto flex items-center gap-2 shrink-0">
                       {!s.notify && (
-                        <span className="text-[10px] text-slate-400 border border-slate-200 rounded px-1">通知なし</span>
+                        <span className="text-[0.72rem] text-slate-400 border border-slate-200 rounded px-1">通知なし</span>
                       )}
                       <span className="text-xs text-slate-400 hidden sm:inline" title={`この状態になってから: ${formatDate(s.since, true)}`}>
                         {sinceLabel(s.since, now)}
@@ -147,7 +147,7 @@ export default async function StatusPage() {
                   <div className="px-4 pb-3 pl-[3.75rem] space-y-2">
                     <p className="text-xs text-slate-400">{s.description}</p>
                     <CheckDetail detail={s.detail} />
-                    <p className="text-[11px] text-slate-400">
+                    <p className="text-[0.72rem] text-slate-400">
                       <span className="font-mono">{s.key}</span> · 評価 {formatDate(s.evaluatedAt, true)}
                       {s.lastNotifiedAt && <> · 最終通知 {formatDate(s.lastNotifiedAt, true)}</>}
                     </p>
