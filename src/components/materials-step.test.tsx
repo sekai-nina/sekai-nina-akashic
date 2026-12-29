@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("./use-material-cards", () => ({ useMaterialCards: () => ({}) }));
+vi.mock("@/lib/actions", () => ({ materialTextsAction: vi.fn() })); // DB の設定が無い CI でも動くように、続きを読む処理を切り離す
 
 import type { CandidateGroup } from "@/lib/meetgreet/candidates";
 import { MaterialsStep } from "./materials-step";
