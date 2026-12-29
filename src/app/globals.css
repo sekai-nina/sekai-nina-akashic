@@ -110,3 +110,57 @@
     padding-bottom: 62dvh;
   }
 }
+
+/*
+ * スマホの字と、指で押す所の大きさ (docs/mobile-width.md)。PC の見た目は変えない。
+ * 層の外に置く: py-1 などのユーティリティより強くするため
+ *
+ * - 12px より小さい字は 12px にそろえる
+ * - tap-scope: 中のボタン・選択・入力欄を高さ 44px 以上にする (画面のいちばん外の箱に付ける)
+ * - tap: リンクや、チェックの箱を包む label を 44px 以上にする
+ * - tap-out: 丸い小さなボタンなど、見た目は小さいまま、まわり 44px まで押せるようにする。隣と重ならないよう余白を付ける
+ */
+@media (max-width: 767px) {
+  .text-\[9px\],
+  .text-\[10px\],
+  .text-\[11px\] {
+    font-size: 0.75rem;
+  }
+  .tap-scope
+    :where(
+      button,
+      select,
+      [role="tab"],
+      input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"])
+    ):where(:not(.tap-out)),
+  .tap {
+    min-height: 2.75rem;
+  }
+  .tap-scope :where(button:not(.tap-out)),
+  .tap {
+    min-width: 2.75rem;
+  }
+  .tap {
+    display: inline-flex;
+    align-items: center;
+  }
+  .tap-scope summary {
+    padding-block: 0.875rem;
+  }
+  /* 余白のある箱の中の見出しは、その余白まで押せるようにする (箱は太らせない) */
+  .tap-scope :is(.p-3, .p-2\.5) > summary {
+    margin-block: -0.75rem;
+  }
+  .tap-out {
+    position: relative;
+  }
+  .tap-out::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 2.75rem);
+    height: max(100%, 2.75rem);
+    transform: translate(-50%, -50%);
+  }
+}

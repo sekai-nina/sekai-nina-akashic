@@ -16,11 +16,11 @@ export default async function CoveragePage() {
   const canEdit = ["admin", "member"].includes(session.user.role);
 
   return (
-    <div className="max-w-full">
+    <div className="tap-scope max-w-full">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">{L.title}</h1>
+        <h1 className="max-md:sr-only text-2xl font-bold text-slate-900">{L.title}</h1>
         <p className="text-slate-500 text-sm mt-1">{L.description}{!canEdit && L.readOnly}</p>
-        <Link href="/progress" className="text-sm text-sky-700 hover:underline">{L.progressLink}</Link>
+        <Link href="/progress" className="tap text-sm text-sky-700 hover:underline">{L.progressLink}</Link>
       </div>
 
       <CoverageClient sources={sources} stats={stats} renderedAt={Date.now()} canEdit={canEdit} />

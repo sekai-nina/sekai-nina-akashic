@@ -142,8 +142,9 @@ function SourceList({ sources, stats, renderedAt, canEdit }: {
   return (
     <div>
       <div className="overflow-x-auto border border-slate-200 rounded-lg">
-        <table className="min-w-full text-sm border-collapse">
-          <thead>
+        {/* スマホは 1 ソースを縦に積む (4 列は入らず、右の列が切れていた) */}
+        <table className="min-w-full max-md:block text-sm border-collapse">
+          <thead className="max-md:hidden">
             <tr className="bg-slate-50 text-slate-600">
               <th className="px-3 py-2 text-left font-medium border-b border-slate-200">{L.source}</th>
               <th className="px-3 py-2 text-left font-medium border-b border-slate-200">{L.list}</th>
@@ -151,7 +152,7 @@ function SourceList({ sources, stats, renderedAt, canEdit }: {
               <th className="px-3 py-2 text-left font-medium border-b border-slate-200">{L.latest}</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="max-md:block max-md:divide-y max-md:divide-slate-100">
             {active.map((s) => (
               <SourceRow
                 key={s.id}
@@ -175,6 +176,14 @@ function SourceList({ sources, stats, renderedAt, canEdit }: {
   );
 }
 
+/** 表のマス。スマホでは列の名前を左に付けて 1 行にする */
+const CELL =
+  "px-3 py-2 border-b border-slate-100 max-md:flex max-md:items-baseline max-md:gap-2 max-md:border-0 max-md:px-0 max-md:py-0.5";
+
+function CellLabel({ children }: { children: React.ReactNode }) {
+  return <span className="w-28 shrink-0 text-xs text-slate-500 md:hidden">{children}</span>;
+}
+
 function SourceRow({ source, stats, renderedAt, canEdit, open, onOpen, onClose, onDone }: {
   source: Source; stats: Promise<SourceStatsView>; renderedAt: number; canEdit: boolean; open: boolean;
   onOpen: () => void; onClose: () => void; onDone: () => void;
@@ -186,12 +195,13 @@ function SourceRow({ source, stats, renderedAt, canEdit, open, onOpen, onClose, 
   ) : <span className="text-slate-400">{L.unknown}</span>;
 
   return (
-    <tr className="hover:bg-slate-50/50 align-top">
-      <td className="px-3 py-2 border-b border-slate-100 whitespace-nowrap">
+    <tr className="hover:bg-slate-50/50 align-top max-md:block max-md:px-3 max-md:py-2">
+      <td className="px-3 py-2 border-b border-slate-100 whitespace-nowrap max-md:block max-md:border-0 max-md:p-0">
         <span className="font-medium text-slate-800" title={source.description ?? undefined}>{source.name}</span>
         {!source.public && <span className="ml-1.5 text-[10px] text-slate-400">{L.private}</span>}
       </td>
-      <td className="px-3 py-2 border-b border-slate-100 whitespace-nowrap">
+      <td className={`${CELL} whitespace-nowrap`}>
+        <CellLabel>{L.list}</CellLabel>
         {source.auto || !canEdit ? date : (
           <button type="button" onClick={onOpen} title={`${source.name}: ${L.edit}`}
             aria-label={`${source.name}: ${L.edit}（${source.collectedUntil ?? L.unknown}）`}
@@ -201,18 +211,19 @@ function SourceRow({ source, stats, renderedAt, canEdit, open, onOpen, onClose, 
         )}
         {open && canEdit && !source.auto && <CollectedUntilDialog source={source} onClose={onClose} onDone={onDone} />}
       </td>
-      <td className="px-3 py-2 border-b border-slate-100 text-xs text-slate-500">
+      <td className={`${CELL} text-xs text-slate-500`}>
+        <CellLabel>{L.method}</CellLabel>
         {source.auto ? (
-          <>
+          <div className="min-w-0">
             <span className="inline-block px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 mr-1.5">{L.auto}</span>
             {source.auto.jobName ?? source.auto.jobKey}
             <div className="mt-0.5">
               {source.auto.lastOkAt ? formatDate(source.auto.lastOkAt, true) : L.noReport}
               {source.auto.lastStatus === "error" && <span className="ml-1.5 text-rose-600">{L.lastError}</span>}
             </div>
-          </>
+          </div>
         ) : (
-          <>
+          <div className="min-w-0">
             <span className="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 mr-1.5">{L.manual}</span>
             {source.manual?.updatedAt && (
               <div className="mt-0.5">
@@ -220,10 +231,11 @@ function SourceRow({ source, stats, renderedAt, canEdit, open, onOpen, onClose, 
                 {source.manual.updatedByName && ` / ${source.manual.updatedByName}`}
               </div>
             )}
-          </>
+          </div>
         )}
       </td>
-      <td className="px-3 py-2 border-b border-slate-100 text-xs text-slate-500 whitespace-nowrap tabular-nums">
+      <td className={`${CELL} text-xs text-slate-500 whitespace-nowrap tabular-nums`}>
+        <CellLabel>{L.latest}</CellLabel>
         {source.itemRule === "manual" ? "—" : (
           <Suspense key={renderedAt} fallback={<span className="text-slate-300">…</span>}>
             <ItemStats stats={stats} sourceKey={source.key} />

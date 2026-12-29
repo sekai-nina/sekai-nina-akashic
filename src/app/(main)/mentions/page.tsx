@@ -41,7 +41,7 @@ export default async function MentionsPage() {
   return (
     <div className="max-w-4xl mx-auto">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">X 言及監視</h1>
+        <h1 className="max-md:sr-only text-2xl font-bold text-slate-900">X 言及監視</h1>
         <p className="text-slate-500 text-sm mt-1">
           監視語を毎日 09:00 に X で検索し、除外ユーザー以外の投稿を Discord に流す（X API v2 recent search / 直近7日）
         </p>

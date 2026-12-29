@@ -202,8 +202,8 @@ export function TextsSection({
 
   return (
     <div className="bg-white border border-slate-200 rounded-lg p-5">
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider">{heading}</h2>
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <h2 className="shrink-0 text-xs font-semibold text-slate-500 uppercase tracking-wider">{heading}</h2>
         {(canClip || editableDossiers.length > 0) && (
           <span className="text-[10px] text-slate-400">
             本文を選択すると{canClip ? "クリップや" : ""}企画への引用追加ができます

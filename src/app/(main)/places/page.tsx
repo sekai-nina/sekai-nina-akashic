@@ -23,7 +23,7 @@ export default async function PlacesPage({ searchParams }: { searchParams: Promi
   return (
     <div className="-mx-4 -mt-2 -mb-24 md:-m-6 h-[calc(100dvh-3rem-env(safe-area-inset-top))] md:h-dvh flex flex-col">
       <div className="flex items-center gap-3 px-4 py-2 border-b border-slate-200 bg-white">
-        <h1 className="text-base font-bold text-slate-900 flex items-center gap-1.5">
+        <h1 className="max-md:sr-only text-base font-bold text-slate-900 flex items-center gap-1.5">
           <MapPin className="h-5 w-5 text-green-600" />
           聖地マップ
         </h1>

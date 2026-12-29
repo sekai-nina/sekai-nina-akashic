@@ -157,7 +157,7 @@ export function AddToArticle({
         className={
           variant === "button"
             ? "inline-flex items-center gap-1 px-2 py-1 rounded text-xs border border-slate-300 hover:bg-slate-50"
-            : `inline-flex items-center justify-center rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100 ${
+            : `tap-out inline-flex items-center justify-center rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100 ${
                 size === "sm" ? "w-6 h-6" : "w-8 h-8"
               }`
         }
@@ -181,7 +181,7 @@ export function AddToArticle({
               width: PANEL_WIDTH,
               maxHeight: position.maxHeight,
             }}
-            className="z-50 bg-white border border-slate-200 rounded-lg shadow-lg flex flex-col overflow-hidden"
+            className="tap-scope z-50 bg-white border border-slate-200 rounded-lg shadow-lg flex flex-col overflow-hidden"
           >
             <div className="p-2 border-b border-slate-100">
               <input
