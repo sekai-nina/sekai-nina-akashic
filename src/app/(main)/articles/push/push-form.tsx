@@ -160,15 +160,18 @@ export function PushForm({
     const effect = effectOf(a, draft);
     return (
       <div key={a.shortId} className="px-4 py-2.5 flex items-center gap-2 flex-wrap">
-        <input
-          type="checkbox"
-          checked={on}
-          disabled={isPending || !canSelect(a)}
-          onChange={() => toggle(a.shortId)}
-          aria-label={`${titleOf(a)} を push する`}
-          className="h-4 w-4 cursor-pointer"
-        />
-        <Link href={`/articles/${a.shortId}`} className="font-medium text-slate-900 hover:underline">
+        {/* スマホは箱のまわりも押せる。題名を押しても選ばれない (送る記事は箱を押したものだけ) */}
+        <label className="tap inline-flex max-md:-my-2 max-md:-ml-3.5 max-md:-mr-3 max-md:justify-center">
+          <input
+            type="checkbox"
+            checked={on}
+            disabled={isPending || !canSelect(a)}
+            onChange={() => toggle(a.shortId)}
+            aria-label={`${titleOf(a)} を push する`}
+            className="h-4 w-4 cursor-pointer"
+          />
+        </label>
+        <Link href={`/articles/${a.shortId}`} className="tap max-md:-my-2 max-md:max-w-[calc(100%-3rem)] font-medium text-slate-900 hover:underline">
           {titleOf(a)}
         </Link>
         <span className="text-xs text-slate-400">{a.path}</span>
@@ -330,12 +333,12 @@ export function PushForm({
 
       {pushable.length > 0 && (
         <section className="mb-6">
-          <h2 className="text-sm font-semibold text-slate-700 mb-1 flex flex-wrap items-center gap-2">
+          <h2 className="text-sm font-semibold text-slate-700 mb-1 flex flex-wrap items-center gap-x-2">
             公開中の記事の未 push の編集（チェックしたものだけ送る）
-            <span className="text-xs px-1.5 py-0.5 rounded font-normal bg-emerald-100 text-emerald-700">
+            <span className="shrink-0 whitespace-nowrap text-xs px-1.5 py-0.5 rounded font-normal bg-emerald-100 text-emerald-700">
               {pushable.length} 本
             </span>
-            <label className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-xs font-normal text-slate-600 cursor-pointer">
+            <label className="tap ml-auto inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 text-xs font-normal text-slate-600 cursor-pointer">
               <input
                 type="checkbox"
                 checked={allChecked}
@@ -364,9 +367,9 @@ export function PushForm({
 
       {drafts.length > 0 && (
         <section className="mb-6">
-          <h2 className="text-sm font-semibold text-slate-700 mb-1 flex flex-wrap items-center gap-2">
+          <h2 className="text-sm font-semibold text-slate-700 mb-1 flex flex-wrap items-center gap-x-2">
             非公開（チェックを入れると公開して一緒に push）
-            <span className="text-xs px-1.5 py-0.5 rounded font-normal bg-white text-slate-700 ring-1 ring-inset ring-slate-300">{drafts.length} 本</span>
+            <span className="shrink-0 whitespace-nowrap text-xs px-1.5 py-0.5 rounded font-normal bg-white text-slate-700 ring-1 ring-inset ring-slate-300">{drafts.length} 本</span>
           </h2>
           <p className="text-xs text-slate-500 mb-2">
             まだサイトに出していない記事です。チェックを入れた記事は公開になり、上の記事と一緒に push します。入れなければ非公開のまま送りません

@@ -375,7 +375,7 @@ export default async function AssetDetailPage({
   const totalRelations = relations.asSource.length + relations.asTarget.length;
 
   return (
-    <div className="max-w-6xl mx-auto">
+    <div className="tap-scope max-w-6xl mx-auto">
       {targetDossier && (
         <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-900">
           <span>
@@ -485,7 +485,7 @@ export default async function AssetDetailPage({
                   href={asset.storageUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="absolute bottom-3 right-3 text-xs bg-white/80 backdrop-blur text-slate-600 px-2.5 py-1 rounded-md hover:bg-white transition-colors border border-slate-200"
+                  className="tap absolute bottom-3 right-3 text-xs bg-white/80 backdrop-blur text-slate-600 px-2.5 py-1 rounded-md hover:bg-white transition-colors border border-slate-200"
                 >
                   オリジナルを開く →
                 </a>
@@ -613,7 +613,7 @@ export default async function AssetDetailPage({
                   edges={graph.edges.map((e) => ({ from: e.source, to: e.target, relationType: e.relationType }))}
                 />
                 <div className="mt-2 text-right">
-                  <Link href="/graph" className="text-xs text-blue-600 hover:text-blue-800 hover:underline">全体グラフで見る →</Link>
+                  <Link href="/graph" className="tap text-xs text-blue-600 hover:text-blue-800 hover:underline">全体グラフで見る →</Link>
                 </div>
               </div>
             )}
@@ -652,7 +652,7 @@ export default async function AssetDetailPage({
                     </div>
                     <p className="font-medium text-slate-800">{src.title || "(タイトルなし)"}</p>
                     {src.url && (
-                      <a href={src.url} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline break-all">{src.url}</a>
+                      <a href={src.url} target="_blank" rel="noopener noreferrer" className="tap text-xs text-blue-600 hover:underline break-all">{src.url}</a>
                     )}
                     <div className="text-xs text-slate-400 mt-1 flex gap-3">
                       {src.publisher && <span>{src.publisher}</span>}
@@ -833,7 +833,7 @@ export default async function AssetDetailPage({
             )}
             {!isImage && asset.storageUrl && (
               <div className="mt-3 pt-3 border-t border-slate-100">
-                <a href={asset.storageUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 hover:text-blue-800 underline break-all">
+                <a href={asset.storageUrl} target="_blank" rel="noopener noreferrer" className="tap text-sm text-blue-600 hover:text-blue-800 underline break-all">
                   ファイルを開く →
                 </a>
               </div>

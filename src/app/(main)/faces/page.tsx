@@ -47,14 +47,21 @@ export default async function FacesPage({ searchParams }: { searchParams: Promis
   const href = (p: Record<string, string>) => `/faces?${new URLSearchParams({ mode, entity: entityId ?? "all", ...p })}`;
 
   return (
-    <div className="max-w-6xl mx-auto">
+    <div className="tap-scope max-w-6xl mx-auto">
       <div className="mb-4">
         <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
           <ScanFace className="h-6 w-6 text-sky-600" />
           顔の確認
         </h1>
         <p className="text-sm text-slate-500 mt-1">
-          顔認識の結果を人が確かめます。キーボードだけで回せます (右のキー一覧)。確定した顔は次からの判定の手本に、却下した顔は「そのメンバーではない」手本になります。
+          顔認識の結果を人が確かめます。
+          <span className="max-lg:hidden">キーボードだけで回せます (右のキー一覧)。</span>
+          <span className="lg:hidden">
+            {mode === "pending"
+              ? "推定が合っている顔を押して選び、保存します (もう一度押すと戻る)。選ばなかった顔は「推定のメンバーではない」で保存されます。"
+              : "違う顔を押して外し、保存します (もう一度押すと戻る)。押さなかった顔は「推定どおり」で保存されます。"}
+          </span>
+          確定した顔は次からの判定の手本に、却下した顔は「そのメンバーではない」手本になります。
         </p>
       </div>
 
@@ -69,7 +76,7 @@ export default async function FacesPage({ searchParams }: { searchParams: Promis
             <Link
               key={m}
               href={`/faces?${new URLSearchParams({ mode: m, entity: entityId ?? "all" })}`}
-              className={`px-3 py-1.5 rounded-md ${mode === m ? "bg-sky-600 text-white" : "text-slate-600 hover:bg-slate-50"}`}
+              className={`tap px-3 py-1.5 rounded-md ${mode === m ? "bg-sky-600 text-white" : "text-slate-600 hover:bg-slate-50"}`}
             >
               {label}
             </Link>

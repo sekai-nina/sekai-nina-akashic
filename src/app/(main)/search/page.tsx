@@ -359,7 +359,7 @@ async function SearchResults({
               <FitanPick id={item.assetId} title={item.assetTitle} className="absolute left-0 top-0" />
               {editableDossiers.length > 0 && (
                 // ホバーで出すのはマウスのある端末だけ。スマホはホバーが無いので常に出す
-                <div className="absolute right-2 top-2 flex items-center gap-1 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100">
+                <div className="absolute right-2 top-2 max-md:right-0 max-md:top-0 flex items-center gap-1 max-md:gap-0 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100">
                   <SendToStudio assetId={item.assetId} caption={item.assetTitle} />
                   <AddToDossier assetId={item.assetId} dossiers={editableDossiers} defaultCaption={item.assetTitle} />
                 </div>
@@ -466,7 +466,7 @@ export default async function SearchPage({
   const hasQuery = !!(q.trim() || selectedKinds.length > 0 || params.dateFrom || params.dateTo || selectedEntityIds.length > 0 || selectedAuthorIds.length > 0 || selectedAppearingIds.length > 0 || isNinaAppearance(params.nina));
 
   return (
-    <div className="measure-page">
+    <div className="tap-scope measure-page">
       <header className="page-header">
         <h1>検索</h1>
       </header>

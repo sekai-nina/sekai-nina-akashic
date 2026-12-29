@@ -322,7 +322,7 @@ export function AddToDossier({
           setOpen((v) => !v);
         }}
         title="企画に追加"
-        className={`inline-flex items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 hover:text-indigo-600 hover:border-indigo-300 shadow-sm ${
+        className={`tap-out max-md:m-2.5 inline-flex items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 hover:text-indigo-600 hover:border-indigo-300 shadow-sm ${
           size === "md" ? "w-7 h-7" : "w-6 h-6"
         }`}
       >
@@ -345,7 +345,7 @@ export function AddToDossier({
         width: PANEL_WIDTH,
         maxHeight: position.maxHeight,
       }}
-      className={`fixed z-50 flex flex-col overflow-hidden bg-white text-slate-700 border border-slate-200 rounded-lg shadow-lg ${
+      className={`tap-scope fixed z-50 flex flex-col overflow-hidden bg-white text-slate-700 border border-slate-200 rounded-lg shadow-lg ${
         sheet ? "inset-x-3 top-[8dvh] max-h-[70dvh] p-3 text-sm" : "p-2"
       }`}
     >

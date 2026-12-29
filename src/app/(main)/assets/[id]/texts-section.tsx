@@ -203,8 +203,8 @@ export function TextsSection({
 
   return (
     <div className="side-sec">
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="label">{heading}</h2>
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <h2 className="label shrink-0">{heading}</h2>
         {(canClip || editableDossiers.length > 0) && (
           <span className="text-[10px] text-slate-400">
             本文を選択すると{canClip ? "クリップや" : ""}企画への引用追加ができます

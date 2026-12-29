@@ -75,7 +75,7 @@ export default async function DashboardPage() {
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between max-md:justify-end">
         <h1 className="text-2xl font-bold text-slate-900">Dashboard</h1>
         <Link
           href="/assets/new"

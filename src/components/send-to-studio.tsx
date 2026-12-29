@@ -58,7 +58,7 @@ export function SendToStudio({
         className={cn(
           variant === "icon" && "inline-flex items-center justify-center gap-1 border disabled:opacity-70",
           variant === "icon"
-            ? "h-7 w-7 rounded-full bg-white/95 border-slate-200 text-indigo-700 shadow-sm hover:bg-indigo-50"
+            ? "tap-out max-md:m-2 h-7 w-7 rounded-full bg-white/95 border-slate-200 text-indigo-700 shadow-sm hover:bg-indigo-50"
             : quiet ? "chip max-w-full" : "btn max-w-full"
         )}
       >
@@ -72,7 +72,7 @@ export function SendToStudio({
         ))}
       </button>
       {sent && (
-        <Link href={studioHref(target)} className="text-[11px] text-indigo-700 underline whitespace-nowrap">
+        <Link href={studioHref(target)} className="tap text-[11px] text-indigo-700 underline whitespace-nowrap">
           作業台を開く
         </Link>
       )}

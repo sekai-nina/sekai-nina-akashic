@@ -78,7 +78,7 @@ export default async function AssetsPage({
   }
 
   return (
-    <div className="max-w-5xl mx-auto">
+    <div className="tap-scope max-w-5xl mx-auto">
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">アセット一覧</h1>
@@ -86,7 +86,7 @@ export default async function AssetsPage({
         </div>
         <Link
           href="/assets/new"
-          className="bg-blue-600 text-white px-4 py-2 rounded text-sm font-medium hover:bg-blue-700 transition-colors"
+          className="tap bg-blue-600 text-white px-4 py-2 rounded text-sm font-medium hover:bg-blue-700 transition-colors"
         >
           + 新規登録
         </Link>
@@ -135,7 +135,7 @@ export default async function AssetsPage({
           </button>
         </form>
         {(statusFilter || kindFilter) && (
-          <Link href="/assets" className="text-sm text-slate-400 hover:text-slate-600">
+          <Link href="/assets" className="tap text-sm text-slate-400 hover:text-slate-600">
             クリア
           </Link>
         )}
@@ -225,7 +225,7 @@ export default async function AssetsPage({
             {page > 1 && (
               <Link
                 href={buildUrl({ page: String(page - 1) })}
-                className="border border-slate-300 text-slate-700 px-3 py-1.5 rounded text-sm hover:bg-slate-50"
+                className="tap border border-slate-300 text-slate-700 px-3 py-1.5 rounded text-sm hover:bg-slate-50"
               >
                 ← 前へ
               </Link>
@@ -233,7 +233,7 @@ export default async function AssetsPage({
             {page < totalPages && (
               <Link
                 href={buildUrl({ page: String(page + 1) })}
-                className="border border-slate-300 text-slate-700 px-3 py-1.5 rounded text-sm hover:bg-slate-50"
+                className="tap border border-slate-300 text-slate-700 px-3 py-1.5 rounded text-sm hover:bg-slate-50"
               >
                 次へ →
               </Link>

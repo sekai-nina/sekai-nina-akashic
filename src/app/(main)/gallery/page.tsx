@@ -39,7 +39,7 @@ export default async function GalleryPage() {
 
   return (
     <div className="max-w-6xl mx-auto">
-      <div className="mb-6">
+      <div className="mb-6 max-md:mb-0">
         <h1 className="text-2xl font-bold text-slate-900">ギャラリー</h1>
       </div>
       <GalleryGrid
