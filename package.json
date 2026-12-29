@@ -55,6 +55,7 @@
     "cli:youtube-captions": "tsx src/cli/youtube-captions.ts",
     "cli:dictionary-candidates": "tsx src/cli/dictionary-candidates.ts",
     "cli:live-frames": "tsx src/cli/import-live-frames.ts",
+    "cli:live-songs": "tsx src/cli/import-live-songs.ts",
     "cli:snap-hitokoto": "tsx src/cli/snap-hitokoto.ts",
     "cli:archive-corpus": "tsx src/cli/archive-corpus.ts"
   },
