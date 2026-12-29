@@ -26,6 +26,9 @@ async function main() {
   await db.user.createMany({
     data: ([["admin", "restricted"], ["member", "internal"], ["viewer", "public"]] as const).map(([role, clearance]) => ({ id: role, email: `${role}@example.com`, name: `見本 ${role}`, passwordHash: "", role, clearance })),
   });
+  // 表の幅を見る用 (スマホで右のボタンが切れないか)
+  await db.instaWatchTarget.create({ data: { handle: "mihon_no_nagai_handle", note: "見本のメモ" } });
+  await db.job.create({ data: { key: "mihon.nagai_job_key", name: "見本の長い名前の収集ジョブ", lastRunAt: new Date(), lastOkAt: new Date(), lastStatus: "ok", runs: { create: { status: "ok", count: 12, durationMs: 3400, message: "見本の収集が終わりました" } } } });
   await db.entity.createMany({
     data: [
       { id: NINA, type: "person", canonicalName: "坂井新奈", normalizedName: "坂井新奈", generation: 5, reading: "さかいにいな" },
