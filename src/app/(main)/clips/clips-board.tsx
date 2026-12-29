@@ -199,12 +199,12 @@ export function ClipsBoard({ clips, dossiers, currentUserId, canEdit }: ClipsBoa
           <select
             value={sort}
             onChange={(e) => setSort(e.target.value as SortKey)}
-            className="px-2 py-2 border border-slate-200 rounded-lg bg-white"
+            className="min-w-0 px-2 py-2 border border-slate-200 rounded-lg bg-white"
           >
             <option value="clipped">クリップした順</option>
             <option value="assetDate">アセットの日付順</option>
           </select>
-          <label className="inline-flex items-center gap-1.5 px-2 py-2 border border-slate-200 rounded-lg bg-white cursor-pointer">
+          <label className="inline-flex shrink-0 items-center gap-1.5 px-2 py-2 border border-slate-200 rounded-lg bg-white cursor-pointer">
             <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} />
             自分のだけ
           </label>

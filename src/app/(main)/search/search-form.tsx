@@ -270,12 +270,12 @@ export function SearchForm({
           name="q"
           defaultValue={initialQ}
           placeholder="キーワードを入力..."
-          className="flex-1 border border-slate-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+          className="min-w-0 flex-1 border border-slate-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
         />
         <button
           type="submit"
           disabled={searching}
-          className="bg-blue-600 text-white px-5 py-2 rounded text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
+          className="shrink-0 bg-blue-600 text-white px-5 py-2 rounded text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
         >
           {searching ? <><Loader2 size={14} className="animate-spin" />検索中</> : "検索"}
         </button>
