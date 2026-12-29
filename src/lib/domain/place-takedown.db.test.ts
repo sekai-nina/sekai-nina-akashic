@@ -278,13 +278,15 @@ describe.skipIf(!ADMIN_URL)("限定にした聖地をサイトから取り除く
     await publishFromCandidate();
     const { placeId } = await dossiers.promotePlaceCandidate(OWNER, "c1", "internal");
     await push();
-    await places.updatePlace(placeId!, { canonicalName: "あたらしい食堂", googleMapsUrl: "https://maps.google.com/?cid=777", latitude: 34.5, longitude: 138.5 }, "restricted");
+    await places.updatePlace(placeId!, { canonicalName: "あたらしい食堂", googleMapsUrl: "https://maps.google.com/?cid=777", latitude: 34.5678901, longitude: 138.5432109 }, "restricted");
     await push();
     const text = await file();
     expect(text).not.toMatch(LEAK);
     expect(text).toMatch(/title: "あたらしい食堂"[^`]*place_id/);
+    // 時刻のミリ秒 (3 桁) にたまたま当たらないよう、位置は 4 桁で見る
+    for (const v of [/cid=777/, /34\.5678/, /138\.5432/]) expect(text).toMatch(v);
     await places.updatePlace(placeId!, { classification: "confidential" }, "restricted");
-    expect(await file()).not.toMatch(/あたらしい食堂|cid=777|34\.5/);
+    expect(await file()).not.toMatch(/あたらしい食堂|cid=777|34\.5678|138\.5432/);
   });
 
   it("記事の画面で限定の聖地を付けたときも、同じ場所の直書きが消える", async () => {

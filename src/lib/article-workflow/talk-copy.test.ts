@@ -49,6 +49,36 @@ describe("detectTalkCopies", () => {
     expect(detectTalkCopies(`${body}^[3]\n- 足した行`, [talk], { baseline: body })).toEqual([]);
   });
 
+  describe("URL", () => {
+    const url = "https://example.com/diary/detail/70001";
+    const withUrl = { label: "t", text: `更新したよ\n${url}\n見てね` };
+
+    it("同じ URL が載っているだけなら写しではない (リンク・裸・続けて 2 本・番号違い)", () => {
+      for (const p of [`*引用: [ブログ](${url})*^[1]`, `関連: ${url}`, `![](${url})\n![](${url})`, `[別の回](https://example.com/diary/detail/70002)`]) {
+        expect(detectTalkCopies(p, [withUrl])).toEqual([]);
+      }
+      const two = { label: "t", text: `${url}\nhttps://example.com/b/2` };
+      expect(detectTalkCopies(`${url}\nhttps://example.com/b/2`, [two])).toEqual([]);
+    });
+
+    it("前か後ろの文まで同じなら、短くても、空白・改行・脚注を変えても見つける", () => {
+      expect(texts(detectTalkCopies(`更新したよ ${url}`, [withUrl]))).toEqual([`更新したよ ${url}`]);
+      expect(texts(detectTalkCopies(`${url}見てね`, [withUrl]))).toEqual([`${url}見てね`]);
+      expect(texts(detectTalkCopies(`本人は\n更新したよ^[2]\n\n${url}\n\n見てね。`, [withUrl]))).toEqual([`更新したよ^[2]\n\n${url}\n\n見てね`]);
+    });
+
+    it("URL のほかに文の写しがあれば、文だけを返す", () => {
+      const source = { label: "t", text: `${url}\n${talk.text}` };
+      expect(texts(detectTalkCopies(`[ブログ](${url})。大きな虹を見つけてひとりで拍手をした`, [source]))).toEqual(["大きな虹を見つけてひとりで拍手"]);
+    });
+
+    it("トークの英文を URL に続けて書いても見つける", () => {
+      const source = { label: "t", text: `${url} we had so much fun today` };
+      expect(detectTalkCopies(`${url}wehadsomuchfuntoday`, [source])).toHaveLength(1);
+      expect(detectTalkCopies("https://example.org/wehadsomuchfuntoday", [source])).toHaveLength(1);
+    });
+  });
+
   it("絵文字があっても位置がずれない", () => {
     expect(texts(detectTalkCopies("🌈🌈坂井は大きな虹を見つけてひとりで拍手🌈", [talk]))).toEqual(["大きな虹を見つけてひとりで拍手"]);
   });

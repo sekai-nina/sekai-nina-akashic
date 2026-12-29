@@ -211,9 +211,11 @@ describe.skipIf(!ADMIN_URL)("ライブの衣装ごとの絵と曲 (ローカル 
     await o.selectOutfitSketch(me, await live(), a, first.candidates[0].key);
     expect(await live()).toMatchObject({ sketchKey: null, sketchCandidates: [] });
 
-    expect(await o.loadOutfitsForArticle(me, "live")).toEqual({});
+    const shows = [{ date: (await list()).songs[0].date, label: "", setlist: [{ title: "曲1", section: "", participated: true, center: true }] }];
+    expect(await o.loadOutfitsForArticle(me, "live", shows)).toEqual({ outfits: {}, setlists: [[{ title: "曲1", participated: true, center: true }]] });
     await save(a);
-    const out = await o.loadOutfitsForArticle(me, "live");
+    const { outfits: out, setlists } = await o.loadOutfitsForArticle(me, "live", shows);
+    expect(setlists[0][0].outfit).toBe(out.outfits?.[0].id);
     expect(out.outfits?.map((x) => [x.order, x.songs.map((s) => s.title)])).toEqual([[1, ["曲0", "曲1"]]]);
     expect(out.outfit_unknown_songs?.map((s) => s.title)).toEqual(["コマなし"]);
     expect(JSON.stringify(out)).not.toMatch(/live-frames|signed\.example/);

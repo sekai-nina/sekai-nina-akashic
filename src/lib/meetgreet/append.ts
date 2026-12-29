@@ -610,7 +610,7 @@ function changedLineIndices(baseBody: string, body: string, changedBlocks: Marke
 
 /**
  * 毎回作り直す区間 (`MarkerBlock`) を既存の本文に当てる。
- * - 区間が両方のマーカーごとあれば、中身だけ差し替える (マーカーの外は一切さわらない)
+ * - 区間が両方のマーカーごとあれば、中身だけ差し替える (マーカーの外は一切さわらない。中に人が足した行は、後ろに残す)
  * - 無ければ、`section.heading` の章を (無ければ作って) その末尾にマーカーごと置く
  * 返す `changed` は「中身が変わった / 新しく置いた」
  */
@@ -623,8 +623,10 @@ function replaceBlocks(existingBody: string, blocks: MarkerBlock[]): { body: str
     const end = start >= 0 ? lines.findIndex((l, i) => i > start && l.trim() === block.end) : -1;
     if (start >= 0 && end > start) {
       const current = lines.slice(start + 1, end);
-      if (current.join("\n") !== block.lines.join("\n")) changed = true;
-      lines = [...lines.slice(0, start + 1), ...block.lines, ...lines.slice(end)];
+      const kept = block.handWritten?.(current) ?? [];
+      const next = kept.length > 0 ? [...block.lines, "", ...kept] : block.lines;
+      if (current.join("\n") !== next.join("\n")) changed = true;
+      lines = [...lines.slice(0, start + 1), ...next, ...lines.slice(end)];
       continue;
     }
     // **開始だけ残っている区間は止める。** 末尾に区間をもう 1 つ足すと、次の追記で「古い開始 〜 新しい終了」が

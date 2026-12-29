@@ -76,4 +76,25 @@ live:
 - `order` はここに並べた曲の中の番号で、セトリの曲番ではない。曲を直すと変わる
 - まだ済んでいない衣装の曲は、どこにも出ない。流れに番号の飛びがあれば、出していない曲がある
 - `live:` は機械のもので、追記のたびに作り直す
-- 形を作るのは `src/lib/live/outfits.ts` の `outfitsForArticle`。キーを変えるときは公開サイトも直す
+- 形を作るのは `src/lib/live/outfits.ts` の `outfitsForArticle` と `setlistsForArticle`。キーを変えるときは公開サイトも直す
+
+### 公演ごとの全曲（セトリ）
+
+公開サイトは、セトリと衣装を 1 本の流れにまとめて出す。そのために `live.performances[]` へ、セトリのある公演だけ次を足す。
+
+```yaml
+    setlist:                 # 披露した順。出ていない曲も入る
+      - title: 曲名
+        section: アンコール    # 本編には付かない
+        participated: true   # 坂井新奈が出たか
+        center: true         # センターのときだけ
+        outfit: cm…          # live.outfits[].id。出た曲で、記事に出す衣装のときだけ
+        outfit_unsure: true  # 衣装に自信がないときだけ
+    setlist_source:
+      label: Sakamichi Universe
+      url: https://…         # http / https のときだけ
+```
+
+- 衣装は、公演（日付と呼び分け）と曲名で `LiveOutfitSong` から探す。同じ曲を 2 回やった公演は出てきた順に合わせ、行の数が合わなければ `outfit_unsure` にする
+- **すべての公演にセトリがあれば、本文の公演の表から曲の列と「共通披露曲」を外す**（サイトで同じ曲が 2 回並ばないように）。1 公演でも無ければ、本文は今までどおり
+- `participated` は `LiveSetlistItem.participated` をそのまま渡す。はい / いいえ だけで、「分からない」は無い

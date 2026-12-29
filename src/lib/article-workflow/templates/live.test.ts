@@ -278,3 +278,44 @@ describe("衣装ごとの絵と曲 (docs/live-outfits.md)", () => {
     expect(Object.keys(plain.frontmatterExtra.live)).not.toContain("outfits");
   });
 });
+
+describe("すべての公演にセトリがあるとき", () => {
+  const setlist = [{ title: "キツネ", participated: true, outfit: "o1" }, { title: "Empty", section: "アンコール", participated: false }];
+  const full = PERFS.map((p) => ({ ...p, setlist, setlistSource: { label: "見本", url: "https://example.com/s" } }));
+
+  it("曲は live に全曲を渡し、本文の表は日付・会場・備考だけにする", () => {
+    const r = renderLiveArticle(input({ performances: full }));
+    expect(r.body).toContain("| 日付 | 会場 | 備考 |");
+    expect(r.body).not.toMatch(/追加曲|センター曲|共通披露曲/);
+    expect(r.frontmatterExtra.live.performances[2]).toEqual({
+      date: "2025-11-21", venue: "横浜アリーナ", label: "夜公演", songs: [], center_songs: ["My fans"], note: "",
+      setlist, setlist_source: { label: "見本", url: "https://example.com/s" },
+    });
+    expect(r.frontmatterExtra.live.common_songs).toHaveLength(2);
+  });
+
+  it("1 公演でも無ければ本文は今のまま。出典の URL は http だけ", () => {
+    const r = renderLiveArticle(input({ performances: [{ ...full[0], setlistSource: { label: "メモ", url: "javascript:x" } }, PERFS[1], PERFS[2]] }));
+    expect(r.body).toContain("| 日付 | 会場 | 追加曲 | センター曲 | 備考 |");
+    expect(r.body).toContain("共通披露曲：");
+    expect(r.frontmatterExtra.live.performances[0].setlist_source).toEqual({ label: "メモ" });
+    expect(r.frontmatterExtra.live.performances[1]).not.toHaveProperty("setlist");
+  });
+
+  it("追記で表を差し替えても、区間の中と外に人が書いた文は残る。もう一度追記しても増えない", () => {
+    const before = renderLiveArticle(input()).body
+      .replace(LIVE_PERFORMANCES_START, `前の文。\n\n${LIVE_PERFORMANCES_START}\n中の文 1。\n`)
+      .replace(LIVE_PERFORMANCES_END, `\n中の文 2。\n\n| 自作 | 表 |\n| --- | --- |\n${LIVE_PERFORMANCES_END}`);
+    const after = renderLiveArticle(input({ performances: full }));
+    const append = (existingBody: string) =>
+      planAppend({
+        existingBody, parts: after.parts, sources: after.sources, layout: LIVE_TEMPLATE.appendLayout,
+        existingSources: [{ sourceNo: 1, assetId: "blog-text", url: BLOG_URL }, { sourceNo: 2, assetId: "talk-1", url: null }],
+      });
+    const p = append(before);
+    expect(p.body).not.toMatch(/追加曲|センター曲|共通披露曲/);
+    expect(p.body).toContain("前の文。");
+    expect(p.body).toContain(`|  |\n\n中の文 1。\n\n中の文 2。\n\n| 自作 | 表 |\n| --- | --- |\n${LIVE_PERFORMANCES_END}`);
+    expect(append(p.body)).toMatchObject({ blocksChanged: false, empty: true });
+  });
+});

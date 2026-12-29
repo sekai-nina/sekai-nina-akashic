@@ -4,13 +4,13 @@ import { meetGreetLead } from "@/lib/meetgreet/article";
 import { TemplateInputError } from "./errors";
 import { classifyMaterials, quotedBlogs, type RenderedArticle } from "./render";
 import type { GuideFacts } from "./shape-guide";
-import { liveLead, performanceColumns, type LivePerformanceInput } from "./templates/live";
+import { liveLead, performanceColumns, type PerformanceForTable } from "./templates/live";
 import { renderQuoteBlogArticle } from "./templates/quote-blog";
 
 /** 記事の器。ミーグリ・ライブだけ */
 export type GuideTarget =
   | { kind: "meetgreet"; date: string; format: "online" | "real" }
-  | { kind: "live"; name: string; performances: LivePerformanceInput[] };
+  | { kind: "live"; name: string; performances: PerformanceForTable[] };
 
 /**
  * 記事の形の案内の、灰色の行に出す値。純粋関数。
