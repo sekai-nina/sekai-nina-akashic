@@ -1,0 +1,11 @@
+-- 人物・タグで絞る検索 (/search) を、AssetEntity の本体を読まずに索引だけで引けるようにする。
+--
+-- 五期生で絞ると約 7.6 万件の紐づきを読む。本体のあちこちに散らばっているので表 (59 MB) をほぼ全部読み、
+-- DB のメモリに載っていないと 10 秒以上かかる (載っていれば 0.2 秒。2026-12-29)。
+-- 書き手 (roleLabel = 'author') の絞り込みも索引だけで済むよう INCLUDE する。
+-- 本番と同じ件数の使い捨て DB で、下の 20261230000200 と合わせて、読むページが 16,867 → 1,389。大きさは約 42 MB。
+--
+-- 書き込みを止めないよう CONCURRENTLY で張る。トランザクションの中では動かないので、このファイルには 1 文だけを置く。
+-- 途中で失敗すると無効な索引が残るので、そのときは DROP INDEX CONCURRENTLY してからやり直す。
+-- INCLUDE は schema.prisma に書けないので migration だけで張る。`migrate diff` に DROP が出ても捨てる。GRANT は要らない。
+CREATE INDEX CONCURRENTLY "AssetEntity_entityId_assetId_cover_idx" ON "AssetEntity"("entityId", "assetId") INCLUDE ("roleLabel");
