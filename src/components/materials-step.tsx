@@ -211,8 +211,11 @@ export function MaterialsStep({
                   </span>
                 )}
                 {g.matched && (
-                  <span className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-0.5">
-                    本文に{topic}の話
+                  <span
+                    title={`本文に${topic}の話がある`}
+                    className="shrink-0 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-700"
+                  >
+                    {topic}の話
                   </span>
                 )}
                 <span className="ml-auto text-xs text-slate-500 tabular-nums shrink-0">
