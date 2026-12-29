@@ -57,7 +57,7 @@ export function AddTerm({ canEdit }: { canEdit: boolean }) {
           placeholder="候補に無い語を足す (記号・言い回しも)"
           className="w-64 min-w-0 max-md:flex-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-teal-500 focus:outline-none"
         />
-        <button type="submit" disabled={pending || !term.trim()} className="shrink-0 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+        <button type="submit" disabled={pending || !term.trim()} className="shrink-0 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50">
           {pending && !preview ? "数えています…" : "本人の文で調べる"}
         </button>
       </form>
@@ -104,7 +104,7 @@ function Preview({ p, canEdit, pending, onAdd, onClose }: { p: TermPreview; canE
           <b>「{p.term}」は Akashic の文 (ブログ・トーク) には見つかりませんでした</b> (0 回)。動画など文字になっていないところで使っていれば、項目にしてから使用例を手で足せます。表記ゆれなら、表記を変えて調べ直してください。
         </p>
         {canEdit && (
-          <button type="button" onClick={onAdd} disabled={pending} className="rounded-lg bg-teal-600 px-4 py-2 font-medium text-white hover:bg-teal-700 disabled:opacity-50">
+          <button type="button" onClick={onAdd} disabled={pending} className="rounded-full bg-teal-600 px-4 py-2 font-medium text-white hover:bg-teal-700 disabled:opacity-50">
             {pending ? "作っています…" : p.candidate ? "この候補を採る" : "項目にする"}
           </button>
         )}
@@ -155,7 +155,7 @@ function Preview({ p, canEdit, pending, onAdd, onClose }: { p: TermPreview; canE
         </ul>
       </div>
       {canEdit && (
-        <button type="button" onClick={onAdd} disabled={pending} className="rounded-lg bg-teal-600 px-4 py-2 font-medium text-white hover:bg-teal-700 disabled:opacity-50">
+        <button type="button" onClick={onAdd} disabled={pending} className="rounded-full bg-teal-600 px-4 py-2 font-medium text-white hover:bg-teal-700 disabled:opacity-50">
           {pending ? "作っています…" : p.candidate ? "この候補を採る" : "項目にする"}
         </button>
       )}

@@ -32,7 +32,7 @@ export function MonthlyBars({ monthly, height = 48 }: { monthly: Record<string, 
           );
         })}
       </div>
-      <div className="mt-1 flex justify-between text-[10px] text-slate-400 tabular-nums">
+      <div className="mt-1 flex justify-between text-[0.72rem] text-slate-400 tabular-nums">
         <span>{months[0]}</span>
         <span>{months[months.length - 1]}</span>
       </div>

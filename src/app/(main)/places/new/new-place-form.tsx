@@ -191,7 +191,7 @@ export function NewPlaceForm({
 
       <div className="pt-2">
         <SubmitButton
-          className="w-full px-4 py-2.5 text-sm font-medium text-white bg-green-600 hover:bg-green-700 rounded-lg justify-center"
+          className="w-full px-4 py-2.5 text-sm font-medium text-white bg-green-600 hover:bg-green-700 rounded-full justify-center"
           pendingText="登録中..."
         >
           登録する

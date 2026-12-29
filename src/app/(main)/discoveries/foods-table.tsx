@@ -41,8 +41,8 @@ export function FoodsTable({ rows, canEdit }: { rows: FoodTableRow[]; canEdit: b
         </span>
       </div>
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-xs text-slate-500">
+        <table className="w-full text-sm max-md:block">
+          <thead className="max-md:hidden bg-slate-50 text-xs text-slate-500">
             <tr>
               <th className="text-left px-3 py-2 font-medium">アイコン</th>
               <th className="text-left px-3 py-2 font-medium">名前</th>
@@ -52,7 +52,7 @@ export function FoodsTable({ rows, canEdit }: { rows: FoodTableRow[]; canEdit: b
               <th className="px-3 py-2" />
             </tr>
           </thead>
-          <tbody>
+          <tbody className="max-md:block">
             {shown.map((r) => (
               <FoodRow key={r.name} row={r} canEdit={canEdit} />
             ))}
@@ -98,11 +98,11 @@ function FoodRow({ row, canEdit }: { row: FoodTableRow; canEdit: boolean }) {
   }
 
   return (
-    <tr className="border-t border-slate-100 align-top">
-      <td className="px-3 py-2">
+    <tr className="border-t border-slate-100 align-top max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:gap-y-2 max-md:p-3 max-md:first:border-t-0">
+      <td className="px-3 py-2 max-md:order-3 max-md:basis-full max-md:p-0">
         <FoodIcon row={row} canEdit={canEdit} />
       </td>
-      <td className="px-3 py-2">
+      <td className="px-3 py-2 max-md:order-1 max-md:min-w-0 max-md:flex-1 max-md:p-0">
         {renaming ? (
           <div className="space-y-1">
             <input
@@ -132,9 +132,9 @@ function FoodRow({ row, canEdit }: { row: FoodTableRow; canEdit: boolean }) {
         )}
         {msg && <div className="text-xs text-slate-500 mt-1" role="status">{msg}</div>}
       </td>
-      <td className="px-3 py-2 text-right tabular-nums text-slate-600">{row.asIngredient || ""}</td>
-      <td className="px-3 py-2 text-right tabular-nums text-slate-600">{row.asResult || ""}</td>
-      <td className="px-3 py-2">
+      <td className="px-3 py-2 text-right tabular-nums text-slate-600 max-md:order-5 max-md:p-0 max-md:text-xs max-md:empty:hidden max-md:before:content-['材料_']">{row.asIngredient || ""}</td>
+      <td className="px-3 py-2 text-right tabular-nums text-slate-600 max-md:order-5 max-md:p-0 max-md:text-xs max-md:empty:hidden max-md:before:content-['できあがり_']">{row.asResult || ""}</td>
+      <td className="px-3 py-2 max-md:order-4 max-md:p-0">
         <select
           value={category}
           disabled={!canEdit || pending}
@@ -148,7 +148,7 @@ function FoodRow({ row, canEdit }: { row: FoodTableRow; canEdit: boolean }) {
           ))}
         </select>
       </td>
-      <td className="px-3 py-2 text-right">
+      <td className="px-3 py-2 text-right max-md:order-2 max-md:p-0">
         {canEdit && !renaming && (
           <button type="button" onClick={startRename} className="text-xs text-sky-700 hover:underline">
             名前を変える
@@ -186,7 +186,7 @@ function FoodIcon({ row, canEdit }: { row: FoodTableRow; canEdit: boolean }) {
   }
 
   return (
-    <div className="space-y-1 w-40">
+    <div className="space-y-1 w-40 max-md:w-full">
       {url ? (
         // R2 の画像。next/image の最適化は要らない (256px の webp)
         // eslint-disable-next-line @next/next/no-img-element

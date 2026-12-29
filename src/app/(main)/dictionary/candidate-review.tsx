@@ -197,9 +197,9 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
 
 function DecideButton({ children, onClick, disabled, className, hint }: { children: React.ReactNode; onClick: () => void; disabled: boolean; className: string; hint: string }) {
   return (
-    <button type="button" onClick={onClick} disabled={disabled} className={`flex-1 rounded-lg border px-4 py-2.5 text-sm font-medium disabled:opacity-50 md:flex-none ${className}`}>
+    <button type="button" onClick={onClick} disabled={disabled} className={`flex-1 rounded-full border px-4 py-2.5 text-sm font-medium disabled:opacity-50 md:flex-none ${className}`}>
       {children}
-      <kbd className="ml-2 hidden text-[10px] opacity-60 lg:inline">{hint}</kbd>
+      <kbd className="ml-2 hidden text-[0.72rem] opacity-60 lg:inline">{hint}</kbd>
     </button>
   );
 }

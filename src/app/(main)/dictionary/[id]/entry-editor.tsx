@@ -294,7 +294,7 @@ export function EntryEditor({
                         type="button"
                         disabled={pending}
                         onClick={() => run(() => removeExampleAction(entry.id, x.id), "例から外しました", entry.published && x.kind !== "talk" ? "show" : null)}
-                        className="ml-auto shrink-0 rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                        className="ml-auto shrink-0 rounded-full border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50"
                       >
                         外す
                       </button>
@@ -309,7 +309,7 @@ export function EntryEditor({
 
           {canEdit && (
             <div className="flex flex-wrap gap-2 pt-2">
-              <button type="button" onClick={save} disabled={pending} className="rounded-lg bg-teal-600 px-4 py-2 font-medium text-white hover:bg-teal-700 disabled:opacity-50">
+              <button type="button" onClick={save} disabled={pending} className="rounded-full bg-teal-600 px-4 py-2 font-medium text-white hover:bg-teal-700 disabled:opacity-50">
                 保存
               </button>
               <button
@@ -318,7 +318,7 @@ export function EntryEditor({
                   setPane("site");
                   paneRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
                 }}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-slate-700 hover:bg-slate-50"
+                className="rounded-full border border-slate-300 px-4 py-2 text-slate-700 hover:bg-slate-50"
               >
                 見え方を確かめる
               </button>
@@ -326,7 +326,7 @@ export function EntryEditor({
                 type="button"
                 onClick={() => run(() => recountEntryAction(entry.id), "数え直しました")}
                 disabled={pending}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                className="rounded-full border border-slate-300 px-4 py-2 text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
                 数え直す
               </button>
@@ -344,7 +344,7 @@ export function EntryEditor({
                           else setMsg(`エラー: ${res.error}`);
                         })
                       }
-                      className="rounded-lg bg-rose-600 px-3 py-2 text-white hover:bg-rose-700 disabled:opacity-50"
+                      className="rounded-full bg-rose-600 px-3 py-2 text-white hover:bg-rose-700 disabled:opacity-50"
                     >
                       消す
                     </button>
@@ -353,7 +353,7 @@ export function EntryEditor({
                     </button>
                   </span>
                 ) : (
-                  <button type="button" onClick={() => setConfirmDelete(true)} className="rounded-lg px-3 py-2 text-rose-600 hover:bg-rose-50">
+                  <button type="button" onClick={() => setConfirmDelete(true)} className="rounded-full px-3 py-2 text-rose-600 hover:bg-rose-50">
                     項目を消す
                   </button>
                 )}
@@ -382,7 +382,7 @@ export function EntryEditor({
                 key={k}
                 type="button"
                 onClick={() => setPane(k)}
-                className={`rounded-md px-2.5 py-1 ${pane === k ? "bg-slate-800 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+                className={`rounded-full px-2.5 py-1 ${pane === k ? "bg-slate-800 text-white" : "bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:text-teal-600 hover:ring-teal-500"}`}
               >
                 {label}
               </button>
@@ -442,7 +442,7 @@ export function EntryEditor({
                     setSrcFilter(s);
                     setShown(OCC_PAGE);
                   }}
-                  className={`rounded px-2 py-0.5 ${srcFilter === s ? "bg-slate-800 text-white" : "bg-slate-100 text-slate-600"}`}
+                  className={`rounded-full px-2 py-0.5 ${srcFilter === s ? "bg-slate-800 text-white" : "bg-slate-100 text-slate-600"}`}
                 >
                   {s === "all" ? "すべて" : DICTIONARY_SOURCE_LABELS[s]}
                 </button>
@@ -459,13 +459,13 @@ export function EntryEditor({
                       <Link href={`/assets/${o.assetId}`} className="max-w-[16rem] truncate text-teal-700 hover:underline">
                         {o.title}
                       </Link>
-                      {o.src !== "blog" && <span className="rounded bg-slate-200 px-1 text-[10px]">サイトに出ない</span>}
+                      {o.src !== "blog" && <span className="rounded bg-slate-200 px-1 text-[0.72rem]">サイトに出ない</span>}
                       {canEdit && (
                         <button
                           type="button"
                           disabled={pending}
                           onClick={() => run(() => toggleExampleAction(entry.id, { assetId: o.assetId, text: o.text, at: o.at, senseId: target }, !on), on ? "例から外しました" : "例に選びました", entry.published && o.src === "blog" ? "show" : null)}
-                          className={`ml-auto rounded px-2 py-0.5 ${on ? "bg-teal-600 text-white" : "border border-slate-300 bg-white text-slate-600"}`}
+                          className={`ml-auto rounded-full px-2 py-0.5 ${on ? "bg-teal-600 text-white" : "border border-slate-300 bg-white text-slate-600"}`}
                         >
                           {on ? "例に選んだ" : "例に選ぶ"}
                         </button>
@@ -517,12 +517,12 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 }
 
 function ExampleBadge({ x }: { x: ChosenExample }) {
-  const hand = x.manual ? <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-700">手で</span> : null;
+  const hand = x.manual ? <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-[0.72rem] text-amber-700">手で</span> : null;
   if (x.kind === "video")
     return (
       <>
         {hand}
-        <a href={x.url ?? undefined} target="_blank" rel="noreferrer" className="shrink-0 rounded bg-rose-50 px-1.5 py-0.5 text-[11px] text-rose-700 hover:underline">
+        <a href={x.url ?? undefined} target="_blank" rel="noreferrer" className="shrink-0 rounded-full bg-rose-50 px-2 py-0.5 text-[0.72rem] text-rose-700 hover:underline">
           動画 ▶ {formatTime(x.sec ?? 0)}
         </a>
       </>
@@ -532,14 +532,14 @@ function ExampleBadge({ x }: { x: ChosenExample }) {
       <>
         {hand}
         {x.url ? (
-          <a href={x.url} target="_blank" rel="noreferrer" className="shrink-0 rounded bg-violet-50 px-1.5 py-0.5 text-[11px] text-violet-700 hover:underline">
+          <a href={x.url} target="_blank" rel="noreferrer" className="shrink-0 rounded-full bg-violet-50 px-2 py-0.5 text-[0.72rem] text-violet-700 hover:underline">
             その他 ↗
           </a>
         ) : (
-          <span className="shrink-0 rounded bg-violet-50 px-1.5 py-0.5 text-[11px] text-violet-700">その他</span>
+          <span className="shrink-0 rounded bg-violet-50 px-1.5 py-0.5 text-[0.72rem] text-violet-700">その他</span>
         )}
       </>
     );
-  if (x.kind === "blog") return <span className="shrink-0 rounded bg-sky-50 px-1.5 py-0.5 text-[11px] text-sky-700">ブログ</span>;
-  return <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">トーク (出ない)</span>;
+  if (x.kind === "blog") return <span className="shrink-0 rounded bg-sky-50 px-1.5 py-0.5 text-[0.72rem] text-sky-700">ブログ</span>;
+  return <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[0.72rem] text-slate-600">トーク (出ない)</span>;
 }

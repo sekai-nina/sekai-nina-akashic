@@ -2,7 +2,7 @@ import { auth } from "@/lib/auth";
 import { withClearance } from "@/lib/db";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, CalendarHeart } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { listArticlesForAnniversaryPicker } from "@/lib/domain/anniversaries";
 import { isValidDateString, toJstDateOnly } from "@/lib/utils";
 import { AnniversaryForm, type AnniversaryFormAsset } from "../anniversary-form";
@@ -43,8 +43,7 @@ export default async function NewAnniversaryPage({
           <ArrowLeft className="h-4 w-4" />
           記念日一覧に戻る
         </Link>
-        <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-          <CalendarHeart className="h-6 w-6 text-green-600" />
+        <h1 className="text-2xl font-bold text-slate-900">
           記念日を登録
         </h1>
         <p className="text-slate-500 text-sm mt-1">坂井新奈が初めて〇〇した日。呼び名は「〇〇の日」の形にすると公開サイトで揃う</p>
