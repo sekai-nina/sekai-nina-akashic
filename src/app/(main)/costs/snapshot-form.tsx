@@ -134,7 +134,7 @@ export function SnapshotForm({ providers }: { providers: LlmProvider[] }) {
         <button
           type="submit"
           disabled={isPending || !balance}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
         >
           {isPending ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}
           記録
@@ -146,7 +146,7 @@ export function SnapshotForm({ providers }: { providers: LlmProvider[] }) {
             if (isPending) return;
             startTransition(async () => setState(await ingestCostsNowAction()));
           }}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 disabled:opacity-50"
         >
           <RefreshCw size={14} />
           今すぐ取り込む

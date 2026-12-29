@@ -76,14 +76,14 @@ export default async function AiQuestionsPage({
             placeholder="質問・回答を検索"
             className="border border-slate-300 rounded px-3 py-1.5 text-sm"
           />
-          <button type="submit" className="border border-slate-300 rounded px-3 py-1.5 text-sm hover:bg-slate-50">
+          <button type="submit" className="border border-slate-300 rounded-full px-3 py-1.5 text-sm hover:bg-slate-50">
             検索
           </button>
         </form>
 
         <Link
           href={keep({ noHit: onlyNoHit ? undefined : "1", page: undefined })}
-          className={`rounded px-3 py-1.5 text-sm border ${
+          className={`rounded-full px-3 py-1.5 text-sm border ${
             onlyNoHit ? "bg-slate-900 text-white border-slate-900" : "border-slate-300 hover:bg-slate-50"
           }`}
         >

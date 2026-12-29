@@ -37,7 +37,7 @@ export default async function AdminAiPage() {
         </p>
       </div>
 
-      <div className="border border-slate-200 rounded-lg p-5">
+      <div className="bg-white border border-slate-200 rounded-lg p-5">
         <div className="flex items-center gap-3">
           <span
             className={`inline-block w-2.5 h-2.5 rounded-full ${setting.enabled ? "bg-green-500" : "bg-slate-400"}`}
@@ -66,7 +66,7 @@ export default async function AdminAiPage() {
             className="border border-slate-300 rounded px-3 py-1.5 text-sm flex-1 min-w-[16rem]"
           />
           <SubmitButton
-            className={`rounded px-4 py-1.5 text-sm font-medium text-white ${
+            className={`rounded-full px-4 py-1.5 text-sm font-medium text-white ${
               setting.enabled ? "bg-red-600 hover:bg-red-700" : "bg-slate-900 hover:bg-slate-800"
             }`}
             pendingText="切り替え中…"

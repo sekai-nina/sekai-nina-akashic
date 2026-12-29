@@ -81,7 +81,7 @@ export default async function AdminInvitationsPage() {
               </select>
             </div>
           </div>
-          <SubmitButton className="bg-blue-600 text-white px-4 py-1.5 rounded text-sm font-medium hover:bg-blue-700 transition-colors">
+          <SubmitButton className="bg-blue-600 text-white px-4 py-1.5 rounded-full text-sm font-medium hover:bg-blue-700 transition-colors">
             招待を作成
           </SubmitButton>
         </form>

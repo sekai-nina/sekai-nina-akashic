@@ -75,11 +75,11 @@ export default async function DashboardPage() {
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between max-md:justify-end">
+      <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-slate-900">Dashboard</h1>
         <Link
           href="/assets/new"
-          className="flex items-center gap-1.5 bg-blue-600 text-white px-3 py-1.5 rounded text-sm font-medium hover:bg-blue-700 transition-colors"
+          className="flex items-center gap-1.5 bg-blue-600 text-white px-3 py-1.5 rounded-full text-sm font-medium hover:bg-blue-700 transition-colors"
         >
           <Plus size={14} />
           新規登録
@@ -120,7 +120,7 @@ export default async function DashboardPage() {
                 <Link
                   key={kind}
                   href={`/assets?kind=${kind}`}
-                  className="flex items-center justify-between py-1 hover:bg-slate-50 -mx-2 px-2 rounded transition-colors"
+                  className="flex items-center justify-between py-1 hover:bg-slate-50 -mx-2 px-2 rounded-full transition-colors"
                 >
                   <span className="text-sm text-slate-600">
                     {ASSET_KIND_LABELS[kind] ?? kind}

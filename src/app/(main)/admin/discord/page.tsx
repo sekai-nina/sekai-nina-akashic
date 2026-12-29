@@ -36,7 +36,7 @@ export default async function AdminDiscordPage() {
         </p>
         {(r.holder || r.stoppedAt) && (
           <form action={r.stoppedAt ? resumeAction : stopAction} className="mt-4">
-            <SubmitButton className={`rounded px-4 py-2 text-sm font-medium text-white ${r.stoppedAt ? "bg-slate-900 hover:bg-slate-800" : "bg-red-600 hover:bg-red-700"}`} pendingText="切り替え中…">
+            <SubmitButton className={`rounded-full px-4 py-2 text-sm font-medium text-white ${r.stoppedAt ? "bg-slate-900 hover:bg-slate-800" : "bg-red-600 hover:bg-red-700"}`} pendingText="切り替え中…">
               {r.stoppedAt ? "再開する" : "全部止める"}
             </SubmitButton>
           </form>
