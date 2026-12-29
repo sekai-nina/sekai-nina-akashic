@@ -1489,6 +1489,7 @@ model Live {
   frames       LiveFrame[]
   outfits      LiveOutfit[]
   outfitSongs  LiveOutfitSong[]
+  songClips    LiveSongClip[]
 
   @@index([classification])
   @@index([entityId])
@@ -1602,6 +1603,48 @@ model LiveOutfitSong {
   @@index([songId])
 }
 
+/// 1 曲ずつに切った公演の動画 (docs/live-songs.md)。`/lives/[id]/watch` で曲を押すと再生する。
+/// アセットにしないので、ギャラリー・記事・公開サイト・公開 API には出ない。動画は公開ドメインの無い R2 バケットに置き、
+/// 期限つきの URL で渡す。RLS は親 Live の機密レベルで判定する。
+/// ファイルは前の曲の終わりから入っているので、曲の頭と終わりは時刻を変えるだけで直せる (切り直さない)。
+/// セトリの行は保存のたびに作り直されるので、行の id ではなく公演日・呼び分け・曲・曲順で持つ
+model LiveSongClip {
+  id     String @id @default(cuid())
+  liveId String
+  live   Live   @relation(fields: [liveId], references: [id], onDelete: Cascade)
+
+  /// 公演日 (JST "YYYY-MM-DD") と、同じ日の呼び分け (1 日 1 公演なら空)
+  date     String
+  label    String  @default("")
+  /// 切ったときの曲順 (0 始まり。LiveSetlistItem.position)
+  position Int
+  /// 曲マスタの曲。無い曲・消した曲は title で合わせる
+  songId   String?
+  song     Song?   @relation(fields: [songId], references: [id], onDelete: SetNull)
+  title    String
+
+  /// 切り出した元の、全編の動画のアセットと、その中でのファイルの頭 (ミリ秒)
+  videoAssetId String?
+  startMs      Int
+  /// 非公開バケットの置き場所と、大きさ (バイト)・長さ (ミリ秒)
+  key          String
+  sizeBytes    Int
+  durationMs   Int
+
+  /// 曲の頭と終わり (ファイルの頭からのミリ秒)。押すと headMs から始まり、endMs で次の曲へ進む
+  headMs    Int
+  endMs     Int
+  /// 頭か終わりに自信がない。人が確かめたら checkedAt が入り、「要確認」は消える
+  unsure    Boolean   @default(false)
+  checkedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([liveId, date, label, position])
+  @@index([songId])
+}
+
 /// 公演 1 回分。ツアーなら日付 × 会場ごとに 1 行 (昼 / 夜は label で分ける)
 model LivePerformance {
   id     String @id @default(cuid())
@@ -1653,6 +1696,7 @@ model Song {
   liveSongs    LiveSong[]
   setlistItems LiveSetlistItem[]
   outfitSongs  LiveOutfitSong[]
+  songClips    LiveSongClip[]
   tracks       ReleaseTrack[]
 }
 

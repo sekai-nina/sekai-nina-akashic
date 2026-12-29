@@ -277,6 +277,7 @@ export async function mergeSongs(user: ActingUser, sourceId: string, targetId: s
     // セトリ (全曲) も付け替える。同じ曲が 2 行あるのは正常 (再披露) なので重複は消さない
     const setlistMoved = await tx.liveSetlistItem.updateMany({ where: { songId: source.id }, data: { songId: target.id } });
     await tx.liveOutfitSong.updateMany({ where: { songId: source.id }, data: { songId: target.id } });
+    await tx.liveSongClip.updateMany({ where: { songId: source.id }, data: { songId: target.id } });
     // 付け替えで同じ (ライブ, 公演, 曲, 役割) の行が 2 つになったら古いほうを消す
     const deduped = await tx.$executeRaw`
       DELETE FROM "LiveSong" a USING "LiveSong" b
