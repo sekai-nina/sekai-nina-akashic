@@ -155,7 +155,16 @@ async function main() {
     ["03", "isho1", "見本の曲 1"], ["03", "isho2", "とても長い名前の、折り返しを確かめるための見本の曲 feat. だれか"], ["03", null, "衣装の分からない曲"], ["03", "isho1", "アンコールの曲"], ["04", "isho1", "見本の曲 1"], ["04", "isho2", "見本の曲 2"],
   ] as const).map(([d, outfitId, title], position) => ({ liveId: "mihonlive2", outfitId, date: `2026-11-${d}`, position, title, unsure: position === 5 })) });
   // 進捗: 出演一覧に行が無い回 1 つ
-  await db.asset.create({ data: { id: "bangumi400", kind: "video", title: "日向坂で会いましょう【みほんの回】#400", canonicalDate: day(12) } });
+  await db.asset.create({ data: { id: "bangumi400", kind: "video", title: "日向坂で会いましょう【みほんの回】#400", canonicalDate: day(12), thumbnailUrl: img(23), storageProvider: "gdrive", storageKey: "mihon400" } });
+  // 検索の最初の画面の「番組」: 過去の回をたどる分と、まだまだ (仮の題)。限定の回は member に出ない
+  await db.asset.createMany({
+    data: [
+      ...Array.from({ length: 24 }, (_, i) => ({ id: `bangumi${399 - i}`, title: `日向坂で会いましょう【前の回 ${399 - i}】#${399 - i}`, canonicalDate: new Date(day(5).getTime() - i * 7 * 86_400_000), storageKey: `mihon${399 - i}` })),
+      { id: "madamada400", title: "まだまだ！日向坂で会いましょう 【26/11/12配信】#400", canonicalDate: day(12), thumbnailUrl: img(24), storageKey: "madamada400" },
+      { id: "madamada399", title: "まだまだ！日向坂で会いましょう【前の回の続き】#399", canonicalDate: day(5), storageKey: "madamada399" },
+      { id: "madamada401", title: "まだまだ！日向坂で会いましょう【見せない回】#401", canonicalDate: day(19), storageKey: "madamada401", classification: "confidential" as const },
+    ].map((a) => ({ kind: "video" as const, storageProvider: "gdrive" as const, ...a })),
+  });
 
   // 記事: kiji = 非公開で未 push、kokoa = 公開中で直しあり、yukidaruma = GitHub とずれた、mikakunin = AI の書きたて、
   // utsushi = 非公開で、見本のトークと同じ文がある (push が一度止まる)、futsuu1 = 公開中で直しあり、

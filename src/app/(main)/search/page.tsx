@@ -8,8 +8,10 @@ import { isNinaAppearance } from "@/lib/nina";
 import { AddToDossier } from "@/components/add-to-dossier";
 import { FitanPick } from "@/components/fitan/pick";
 import { SendToStudio } from "@/components/send-to-studio";
-import { ASSET_KIND_LABELS, formatDate } from "@/lib/utils";
+import { listWatchEpisodes } from "@/lib/domain/watch-episodes";
+import { ASSET_KIND_LABELS, formatDate, todayJst } from "@/lib/utils";
 import { SearchForm } from "./search-form";
+import { WatchShows } from "./watch-shows";
 import { LinkPending } from "./link-pending";
 import { SEARCH_PARAM_KEYS } from "./params";
 import Link from "next/link";
@@ -158,6 +160,31 @@ function SearchResultsSkeleton() {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+/** 条件が空のときに出す「番組」。読めなくても検索は使えるように、失敗したら案内の文だけにする */
+async function Watch({ clearance }: { clearance: ClearanceLevel }) {
+  const list = await listWatchEpisodes(clearance).catch((e: unknown) => {
+    console.error("番組の一覧の取得に失敗:", e);
+    return null;
+  });
+  if (!list?.latest.length) {
+    return (
+      <div className="text-center py-16 text-slate-400">
+        <p>キーワードを入力するか、種別を選択して検索してください</p>
+      </div>
+    );
+  }
+  return <WatchShows list={list} thisYear={todayJst().slice(0, 4)} />;
+}
+
+function WatchSkeleton() {
+  return (
+    <div className="grid grid-cols-2 gap-3 pt-7 animate-pulse">
+      <div className="h-52 rounded-lg bg-slate-100" />
+      <div className="h-52 rounded-lg bg-slate-100" />
     </div>
   );
 }
@@ -479,9 +506,9 @@ export default async function SearchPage({
           </Suspense>
         </div>
       ) : (
-        <div className="text-center py-16 text-slate-400">
-          <p>キーワードを入力するか、種別を選択して検索してください</p>
-        </div>
+        <Suspense fallback={<WatchSkeleton />}>
+          <Watch clearance={userClearance} />
+        </Suspense>
       )}
     </div>
   );
