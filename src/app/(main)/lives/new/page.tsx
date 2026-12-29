@@ -29,7 +29,7 @@ export default async function NewLivePage() {
 
   return (
     <div className="max-w-2xl mx-auto">
-      <Link href="/lives" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
+      <Link href="/lives/work" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
         <ArrowLeft size={14} /> ライブ一覧へ
       </Link>
       <h1 className="text-2xl font-bold text-slate-900 mt-2 mb-1">ライブを追加</h1>

@@ -59,7 +59,7 @@ function revalidateWorkflow(workflow: DossierArticleWorkflow, shortId?: string) 
   if (shortId) revalidatePath(`/articles/${shortId}`);
   if (workflow.preparation) {
     revalidatePath(workflow.preparation.href);
-    revalidatePath(workflow.preparation.kind === "meetgreet" ? "/meetgreets" : "/lives");
+    revalidatePath(workflow.preparation.kind === "meetgreet" ? "/meetgreets" : "/lives/work");
   }
 }
 

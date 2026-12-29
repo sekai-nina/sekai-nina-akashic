@@ -5,7 +5,11 @@
 // - GitHub: 読み書きできるが、書いたものはこのプロセスの中にだけ残る (down で消える)
 import { PLACE_FILE } from "./place-article.mjs";
 import { createHash, generateKeyPairSync, randomUUID, sign, verify } from "node:crypto";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const b64 = (o) => Buffer.from(typeof o === "string" ? o : JSON.stringify(o)).toString("base64url");
@@ -263,6 +267,23 @@ const frameSvg = (n, full) => {
     : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300" width="660" height="990"><rect width="200" height="300" fill="#334"/>${doll}</svg>`;
 };
 
+/** 見本の曲の動画。40 秒の、秒数の出る色の帯と小さい音。早送りできるように、範囲の頼みにも答える。ffmpeg が無ければ 404 */
+let songBytes;
+function sendVideo(q, r) {
+  if (!songBytes) {
+    const dir = mkdtempSync(join(tmpdir(), "akashic-mihon-"));
+    spawnSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc=s=640x360:r=15:d=40", "-f", "lavfi", "-i", "sine=f=330:d=40", "-af", "volume=0.05", "-pix_fmt", "yuv420p", "-g", "15", "-shortest", "-movflags", "+faststart", join(dir, "song.mp4")]);
+    songBytes = existsSync(join(dir, "song.mp4")) ? readFileSync(join(dir, "song.mp4")) : null;
+    rmSync(dir, { recursive: true });
+  }
+  if (!songBytes) return r.writeHead(404).end();
+  const all = songBytes;
+  const m = /^bytes=(\d+)-(\d*)$/.exec(q.headers.range ?? "");
+  const [a, z] = m ? [Number(m[1]), Math.min(m[2] ? Number(m[2]) : Infinity, all.length - 1)] : [0, all.length - 1];
+  r.writeHead(m ? 206 : 200, { "content-type": "video/mp4", "accept-ranges": "bytes", "content-length": z - a + 1, ...(m && { "content-range": `bytes ${a}-${z}/${all.length}` }), ...CORS });
+  r.end(all.subarray(a, z + 1));
+}
+
 /** 偽の R2。置いた画像はこのプロセスの中だけに残る */
 const objects = new Map();
 async function r2(path, q, r) {
@@ -276,6 +297,7 @@ async function r2(path, q, r) {
   // 見本のライブ映像のコマ (seed.ts)。名前の「<番号>-crop / -full」から絵を作る
   const frame = path.match(/\/live-frames\/mihon\/(\d+)-(crop|thumb|full)\.webp$/);
   if (frame) return r.writeHead(200, { "content-type": "image/svg+xml", ...CORS }).end(frameSvg(Number(frame[1]), frame[2] === "full"));
+  if (/\/live-songs\/mihon\/\d+\.mp4$/.test(path)) return sendVideo(q, r);
   const o = objects.get(path);
   return o ? r.writeHead(200, { "content-type": o.type, ...CORS }).end(o.bytes) : r.writeHead(404).end();
 }

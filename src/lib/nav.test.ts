@@ -25,6 +25,17 @@ describe("メニューの定義", () => {
     expect(isActive(STUDIO_ITEM, "/studios")).toBe(false);
   });
 
+  it("ライブを見返す画面と、ライブの記事作りの一覧は、別の項目として開いている扱い", () => {
+    const open = (p: string) => navGroupsFor("member").flatMap((g) => g.items.filter((i) => isActive(i, p)).map((i) => i.label));
+    expect(open("/lives")).toEqual(["ライブ"]);
+    expect(open("/lives/abc/watch")).toEqual(["ライブ"]);
+    for (const p of ["/lives/work", "/lives/new", "/lives/abc", "/lives/abc/frames"]) expect(open(p)).toEqual(["ライブの記事"]);
+    expect(pageTitleFor("/lives/abc", "member")).toEqual({ title: "ライブの記事", nested: true, parent: "/lives/work" });
+    expect(pageTitleFor("/lives/abc/watch", "member")).toEqual({ title: "ライブ", nested: true, parent: "/lives" });
+    expect(pageTitleFor("/lives/work", "member")).toMatchObject({ title: "ライブの記事", nested: false });
+    expect(navGroupsFor("viewer").flatMap((g) => g.items.map((i) => i.href))).toContain("/lives");
+  });
+
   it("スマホの上のバーのページ名と戻る", () => {
     expect(pageTitleFor("/gallery", "member")).toMatchObject({ title: "ギャラリー", nested: false });
     expect(pageTitleFor("/assets/abc", "member")).toEqual({ title: "アセット", nested: true, parent: "/assets" });

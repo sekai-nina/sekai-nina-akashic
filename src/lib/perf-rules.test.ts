@@ -29,6 +29,7 @@ const ROUTER_REFRESH_ALLOWED: Record<string, string> = {
   "src/app/(main)/articles/[shortId]/article-dossier.tsx": "企画が既にあったとき Action は描き直しを返さない",
   "src/app/(main)/repo/[id]/repo-curation.tsx": "取得の失敗時も一覧を読み直す (Action は成功時だけ revalidate)",
   "src/app/(main)/repo/new-collection-form.tsx": "取得の失敗時も一覧を読み直す (Action は成功時だけ revalidate)",
+  "src/app/(main)/lives/[id]/watch/live-watch.tsx": "期限の切れた動画の URL を取り直す (Action は無い。読み込めなかったときに人が押す)",
   "src/components/workflow/reports-step.tsx": "通信エラーで Action が revalidate しない経路がある",
 };
 

@@ -56,7 +56,7 @@ export async function createLiveAction(input: {
     const { id } = await createLive(user, parsed.data);
     invalidateDossiers();
     invalidateEntities();
-    revalidatePath("/lives");
+    revalidatePath("/lives", "layout");
     revalidatePath("/studio");
     revalidatePath("/repo");
     return { ok: true as const, id };
@@ -75,7 +75,7 @@ export async function updateLiveAction(
   try {
     const row = await updateLive(user, id, parsed.data);
     revalidatePath(`/lives/${id}`);
-    revalidatePath("/lives");
+    revalidatePath("/lives", "layout");
     // ハッシュタグを変えると収集の条件も変わる
     if (parsed.data.reportTags !== undefined || parsed.data.reportMinLikes !== undefined || parsed.data.rebuildReportQuery) {
       revalidatePath("/repo");
@@ -96,7 +96,7 @@ export async function replaceSetlistAction(id: string, input: SetlistInput) {
     if (!live) throw new Error("見つかりません");
     const result = await replaceSetlist(user, live, parsed.data);
     revalidatePath(`/lives/${id}`);
-    revalidatePath("/lives");
+    revalidatePath("/lives", "layout");
     return { ok: true as const, ...result };
   } catch (e) {
     return { ok: false as const, error: errorMessage(e) };
@@ -119,7 +119,7 @@ export async function replacePerformanceSetlistAction(
     if (!live) throw new Error("見つかりません");
     const result = await replacePerformanceSetlist(user, live, performanceId, parsed.data.items, parsed.data.source);
     revalidatePath(`/lives/${id}`);
-    revalidatePath("/lives");
+    revalidatePath("/lives", "layout");
     revalidatePath("/songs");
     return { ok: true as const, ...result };
   } catch (e) {
@@ -181,7 +181,7 @@ export async function deleteLiveAction(id: string) {
   const user = await requireMember();
   try {
     await deleteLive(user, id);
-    revalidatePath("/lives");
+    revalidatePath("/lives", "layout");
     return { ok: true as const };
   } catch (e) {
     return { ok: false as const, error: errorMessage(e) };
@@ -213,7 +213,7 @@ export async function refetchReportsAction(id: string, max?: number) {
     if (!live) throw new Error("見つかりません");
     const outcome = await refetchReports(user, live, max);
     revalidatePath(`/lives/${id}`);
-    revalidatePath("/lives");
+    revalidatePath("/lives", "layout");
     if (live.repoCollectionId) revalidatePath(`/repo/${live.repoCollectionId}`);
     revalidatePath("/repo");
     return outcome.ok
@@ -301,7 +301,7 @@ export async function selectSketchAction(id: string, key: string) {
     if (!live) throw new Error("見つかりません");
     await selectSketch(user, live, key);
     revalidatePath(`/lives/${id}`);
-    revalidatePath("/lives");
+    revalidatePath("/lives", "layout");
     return { ok: true as const };
   } catch (e) {
     return { ok: false as const, error: errorMessage(e) };
@@ -350,7 +350,7 @@ export async function saveArticleAction(id: string, expectedDigest?: string, exc
     const result = await saveArticle(user, { kind: "live", live }, expectedDigest, parsed.data);
     if (!result.ok) return { ok: false as const, error: result.error };
     revalidatePath(`/lives/${id}`);
-    revalidatePath("/lives");
+    revalidatePath("/lives", "layout");
     revalidatePath("/articles");
     return {
       ok: true as const,

@@ -60,7 +60,7 @@ export default async function LiveDetailPage({ params, searchParams }: Props) {
 
   return (
     <div className="max-w-4xl mx-auto">
-      <Link href="/lives" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
+      <Link href="/lives/work" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
         <ArrowLeft size={14} /> ライブ一覧へ
       </Link>
 

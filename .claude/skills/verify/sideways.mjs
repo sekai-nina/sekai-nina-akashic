@@ -14,7 +14,7 @@ export const PATHS = [
   "/studio/kikaku_meetgreet", "/studio/kikaku_live", "/studio/kikaku_live?tab=sketch", "/studio/kikaku_live2?tab=sketch&outfit=isho2",
   "/articles", "/articles/kiji", "/articles/site", "/articles/kanren", "/articles/snapode/edit", "/articles/push", "/articles/tweets",
   "/progress/blog", "/progress/hinaai", "/progress/hinanari", "/progress/madamada", "/progress/materials/talk", "/progress/materials/talk/2026-11-12",
-  "/meetgreets", "/meetgreets/new", "/meetgreets/import", "/meetgreets/mihonmg", "/lives", "/lives/new", "/lives/mihonlive", "/lives/mihonlive/frames", "/lives/mihonlive2",
+  "/meetgreets", "/meetgreets/new", "/meetgreets/import", "/meetgreets/mihonmg", "/lives", "/lives/work", "/lives/new", "/lives/mihonlive/watch", "/lives/mihonlive2/watch", "/lives/mihonlive2/watch#d=2026-11-03&n=2", "/lives/mihonlive", "/lives/mihonlive/frames", "/lives/mihonlive2",
   "/songs", "/repo", "/repo/sozairepo", "/mentions", "/testimonials", "/quotes", "/video-scenes", "/video-scenes/mihonvideo2",
   "/discoveries", "/discoveries?tab=foods", "/dictionary", "/dictionary/word3", "/coverage", "/graph", "/analysis", "/dashboard", "/status", "/costs", "/ai-questions",
   "/admin", "/admin/ai", "/admin/article-prompts", "/admin/discord", "/admin/insta", "/admin/invitations", "/admin/sketch", "/admin/tiktok", "/admin/users",

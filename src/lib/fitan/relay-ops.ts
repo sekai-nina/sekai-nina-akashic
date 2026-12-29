@@ -65,7 +65,7 @@ const SCREENS: Record<string, { name: string; path: string }> = {
   discovery: { name: "今日の発見", path: "/discoveries" },
   scene: { name: "動画の場面", path: "/video-scenes" },
   meetgreet: { name: "ミーグリ", path: "/meetgreets" },
-  live: { name: "ライブ", path: "/lives" },
+  live: { name: "ライブの記事", path: "/lives/work" },
   event: { name: "企画の作業台", path: "/studio" },
   progress: { name: "記事化の進捗", path: "/progress" },
   repo: { name: "X のレポ収集", path: "/repo" },

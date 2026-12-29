@@ -44,6 +44,8 @@ export interface NavItem {
   icon: LucideIcon;
   /** href 以外にこの項目を「開いている」とみなすパスの頭 (作業台の一覧のタブなど) */
   also?: string[];
+  /** href の下が 2 つの項目に分かれるとき、この項目を「開いている」とみなすパス */
+  match?: RegExp;
   /** 件数のバッジを出す項目 */
   badge?: "clips";
 }
@@ -69,11 +71,15 @@ export const SEARCH_ITEM: NavItem = { href: "/search", label: "検索", icon: Se
 
 export const GALLERY_ITEM: NavItem = { href: "/gallery", label: "ギャラリー", icon: Image };
 
+/** ライブを見返す画面 (`/lives` と `/lives/[id]/watch`)。記事作りの一覧と準備画面は「記事をつくる」の「ライブの記事」 */
+export const LIVE_ITEM: NavItem = { href: "/lives", label: "ライブ", icon: Music, match: /^\/lives(\/[^/]+\/watch)?$/ };
+
 /** 上の段にいつも出す主なページ。検索と「すべてのページ」を入れて 7 つまで (公開サイトの DESIGN.md I1) */
 export const BAR_ITEMS: NavItem[] = [
   STUDIO_ITEM,
   { href: "/clips", label: "クリップ", icon: Scissors, badge: "clips" },
   GALLERY_ITEM,
+  LIVE_ITEM,
   { href: "/discoveries", label: "今日の発見", icon: Lightbulb },
 ];
 
@@ -85,7 +91,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/clips", label: "クリップ", icon: Scissors, badge: "clips" },
       { href: "/meetgreets", label: "ミーグリ", icon: Sparkles },
-      { href: "/lives", label: "ライブ", icon: Music },
+      { href: "/lives/work", label: "ライブの記事", icon: Music, match: /^\/lives\/(?![^/]+\/watch$)/ },
     ],
   },
   {
@@ -105,6 +111,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "見る",
     items: [
       GALLERY_ITEM,
+      LIVE_ITEM,
       { href: "/video-scenes", label: SCENE_LABELS.title, icon: Clapperboard },
       { href: "/assets", label: "アセット", icon: Archive },
     ],
@@ -155,7 +162,13 @@ export function navGroupsFor(role: string): NavGroup[] {
 }
 
 export function isActive(item: NavItem, pathname: string): boolean {
-  return [item.href, ...(item.also ?? [])].some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  return prefixOf(item, pathname) !== undefined;
+}
+
+/** この項目を開いているなら、その一覧のパス */
+function prefixOf(item: NavItem, pathname: string): string | undefined {
+  if (item.match) return item.match.test(pathname) ? item.href : undefined;
+  return [item.href, ...(item.also ?? [])].find((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
 /** スマホの上のバーに出すページ名と、一覧より深いページ (詳細。左に「戻る」を出す) か */
@@ -163,7 +176,7 @@ export function isActive(item: NavItem, pathname: string): boolean {
 export function pageTitleFor(pathname: string, role: string): { title: string; nested: boolean; parent: string } {
   const items = [...navGroupsFor(role).flatMap((g) => g.items), SETTINGS_ITEM];
   for (const item of items) {
-    const prefix = [item.href, ...(item.also ?? [])].find((p) => pathname === p || pathname.startsWith(`${p}/`));
+    const prefix = prefixOf(item, pathname);
     if (!prefix) continue;
     // 記事化の進捗はタブがすべてパスの下にあるので、深くても一覧として扱う
     const nested = pathname !== prefix && prefix !== "/progress";

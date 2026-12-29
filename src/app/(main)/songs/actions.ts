@@ -28,7 +28,7 @@ export async function updateSongAction(
     await updateSong(user, id, parsed.data);
     revalidate(id);
     // 公演の表は曲名を出しているので、ライブの画面も更新する
-    revalidatePath("/lives");
+    revalidatePath("/lives", "layout");
     return { ok: true as const };
   } catch (e) {
     return { ok: false as const, error: errorMessage(e) };
@@ -42,7 +42,7 @@ export async function mergeSongsAction(sourceId: string, targetId: string) {
     const result = await mergeSongs(user, sourceId, targetId);
     revalidate(targetId);
     revalidatePath(`/songs/${sourceId}`);
-    revalidatePath("/lives");
+    revalidatePath("/lives", "layout");
     return { ok: true as const, ...result };
   } catch (e) {
     return { ok: false as const, error: errorMessage(e) };

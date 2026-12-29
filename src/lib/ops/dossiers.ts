@@ -518,7 +518,7 @@ export const deleteDossierOp = defineOp({
     const own = await withSession(ctx.user, (tx) => ownDossier(tx, ctx.user, i.dossierId));
     const { state, meetGreet, live, articles, memo } = await contentsOf(own.id);
     if (meetGreet) throw new OpError(`${meetGreet.date} のミーグリで使われている企画なので消せません。先にミーグリのほうを消してください (/meetgreets)`);
-    if (live) throw new OpError(`ライブ「${live.name}」で使われている企画なので消せません。先にライブのほうを消してください (/lives)`);
+    if (live) throw new OpError(`ライブ「${live.name}」で使われている企画なので消せません。先にライブのほうを消してください (/lives/work)`);
     const line = (n: number, label: string) => (n ? [`${label} ${n} 件`] : []);
     const gone = [
       ...(memo ? ["企画のメモ"] : []),
