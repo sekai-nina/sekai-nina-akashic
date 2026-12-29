@@ -11,6 +11,7 @@ import { LIVE_REPORTS_LAYOUT } from "@/lib/article-workflow/templates/live";
 import { listReportEmbeds, setReportFeatured, SITE_FEATURED_REPORTS_LIMIT } from "@/lib/meetgreet/featured-reports";
 import { hasTweetEmbed, type SectionSpec } from "@/lib/articles/section-insert";
 import { FoldingMaterial, ImageStrip } from "@/components/material-preview";
+import { PickFrame, PickMark } from "@/components/pick-image";
 import { cn, formatDate } from "@/lib/utils";
 import { useStudio } from "../studio-context";
 import { studioReportsAction, type StudioReports, type StudioReportTweet } from "./actions";
@@ -154,7 +155,8 @@ export function ReportsTab({
       </div>
       {msg && <p role="status" className="text-[11px] text-slate-600">{msg}</p>}
 
-      <div className="flex flex-wrap gap-1" role="group" aria-label="判定で絞り込む">
+      {/* 一覧を送っても、採用した数が見えるように上に残す */}
+      <div className="sticky top-0 z-10 flex flex-wrap gap-1 rounded-md bg-white py-1" role="group" aria-label="判定で絞り込む">
         {(Object.keys(FILTER_LABELS) as Filter[]).map((f) => (
           <button
             key={f}
@@ -192,8 +194,8 @@ export function ReportsTab({
               <li
                 key={t.id}
                 className={cn(
-                  "rounded-md border bg-white p-2",
-                  t.status === "keep" ? "border-emerald-300" : t.status === "reject" ? "border-slate-200 opacity-60" : "border-slate-200"
+                  "relative rounded-md border border-slate-200 bg-white p-2.5",
+                  t.status === "keep" ? "bg-blue-50" : t.status === "reject" && "opacity-60"
                 )}
               >
                 <div className="flex items-baseline justify-between gap-2 text-[10px] text-slate-400">
@@ -214,18 +216,18 @@ export function ReportsTab({
                     aria-pressed={t.status === "keep"}
                     onClick={() => setStatus(t, "keep")}
                     className={cn(
-                      "inline-flex items-center gap-0.5 rounded px-2 py-0.5 text-[11px]",
-                      t.status === "keep" ? "bg-emerald-600 text-white" : "border border-slate-200 text-slate-700 hover:bg-emerald-50"
+                      "inline-flex min-h-7 items-center gap-1 rounded-full border bg-white py-0.5 pl-1.5 pr-2.5 text-[11px]",
+                      t.status === "keep" ? "border-blue-600 font-semibold text-blue-700" : "border-slate-200 text-slate-700 hover:bg-blue-50"
                     )}
                   >
-                    <Check size={10} /> 採用
+                    <PickMark on={t.status === "keep"} size="small" /> 採用
                   </button>
                   <button
                     type="button"
                     aria-pressed={t.status === "reject"}
                     onClick={() => setStatus(t, "reject")}
                     className={cn(
-                      "inline-flex items-center gap-0.5 rounded px-2 py-0.5 text-[11px]",
+                      "inline-flex min-h-7 items-center gap-0.5 rounded-full px-2.5 py-0.5 text-[11px]",
                       t.status === "reject" ? "bg-slate-600 text-white" : "border border-slate-200 text-slate-700 hover:bg-slate-50"
                     )}
                   >
@@ -262,6 +264,7 @@ export function ReportsTab({
                     </button>
                   )}
                 </div>
+                {t.status === "keep" && <PickFrame />}
               </li>
             );
           })}

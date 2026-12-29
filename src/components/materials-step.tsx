@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { Check, ChevronDown, ChevronRight, Image as ImageIcon, Video } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Image as ImageIcon, Maximize2, Video } from "lucide-react";
 import type { CandidateAsset, CandidateGroup } from "@/lib/meetgreet/candidates";
 import { MATERIAL_WINDOW_DAYS } from "@/lib/meetgreet/config";
 import { formatDate, MEETGREET_CANDIDATE_GROUP_LABELS } from "@/lib/utils";
 import type { MaterialCard, MaterialPreview } from "@/lib/material/preview";
 import { Lightbox } from "./lightbox";
 import { FoldingMaterial } from "./material-preview";
+import { PickCount, PickImage, PickRow } from "./pick-image";
 import { useMaterialCards } from "./use-material-cards";
 
 /** 「ドシエに反映」の結果。ミーグリ / ライブの Server Action が同じ形で返す */
@@ -20,7 +21,7 @@ export type ApplyMaterialsResult =
  * 反映の Server Action は器ごとに違うので `onApply` で受け取る。
  *
  * **最初は何もチェックしない (#160)。** 以前は「おすすめ」を初期チェックにしていたが、
- * チェックの状態はどこにも保存していないので、ページを開き直すたびに毎回そこから作り直され、
+ * 選んだ状態はどこにも保存していないので、ページを開き直すたびに毎回そこから作り直され、
  * **外したはずのものが何度でも戻ってきた**。入れるものは人が決める。
  *
  * **中身を見て判断できることを優先する (#135)。** 題だけでは何のトークか分からないので
@@ -46,7 +47,7 @@ export function MaterialsStep({
   const [zoom, setZoom] = useState<{ url: string; title: string } | null>(null);
   // **最初は何もチェックしない (#160)。** 以前は「おすすめ」を初期チェックにしていたが、
   // ページを開き直すたびに毎回そこから作り直すので、**外したはずのものが何度でも戻ってきた**。
-  // 入れるものは人が決める。おすすめは下の「おすすめをチェック」で一括で入れられる
+  // 入れるものは人が決める。おすすめは下の「おすすめ N 件を選ぶ」で一括で入れられる
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [closed, setClosed] = useState<Set<string>>(() => uninterestingKeys(groups));
 
@@ -151,12 +152,16 @@ export function MaterialsStep({
 
   function apply() {
     if (targetIds.length === 0) {
-      setMsg("チェックされた素材がありません");
+      setMsg("素材を選んでいません");
       return;
     }
     setMsg("反映中…");
     startTransition(async () => {
-      const res = await onApply(targetIds);
+      // 通信ごと落ちたときに「反映中…」のまま固まらないようにする
+      const res = await onApply(targetIds).catch((e: unknown) => ({
+        ok: false as const,
+        error: e instanceof Error ? e.message : "通信に失敗しました",
+      }));
       setMsg(
         res.ok
           ? `${res.added} 件を企画に追加しました${res.skipped > 0 ? ` (${res.skipped} 件は追加済み)` : ""}`
@@ -175,6 +180,7 @@ export function MaterialsStep({
 
   return (
     <div>
+      <PickCount note="押して選ぶ・外す">選択中 {targetIds.length} 件</PickCount>
       <div className="divide-y divide-slate-100 border border-slate-200 rounded-md">
         {views.map((v) => {
           const g = v.g;
@@ -190,17 +196,6 @@ export function MaterialsStep({
                 >
                   {v.isClosed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
                 </button>
-                {v.visibleIds.length > 0 && (
-                  <input
-                    type="checkbox"
-                    checked={v.onCount === v.visibleIds.length}
-                    ref={(el) => {
-                      if (el) el.indeterminate = v.onCount > 0 && v.onCount < v.visibleIds.length;
-                    }}
-                    onChange={() => toggleGroup(v.visibleIds)}
-                    aria-label={`${groupName(g)} をまとめてチェック`}
-                  />
-                )}
                 <span className="text-[11px] rounded-full border border-slate-200 bg-white px-2 py-0.5 text-slate-600 shrink-0">
                   {MEETGREET_CANDIDATE_GROUP_LABELS[g.kind]}
                 </span>
@@ -222,18 +217,29 @@ export function MaterialsStep({
                 )}
                 <span className="ml-auto text-xs text-slate-500 tabular-nums shrink-0">
                   {v.isClosed ? `${g.assets.length} 件` : `${v.onCount}/${v.visibleIds.length}`}
-                  {v.parked > 0 && (
-                    <span className="ml-1 text-amber-700">
-                      (チェック {v.parked} 件は畳んでいるので反映しません)
-                    </span>
-                  )}
                 </span>
+                {v.visibleIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(v.visibleIds)}
+                    disabled={pending}
+                    aria-label={`${groupName(g)} を${v.onCount === v.visibleIds.length ? "全部外す" : "全部選ぶ"}`}
+                    className="-my-1 shrink-0 rounded px-1 py-1 text-xs text-blue-700 hover:underline disabled:opacity-50"
+                  >
+                    {v.onCount === v.visibleIds.length ? "全部外す" : "全部選ぶ"}
+                  </button>
+                )}
               </div>
+              {v.parked > 0 && (
+                <p className="bg-slate-50 px-3 pb-2 text-xs text-amber-700">
+                  選んだ {v.parked} 件は畳んでいるので反映しません
+                </p>
+              )}
 
               {!v.isClosed && (
                 <>
                   {v.texts.length > 0 && (
-                    <ul className="divide-y divide-slate-50">
+                    <ul className="space-y-1 p-1">
                       {v.texts.map((a) => (
                         <TextRow
                           key={a.id}
@@ -293,7 +299,7 @@ export function MaterialsStep({
             disabled={pending}
             className="h-9 px-3 rounded-md border border-slate-200 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
-            おすすめ {suggested.size} 件をチェック
+            おすすめ {suggested.size} 件を選ぶ
           </button>
         )}
         <button
@@ -311,7 +317,7 @@ export function MaterialsStep({
         )}
         {parkedTotal > 0 && (
           <span className="text-xs text-amber-700">
-            畳んでいるグループのチェック {parkedTotal} 件は反映しません（開くと対象に戻ります）
+            畳んでいる所で選んだ {parkedTotal} 件は反映しません（開くと対象に戻ります）
           </span>
         )}
       </div>
@@ -359,42 +365,38 @@ function TextRow({
   showTime: boolean;
 }) {
   const preview = useMemo(() => candidatePreview(asset.textPreview, talk), [asset.textPreview, talk]);
-  return (
-    <li className="px-3 py-2">
-      <div className="flex items-start gap-3">
-        {asset.inDossier ? (
-          <span className="inline-flex w-[13px] mt-1 justify-center text-emerald-600">
-            <Check size={13} aria-hidden />
+  const head = (
+    <span className="flex min-h-6 items-center gap-2">
+      <span className={"truncate text-sm " + (asset.inDossier ? "text-slate-400" : "text-slate-800")}>{asset.title}</span>
+      <span className="ml-auto shrink-0 text-xs text-slate-500">
+        {asset.canonicalDate ? formatDate(asset.canonicalDate, showTime) : ""}
+      </span>
+    </span>
+  );
+  const below = (
+    <div className="-mt-2 pb-2.5 pl-[2.875rem] pr-3">
+      <FoldingMaterial assetId={asset.id} preview={preview} bare dense />
+    </div>
+  );
+  if (asset.inDossier) {
+    return (
+      <li>
+        <div className="flex items-start gap-2.5 px-3 py-2.5">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center text-emerald-600">
+            <Check size={16} aria-hidden />
             <span className="sr-only">企画に追加済み</span>
           </span>
-        ) : (
-          <input
-            type="checkbox"
-            id={`mat-${asset.id}`}
-            className="mt-1 shrink-0"
-            checked={checked}
-            onChange={onToggle}
-          />
-        )}
-        <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-2">
-            {/* 題まで当たり判定にする (13px のチェックボックスだけだと押しにくい) */}
-            <label
-              htmlFor={asset.inDossier ? undefined : `mat-${asset.id}`}
-              className={
-                "text-sm truncate " +
-                (asset.inDossier ? "text-slate-400" : "text-slate-800 cursor-pointer")
-              }
-            >
-              {asset.title}
-            </label>
-            <span className="ml-auto text-xs text-slate-500 shrink-0">
-              {asset.canonicalDate ? formatDate(asset.canonicalDate, showTime) : ""}
-            </span>
-          </div>
-          <FoldingMaterial assetId={asset.id} preview={preview} bare dense />
+          <div className="min-w-0 flex-1">{head}</div>
         </div>
-      </div>
+        {below}
+      </li>
+    );
+  }
+  return (
+    <li>
+      <PickRow on={checked} onToggle={onToggle} below={below}>
+        {head}
+      </PickRow>
     </li>
   );
 }
@@ -416,54 +418,48 @@ function MediaTile({
   card?: MaterialCard;
 }) {
   const Icon = asset.kind === "video" ? Video : ImageIcon;
+  const image = asset.thumbnailUrl ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={asset.thumbnailUrl}
+      alt=""
+      className="aspect-square w-full bg-slate-100 object-cover"
+      loading="lazy"
+      decoding="async"
+    />
+  ) : (
+    <span className="flex aspect-square w-full items-center justify-center bg-slate-100 text-slate-400">
+      <Icon size={20} />
+    </span>
+  );
   return (
     <li>
       <div className="relative">
-        {asset.thumbnailUrl ? (
+        {asset.inDossier ? (
+          // 選び直せないので、丸ではなく文字の札で出す
+          <div className="relative overflow-hidden rounded-lg">
+            <div className="opacity-60">{image}</div>
+            <span className="absolute left-1 top-1 inline-flex items-center gap-0.5 rounded bg-white px-1 py-0.5 text-[11px] font-medium text-emerald-700 shadow-sm">
+              <Check size={12} aria-hidden /> 追加済み
+            </span>
+          </div>
+        ) : (
+          <PickImage on={checked} onToggle={onToggle} label={asset.title} title={asset.title}>
+            {image}
+          </PickImage>
+        )}
+        {asset.thumbnailUrl && (
           <button
             type="button"
             onClick={onZoom}
-            className="block w-full aspect-square rounded-md overflow-hidden bg-slate-100 cursor-zoom-in"
             aria-label={`${asset.title} を拡大`}
+            className="absolute bottom-1.5 left-1.5 flex h-8 w-8 items-center justify-center rounded bg-slate-900/70 text-white hover:bg-slate-900"
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={asset.thumbnailUrl}
-              alt={asset.title}
-              className="w-full h-full object-cover"
-              loading="lazy"
-              decoding="async"
-            />
+            <Maximize2 size={14} aria-hidden />
           </button>
-        ) : (
-          <span className="flex w-full aspect-square items-center justify-center rounded-md bg-slate-100 text-slate-400">
-            <Icon size={20} />
-          </span>
         )}
-        {/* チェックは画像の上に重ねる。押しやすいよう余白ごと当たり判定にする */}
-        <label
-          className={
-            "absolute top-1 left-1 flex h-7 w-7 items-center justify-center rounded bg-white/90 shadow-sm " +
-            (asset.inDossier ? "" : "cursor-pointer")
-          }
-        >
-          {asset.inDossier ? (
-            <>
-              <Check size={14} className="text-emerald-600" aria-hidden />
-              <span className="sr-only">{asset.title} は企画に追加済み</span>
-            </>
-          ) : (
-            <input
-              type="checkbox"
-              className="block"
-              checked={checked}
-              onChange={onToggle}
-              aria-label={asset.title}
-            />
-          )}
-        </label>
         {asset.kind === "video" && (
-          <span className="absolute top-1 right-1 rounded bg-slate-900/70 p-1 leading-none text-white">
+          <span className="pointer-events-none absolute right-1.5 top-1.5 rounded bg-slate-900/70 p-1 leading-none text-white">
             <Video size={12} aria-hidden />
             <span className="sr-only">動画</span>
           </span>
