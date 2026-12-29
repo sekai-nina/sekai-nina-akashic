@@ -21,6 +21,7 @@ export function ImageViewer({
   onClose,
   picked,
   onToggle,
+  status,
 }: {
   images: ViewerImage[];
   index: number;
@@ -29,6 +30,8 @@ export function ImageViewer({
   /** 参照に選んでいるか (渡すと「参照にする」ボタンを出す) */
   picked?: (id: string) => boolean;
   onToggle?: (id: string) => void;
+  /** 選んだ枚数 (ボタンの左に出す) */
+  status?: string;
 }) {
   const img = images[index];
   const [scale, setScale] = useState(1);
@@ -160,17 +163,18 @@ export function ImageViewer({
           {index + 1} / {images.length}
         </span>
         <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-white/80">{img.title}</span>
+        {status && <span role="status" className="shrink-0 tabular-nums">{status}</span>}
         {onToggle && (
           <button
             type="button"
             onClick={() => onToggle(img.id)}
             aria-pressed={on}
             className={
-              "inline-flex h-8 items-center gap-1 rounded-md px-3 " +
-              (on ? "bg-white text-slate-900" : "border border-white/40 text-white hover:bg-white/10")
+              "inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-3 " +
+              (on ? "bg-blue-600 font-semibold text-white" : "border border-white/40 text-white hover:bg-white/10")
             }
           >
-            {on && <Check size={13} aria-hidden />}
+            {on && <Check size={15} strokeWidth={4} aria-hidden />}
             {on ? "参照に選択中" : "参照に選ぶ"}
           </button>
         )}
