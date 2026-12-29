@@ -5,30 +5,20 @@ import { auth } from "@/lib/auth";
 import { getLive, listMaterialCandidates, livePeriodLabel } from "@/lib/domain/lives";
 import { listSongKeys, listSongParticipation } from "@/lib/domain/songs";
 import { listMeetGreetKeeps } from "@/lib/domain/meetgreet-reports";
-import { listFrameRefs } from "@/lib/domain/live-frames";
-import { listSketchSources } from "@/lib/domain/live-sketch";
-import { getSketchSetting } from "@/lib/domain/sketch-setting";
 import { jsonStringArray, MATERIAL_WINDOW_DAYS, REPORT_WINDOW_DAYS, TALK_SUGGEST_DAYS } from "@/lib/meetgreet/config";
-import { cropsFromJson } from "@/lib/meetgreet/crop";
-import { refsFromJson } from "@/lib/meetgreet/sketch-refs";
 import { getR2PublicUrl } from "@/lib/r2";
 import { ARTICLE_WORKFLOW_LABELS as L, formatDate } from "@/lib/utils";
 import { MaterialsStep } from "@/components/materials-step";
 import { ExcerptStep } from "@/components/workflow/excerpt-step";
 import { ReportsStep } from "@/components/workflow/reports-step";
-import { SketchStep } from "@/components/workflow/sketch-step";
+import { LiveSketchSection } from "@/components/live/live-sketch-section";
 import {
   applyExcerptsAction,
   applyMaterialsAction,
-  generateSketchAction,
   proposeExcerptsAction,
   countReportsAction,
   refetchReportsAction,
-  saveExtraSketchPromptAction,
-  saveSketchCropsAction,
-  selectSketchAction,
 } from "../actions";
-import { removeFrameRefAction } from "./frames/actions";
 import { MetaForm } from "./meta-form";
 import { describeReportSearch, isAutoReportSearch, minLikesOf } from "@/lib/live/report-query";
 import { ReportTagsForm } from "./report-tags-form";
@@ -37,6 +27,7 @@ import { SetlistForm } from "./setlist-form";
 
 interface Props {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ outfit?: string }>;
 }
 
 /** X レポの収集は最大 90 秒ほどかかる (画像を 1 枚ずつ R2 に載せるため) */
@@ -46,27 +37,21 @@ export const maxDuration = 300;
  * ライブ 1 つ分の進行画面。公演 → 素材 → レポ → スケッチ → 記事 を縦に並べる。
  * ドシエ / /repo / 記事の中身はそれぞれの画面で扱い、ここからはリンクする。
  */
-export default async function LiveDetailPage({ params }: Props) {
-  const { id } = await params;
+export default async function LiveDetailPage({ params, searchParams }: Props) {
+  const [{ id }, { outfit }] = await Promise.all([params, searchParams]);
   const session = await auth();
   if (!session?.user) notFound();
 
   const live = await getLive(session.user, id);
   if (!live) notFound();
 
-  const [candidates, songKeys, songParticipation, keeps, sketchSources, sketchSetting, frames] = await Promise.all([
+  const [candidates, songKeys, songParticipation, keeps] = await Promise.all([
     listMaterialCandidates(session.user, live),
     listSongKeys(),
     listSongParticipation(),
     listMeetGreetKeeps(session.user, live, live.reports?.keep ?? 0),
-    listSketchSources(session.user, live),
-    getSketchSetting(),
-    listFrameRefs(session.user, live.id),
   ]);
-  // 新しい候補を先に出す (作り直すほど古いものが上に溜まらないように)
-  const sketchCandidates = jsonStringArray(live.sketchCandidates)
-    .map((key) => ({ key, url: getR2PublicUrl(key) }))
-    .reverse();
+  const sketchCandidates = jsonStringArray(live.sketchCandidates);
   const suggestedCount = candidates.reduce(
     (n, g) => n + g.assets.filter((a) => a.suggested).length,
     0
@@ -227,31 +212,7 @@ export default async function LiveDetailPage({ params }: Props) {
           ) : null
         }
       >
-        <p className="text-xs text-slate-500 mb-3">
-          ステージ衣装のスケッチ。衣装が複数あるときはメインに代表的な衣装、補助に他の衣装が描かれます (追加指示で指定できます)。
-        </p>
-        <SketchStep
-          owner={{ kind: "live", id: live.id }}
-          actions={{
-            saveExtraPrompt: saveExtraSketchPromptAction.bind(null, live.id),
-            generate: generateSketchAction.bind(null, live.id),
-            saveCrops: saveSketchCropsAction.bind(null, live.id),
-            select: selectSketchAction.bind(null, live.id),
-            removeFrame: removeFrameRefAction.bind(null, live.id),
-          }}
-          sources={sketchSources}
-          candidates={sketchCandidates}
-          selectedKey={live.sketchKey}
-          extraPrompt={live.extraSketchPrompt}
-          crops={cropsFromJson(live.sketchCrops)}
-          refs={refsFromJson(live.sketchRefs).map((r) => ({ ...r, url: getR2PublicUrl(r.key) }))}
-          frames={frames.registered ? { ...frames, href: `/lives/${live.id}/frames` } : null}
-          styleReference={{
-            url: sketchSetting.styleReferenceUrl,
-            isDefault: sketchSetting.isDefaultStyleReference,
-            canEdit: session.user.role === "admin",
-          }}
-        />
+        <LiveSketchSection user={session.user} live={live} outfitId={outfit} />
       </StepCard>
 
       {/* 5. 記事 */}

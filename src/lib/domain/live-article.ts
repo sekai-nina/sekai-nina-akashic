@@ -10,6 +10,7 @@ import { todayJst } from "@/lib/utils";
 import { MAX_ARTICLE_CLEARANCE } from "@/lib/meetgreet/config";
 import { renderLiveArticle, type RenderedLiveArticle } from "@/lib/article-workflow/templates/live";
 import { loadContainerMaterials, PUBLISHABLE } from "./dossier-materials";
+import { loadOutfitsForArticle } from "./live-outfits";
 import { LiveInputError, type ActingUser, type LivePerformanceView } from "./lives";
 
 /** 記事の器としてのライブ (`getLive` の返り値で足りる) */
@@ -53,11 +54,14 @@ export async function buildLiveArticle(
     );
   }
 
-  const loaded = await loadContainerMaterials(
-    user,
-    { dossierId: live.dossierId, repoCollectionId: live.repoCollectionId, includeKeeps },
-    (message) => new LiveInputError(message)
-  );
+  const [loaded, outfits] = await Promise.all([
+    loadContainerMaterials(
+      user,
+      { dossierId: live.dossierId, repoCollectionId: live.repoCollectionId, includeKeeps },
+      (message) => new LiveInputError(message)
+    ),
+    loadOutfitsForArticle(user, live.id),
+  ]);
 
   return {
     ...renderLiveArticle({
@@ -72,6 +76,7 @@ export async function buildLiveArticle(
         centerSongs: p.centerSongs,
       })),
       commonSongs: live.commonSongs,
+      outfits,
       assets: loaded.materials.assets,
       reports: loaded.reports,
       tiktoks: loaded.tiktoks,

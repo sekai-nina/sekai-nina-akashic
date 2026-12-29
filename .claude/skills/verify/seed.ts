@@ -141,6 +141,19 @@ async function main() {
       rect: { x: 0.313, y: 0, w: 0.375, h: 1 }, cropKey: `live-frames/mihon/${n}-crop.webp`, fullKey: `live-frames/mihon/${n}-full.webp`,
     })),
   });
+  // 衣装ごとの絵と曲。1 は済み、2 は絵の候補だけ、3 は何もない (コマも無い)
+  await db.dossier.create({ data: { id: "kikaku_live2", title: "衣装のあるライブ", ownerId: "admin", articleTemplate: "live", viewMode: "clearance", editMode: "clearance" } });
+  await db.live.create({ data: { id: "mihonlive2", name: "衣装のあるライブ", dossierId: "kikaku_live2", createdById: "admin", performances: { create: [{ date: "2026-11-03", venue: "見本アリーナ", sortOrder: 0 }, { date: "2026-11-04", venue: "見本アリーナ", sortOrder: 1 }] } } });
+  const isho = (n: number) => `live-frames/mihon/${n}-crop.webp`;
+  await db.liveOutfit.createMany({ data: [
+    { id: "isho1", liveId: "mihonlive2", sortOrder: 0, name: "チェックのワンピース", note: "足元は未確認", sketchKey: isho(10), sketchCandidates: [isho(10)], songsCheckedAt: new Date("2026-11-20") },
+    { id: "isho2", liveId: "mihonlive2", sortOrder: 1, sketchCandidates: [isho(20), isho(21)] },
+    { id: "isho3", liveId: "mihonlive2", sortOrder: 2, name: "黒い T シャツ" },
+  ] });
+  await db.liveFrame.createMany({ data: [[12, 1], [20, 2], [21, 2]].map(([n, o], i) => ({ liveId: "mihonlive2", date: "2026-11-03", atMs: n * 300_000, song: `見本の曲 ${o}`, outfit: o, outfitId: `isho${o}`, sortOrder: i, isRef: n === 20, rect: { x: 0.313, y: 0, w: 0.375, h: 1 }, cropKey: isho(n), fullKey: `live-frames/mihon/${n}-full.webp` })) });
+  await db.liveOutfitSong.createMany({ data: ([
+    ["03", "isho1", "見本の曲 1"], ["03", "isho2", "とても長い名前の、折り返しを確かめるための見本の曲 feat. だれか"], ["03", null, "衣装の分からない曲"], ["03", "isho1", "アンコールの曲"], ["04", "isho1", "見本の曲 1"], ["04", "isho2", "見本の曲 2"],
+  ] as const).map(([d, outfitId, title], position) => ({ liveId: "mihonlive2", outfitId, date: `2026-11-${d}`, position, title, unsure: position === 5 })) });
   // 進捗: 出演一覧に行が無い回 1 つ
   await db.asset.create({ data: { id: "bangumi400", kind: "video", title: "日向坂で会いましょう【みほんの回】#400", canonicalDate: day(12), thumbnailUrl: img(23), storageProvider: "gdrive", storageKey: "mihon400" } });
   // 検索の最初の画面の「番組」: 過去の回をたどる分と、まだまだ (仮の題)。限定の回は member に出ない

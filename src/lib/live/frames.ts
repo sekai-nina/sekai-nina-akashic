@@ -17,6 +17,8 @@ export interface FramePlace {
 
 /** 画面に渡すコマ。置き場所 (key) は渡さず、期限つきの URL だけ */
 export interface LiveFrameView extends FramePlace {
+  /** 絵と曲を持つ衣装 (docs/live-outfits.md)。まだ分けていなければ null */
+  outfitId: string | null;
   unsure: boolean;
   rejected: boolean;
   isRef: boolean;
