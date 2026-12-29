@@ -7,8 +7,8 @@ import { rebuildSiteAction } from "./actions";
 /** 続けて押して同じビルドを何本も走らせないよう、頼んだあとしばらく押せなくする */
 const COOLDOWN_MS = 60_000;
 
-/** 公開サイトのビルドを頼む。確定した発見・分類・アイコンは、サイトのビルドで出る */
-export function RebuildSiteButton() {
+/** 公開サイトのビルドを頼む。確定した発見・分類・アイコンと、辞典の項目は、サイトのビルドで出る。`onRequested` は頼めたときに呼ぶ */
+export function RebuildSiteButton({ onRequested }: { onRequested?: () => void } = {}) {
   const [pending, startTransition] = useTransition();
   const [cooling, setCooling] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -24,9 +24,14 @@ export function RebuildSiteButton() {
               setMsg(`エラー: ${res.error}`);
               return;
             }
-            setMsg("ビルドを頼みました (数分かかります)");
+            setMsg("ビルドを頼みました (約 6 分かかります)");
             setCooling(true);
-            setTimeout(() => setCooling(false), COOLDOWN_MS);
+            onRequested?.();
+            setTimeout(() => {
+              setCooling(false);
+              // 残すと、このあと直した分まで頼んだように見える
+              setMsg(null);
+            }, COOLDOWN_MS);
           })
         }
         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md border border-slate-200 bg-white text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"

@@ -5,6 +5,7 @@ import type { WordCandidateStatus } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { countCandidates, listCandidates, listEntries } from "@/lib/domain/dictionary";
 import { DICTIONARY_KIND_LABELS, formatDate } from "@/lib/utils";
+import { RebuildSiteButton } from "../discoveries/rebuild-site-button";
 import { AddTerm } from "./add-term";
 import { CandidateReview } from "./candidate-review";
 import { RestoreButton } from "./restore-button";
@@ -21,7 +22,7 @@ const TABS: [Tab, string][] = [
 /**
  * 坂井新奈辞典 (docs/nina-dictionary-design.md)。
  * - 候補: 週 1 回 sekai が本人のブログ・トークから出す「本人がよく使い、ほかのメンバーはあまり使わない語」。採る・あとで・外す
- * - 項目: 採った語。意味を書き、使用例を選び、「サイトに出す」にするとサイトの次のビルドで出る
+ * - 項目: 採った語。意味を書き、使用例を選び、「サイトに出す」にするとサイトの次のビルドで出る (「サイトを再ビルド」で頼める)
  * サイトに出すのは回数と時期とブログの使用例だけ。トークの文はここでしか見えない
  */
 export default async function DictionaryPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -42,13 +43,16 @@ export default async function DictionaryPage({ searchParams }: { searchParams: P
   return (
     <div className="max-w-6xl mx-auto">
       <div className="mb-4">
-        <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-          <BookOpen className="h-6 w-6 text-teal-600" />
-          坂井新奈辞典
-        </h1>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+            <BookOpen className="h-6 w-6 text-teal-600" />
+            坂井新奈辞典
+          </h1>
+          {canEdit && <RebuildSiteButton />}
+        </div>
         <p className="text-sm text-slate-500 mt-1">
           本人のブログ・トークによく出て、ほかのメンバーはあまり使わない語を候補に出します (毎週月曜)。採った語は項目になり、意味を書いて
-          「サイトに出す」にするとサイトに載ります。サイトに出るのは回数・時期とブログの使用例だけで、トークの文は出ません。
+          「サイトに出す」にし、サイトを再ビルドすると載ります (約 6 分。何語か直してから最後に 1 回でよい)。サイトに出るのは回数・時期とブログの使用例だけで、トークの文は出ません。
         </p>
       </div>
 

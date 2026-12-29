@@ -4,8 +4,12 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
-vi.mock("../actions", () => new Proxy({ __esModule: true }, { get: (t, k) => (k in t ? t[k as never] : k === "then" ? undefined : vi.fn()), has: () => true }));
+vi.mock("../actions", () => new Proxy({ __esModule: true }, { get: (t, k) => (k in t ? t[k as never] : k === "then" ? undefined : (t[k as never] = vi.fn() as never)), has: () => true }));
 
+const rebuild = vi.hoisted(() => vi.fn());
+vi.mock("../../discoveries/actions", () => ({ rebuildSiteAction: rebuild }));
+
+import { removeExampleAction, saveEntryAction } from "../actions";
 import { EntryEditor } from "./entry-editor";
 
 type Entry = Parameters<typeof EntryEditor>[0]["entry"];
@@ -63,4 +67,53 @@ it("ふだんは意味の欄 1 つだけ。「語釈を足す」で②が出て�
   expect(site).toContain("①まえの意味「見本の文」");
   expect(site).toContain("②ふたつめ");
   expect(site).not.toContain("トークの文");
+});
+
+const publishBox = () => [...host.querySelectorAll("label")].find((l) => l.textContent!.startsWith("サイトに出す"))!.querySelector("input")!;
+
+it("サイトに出す語を保存すると再ビルドの案内が出て、自動では頼まず、頼むと消える", async () => {
+  rebuild.mockReset().mockResolvedValue({ ok: true });
+  const save = vi.mocked(saveEntryAction).mockResolvedValue({ ok: true });
+  await draw(ENTRY);
+  await act(async () => button("保存")!.click());
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(host.textContent).not.toContain("何語か直してから");
+
+  await act(async () => publishBox().click());
+  expect(host.textContent).toContain("保存していない変更は載りません");
+  await act(async () => button("保存")!.click());
+  await draw({ ...ENTRY, published: true });
+  expect(host.textContent).not.toContain("保存していない変更は載りません");
+  expect(host.textContent).toContain("サイトに載せるには再ビルド (約 6 分)。何語か直してから最後に 1 回でよい");
+  expect(rebuild).not.toHaveBeenCalled();
+
+  rebuild.mockResolvedValueOnce({ ok: false, error: "だめ" });
+  await act(async () => button("サイトを再ビルド")!.click());
+  expect(host.textContent).toContain("何語か直してから");
+  await act(async () => button("サイトを再ビルド")!.click());
+  expect(rebuild).toHaveBeenCalledTimes(2);
+  expect(host.textContent).not.toContain("何語か直してから");
+});
+
+it("出すのをやめて保存したときも案内が出る。保存に失敗したら出ない", async () => {
+  const save = vi.mocked(saveEntryAction).mockResolvedValue({ ok: false, error: "だめ" });
+  await draw({ ...ENTRY, published: true });
+  await act(async () => publishBox().click());
+  await act(async () => button("保存")!.click());
+  expect(host.textContent).not.toContain("何語か直してから");
+  save.mockResolvedValue({ ok: true });
+  await act(async () => button("保存")!.click());
+  await draw(ENTRY);
+  expect(host.textContent).toContain("サイトから消すには再ビルド");
+});
+
+it("使用例を外したとき、サイトに出ないトークの文なら案内は出ない", async () => {
+  vi.mocked(removeExampleAction).mockResolvedValue({ ok: true });
+  const blog = { id: "b", assetId: "a", text: "見本の文", at: null, sec: null, kind: "blog" as const, manual: false, title: "見本", url: null, senseId: null };
+  await draw({ ...ENTRY, published: true, examples: [{ ...blog, id: "t", kind: "talk" }, blog] });
+  const off = () => [...host.querySelectorAll("button")].filter((b) => b.textContent === "外す");
+  await act(async () => off()[0].click());
+  expect(host.textContent).not.toContain("何語か直してから");
+  await act(async () => off()[1].click());
+  expect(host.textContent).toContain("サイトに載せるには再ビルド");
 });

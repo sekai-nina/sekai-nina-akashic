@@ -8,7 +8,7 @@ import { addManualExampleAction } from "../actions";
  * `senseId` は付ける語釈・補説 (null = ①)。`placeName` は、分ける先があるときだけ渡す。
  * 手で足した使用例は回数には入らない。日付が数えた最初より前なら「はじめて」になる
  */
-export function ManualExampleForm({ entryId, senseId, placeName }: { entryId: string; senseId: string | null; placeName: string | null }) {
+export function ManualExampleForm({ entryId, senseId, placeName, onAdded }: { entryId: string; senseId: string | null; placeName: string | null; onAdded?: () => void }) {
   const [open, setOpen] = useState(false);
   const [type, setType] = useState<"video" | "other">("video");
   const [form, setForm] = useState({ url: "", time: "", date: "", source: "", text: "" });
@@ -30,6 +30,7 @@ export function ManualExampleForm({ entryId, senseId, placeName }: { entryId: st
       if (res.ok) {
         setForm({ url: "", time: "", date: "", source: "", text: "" });
         setMsg({ ok: true, text: "使用例を足しました (回数には入りません)" });
+        onAdded?.();
       } else {
         setMsg({ ok: false, text: `エラー: ${res.error}` });
       }

@@ -10,6 +10,7 @@ import type { ChosenExample, EntryStats } from "@/lib/domain/dictionary";
 import { formatTime } from "@/lib/video/watch";
 import { DICTIONARY_KIND_LABELS, formatDate } from "@/lib/utils";
 import { deleteEntryAction, placeExampleAction, recountEntryAction, removeExampleAction, saveEntryAction, toggleExampleAction } from "../actions";
+import { RebuildSiteButton } from "../../discoveries/rebuild-site-button";
 import { ManualExampleForm } from "./manual-example-form";
 import { MonthlyBars } from "../monthly-bars";
 import { SenseFields } from "./sense-fields";
@@ -92,6 +93,8 @@ export function EntryEditor({
     }));
   }
   const [msg, setMsg] = useState<string | null>(null);
+  // この画面でサイトの中身を変えたので、再ビルドが要る (show = 載せる / hide = 消す)
+  const [stale, setStale] = useState<"show" | "hide" | null>(null);
   const [pending, startTransition] = useTransition();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [shown, setShown] = useState(OCC_PAGE);
@@ -117,11 +120,14 @@ export function EntryEditor({
   const toggleIn = (k: "relatedIds" | "articleIds", id: string) =>
     setForm((f) => ({ ...f, [k]: f[k].includes(id) ? f[k].filter((x) => x !== id) : [...f[k], id] }));
 
-  const run = (fn: () => Promise<{ ok: boolean; error?: string }>, okMsg: string) =>
+  /** `change` は、うまくいったときのサイトの変わり方 (null = 変わらない) */
+  const run = (fn: () => Promise<{ ok: boolean; error?: string }>, okMsg: string, change: "show" | "hide" | null = entry.published ? "show" : null) =>
     startTransition(async () => {
       const res = await fn();
       setMsg(res.ok ? okMsg : `エラー: ${res.error}`);
+      if (res.ok && change) setStale(change);
     });
+  const markStale = () => entry.published && setStale("show");
 
   const save = () => {
     // 保存すると落ちる空白・空行を先に落とす (欄と保存した値がずれたままだと、書きかけに見える)
@@ -140,7 +146,9 @@ export function EntryEditor({
     setForm(clean);
     run(
       () => saveEntryAction(entry.id, { ...clean, patterns: clean.patterns.split("\n"), aliases: toLines(clean.aliases), partOfSpeech: clean.partOfSpeech || null, symbolName: clean.symbolName || null }),
-      "保存しました。数える書き方を変えたときは数秒後に数え直します (開き直すと出ます)。サイトにはサイトの次のビルドで出ます",
+      "保存しました。数える書き方を変えたときは数秒後に数え直します (開き直すと出ます)",
+      // 出すのをやめた語も、再ビルドするまでサイトに残る
+      clean.published ? "show" : entry.published ? "hide" : null,
     );
   };
 
@@ -264,7 +272,7 @@ export function EntryEditor({
                         disabled={!canEdit || pending}
                         onChange={(e) => {
                           const to = e.target.value || null;
-                          run(() => placeExampleAction(entry.id, x.id, to), `使用例を${places.find((p) => p.id === to)?.name}に付けました`);
+                          run(() => placeExampleAction(entry.id, x.id, to), `使用例を${places.find((p) => p.id === to)?.name}に付けました`, entry.published && x.kind !== "talk" ? "show" : null);
                         }}
                       >
                         {places.map((p) => (
@@ -284,7 +292,7 @@ export function EntryEditor({
                       <button
                         type="button"
                         disabled={pending}
-                        onClick={() => run(() => removeExampleAction(entry.id, x.id), "例から外しました")}
+                        onClick={() => run(() => removeExampleAction(entry.id, x.id), "例から外しました", entry.published && x.kind !== "talk" ? "show" : null)}
                         className="ml-auto shrink-0 rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50"
                       >
                         外す
@@ -296,7 +304,7 @@ export function EntryEditor({
             )}
           </div>
 
-          {canEdit && <ManualExampleForm entryId={entry.id} senseId={target} placeName={split ? places.find((p) => p.id === target)!.name : null} />}
+          {canEdit && <ManualExampleForm entryId={entry.id} senseId={target} placeName={split ? places.find((p) => p.id === target)!.name : null} onAdded={markStale} />}
 
           {canEdit && (
             <div className="flex flex-wrap gap-2 pt-2">
@@ -323,8 +331,8 @@ export function EntryEditor({
               </button>
               <span className="ml-auto">
                 {confirmDelete ? (
-                  <span className="inline-flex items-center gap-2">
-                    <span className="text-xs text-slate-500">候補は「外した」に戻ります</span>
+                  <span className="inline-flex flex-wrap items-center justify-end gap-2">
+                    <span className="text-xs text-slate-500">候補は「外した」に戻ります{entry.published && "。サイトからは再ビルドで消えます"}</span>
                     <button
                       type="button"
                       disabled={pending}
@@ -349,6 +357,18 @@ export function EntryEditor({
                   </button>
                 )}
               </span>
+            </div>
+          )}
+
+          {canEdit && (
+            <div className={`flex flex-wrap items-center gap-2 rounded-lg ${stale ? "border border-amber-200 bg-amber-50 px-3 py-2" : ""}`}>
+              {stale && (
+                <p role="status" className="w-full text-sm text-amber-900">
+                  {stale === "show" ? "サイトに載せるには再ビルド" : "サイトから消すには再ビルド"} (約 6 分)。何語か直してから最後に 1 回でよい
+                </p>
+              )}
+              <RebuildSiteButton onRequested={() => setStale(null)} />
+              {!same(form, saved) && <span className="text-xs text-amber-700">保存していない変更は載りません</span>}
             </div>
           )}
         </section>
@@ -386,7 +406,7 @@ export function EntryEditor({
           {pane === "site" ? (
             <SitePreview form={form} examples={entry.examples} total={stats.total} />
           ) : pane === "video" ? (
-            <VideoCaptionSearch entryId={entry.id} headword={entry.headword} chosen={chosen} senseId={target} canEdit={canEdit} />
+            <VideoCaptionSearch entryId={entry.id} headword={entry.headword} chosen={chosen} senseId={target} canEdit={canEdit} onChanged={markStale} />
           ) : (
           <>
           <dl className="grid grid-cols-3 gap-3">
@@ -449,7 +469,7 @@ export function EntryEditor({
                         <button
                           type="button"
                           disabled={pending}
-                          onClick={() => run(() => toggleExampleAction(entry.id, { assetId: o.assetId, text: o.text, at: o.at, senseId: target }, !on), on ? "例から外しました" : "例に選びました")}
+                          onClick={() => run(() => toggleExampleAction(entry.id, { assetId: o.assetId, text: o.text, at: o.at, senseId: target }, !on), on ? "例から外しました" : "例に選びました", entry.published && o.src === "blog" ? "show" : null)}
                           className={`ml-auto rounded px-2 py-0.5 ${on ? "bg-teal-600 text-white" : "border border-slate-300 bg-white text-slate-600"}`}
                         >
                           {on ? "例に選んだ" : "例に選ぶ"}
