@@ -15,7 +15,7 @@ import { downloadFromDrive, isDriveEnabled } from "@/lib/drive";
 import { getR2PublicUrl, isR2Configured, uploadToR2 } from "@/lib/r2";
 import { maxReferencePhotos, SKETCH_CANDIDATE_COUNT } from "./config";
 import { toPixelRect, type CropRect } from "./crop";
-import { buildSketchPrompt } from "./sketch-prompt";
+import { buildSketchPrompt, sketchRevisionSection } from "./sketch-prompt";
 
 /** 画風の見本。回をまたいで固定で使う */
 export const STYLE_REFERENCE_KEY = "meetgreet/style-reference/base.png";
@@ -419,12 +419,7 @@ export async function generateSketches(input: GenerateSketchInput): Promise<Gene
   if (input.revisionOf) {
     // 直したい候補を末尾の基準スケッチの手前に置き、どれを直すのかを本文でも伝える
     photos.push(input.revisionOf);
-    const note = input.revisionNote?.trim();
-    prompt +=
-      "\n\n作り直しの指示：\n" +
-      "- 最後から2枚目の画像は、今回作った前回案のスケッチです\n" +
-      "- 服装の解釈はこの前回案を引き継ぎつつ、次の指摘を直したスケッチを作ってください\n" +
-      (note ? `- ${note}\n` : "");
+    prompt += sketchRevisionSection(input.revisionNote);
   }
 
   const count = input.count ?? SKETCH_CANDIDATE_COUNT;
