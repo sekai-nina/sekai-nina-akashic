@@ -455,6 +455,13 @@
     overflow-x: auto;
     scrollbar-width: none;
   }
+  /* スマホは指で横に動く所を作らない (docs/mobile-width.md)。入りきらなければ折り返す */
+  @media (max-width: 767px) {
+    .tab-row--fit {
+      flex-wrap: wrap;
+      overflow-x: visible;
+    }
+  }
   .tab-row--fit .tab {
     flex: none;
     margin-bottom: 0;

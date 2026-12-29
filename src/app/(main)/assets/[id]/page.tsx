@@ -393,7 +393,7 @@ export default async function AssetDetailPage({
         </div>
       )}
       {asset.kind === "video" && asset.storageProvider === "gdrive" && asset.storageKey && (
-        <Link href={`/video-scenes/${asset.id}`} className="section-link">
+        <Link href={`/video-scenes/${asset.id}`} className="section-link max-w-full whitespace-normal">
           {SCENE_LABELS.title} → 元動画・スクショ・切り抜きから選ぶ
         </Link>
       )}
