@@ -9,6 +9,7 @@ import { withClearance, type TransactionClient } from "@/lib/db";
 import {
   MAX_OUTFIT_NAME,
   MAX_OUTFIT_NOTE,
+  MAX_OUTFIT_SCENE,
   MAX_OUTFIT_SONGS,
   MAX_OUTFITS,
   outfitsForArticle,
@@ -39,6 +40,10 @@ export interface LiveOutfitView {
   no: number;
   name: string;
   note: string;
+  /** 記事に絵を出さず、名前と曲だけを載せる */
+  hidePicture: boolean;
+  /** 絵を出さないときの、その行の見出し (「アンコール」など) */
+  scene: string;
   sketchKey: string | null;
   sketchUrl: string | null;
   /** 新しい順 */
@@ -59,6 +64,8 @@ export async function listOutfits(user: ActingUser, liveId: string): Promise<{ o
       no: i + 1,
       name: o.name,
       note: o.note,
+      hidePicture: o.hidePicture,
+      scene: o.scene,
       sketchKey: o.sketchKey,
       sketchUrl: o.sketchKey ? getR2PublicUrl(o.sketchKey) : null,
       candidates: jsonStringArray(o.sketchCandidates).map((key) => ({ key, url: getR2PublicUrl(key) })).reverse(),
@@ -78,10 +85,10 @@ async function readSongs(tx: TransactionClient, liveId: string): Promise<OutfitS
   return rows.map(({ song, ...r }) => ({ ...r, title: song?.title ?? r.title }));
 }
 
-/** 記事の `live` ブロックに足す分。絵を確定し、曲を確かめた衣装だけ */
+/** 記事の `live` ブロックに足す分。絵を確定し (「絵を出さない」なら要らない)、曲を確かめた衣装だけ */
 export async function loadOutfitsForArticle(user: ActingUser, liveId: string) {
   const { outfits, songs } = await listOutfits(user, liveId);
-  return outfitsForArticle(outfits.map((o) => ({ id: o.id, name: o.name, note: o.note, image: o.sketchUrl, songsChecked: o.songsChecked })), songs);
+  return outfitsForArticle(outfits.map((o) => ({ id: o.id, name: o.name, note: o.note, image: o.sketchUrl, hidePicture: o.hidePicture, scene: o.scene, songsChecked: o.songsChecked })), songs);
 }
 
 /** ライブの行を押さえてから書く (並べ替え・まとめる・曲の保存が、同時に走って混ざらないように) */
@@ -136,7 +143,7 @@ export function addOutfit(user: ActingUser, liveId: string): Promise<string> {
   });
 }
 
-export function updateOutfit(user: ActingUser, liveId: string, outfitId: string, input: { name?: string; note?: string; extraSketchPrompt?: string }): Promise<void> {
+export function updateOutfit(user: ActingUser, liveId: string, outfitId: string, input: { name?: string; note?: string; hidePicture?: boolean; scene?: string; extraSketchPrompt?: string }): Promise<void> {
   const one = (v: string | undefined, max: number, what: string) => {
     if (v === undefined) return undefined;
     const t = v.replace(/\s+/g, " ").trim();
@@ -145,7 +152,7 @@ export function updateOutfit(user: ActingUser, liveId: string, outfitId: string,
   };
   const extra = input.extraSketchPrompt;
   if (extra !== undefined && extra.length > MAX_EXTRA_SKETCH_PROMPT) throw new LiveInputError(`追加指示は ${MAX_EXTRA_SKETCH_PROMPT} 文字までです`);
-  const data = { name: one(input.name, MAX_OUTFIT_NAME, "名前"), note: one(input.note, MAX_OUTFIT_NOTE, "注記"), extraSketchPrompt: extra };
+  const data = { name: one(input.name, MAX_OUTFIT_NAME, "名前"), note: one(input.note, MAX_OUTFIT_NOTE, "注記"), scene: one(input.scene, MAX_OUTFIT_SCENE, "見出し"), hidePicture: input.hidePicture, extraSketchPrompt: extra };
   return write(user, liveId, "update", async (tx) => {
     const { count } = await tx.liveOutfit.updateMany({ where: { id: outfitId, liveId }, data });
     if (count === 0) throw new LiveInputError("衣装が見つかりません");

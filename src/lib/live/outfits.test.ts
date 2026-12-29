@@ -53,7 +53,7 @@ describe("コマの分け方を衣装に追わせる", () => {
 
 describe("記事の設定欄", () => {
   const songs = [row("a", D1, "曲1"), row(null, D1, "曲2"), row("b", D1, "曲3"), row("a", D2, "曲4", { unsure: true, label: "昼" })];
-  const outfit = (id: string, over = {}) => ({ id, name: "", note: "", image: `https://r2/${id}.png`, songsChecked: true, ...over });
+  const outfit = (id: string, over = {}) => ({ id, name: "", note: "", image: `https://r2/${id}.png` as string | null, hidePicture: false, scene: "", songsChecked: true, ...over });
 
   it("絵を確定し曲を確かめた衣装だけ。番号は全体の着た順のまま", () => {
     expect(outfitsForArticle([outfit("a", { songsChecked: false }), outfit("b", { name: "白いドレス", note: "足元は未確認" })], songs)).toEqual({
@@ -61,6 +61,13 @@ describe("記事の設定欄", () => {
       outfit_unknown_songs: [{ date: D1, order: 2, title: "曲2" }],
     });
     expect(outfitsForArticle([outfit("a")], songs).outfits?.[0].songs).toEqual([{ date: D1, order: 1, title: "曲1" }, { date: D2, label: "昼", order: 4, title: "曲4", unsure: true }]);
+  });
+
+  it("絵を出さない衣装は、絵が無くても曲を確かめれば入る。絵の URL は渡さない。見出しは絵を出さないときだけ", () => {
+    const got = outfitsForArticle([outfit("a", { scene: "本編" }), outfit("b", { image: null, hidePicture: true, scene: "アンコール" })], songs).outfits!;
+    expect(got.map(({ songs: _, ...o }) => o)).toEqual([{ id: "a", order: 1, image: "https://r2/a.png" }, { id: "b", order: 2, picture: false, scene: "アンコール" }]);
+    expect(outfitsForArticle([outfit("b", { hidePicture: true })], songs).outfits![0]).toEqual({ id: "b", order: 1, picture: false, songs: [{ date: D1, order: 3, title: "曲3" }] });
+    expect(outfitsForArticle([outfit("b", { hidePicture: true, songsChecked: false })], songs)).toEqual({});
   });
 
   it("1 着も済んでいなければ何も足さない", () => {

@@ -16,7 +16,7 @@ import { saveSketchCropsAction } from "@/app/(main)/lives/actions";
 import { PickImage } from "@/components/pick-image";
 import { SketchStep, type SketchFrames } from "@/components/workflow/sketch-step";
 import type { LiveOutfitView } from "@/lib/domain/live-outfits";
-import { MAX_OUTFIT_NAME, MAX_OUTFIT_NOTE, type OutfitSongRow } from "@/lib/live/outfits";
+import { MAX_OUTFIT_NAME, MAX_OUTFIT_NOTE, MAX_OUTFIT_SCENE, pictureDone, type OutfitSongRow } from "@/lib/live/outfits";
 import type { CropMap } from "@/lib/meetgreet/crop";
 import type { SketchSourceAsset } from "@/lib/meetgreet/types";
 import { cn } from "@/lib/utils";
@@ -53,7 +53,7 @@ export function OutfitsPanel({ liveId, outfits, songs, performances, titles, ini
   crops: CropMap;
   styleReference: { url: string | null; isDefault: boolean; canEdit: boolean };
 }) {
-  const done = (o: LiveOutfitView) => !!o.sketchKey && o.songsChecked;
+  const done = (o: LiveOutfitView) => pictureDone(o) && o.songsChecked;
   // 選んでいなければ、まだ済んでいない最初の衣装。途中で済んでも、勝手に次の衣装へ移らない
   const [chosen, setChosen] = useState<string | null>(() => initialId ?? outfits.find((o) => !done(o))?.id ?? null);
   const [songsDirty, setSongsDirty] = useState(false);
@@ -125,7 +125,7 @@ export function OutfitsPanel({ liveId, outfits, songs, performances, titles, ini
     <div className="@container space-y-3">
       <p role="status" className="text-sm text-slate-700">
         <span className="font-semibold tabular-nums">{outfits.filter(done).length} / {outfits.length} 着が済み</span>
-        <span className="ml-2 text-xs tabular-nums text-slate-500">絵 {outfits.filter((o) => o.sketchKey).length}・曲 {outfits.filter((o) => o.songsChecked).length}</span>
+        <span className="ml-2 text-xs tabular-nums text-slate-500">絵 {outfits.filter(pictureDone).length}・曲 {outfits.filter((o) => o.songsChecked).length}</span>
       </p>
       {start}
       <ul className="grid grid-cols-4 gap-2 @[34rem]:grid-cols-7" aria-label="衣装 (着た順)">
@@ -143,7 +143,7 @@ export function OutfitsPanel({ liveId, outfits, songs, performances, titles, ini
               </PickImage>
               <p className="mt-0.5 truncate text-xs font-semibold text-slate-900">{o.no} {o.name}</p>
               <p className="flex flex-wrap gap-x-1.5 text-[11px]">
-                <Mark on={!!o.sketchKey} text="絵" /> <Mark on={o.songsChecked} text="曲" />
+                <Mark on={pictureDone(o)} text={o.hidePicture ? "絵なし" : "絵"} /> <Mark on={o.songsChecked} text="曲" />
               </p>
             </li>
           );
@@ -159,12 +159,27 @@ export function OutfitsPanel({ liveId, outfits, songs, performances, titles, ini
             <button type="button" disabled={pending || at === outfits.length - 1} onClick={() => { setChosen(outfit.id); run(() => moveOutfitAction(liveId, outfit.id, 1)); }} aria-label="着た順を 1 つ後ろへ" className={smallBtn}>後ろへ <ArrowRight size={14} aria-hidden /></button>
           </div>
         </div>
-        <NameForm key={`${outfit.id}:${outfit.name}:${outfit.note}`} liveId={liveId} outfit={outfit} onDirty={setNameDirty} />
+        <NameForm key={`${outfit.id}:${outfit.name}:${outfit.note}:${outfit.hidePicture}:${outfit.scene}`} liveId={liveId} outfit={outfit} onDirty={setNameDirty} />
 
         <div>
-          <h4 className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-900">1. 絵 <Mark on={!!outfit.sketchKey} text={outfit.sketchKey ? "確定" : "まだ"} /></h4>
+          <h4 className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-900">1. 絵 <Mark on={pictureDone(outfit)} text={outfit.hidePicture ? "出さない" : outfit.sketchKey ? "確定" : "まだ"} /></h4>
+          <label className="mb-2 flex min-h-11 cursor-pointer items-center gap-2 text-sm text-slate-800">
+            <input
+              type="checkbox"
+              checked={outfit.hidePicture}
+              // 名前の欄を作り直すので、書きかけがある間は押せない
+              disabled={pending || nameDirty}
+              onChange={(e) => { const hidePicture = e.target.checked; setChosen(outfit.id); run(() => updateOutfitAction(liveId, outfit.id, { hidePicture })); }}
+              className="h-5 w-5 shrink-0 accent-slate-900"
+            />
+            記事に絵を出さない（名前と曲だけ載せる）
+          </label>
+          {nameDirty && <p className="mb-2 text-xs text-slate-500">先に、上の「保存」を押してください</p>}
+          {outfit.hidePicture && (
+            <p className="text-xs text-slate-600">絵を決めなくても、曲を確かめれば済みになります。{outfit.sketchKey ? "決めた絵は残っているので、いつでも戻せます。" : ""}</p>
+          )}
           {outfits.filter((o) => o.id === outfit.id || opened.includes(o.id)).map((o) => (
-            <div key={o.id} hidden={o.id !== outfit.id}>
+            <div key={o.id} hidden={o.id !== outfit.id || o.hidePicture}>
               <SketchStep
                 owner={{ kind: "live", id: liveId }}
                 outfitId={o.id}
@@ -228,9 +243,10 @@ function Mark({ on, text }: { on: boolean; text: string }) {
 function NameForm({ liveId, outfit, onDirty }: { liveId: string; outfit: LiveOutfitView; onDirty: (dirty: boolean) => void }) {
   const [name, setName] = useState(outfit.name);
   const [note, setNote] = useState(outfit.note);
+  const [scene, setScene] = useState(outfit.scene);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const dirty = name !== outfit.name || note !== outfit.note;
+  const dirty = name !== outfit.name || note !== outfit.note || scene !== outfit.scene;
   useEffect(() => onDirty(dirty), [dirty, onDirty]);
   return (
     <form
@@ -238,7 +254,7 @@ function NameForm({ liveId, outfit, onDirty }: { liveId: string; outfit: LiveOut
       onSubmit={(e) => {
         e.preventDefault();
         startTransition(async () => {
-          const res = await updateOutfitAction(liveId, outfit.id, { name, note }).catch(() => ({ ok: false as const, error: "通信に失敗しました" }));
+          const res = await updateOutfitAction(liveId, outfit.id, { name, note, scene }).catch(() => ({ ok: false as const, error: "通信に失敗しました" }));
           setError(res.ok ? null : res.error);
         });
       }}
@@ -251,9 +267,15 @@ function NameForm({ liveId, outfit, onDirty }: { liveId: string; outfit: LiveOut
         注記（空でよい。サイトにも出ます）
         <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={MAX_OUTFIT_NOTE} placeholder="例: 足元は未確認" className={cn(field, "mt-1")} />
       </label>
+      {outfit.hidePicture && (
+        <label className="block text-xs text-slate-600">
+          見出し（空でよい。絵の代わりに出る短い言葉）
+          <input value={scene} onChange={(e) => setScene(e.target.value)} maxLength={MAX_OUTFIT_SCENE} placeholder="例: アンコール" className={cn(field, "mt-1")} />
+        </label>
+      )}
       {(dirty || error) && (
         <div className="flex items-center gap-2 @[34rem]:col-span-2">
-          <button type="submit" disabled={pending} className={cn(smallBtn, "border-slate-900 font-semibold text-slate-900")}>{pending ? "保存中…" : "名前と注記を保存"}</button>
+          <button type="submit" disabled={pending} className={cn(smallBtn, "border-slate-900 font-semibold text-slate-900")}>{pending ? "保存中…" : outfit.hidePicture ? "名前・注記・見出しを保存" : "名前と注記を保存"}</button>
           {error && <span role="alert" className="text-xs text-red-700">{error}</span>}
         </div>
       )}

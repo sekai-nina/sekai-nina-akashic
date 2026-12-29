@@ -8,6 +8,7 @@ import { frameDay } from "./frames";
 export const MAX_OUTFITS = 50;
 export const MAX_OUTFIT_NAME = 40;
 export const MAX_OUTFIT_NOTE = 100;
+export const MAX_OUTFIT_SCENE = 20;
 export const MAX_OUTFIT_SONGS = 1000;
 
 /** どの曲でどの衣装だったか。配列の順が、その公演の中の順番 */
@@ -192,13 +193,21 @@ export function framesInOutfitOrder(frames: { id: string; outfit: number; outfit
   return [...byNumber].map(([outfit, frameIds]) => ({ outfit, frameIds }));
 }
 
+/** 絵の用が済んだか。「絵を出さない」衣装は、絵を決めなくてよい */
+export const pictureDone = (o: { hidePicture: boolean; sketchKey: string | null }) => o.hidePicture || !!o.sketchKey;
+
 /** 記事の `live.outfits` の 1 着 (docs/live-outfits.md)。キーを変えるときは公開サイトも直す */
 export interface OutfitExtra {
   id: string;
   order: number;
   name?: string;
   note?: string;
-  image: string;
+  /** 絵を出さない衣装には無い */
+  image?: string;
+  /** 絵を出さない衣装にだけ付く */
+  picture?: false;
+  /** 絵を出さない行の見出し (「アンコール」など) */
+  scene?: string;
   songs: OutfitSongExtra[];
 }
 export interface OutfitSongExtra {
@@ -211,11 +220,11 @@ export interface OutfitSongExtra {
 }
 
 /**
- * 公開サイトへ渡す形。**絵を確定し、曲を確かめた衣装だけ**を出す (下書きを確かなものとして出さない)。
+ * 公開サイトへ渡す形。**絵を確定し (「絵を出さない」なら要らない)、曲を確かめた衣装だけ**を出す (下書きを確かなものとして出さない)。
  * 1 着も無ければ空のオブジェクトなので、今の記事の設定欄は変わらない
  */
 export function outfitsForArticle(
-  outfits: { id: string; name: string; note: string; image: string | null; songsChecked: boolean }[],
+  outfits: { id: string; name: string; note: string; image: string | null; hidePicture: boolean; scene: string; songsChecked: boolean }[],
   songs: OutfitSong[]
 ): { outfits?: OutfitExtra[]; outfit_unknown_songs?: OutfitSongExtra[] } {
   const rows = groupByPerformance(songs).flatMap((g) => g.rows).map((r, i) => ({
@@ -223,11 +232,11 @@ export function outfitsForArticle(
     out: { date: r.date, ...(r.label ? { label: r.label } : {}), order: i + 1, title: r.title, ...(r.unsure ? { unsure: true as const } : {}) },
   }));
   const of = (id: string | null) => rows.filter((r) => r.outfitId === id).map((r) => r.out);
-  const ready = outfits.flatMap((o, i) =>
-    o.image && o.songsChecked
-      ? [{ id: o.id, order: i + 1, ...(o.name ? { name: o.name } : {}), ...(o.note ? { note: o.note } : {}), image: o.image, songs: of(o.id) }]
-      : []
-  );
+  const ready = outfits.flatMap((o, i): OutfitExtra[] => {
+    if (!o.songsChecked) return [];
+    const picture = o.hidePicture ? { picture: false as const, ...(o.scene ? { scene: o.scene } : {}) } : o.image ? { image: o.image } : null;
+    return picture ? [{ id: o.id, order: i + 1, ...(o.name ? { name: o.name } : {}), ...(o.note ? { note: o.note } : {}), ...picture, songs: of(o.id) }] : [];
+  });
   if (ready.length === 0) return {};
   const unknown = of(null);
   return { outfits: ready, ...(unknown.length > 0 ? { outfit_unknown_songs: unknown } : {}) };

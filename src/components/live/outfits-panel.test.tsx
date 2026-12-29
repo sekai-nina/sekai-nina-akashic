@@ -12,7 +12,7 @@ vi.mock("./outfit-songs", () => ({ OutfitSongs: () => null, outfitLabel: (o: { n
 import { OutfitsPanel, type PanelOutfit } from "./outfits-panel";
 
 const outfit = (no: number): PanelOutfit => ({
-  id: `o${no}`, no, name: "", note: "", sketchKey: null, sketchUrl: null, candidates: [{ key: `k${no}`, url: `/k${no}.png` }],
+  id: `o${no}`, no, name: "", note: "", hidePicture: false, scene: "", sketchKey: null, sketchUrl: null, candidates: [{ key: `k${no}`, url: `/k${no}.png` }],
   extraPrompt: "", songsChecked: false, frames: null, linked: 1, cover: null,
 });
 
