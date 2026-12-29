@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { getLive } from "@/lib/domain/lives";
+import { WorkflowInputError } from "@/lib/domain/article-workflow";
+import { outfitSketchOwner, outfitSketchStore } from "@/lib/domain/live-outfits";
 import { liveSketchStore } from "@/lib/domain/live-sketch";
 import { uploadOwnSketch } from "@/lib/meetgreet/sketch-ref-routes";
 
@@ -19,5 +21,13 @@ export async function POST(request: Request, { params }: Params) {
   const { id } = await params;
   const live = await getLive(session.user, id);
   if (!live) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  return uploadOwnSketch(request, liveSketchStore, session.user, live);
+  // 衣装 1 着の絵 (docs/live-outfits.md)
+  const outfitId = new URL(request.url).searchParams.get("outfit");
+  if (outfitId === null) return uploadOwnSketch(request, liveSketchStore, session.user, live);
+  try {
+    return await uploadOwnSketch(request, outfitSketchStore, session.user, await outfitSketchOwner(session.user, live, outfitId));
+  } catch (e) {
+    if (e instanceof WorkflowInputError) return NextResponse.json({ error: e.message }, { status: 404 });
+    throw e;
+  }
 }

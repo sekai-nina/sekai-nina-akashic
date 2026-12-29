@@ -16,6 +16,7 @@ import { getR2PublicUrl, isR2Configured, uploadToR2 } from "@/lib/r2";
 import { readPlaybackImage } from "@/lib/r2/videos";
 import { maxReferencePhotos, SKETCH_CANDIDATE_COUNT } from "./config";
 import { toPixelRect, type CropRect } from "./crop";
+import { alignFigure } from "./figure-align";
 import { buildSketchPrompt, sketchRevisionSection } from "./sketch-prompt";
 
 /** 画風の見本。回をまたいで固定で使う */
@@ -38,7 +39,7 @@ const GENERATED_WIDTH = 1536;
 const GENERATED_HEIGHT = 1024;
 const TARGET_ASPECT = 1.91;
 
-/** `card` = 横長で作って 1.91:1 に白を足す (ミーグリ)。`portrait` = 縦長 2:3 のまま (ライブの衣装 1 着) */
+/** `card` = 横長で作って 1.91:1 に白を足す (ミーグリ)。`portrait` = 縦長 2:3 のまま、頭と足元の高さをそろえる (ライブの衣装 1 着) */
 export type SketchLayout = "card" | "portrait";
 
 /**
@@ -470,7 +471,7 @@ export async function generateSketches(input: GenerateSketchInput): Promise<Gene
   const stamp = Date.now();
   const saved: GeneratedSketch[] = [];
   for (const [i, png] of raw.entries()) {
-    const image = layout === "portrait" ? png : await padToCardAspect(png);
+    const image = layout === "portrait" ? await alignFigure(png) : await padToCardAspect(png);
     const key = `${input.keyPrefix}/sketch/${stamp}-${i}.png`;
     await uploadToR2(key, image, "image/png");
     saved.push({ key, url: getR2PublicUrl(key) });

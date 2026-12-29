@@ -4,10 +4,11 @@ import sharp from "sharp";
 import { padToCardAspect, requestSketchImages, toPortraitStyle, toUploadedSketch } from "./sketch";
 import {
   buildSketchPrompt,
-  LIVE_SKETCH_PROMPT,
+  LIVE_SKETCH_ADDENDUM,
+  OUTFIT_SKETCH_PROMPT,
   SKETCH_FIXED_RULES,
   SKETCH_PROMPT,
-  sketchBaseFor,
+  sketchAddendumFor,
   sketchRevisionSection,
 } from "./sketch-prompt";
 import { maxReferencePhotos, MAX_IMAGE_INPUTS } from "./config";
@@ -130,7 +131,7 @@ describe("buildSketchPrompt", () => {
   it("追加指示・作り直しの指示・画面で変えた本体のどれでも、譲らない決まりが指示より後ろに来る", () => {
     for (const [out, note] of [
       [buildSketchPrompt("顔も描いて"), "顔も描いて"],
-      [buildSketchPrompt("写真と同じポーズで", LIVE_SKETCH_PROMPT), "写真と同じポーズで"],
+      [buildSketchPrompt("写真と同じポーズで", OUTFIT_SKETCH_PROMPT), "写真と同じポーズで"],
       [buildSketchPrompt("ロゴも正確に", "画面で変えた本体"), "ロゴも正確に"],
       [buildSketchPrompt("") + sketchRevisionSection("写真の背景を入れて"), "写真の背景を入れて"],
     ]) {
@@ -149,16 +150,17 @@ describe("buildSketchPrompt", () => {
 });
 
 describe("ライブの文面", () => {
-  it("ミーグリは画面で編集した文面のまま、ライブは編集に関係なくライブ用", () => {
-    expect(sketchBaseFor("meetgreet", "画面の文面")).toBe("画面の文面");
-    expect(sketchBaseFor("live", "画面の文面")).toBe(LIVE_SKETCH_PROMPT);
+  it("記事の先頭の横長は、ミーグリの文面にステージ衣装の指示を足すだけ。ミーグリには何も足さない", () => {
+    expect(sketchAddendumFor("meetgreet")).toBe("");
+    expect(sketchAddendumFor("live")).toBe(LIVE_SKETCH_ADDENDUM);
+    expect(LIVE_SKETCH_ADDENDUM).toContain("ステージ衣装");
   });
 
-  it("1 着 1 体の縦長で、横長・補助スケッチの指示が混ざっていない", () => {
+  it("衣装 1 着の文面は 1 体の縦長で、横長・補助スケッチの指示が混ざっていない", () => {
     for (const rule of ["縦長 2:3", "1着・1体だけ", "頭のてっぺんからつま先まで", "真っ白な背景", "顔は描かないでください", "両足は床", "参照と同じポーズ", "最後の1枚"]) {
-      expect(LIVE_SKETCH_PROMPT).toContain(rule);
+      expect(OUTFIT_SKETCH_PROMPT).toContain(rule);
     }
-    expect(LIVE_SKETCH_PROMPT).not.toMatch(/1\.91|横長|補助スケッチを|メインのスケッチ/);
+    expect(OUTFIT_SKETCH_PROMPT).not.toMatch(/1\.91|横長|補助スケッチを|メインのスケッチ/);
   });
 });
 

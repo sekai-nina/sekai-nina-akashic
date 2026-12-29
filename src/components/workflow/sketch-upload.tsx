@@ -15,11 +15,14 @@ import { uploadImage } from "./upload-image";
  */
 export function SketchUpload({
   owner,
+  outfitId,
   candidates,
   selectedKey,
   select,
 }: {
   owner: WorkflowOwner;
+  /** ライブの衣装 1 着に入れるとき */
+  outfitId?: string;
   candidates: SketchCandidate[];
   selectedKey: string | null;
   select: (key: string) => Promise<{ ok: true } | { ok: false; error: string }>;
@@ -42,7 +45,7 @@ export function SketchUpload({
     : uploading
       ? "アップロード中…"
       : confirmed
-        ? "この絵に確定しました。これから作る記事の、いちばん上に入ります"
+        ? outfitId ? "この絵に確定しました" : "この絵に確定しました。これから作る記事の、いちばん上に入ります"
         : added
           ? "候補に入れました。確定しているのは前のスケッチのままです"
           : pending
@@ -58,7 +61,7 @@ export function SketchUpload({
     setError(null);
     setAddedKey(null);
     setUploading(true);
-    const res = await uploadImage<{ key: string }>(`${ownerApiPath(owner)}/sketch-upload`, files[0]);
+    const res = await uploadImage<{ key: string }>(`${ownerApiPath(owner)}/sketch-upload${outfitId ? `?outfit=${outfitId}` : ""}`, files[0]);
     if (inputRef.current) inputRef.current.value = "";
     setUploading(false);
     if (!res.ok) {
@@ -94,11 +97,11 @@ export function SketchUpload({
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <label
           className={
-            "inline-flex h-9 items-center gap-1 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-800 focus-within:ring-2 focus-within:ring-slate-400 " +
+            "inline-flex min-h-9 items-center gap-1 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-800 focus-within:ring-2 focus-within:ring-slate-400 " +
             (busy ? "opacity-50" : "cursor-pointer hover:bg-slate-50")
           }
         >
-          <Upload size={14} aria-hidden />
+          <Upload size={14} className="shrink-0" aria-hidden />
           手元の絵をスケッチにする
           <input
             ref={inputRef}

@@ -204,7 +204,9 @@ export const composeArticleOp = defineOp({
         : [
             { label: "記事", lines: [`${f.row.article?.title ?? p.title}（${f.row.article?.draft === false ? "公開中" : "非公開"}）`] },
             { label: `足すもの ${p.additions.length} 件`, lines: titleLines(p.additions.map((a) => a.label), 20) },
-            { label: "増える行", lines: clip(added.join("\n"), BODY_SHOWN).split("\n") },
+            added.length || p.newSources.length
+              ? { label: "増える行", lines: clip(added.join("\n"), BODY_SHOWN).split("\n") }
+              : { label: "変わる所", lines: ["ライブの情報（公演・衣装の絵と曲）だけ。本文は変わらない"] },
           ]),
       { label: "足す出典", lines: [p.newSources.length ? `${p.newSources.length} 件` : "なし"] },
       ...(p.droppedByClearance ? [{ label: "載せないもの", lines: [`機密が上の素材 ${p.droppedByClearance} 件`], warn: true }] : []),

@@ -179,6 +179,10 @@ export const COVERAGE: Record<string, FileCoverage> = {
   },
   // 映像の衣装のコマは、本人か・どの衣装かを目で見て選ぶ。画像は AI に見せない (docs/live-frames.md)
   "app/(main)/lives/[id]/frames/actions.ts": { never: "setFrameRefsAction removeFrameRefAction rejectFrameAction mergeOutfitAction splitOutfitAction" },
+  // 衣装の絵と曲も、コマと絵を目で見て決める (docs/live-outfits.md)
+  "app/(main)/lives/[id]/outfits/actions.ts": {
+    never: "startOutfitsAction addOutfitAction updateOutfitAction moveOutfitAction deleteOutfitAction saveOutfitSongsAction uncheckOutfitSongsAction generateOutfitSketchAction selectOutfitSketchAction",
+  },
   "app/api/lives/[id]/sketch-refs/route.ts": { never: "POST DELETE" },
   "app/api/meetgreets/[id]/sketch-refs/route.ts": { never: "POST DELETE" },
   // 手元のファイルを選ぶ操作なので、画面でする

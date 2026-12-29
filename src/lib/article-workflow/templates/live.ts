@@ -9,12 +9,13 @@
  *   差し替える (公演や曲を直したら記事にも反映される)。それ以外の章は「まだ無いものだけ足す」
  * - 表は `【N年目】参加したライブ・披露曲一覧` の手書きの形に合わせる (日付 / 会場 / 追加曲 / センター曲 /
  *   備考。空の列は出さない。`共通披露曲：A / B / C` を表の下に)
- * - frontmatter `live:` (サイトの `/live` ページが読む予定): name / common_songs / performances / outfit_image
+ * - frontmatter `live:` (サイトの `/live` ページが読む予定): name / common_songs / performances / outfit_image / outfits (衣装ごとの絵と曲。docs/live-outfits.md)
  *
  * **DB に触らない純粋関数。** `live.test.ts` が形を守る。
  */
 
 import { MEETGREET_APPEND_LAYOUT } from "@/lib/meetgreet/append";
+import type { outfitsForArticle } from "@/lib/live/outfits";
 import {
   buildParts,
   classifyMaterials,
@@ -65,6 +66,8 @@ export interface LiveRenderInput {
   performances: LivePerformanceInput[];
   /** ライブ共通の披露曲 */
   commonSongs: string[];
+  /** 衣装ごとの絵と曲。確かめた衣装が無ければ空 */
+  outfits?: ReturnType<typeof outfitsForArticle>;
   assets: ArticleAssetInput[];
   reports: string[];
   tiktoks: string[];
@@ -88,7 +91,7 @@ export interface LiveExtra extends Record<string, unknown> {
       note: string;
     }[];
     outfit_image?: string;
-  };
+  } & ReturnType<typeof outfitsForArticle>;
 }
 
 export type RenderedLiveArticle = RenderedArticle<LiveExtra>;
@@ -222,6 +225,8 @@ export function renderLiveArticle(input: LiveRenderInput): RenderedLiveArticle {
     })),
   };
   if (input.thumbnailUrl) live.outfit_image = input.thumbnailUrl;
+  // 本文には出さない。並べ方は公開サイトが決める
+  Object.assign(live, input.outfits);
 
   return {
     title,

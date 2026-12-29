@@ -28,9 +28,9 @@ async function run(liveId: string, work: (user: ActingUser) => Promise<unknown>)
   }
 }
 
-/** 「参照に入れる」。渡した組み合わせに置き換える */
-export async function setFrameRefsAction(liveId: string, frameIds: string[]): Promise<Result> {
-  return run(liveId, (user) => setFrameRefs(user, liveId, z.array(id).max(100).parse(frameIds)));
+/** 「参照に入れる」。渡した組み合わせに置き換える (衣装を渡すと、その衣装の分だけ) */
+export async function setFrameRefsAction(liveId: string, frameIds: string[], outfitId?: string): Promise<Result> {
+  return run(liveId, (user) => setFrameRefs(user, liveId, z.array(id).max(100).parse(frameIds), id.optional().parse(outfitId)));
 }
 
 export async function removeFrameRefAction(liveId: string, frameId: string): Promise<Result> {

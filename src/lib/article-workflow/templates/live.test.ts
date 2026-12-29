@@ -266,3 +266,15 @@ describe("ライブ記事の追記 (公演の表は毎回差し替え)", () => {
     expect(isPureAppend(p.baseBody, p.body)).toBe(true);
   });
 });
+
+describe("衣装ごとの絵と曲 (docs/live-outfits.md)", () => {
+  it("frontmatter の live にだけ足し、本文は変えない。無ければキーも出ない", () => {
+    const outfits = [{ id: "o1", order: 1, image: "https://r2.example/o1.png", songs: [{ date: "2025-09-20", order: 1, title: "キツネ" }] }];
+    const plain = renderLiveArticle(input({ outfits: {} }));
+    const r = renderLiveArticle(input({ outfits: { outfits } }));
+    expect(r.frontmatterExtra.live.outfits).toEqual(outfits);
+    expect(r.frontmatterExtra.live.outfit_image).toBe("https://r2.example/live/sketch.png");
+    expect(r.body).toBe(plain.body);
+    expect(Object.keys(plain.frontmatterExtra.live)).not.toContain("outfits");
+  });
+});

@@ -13,22 +13,23 @@ const files = readdirSync(SRC, { recursive: true, withFileTypes: true })
 const using = (pattern: RegExp) => files.filter((f) => pattern.test(readFileSync(f, "utf8"))).map((f) => relative(SRC, f)).sort();
 
 it("表を触るのは、専用のファイルと登録の CLI だけ", () => {
-  expect(using(/\bliveFrame\b|"LiveFrame"|\bframes:\s*(true|\{\s*(select|where|include|orderBy))/)).toEqual(["cli/import-live-frames.ts", "lib/domain/live-frames.ts"]);
+  // live-outfits.ts は、衣装を消す前にコマの数を数えるだけ
+  expect(using(/\bliveFrame\b|"LiveFrame"|\bframes:\s*(true|\{\s*(select|where|include|orderBy))/)).toEqual(["cli/import-live-frames.ts", "lib/domain/live-frames.ts", "lib/domain/live-outfits.ts"]);
 });
 
 it("読む関数を使うのは、選ぶ画面・スケッチの欄・スケッチの生成だけ", () => {
   expect(using(/domain\/live-frames"|"\.\/live-frames"/)).toEqual([
     "app/(main)/lives/[id]/frames/actions.ts",
     "app/(main)/lives/[id]/frames/page.tsx",
-    "app/(main)/lives/[id]/page.tsx",
-    "app/(main)/studio/[dossierId]/container-panels.tsx",
+    "components/live/live-sketch-section.tsx",
+    "lib/domain/live-outfits.ts",
     "lib/domain/live-sketch.ts",
   ]);
 });
 
 it("コマの画像を Vercel で中継・変換しない (next/image も、画像を返す route も使わない)", () => {
-  const pages = using(/domain\/live-frames"|live\/frames"/).filter((f) => f.startsWith("app/"));
+  const pages = using(/domain\/live-frames"|live\/frames"/).filter((f) => /^(app|components)\//.test(f));
   expect(pages.length).toBeGreaterThan(0);
-  for (const f of [...pages, "components/workflow/sketch-step.tsx"]) expect(readFileSync(join(SRC, f), "utf8")).not.toMatch(/next\/image|readPlaybackImage/);
+  for (const f of [...pages, "components/workflow/sketch-step.tsx", "components/live/outfits-panel.tsx"]) expect(readFileSync(join(SRC, f), "utf8")).not.toMatch(/next\/image|readPlaybackImage/);
   expect(using(/readPlaybackImage/)).toEqual(["lib/meetgreet/sketch.ts", "lib/r2/videos.ts"]);
 });
