@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { STUDIO_ITEM, navGroupsFor } from "@/lib/nav";
+import { LIVE_ITEM, STUDIO_ITEM, navGroupsFor } from "@/lib/nav";
 
 /**
  * 検索の最初の画面に並べる、ほかのページへのアイコン (公開サイトのトップと同じ形)。
@@ -9,7 +9,8 @@ export function PageIcons({ role }: { role: string }) {
   const groups = navGroupsFor(role);
   const items = [
     ...(role === "viewer" ? [] : [STUDIO_ITEM]),
-    ...groups.filter((g) => ["make", "site"].includes(g.key)).flatMap((g) => g.items.filter((i) => i.href !== "/ai-questions")),
+    // ライブは記事作りではなく、見返す画面へ
+    ...groups.filter((g) => ["make", "site"].includes(g.key)).flatMap((g) => g.items.filter((i) => i.href !== "/ai-questions").map((i) => (i.href === "/lives/work" ? LIVE_ITEM : i))),
     ...groups.filter((g) => g.key === "tidy").flatMap((g) => g.items.slice(0, 1)),
   ];
   return (

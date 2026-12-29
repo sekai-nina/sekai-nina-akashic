@@ -4,7 +4,7 @@ import type { Viewing } from "./types";
 export type Target = Extract<Viewing, { id: string }>;
 
 /** 一覧や別の機能のページで、ID ではない所 */
-const NOT_ID = new Set(["new", "push", "tweets", "import"]);
+const NOT_ID = new Set(["new", "push", "tweets", "import", "work"]);
 
 const DETAIL: { path: RegExp; kind: Target["kind"]; label: string }[] = [
   { path: /^\/(?:assets|video-scenes)\/([\w-]+)/, kind: "asset", label: "このアセット" },

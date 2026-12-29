@@ -1,0 +1,176 @@
+/* ライブを曲ごとに見返す画面。形は、オーナーが見た見本のとおり (docs/live-songs.md)。色と字の段は site-theme.css */
+.root {
+  max-width: 680px;
+  margin-inline: auto;
+}
+.block {
+  padding: 1.25rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.pic {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+.pic img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: contain;
+  background: var(--surface-solid);
+  border-radius: 8px;
+}
+.row {
+  display: grid;
+  grid-template-columns: 1.6rem 1rem minmax(0, 1fr) auto auto;
+  gap: 0 0.35rem;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.3rem 0.5rem 0.3rem 0;
+  border-radius: 8px;
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+button.row:hover {
+  background: rgba(90, 154, 146, 0.08);
+}
+.no {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.dot {
+  color: var(--brand-teal);
+  font-size: var(--fs-xs);
+}
+.title {
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.out .title {
+  color: var(--muted);
+  font-weight: 400;
+}
+.when {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+.len {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.3rem;
+  min-width: 3.6rem;
+  color: var(--brand-teal-ink);
+  font-size: var(--fs-label);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.row[aria-current="true"] {
+  background: rgba(90, 154, 146, 0.14);
+}
+.row[aria-current="true"] .title {
+  color: var(--brand-teal-ink);
+  font-weight: 700;
+}
+/* 動画の欄が上に開くとき、押した行の位置は自分で直す */
+.list {
+  overflow-anchor: none;
+}
+.screen {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: #14252a;
+  overflow: hidden;
+  border-radius: 10px;
+}
+.screen video {
+  width: 100%;
+  height: 100%;
+}
+.range {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  accent-color: var(--brand-teal-ink);
+}
+.ctl {
+  display: inline-flex;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+}
+.ctl:hover {
+  background: rgba(90, 154, 146, 0.1);
+}
+.ctl:disabled {
+  opacity: 0.3;
+}
+.sp {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .root.has {
+    max-width: 1180px;
+  }
+  .has .cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 520px);
+    gap: 2.5rem;
+    align-items: start;
+  }
+  .has .player {
+    order: 2;
+    position: sticky;
+    top: 1rem;
+  }
+}
+@media (max-width: 1023px) {
+  .has .player {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    margin: 0 -1rem 1rem;
+    padding: 0 1rem 0.4rem;
+    background: var(--color-slate-50);
+    border-bottom: 1px solid var(--border);
+    box-shadow: var(--shadow-sm);
+  }
+  .has .screen {
+    margin: 0 -1rem;
+    border-radius: 0;
+  }
+  .pc {
+    display: none;
+  }
+  .sp {
+    display: block;
+  }
+}
+@media (max-width: 767px) {
+  .pic {
+    grid-template-columns: 104px minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+  .pic .row {
+    grid-template-columns: 1.1rem 0.8rem minmax(0, 1fr) auto;
+    gap: 0 0.25rem;
+    padding-right: 0.25rem;
+  }
+  .pic .when {
+    grid-column: 3;
+    grid-row: 2;
+  }
+  .pic .len {
+    min-width: 0;
+    grid-column: 4;
+    grid-row: 1;
+  }
+}

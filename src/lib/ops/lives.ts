@@ -200,7 +200,7 @@ export const saveLiveOp = defineOp({
         ...(i.removePerformances.length ? [{ label: "外す公演", lines: i.removePerformances.map(name) }] : []),
       ],
       note: "押したあとも「元に戻す」で戻せます。",
-      href: l ? hrefOf(l.id) : "/lives",
+      href: l ? hrefOf(l.id) : "/lives/work",
       state: { updatedAt: l?.updatedAt.toISOString() ?? null, performances: l?.performances.map((p) => [p.id, p.date, p.venue, p.label, p.note]) ?? [] },
     };
   },

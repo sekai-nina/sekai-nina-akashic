@@ -35,7 +35,7 @@ describe.each(["dossier", "meetgreet", "live"])("共通画面から %s を操作
     for (const path of ["/dossiers/d1/article", "/articles", "/articles/short1"]) expect(mocks.revalidate).toHaveBeenCalledWith(path);
     if (preparation) {
       expect(mocks.revalidate).toHaveBeenCalledWith(preparation.href);
-      expect(mocks.revalidate).toHaveBeenCalledWith(kind === "meetgreet" ? "/meetgreets" : "/lives");
+      expect(mocks.revalidate).toHaveBeenCalledWith(kind === "meetgreet" ? "/meetgreets" : "/lives/work");
     }
     // 作業台の下書き: 人が確かめた印を渡す
     await saveDossierArticleAction("d1", null, "digest", [], null, true);

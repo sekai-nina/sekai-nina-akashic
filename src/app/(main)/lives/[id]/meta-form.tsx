@@ -75,7 +75,7 @@ export function MetaForm({
         setMsg(`エラー: ${res.error}`);
         return;
       }
-      router.push("/lives");
+      router.push("/lives/work");
     });
   }
 

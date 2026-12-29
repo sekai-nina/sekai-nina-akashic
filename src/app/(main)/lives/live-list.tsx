@@ -1,0 +1,134 @@
+"use client";
+
+import Link from "next/link";
+import { useDeferredValue, useMemo, useState } from "react";
+import { Play, Search } from "lucide-react";
+import { normalizeSongTitle } from "@/lib/songs/normalize";
+import { watchHref } from "@/lib/live/watch";
+import { requestPlay } from "./play-request";
+
+export interface LiveListRow {
+  id: string;
+  name: string;
+  year: string;
+  period: string;
+  performances: { name: string; date: string; label: string; songs: { title: string; video: boolean }[] }[];
+  images: string[];
+}
+
+/** 曲名でさがしたときに並べる曲の数 */
+const MAX_SONGS = 8;
+
+function videoText(l: LiveListRow): string {
+  const all = l.performances.length;
+  const seen = l.performances.filter((p) => p.songs.some((s) => s.video)).length;
+  if (seen === 0) return "動画なし";
+  if (all === 1) return "動画あり";
+  return seen === all ? `${all}公演の動画` : `${all}公演のうち${seen}公演の動画`;
+}
+
+/** ライブの一覧と、ライブ名・曲名の検索。どちらも手元の一覧から探すので、打つたびの問い合わせは無い */
+export function LiveList({ rows, canSeeVideo }: { rows: LiveListRow[]; canSeeVideo: boolean }) {
+  const [text, setText] = useState("");
+  const query = useDeferredValue(text.trim());
+  const q = query && normalizeSongTitle(query);
+  const songs = useMemo(() => (q ? findSongs(rows, q) : []), [rows, q]);
+  const lives = q ? rows.filter((l) => normalizeSongTitle(l.name).includes(q)) : rows;
+  const years = [...new Set(lives.map((l) => l.year))];
+
+  return (
+    <>
+      <label className="search-box mb-8 max-w-[600px]">
+        <Search size={20} strokeWidth={1.8} aria-hidden />
+        <span className="sr-only">ライブ名・曲名でさがす</span>
+        <input type="search" placeholder="ライブ名・曲名でさがす" value={text} onChange={(e) => setText(e.target.value)} className="pr-4" />
+      </label>
+
+      {songs.map((s) => (
+        <section key={s.key} className="mb-8">
+          <div className="section-head section-head--rule !mb-0">
+            <h2>{s.title}</h2>
+          </div>
+          <ul>
+            {s.lives.map(({ live, takes }) => (
+              <li key={live.id} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-slate-200 py-3">
+                <Link href={watchHref(live.id)} prefetch={false} className="min-w-0 flex-[1_1_14rem] font-semibold hover:text-teal-600">
+                  {live.name}
+                  <span className="meta block font-normal">{live.period}</span>
+                </Link>
+                {takes.some((t) => t.video) ? (
+                  <span className="flex flex-wrap gap-1.5">
+                    {takes.filter((t) => t.video).map((t) => (
+                      <Link key={`${t.date} ${t.label} ${t.no}`} href={watchHref(live.id, t)} prefetch={false} onClick={requestPlay} className="chip" aria-label={`${s.title} ${t.name} を再生`}>
+                        <Play size={11} fill="currentColor" aria-hidden /> {t.name}
+                      </Link>
+                    ))}
+                  </span>
+                ) : (
+                  canSeeVideo && <span className="meta">動画なし</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+
+      {years.map((year) => (
+        <section key={year} className="mb-8">
+          <div className="section-head section-head--rule !mb-0">
+            <h2>{q ? "ライブ" : ""}{q && year ? " " : ""}{year ? `${year}年` : "公演未設定"}</h2>
+          </div>
+          <ul>
+            {lives.filter((l) => l.year === year).map((l) => {
+              const video = canSeeVideo ? videoText(l) : "";
+              return (
+                <li key={l.id}>
+                  <Link href={watchHref(l.id)} prefetch={false} className="group flex min-h-16 items-center justify-between gap-4 border-b border-slate-200 py-3">
+                    <span className="min-w-0">
+                      <span className={`block leading-normal group-hover:text-teal-600 ${video && video !== "動画なし" ? "font-bold" : ""}`}>{l.name}</span>
+                      <span className="meta">
+                        {l.period}
+                        {video && <span className="ml-3 inline-block">{video}</span>}
+                      </span>
+                    </span>
+                    {l.images.length > 0 && (
+                      <span className="flex shrink-0 gap-1">
+                        {l.images.map((src) => (
+                          <img key={src} src={src} alt="" loading="lazy" decoding="async" className="h-12 w-8 rounded bg-white object-contain md:h-[60px] md:w-10" />
+                        ))}
+                      </span>
+                    )}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+
+      {rows.length === 0 ? <p className="empty">ライブはまだありません。</p> : q && songs.length === 0 && lives.length === 0 && <p className="empty">「{query}」は見つかりません。</p>}
+    </>
+  );
+}
+
+type Take = { name: string; date: string; label: string; no: number; video: boolean };
+
+/** 曲名に当たった曲ごとに、披露したライブ。動画のあるライブを先に */
+function findSongs(rows: LiveListRow[], q: string) {
+  const found = new Map<string, { key: string; title: string; lives: Map<string, { live: LiveListRow; takes: Take[] }> }>();
+  for (const live of rows)
+    for (const p of live.performances)
+      p.songs.forEach((s, i) => {
+        const key = normalizeSongTitle(s.title);
+        if (!key.includes(q)) return;
+        if (!found.has(key)) found.set(key, { key, title: s.title, lives: new Map() });
+        const at = found.get(key)!.lives;
+        if (!at.has(live.id)) at.set(live.id, { live, takes: [] });
+        at.get(live.id)!.takes.push({ name: p.name, date: p.date, label: p.label, no: i + 1, video: s.video });
+      });
+  const has = (l: { takes: Take[] }) => (l.takes.some((t) => t.video) ? 1 : 0);
+  return [...found.values()]
+    .map((s) => ({ ...s, lives: [...s.lives.values()].sort((a, b) => has(b) - has(a)) }))
+    .sort((a, b) => Number(b.key === q) - Number(a.key === q) || has(b.lives[0]) - has(a.lives[0]) || b.lives.length - a.lives.length)
+    .slice(0, MAX_SONGS);
+}

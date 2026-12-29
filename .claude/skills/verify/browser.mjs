@@ -39,12 +39,12 @@ export async function open({ size = "pc", as = "admin", engine = "chrome" } = {}
   const base = `http://localhost:${s.port}`;
   const isLocal = (u) => ["localhost", "127.0.0.1"].includes(new URL(u).hostname);
   const browser = engine === "webkit" ? await playwright().webkit.launch() : await playwright().chromium.launch({ channel: "chrome" });
-  const fetchFake = (u) => ctx.request.get(u);
+  const fetchFake = (u, headers) => ctx.request.get(u, { headers });
   const ctx = await browser.newContext({ ...VIEW[size], baseURL: base, locale: "ja-JP", timezoneId: "Asia/Tokyo" });
   await ctx.route((u) => u.protocol.startsWith("http") && !isLocal(u), (r) => r.abort());
   // 非公開バケットの期限つき URL は、ブラウザが R2 に直に取りに行く。偽の R2 へ回す
   await ctx.route((u) => u.hostname.endsWith(".r2.cloudflarestorage.com"), async (r) =>
-    r.fulfill({ response: await fetchFake(`http://127.0.0.1:${s.fake}/r2${new URL(r.request().url()).pathname}`) }));
+    r.fulfill({ response: await fetchFake(`http://127.0.0.1:${s.fake}/r2${new URL(r.request().url()).pathname}`, r.request().headers().range ? { range: r.request().headers().range } : {}) }));
   // Next の開発用の印を画像に写さない
   await ctx.addInitScript(() => addEventListener("DOMContentLoaded", () => document.head.insertAdjacentHTML("beforeend", "<style>nextjs-portal{display:none}</style>")));
 

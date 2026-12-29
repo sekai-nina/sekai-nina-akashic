@@ -154,6 +154,19 @@ async function main() {
   await db.liveOutfitSong.createMany({ data: ([
     ["03", "isho1", "見本の曲 1"], ["03", "isho2", "とても長い名前の、折り返しを確かめるための見本の曲 feat. だれか"], ["03", null, "衣装の分からない曲"], ["03", "isho1", "アンコールの曲"], ["04", "isho1", "見本の曲 1"], ["04", "isho2", "見本の曲 2"],
   ] as const).map(([d, outfitId, title], position) => ({ liveId: "mihonlive2", outfitId, date: `2026-11-${d}`, position, title, unsure: position === 5 })) });
+  // 曲ごとに見返す画面 (/lives/mihonlive2/watch)。4 日は 1 曲少なく、片方の日だけの曲・動画の無い曲・要確認の曲・曲の前が長い曲がある。
+  // 動画は fake.mjs が作る 40 秒のもの
+  const kyoku = [["kyoku1", "見本の曲 1"], ["kyokunagai", "とても長い名前の、折り返しを確かめるための見本の曲 feat. だれか"], ["kyokunazo", "衣装の分からない曲"], ["kyoku2", "見本の曲 2"], ["kyokuen", "アンコールの曲"]] as const;
+  await db.song.createMany({ data: kyoku.filter(([id]) => !/^kyoku\d/.test(id)).map(([id, title]) => ({ id, title, normalizedTitle: title.replace(/[\s、.]/g, "") })) });
+  const kouen = await db.livePerformance.findMany({ where: { liveId: "mihonlive2" }, orderBy: { date: "asc" } });
+  const setlist = kouen.flatMap((k, d) => kyoku.filter(([id]) => d === 0 || id !== "kyokunagai").map(([songId, title], position) => ({ d, date: k.date, performanceId: k.id, songId, title, position })));
+  await db.liveSetlistItem.createMany({ data: setlist.map(({ performanceId, songId, position, d }) => ({ liveId: "mihonlive2", performanceId, songId, position, section: songId === "kyokuen" ? "アンコール" : "", participated: songId !== "kyokunazo" && !(songId === "kyoku2" && d === 0), center: songId === "kyoku1" })) });
+  await db.liveSongClip.createMany({
+    data: setlist.filter((x) => x.songId !== "kyokunazo").map((x, i) => ({
+      liveId: "mihonlive2", date: x.date, position: x.position, songId: x.songId, title: x.title, videoAssetId: "mihonvideo2", startMs: i * 40_000, key: `live-songs/mihon/${i + 1}.mp4`, sizeBytes: 900_000, durationMs: 40_000,
+      headMs: x.songId === "kyokunagai" ? 24_000 : 4_000, endMs: 38_000, unsure: x.songId === "kyokunagai",
+    })),
+  });
   // 進捗: 出演一覧に行が無い回 1 つ
   await db.asset.create({ data: { id: "bangumi400", kind: "video", title: "日向坂で会いましょう【みほんの回】#400", canonicalDate: day(12), thumbnailUrl: img(23), storageProvider: "gdrive", storageKey: "mihon400" } });
   // 検索の最初の画面の「番組」: 過去の回をたどる分と、まだまだ (仮の題)。限定の回は member に出ない
