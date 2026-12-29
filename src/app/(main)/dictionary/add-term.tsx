@@ -45,7 +45,7 @@ export function AddTerm({ canEdit }: { canEdit: boolean }) {
   return (
     <>
       <form
-        className="ml-auto flex gap-2"
+        className="ml-auto flex gap-2 max-md:w-full"
         onSubmit={(e) => {
           e.preventDefault();
           look();
@@ -55,7 +55,7 @@ export function AddTerm({ canEdit }: { canEdit: boolean }) {
           value={term}
           onChange={(e) => setTerm(e.target.value)}
           placeholder="候補に無い語を足す (記号・言い回しも)"
-          className="w-64 max-w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-teal-500 focus:outline-none"
+          className="w-64 min-w-0 max-md:flex-1 rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-teal-500 focus:outline-none"
         />
         <button type="submit" disabled={pending || !term.trim()} className="shrink-0 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50">
           {pending && !preview ? "数えています…" : "本人の文で調べる"}

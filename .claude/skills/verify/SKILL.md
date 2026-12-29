@@ -41,6 +41,14 @@ node .claude/skills/verify/verify.mjs shot --as viewer --only pc /gallery /studi
 - `--as` は `admin` (既定・restricted) / `member` (internal) / `viewer` (public)。権限や機密に関わる変更は、3 人とも見る
 - 撮るのは見えている範囲だけ。下のほうは、次の操作のスクリプトでスクロールして撮る
 
+### スマホで横にはみ出さないか
+
+```bash
+node .claude/skills/verify/verify.mjs sideways /search /studio/kikaku_item
+```
+
+4 つの幅で、画面の端を越えた要素と、指で横に動く入れ物を探す。見た目を変えた画面は必ず通す (決まりと直し方は `docs/mobile-width.md`)。
+
 ### 押す・書くところまで見るとき
 
 スクリプトを `status` に出る置き場所 (リポジトリの外) に書き、**別のコマンドで、実際のパスを書いて**動かす。

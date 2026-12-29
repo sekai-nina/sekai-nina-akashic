@@ -26,6 +26,23 @@
     touch-action: manipulation;
   }
 
+  /* 閉じた select はいちばん長い選択肢の幅に、iOS の日付の欄は中身の幅になる。入れ物より広がらせない */
+  input,
+  select,
+  textarea {
+    max-width: 100%;
+  }
+
+  /* 列の幅を決めていない grid は、省略する前の文の長さまで広がる。中の物は縮んでよい */
+  .grid > * {
+    min-width: 0;
+  }
+
+  /* 折り返す並びでも、1 つだけで行より長い物 (長い選択肢の select を包む箱など) は行の幅で止める */
+  .flex-wrap > * {
+    max-width: 100%;
+  }
+
   /* ボタン・タブを長押ししたときに文字が選択されたり、リンクのプレビューが出たりしない */
   button,
   [role="button"],
@@ -46,6 +63,29 @@
   select,
   textarea {
     font-size: max(16px, 1em);
+  }
+}
+
+/*
+ * スマホでは、画面の中身を指で横に動かせないようにする (docs/mobile-width.md)。
+ * page-scroll (main) は縦だけ送る。page-frame (中の箱) の clip は、はみ出した分を main の幅に数えさせない
+ * (hidden だけだと、入力欄に移ったときなどにずれたまま残る)。clip は送る入れ物を作らないので sticky は効く。
+ * 隠すのは最後の備え。はみ出す要素は元から直す (CI の「スマホの横幅」が見つける)
+ */
+@media (max-width: 767px), (pointer: coarse) {
+  .page-scroll {
+    overflow-x: hidden;
+  }
+  .page-frame {
+    overflow-x: clip;
+  }
+  /* 区切りの無い長い URL など */
+  .page-frame {
+    overflow-wrap: break-word;
+  }
+  /* 縦に送る窓・ペーンも同じ。overflow-y だけを決めると、横は勝手に auto になる */
+  .overflow-y-auto:not(.overflow-x-auto) {
+    overflow-x: hidden;
   }
 }
 

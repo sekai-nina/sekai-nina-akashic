@@ -401,7 +401,7 @@ function ExportButton({ collectionId }: { collectionId: string }) {
             <h2 className="text-base font-semibold text-slate-900 mb-3">
               採用ツイートのエクスポート
             </h2>
-            <div className="flex gap-2 items-center mb-3">
+            <div className="flex flex-wrap gap-2 items-center mb-3">
               {(["links", "markdown", "csv"] as const).map((f) => (
                 <button
                   key={f}

@@ -257,12 +257,12 @@ export default async function EntityDetailPage({
             {mentions.length === 0 ? (
               <p className="text-sm text-slate-400">言及が見つかりませんでした</p>
             ) : (
-              <div className="divide-y divide-slate-100 max-h-[600px] overflow-y-auto">
+              <div className="-mx-2 divide-y divide-slate-100 max-h-[600px] overflow-y-auto">
                 {mentions.map((m, i) => (
                   <Link
                     key={`${m.textId}-${i}`}
                     href={`/assets/${m.assetId}`}
-                    className="block py-3 hover:bg-slate-50 transition-colors -mx-2 px-2 rounded"
+                    className="block py-3 hover:bg-slate-50 transition-colors px-2 rounded"
                   >
                     <div className="flex items-center gap-2 flex-wrap mb-1">
                       <span className="text-sm font-medium text-slate-900">

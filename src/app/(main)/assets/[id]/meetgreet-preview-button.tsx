@@ -51,7 +51,8 @@ export function MeetGreetPreviewButton({ assetId, targets }: { assetId: string; 
         ミーグリの予告{linkedCount > 0 && `: ${linkedCount} 回`}
       </button>
       {open && (
-        <div className="absolute right-0 z-20 mt-1 w-[26rem] max-w-[90vw] rounded-lg border border-slate-200 bg-white p-3 shadow-lg">
+        // スマホではボタンが左に寄っていて、右ぞろえだと左の外に出るので、画面の幅いっぱいの窓にする
+        <div className="fixed inset-x-3 top-[8dvh] z-50 max-h-[70dvh] overflow-y-auto md:absolute md:inset-x-auto md:right-0 md:top-auto md:z-20 md:mt-1 md:max-h-none md:w-[26rem] md:overflow-visible rounded-lg border border-slate-200 bg-white p-3 shadow-lg">
           <p className="text-xs text-slate-500">
             このアセットで予告されたコーデを、回ごとに書いてください。書いた回の出典にこのアセットが入ります。空にするとこのアセットを出典から外します (他の出典が無ければ予告も消えます)。
           </p>

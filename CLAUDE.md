@@ -238,6 +238,7 @@ src/
 |---|---|
 | `docs/security-dev.md` | **開発者向け鉄則。認可まわりはこれが正** |
 | `docs/performance.md` | **表示・操作を遅くしないための鉄則と計り方** |
+| `docs/mobile-width.md` | **スマホで画面の中身を横に動かさない決まりと調べ方** (CI の「スマホの横幅」が見張る。画面を足したら `sideways.mjs` の `PATHS` に足す) |
 | `docs/api.md` | REST API v1 の完全仕様 |
 | `docs/mcp.md` | MCP サーバー（`/api/mcp`）の仕様と設計判断 |
 | `docs/coverage-design.md` | 収集カバレッジ設計書 |

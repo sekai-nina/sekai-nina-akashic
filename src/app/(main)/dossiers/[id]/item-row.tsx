@@ -166,7 +166,7 @@ export function DossierItemRow({ dossierId, item, body, talk = false, editable, 
               onChange={(e) => setCaption(e.target.value)}
               onBlur={() => persist("caption", caption, item.caption)}
               placeholder={item.asset?.title ?? "見出し"}
-              className="flex-1 text-sm font-medium text-slate-900 bg-transparent outline-none border-b border-transparent focus:border-indigo-300"
+              className="min-w-0 flex-1 text-sm font-medium text-slate-900 bg-transparent outline-none border-b border-transparent focus:border-indigo-300"
             />
           ) : (
             <p className="flex-1 text-sm font-medium text-slate-900">

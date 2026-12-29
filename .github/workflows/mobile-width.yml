@@ -1,0 +1,53 @@
+name: スマホの横幅
+
+# スマホ幅で、画面の中身が指で横に動かないかを WebKit (Safari と同じ系統) で見る (docs/mobile-width.md)。
+# 使い捨ての DB と見本データだけを使う。画面に関わる PR だけで動く
+on:
+  pull_request:
+    paths:
+      - "src/app/**"
+      - "src/components/**"
+      - ".claude/skills/verify/**"
+      - ".github/workflows/mobile-width.yml"
+      - "package.json"
+
+concurrency:
+  group: mobile-width-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  sideways:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+      # 版は .claude/skills/verify/browser.mjs と同じ場所に入れる
+      - run: |
+          npm i --prefix ~/.cache/akashic-verify --no-audit --no-fund --silent playwright-core@1
+          cd ~/.cache/akashic-verify
+          npx playwright-core install --with-deps webkit > /dev/null
+      - run: node .claude/skills/verify/verify.mjs up
+      - run: node .claude/skills/verify/verify.mjs sideways --webkit --part=${{ matrix.part }}/3
+      # 見本データの画面だけなので、公開のリポジトリに置いてよい
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.part }}
+          path: |
+            /tmp/akashic-verify/*/shots
+            /tmp/akashic-verify/*/next.log
+          retention-days: 7
