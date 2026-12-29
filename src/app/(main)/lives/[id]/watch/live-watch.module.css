@@ -143,6 +143,12 @@ button.row:hover {
     border-bottom: 1px solid var(--border);
     box-shadow: var(--shadow-sm);
   }
+  /* 横向きなど背の低い画面では、直す欄の下が隠れないように、欄ごと送れるようにする */
+  @media (max-height: 600px) {
+    .has .editing {
+      position: static;
+    }
+  }
   .has .screen {
     margin: 0 -1rem;
     border-radius: 0;

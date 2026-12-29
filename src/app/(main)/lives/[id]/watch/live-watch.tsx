@@ -11,6 +11,7 @@ import { normalizeSongTitle } from "@/lib/songs/normalize";
 import { cn, formatJpDateRange } from "@/lib/utils";
 import { requestPlay, takePlayRequest } from "../../play-request";
 import css from "./live-watch.module.css";
+import { RangeEditor } from "./range-editor";
 import { SeekBar } from "./seek-bar";
 
 /** 同じ曲を披露した、ほかのライブの動画 */
@@ -58,9 +59,22 @@ export function LiveWatch({ live, worn, clips, elsewhere, canEdit }: Props) {
   /** 初めて動画の欄を開いたときの、押した行の位置 */
   const pressed = useRef<{ key: string; top: number } | null>(null);
 
+  /** 頭と終わりを直している間は、終わりを越えても次の曲へ進まない */
+  const [editingId, setEditingId] = useState<string | null>(null);
+  /** 保存できなかった知らせ。保存中に別の曲へ移っていても出す */
+  const [saveError, setSaveError] = useState<{ id: string; title: string; text: string } | null>(null);
+  /** 「聞く」で止める所。ほかの操作をしたら消す */
+  const stopAt = useRef<number | null>(null);
+  const playButton = useRef<HTMLButtonElement>(null);
+
   const at = rowOfTake(rows, cur);
   const row = at < 0 ? null : rows[at];
   const take = row?.takes.find((t) => t.show === cur!.show);
+  const editing = !!take?.clip && take.clip.id === editingId;
+  // 頭と終わりを保存すると、同じ曲の時刻だけが替わる
+  useEffect(() => {
+    if (take) now.current = take;
+  }, [take]);
   const pick = (r: WatchRow) => pickTake(r, day);
   const anyVideo = rows.some((r) => pick(r));
 
@@ -68,11 +82,12 @@ export function LiveWatch({ live, worn, clips, elsewhere, canEdit }: Props) {
     setState("loading");
     video.current!.play().catch((e: unknown) => {
       // 押していないときの再生はブラウザが断る。止まった形にして、▶ を押してもらう。曲を替えて打ち切られた分は無視する
-      if (e instanceof DOMException && e.name === "NotAllowedError") setState("stopped");
+      const name = e instanceof DOMException ? e.name : "";
+      if (name !== "AbortError") setState(name === "NotAllowedError" ? "stopped" : "failed");
     });
   }
 
-  function start(t: WatchTake, opts: { from?: number; paused?: boolean } = {}) {
+  function start(t: WatchTake, opts: { from?: number; paused?: boolean; editing?: boolean } = {}) {
     if (!isPlayable(t)) return;
     const v = video.current!;
     const from = opts.from ?? Math.max(0, t.clip.headSec - PRE_ROLL_SEC);
@@ -82,6 +97,8 @@ export function LiveWatch({ live, worn, clips, elsewhere, canEdit }: Props) {
     v.src = t.clip.url;
     setCur((c) => ({ show: t.show, no: t.no, from, run: (c?.run ?? 0) + 1 }));
     retry.current = null;
+    stopAt.current = null;
+    if (!opts.editing) setEditingId(null);
     // 2 日を 1 本にしたときは日を替えない。片方の日だけの曲を通っても、選んだ日へ戻る
     if (!merged) setDay(t.show);
     const p = performances[t.show];
@@ -100,16 +117,18 @@ export function LiveWatch({ live, worn, clips, elsewhere, canEdit }: Props) {
 
   function toggle() {
     const v = video.current!;
+    stopAt.current = null;
     if (state === "failed") reload();
     else if (!v.paused) v.pause();
     else {
       // 最後の曲が終わったあとは、曲の頭から
-      if (take?.clip && (v.ended || v.currentTime >= take.clip.endSec)) seek(Math.max(0, take.clip.headSec - PRE_ROLL_SEC));
+      if (take?.clip && !editing && (v.ended || v.currentTime >= take.clip.endSec)) seek(Math.max(0, take.clip.headSec - PRE_ROLL_SEC));
       play();
     }
   }
 
   function finish() {
+    if (editing) return;
     // 描き直しの前に来ることがあるので、いま再生しているものから数える
     const next = nextTake(rows, rowOfTake(rows, now.current), 1, day, only);
     if (next) start(next);
@@ -118,8 +137,31 @@ export function LiveWatch({ live, worn, clips, elsewhere, canEdit }: Props) {
 
   function seek(sec: number) {
     want.current = sec;
+    stopAt.current = null;
     const v = video.current!;
     if (v.readyState >= 1) v.currentTime = sec;
+  }
+
+  /** いまの所。まだ読み込んでいなければ、始める予定の所 */
+  const position = () => (video.current!.readyState >= 1 ? video.current!.currentTime : want.current);
+
+  function listen(from: number, to: number) {
+    if (state === "failed") return reload();
+    seek(from);
+    stopAt.current = to;
+    play();
+  }
+
+  /** 直す欄を閉じる。保存したなら、画面の描き直しを待たずに新しい終わりで動く */
+  function closeEditor(id: string, saved?: { headSec: number; endSec: number }) {
+    setEditingId((e) => (e === id ? null : e));
+    const t = now.current;
+    if (t?.clip?.id !== id) return;
+    if (saved) now.current = { ...t, clip: { ...t.clip, ...saved } };
+    stopAt.current = null;
+    // 終わりより先を流していたら、次の曲へ飛ばずに止まる
+    if (video.current!.currentTime >= (saved ?? t.clip).endSec) video.current!.pause();
+    playButton.current?.focus({ preventScroll: true });
   }
 
   /** 期限の切れた URL を取り直して、止まった所から */
@@ -131,7 +173,7 @@ export function LiveWatch({ live, worn, clips, elsewhere, canEdit }: Props) {
     if (refreshing || retry.current === null) return;
     const from = retry.current;
     retry.current = null;
-    if (take) start(take, { from });
+    if (take) start(take, { from, editing });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshing]);
 
@@ -233,7 +275,7 @@ export function LiveWatch({ live, worn, clips, elsewhere, canEdit }: Props) {
       </div>
 
       <div className={css.cols}>
-        <section ref={player} className={css.player} hidden={!row} aria-label="再生">
+        <section ref={player} className={cn(css.player, editing && css.editing)} hidden={!row} aria-label="再生">
           <div className={css.screen}>
             <video
               ref={video}
@@ -253,6 +295,10 @@ export function LiveWatch({ live, worn, clips, elsewhere, canEdit }: Props) {
                 if (v.paused || v.seeking) return;
                 // Safari は、頭へ移ったあとに playing を知らせないことがある
                 if (v.readyState >= 3) setState("playing");
+                if (stopAt.current !== null && v.currentTime >= stopAt.current) {
+                  stopAt.current = null;
+                  return v.pause();
+                }
                 const end = now.current?.clip?.endSec;
                 if (end !== undefined && v.currentTime >= end) finish();
               }}
@@ -276,13 +322,13 @@ export function LiveWatch({ live, worn, clips, elsewhere, canEdit }: Props) {
           </div>
           {row && take && isPlayable(take) && (
             <>
-              <SeekBar key={cur!.run} video={video} from={cur!.from} head={take.clip.headSec} end={take.clip.endSec} onSeek={seek} />
+              <SeekBar key={cur!.run} video={video} from={cur!.from} head={take.clip.headSec} end={take.clip.endSec} wide={editing ? { until: take.clip.durationSec } : undefined} onSeek={seek} />
               <div className="flex items-center gap-2">
                 <p className="line-clamp-2 min-w-0 flex-1 font-bold leading-snug">{row.title}</p>
                 <Step label="前の曲" to={nextTake(rows, at, -1, day, only)} onGo={start}>
                   <SkipBack size={20} fill="currentColor" />
                 </Step>
-                <button type="button" className={css.ctl} onClick={toggle} aria-label={state === "stopped" || state === "failed" ? "再生" : "一時停止"}>
+                <button ref={playButton} type="button" className={css.ctl} onClick={toggle} aria-label={state === "stopped" || state === "failed" ? "再生" : "一時停止"}>
                   {state === "stopped" || state === "failed" ? <Play size={22} fill="currentColor" /> : <Pause size={22} fill="currentColor" />}
                 </button>
                 <Step label="次の曲" to={nextTake(rows, at, 1, day, only)} onGo={start}>
@@ -292,6 +338,30 @@ export function LiveWatch({ live, worn, clips, elsewhere, canEdit }: Props) {
                   <Maximize size={18} />
                 </button>
               </div>
+              {saveError && saveError.id !== editingId && (
+                <p className="text-sm text-red-700" role="alert">
+                  「{saveError.title}」の頭と終わりは保存できていません。{saveError.text}
+                </p>
+              )}
+              {take.clip.needsCheck && !editing && (
+                <p className="flex flex-wrap items-center gap-x-3 text-sm">
+                  <span className="text-amber-700">要確認: 曲の頭か終わりがずれているかもしれません</span>
+                  <button type="button" className="section-link" onClick={() => setEditingId(take.clip.id)}>
+                    聞いて直す
+                  </button>
+                </p>
+              )}
+              {editing ? (
+                <RangeEditor
+                  key={take.clip.id}
+                  clip={take.clip}
+                  position={position}
+                  error={saveError?.id === take.clip.id ? saveError.text : ""}
+                  onError={(text) => setSaveError(text ? { id: take.clip.id, title: row.title, text } : null)}
+                  onListen={listen}
+                  onClose={closeEditor}
+                />
+              ) : (
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
                 {sameSongs.length > 1 ? (
                   sameSongs.map((t) => (
@@ -329,6 +399,7 @@ export function LiveWatch({ live, worn, clips, elsewhere, canEdit }: Props) {
                   </button>
                 )}
               </div>
+              )}
             </>
           )}
           {otherList && <div className={cn(css.pc, "mt-4 border-t border-slate-200 pt-3")}>{otherList}</div>}
@@ -407,6 +478,13 @@ export function LiveWatch({ live, worn, clips, elsewhere, canEdit }: Props) {
             </>
           )}
           {otherList && <div className={cn(css.sp, "mt-4")}>{otherList}</div>}
+          {take?.clip && !take.clip.needsCheck && !editing && (
+            <p className="mt-4">
+              <button type="button" className="section-link !whitespace-normal text-left" onClick={() => setEditingId(take.clip!.id)}>
+                「{row!.title}」の頭と終わりを直す
+              </button>
+            </p>
+          )}
           {canEdit && (
             <p className="mt-4">
               <Link href={`/lives/${live.id}`} prefetch={false} className="section-link">

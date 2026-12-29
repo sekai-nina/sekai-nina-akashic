@@ -7,9 +7,10 @@ import css from "./live-watch.module.css";
 
 /**
  * 再生の位置。数えるのは曲の頭からで、曲の前から見ているときだけ「−0:12」になる。
+ * `wide` は、頭と終わりを直している間。ファイルの端から端まで動かせる。
  * 1 秒に 4 回動くので、画面全体ではなくここだけを描き直す
  */
-export function SeekBar({ video, from, head, end, onSeek }: { video: RefObject<HTMLVideoElement | null>; from: number; head: number; end: number; onSeek: (sec: number) => void }) {
+export function SeekBar({ video, from, head, end, wide, onSeek }: { video: RefObject<HTMLVideoElement | null>; from: number; head: number; end: number; wide?: { until: number }; onSeek: (sec: number) => void }) {
   const [sec, setSec] = useState(from);
   useEffect(() => {
     const v = video.current;
@@ -20,8 +21,9 @@ export function SeekBar({ video, from, head, end, onSeek }: { video: RefObject<H
     return () => v.removeEventListener("timeupdate", on);
   }, [video]);
 
-  const min = from < head - PRE_ROLL_SEC - 1 && head >= LEAD_IN_SEC ? -head : 0;
-  const at = Math.min(Math.max(min, sec - head), end - head);
+  const min = wide || (from < head - PRE_ROLL_SEC - 1 && head >= LEAD_IN_SEC) ? -head : 0;
+  const max = (wide?.until ?? end) - head;
+  const at = Math.min(Math.max(min, sec - head), max);
   return (
     <div className="flex items-center gap-2.5 text-xs tabular-nums text-slate-500">
       <span className="min-w-9">{clock(at)}</span>
@@ -29,7 +31,7 @@ export function SeekBar({ video, from, head, end, onSeek }: { video: RefObject<H
         type="range"
         className={css.range}
         min={min}
-        max={end - head}
+        max={max}
         step={0.1}
         value={at}
         aria-label="再生の位置"
@@ -39,7 +41,7 @@ export function SeekBar({ video, from, head, end, onSeek }: { video: RefObject<H
           onSeek(head + Number(e.target.value));
         }}
       />
-      <span>{clock(end - head)}</span>
+      <span>{clock(max)}</span>
     </div>
   );
 }
