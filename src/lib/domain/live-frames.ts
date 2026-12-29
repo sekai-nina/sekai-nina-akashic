@@ -211,6 +211,7 @@ export async function attachFrames(tx: TransactionClient, liveId: string, linkNe
       data: {
         name: b.name || a.name,
         note: b.note || a.note,
+        scene: b.scene || a.scene,
         extraSketchPrompt: b.extraSketchPrompt || a.extraSketchPrompt,
         sketchCandidates: [...jsonStringArray(a.sketchCandidates), ...jsonStringArray(b.sketchCandidates)],
         sketchKey: b.sketchKey ?? a.sketchKey,
