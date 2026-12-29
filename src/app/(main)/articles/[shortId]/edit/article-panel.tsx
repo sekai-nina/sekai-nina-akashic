@@ -8,7 +8,7 @@ import { isListArticle } from "@/lib/articles/list-article";
 import { ARTICLE_BACKLINK_VIA_LABELS, ARTICLE_FLAG_LABELS, ARTICLE_TYPE_LABELS } from "@/lib/utils";
 import { getArticlePeekAction, type ArticlePeek } from "./actions";
 
-const ICON_BUTTON = "shrink-0 p-1.5 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-30";
+const ICON_BUTTON = "shrink-0 p-1.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-30";
 
 /**
  * 記事パネル (#319 / #320)。右の欄を差し替えて出す (出典の SourceViewer と同じ置き方)。

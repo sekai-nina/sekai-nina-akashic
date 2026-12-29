@@ -83,14 +83,14 @@ export function InboxList({ assets }: { assets: InboxAsset[] }) {
             <button
               type="button"
               onClick={() => handleStatusChange(asset.id, "triaging")}
-              className="text-xs border border-blue-300 text-blue-700 px-2 py-1 rounded hover:bg-blue-50 transition-colors"
+              className="text-xs border border-blue-300 text-blue-700 px-2 py-1 rounded-full hover:bg-blue-50 transition-colors"
             >
               整理中へ
             </button>
             <button
               type="button"
               onClick={() => handleStatusChange(asset.id, "organized")}
-              className="text-xs border border-green-300 text-green-700 px-2 py-1 rounded hover:bg-green-50 transition-colors"
+              className="text-xs border border-green-300 text-green-700 px-2 py-1 rounded-full hover:bg-green-50 transition-colors"
             >
               整理済みへ
             </button>

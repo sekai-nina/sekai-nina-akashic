@@ -85,14 +85,14 @@ export function MeetGreetPreviewButton({ assetId, targets }: { assetId: string; 
               type="button"
               onClick={save}
               disabled={pending || targets.length === 0}
-              className="h-8 px-3 rounded-md bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
+              className="h-8 px-3 rounded-full bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
             >
               保存
             </button>
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="h-8 px-3 rounded-md border border-slate-200 text-xs text-slate-600 hover:bg-slate-50"
+              className="h-8 px-3 rounded-full border border-slate-200 text-xs text-slate-600 hover:bg-slate-50"
             >
               閉じる
             </button>

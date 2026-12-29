@@ -97,7 +97,7 @@ export default async function ArticlesPage({
         />
         <button
           type="submit"
-          className="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm hover:bg-slate-700"
+          className="px-4 py-2 rounded-full bg-slate-900 text-white text-sm hover:bg-slate-700"
         >
           検索
         </button>
@@ -108,7 +108,7 @@ export default async function ArticlesPage({
         <Link
           href={qs({ type: undefined, page: undefined })}
           className={`px-3 py-1 rounded-full text-sm ${
-            !type ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+            !type ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:text-teal-600 hover:ring-teal-500"
           }`}
         >
           すべて
@@ -121,7 +121,7 @@ export default async function ArticlesPage({
               key={t}
               href={qs({ type: t, page: undefined })}
               className={`px-3 py-1 rounded-full text-sm ${
-                type === t ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                type === t ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:text-teal-600 hover:ring-teal-500"
               }`}
             >
               {ARTICLE_TYPE_LABELS[t]} {n}
@@ -183,7 +183,7 @@ export default async function ArticlesPage({
           {page > 1 && (
             <Link
               href={qs({ page: String(page - 1) })}
-              className="px-3 py-1 rounded border border-slate-200 text-sm hover:bg-slate-50"
+              className="px-3 py-1 rounded-full border border-slate-200 text-sm hover:bg-slate-50"
             >
               前へ
             </Link>
@@ -194,7 +194,7 @@ export default async function ArticlesPage({
           {page < totalPages && (
             <Link
               href={qs({ page: String(page + 1) })}
-              className="px-3 py-1 rounded border border-slate-200 text-sm hover:bg-slate-50"
+              className="px-3 py-1 rounded-full border border-slate-200 text-sm hover:bg-slate-50"
             >
               次へ
             </Link>

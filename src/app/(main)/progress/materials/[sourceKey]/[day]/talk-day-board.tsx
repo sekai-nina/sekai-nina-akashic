@@ -109,7 +109,7 @@ export function TalkDayBoard({ talk, editable }: { talk: TalkDay; editable: bool
             className="min-w-40 flex-1 rounded border border-slate-200 px-2 py-1.5 text-base sm:text-sm" />
           <button type="button" onClick={() => setSelected(new Set())} className="px-2 py-1.5 text-xs text-slate-500 hover:text-slate-800">{L.clearSelection}</button>
           <button type="button" disabled={pending} onClick={clipTogether}
-            className="inline-flex items-center gap-1.5 rounded bg-sky-600 px-3 py-1.5 text-sm text-white hover:bg-sky-700 disabled:opacity-50">
+            className="inline-flex items-center gap-1.5 rounded-full bg-sky-600 px-3 py-1.5 text-sm text-white hover:bg-sky-700 disabled:opacity-50">
             {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Scissors className="h-3.5 w-3.5" />}
             {L.clipTogether}
           </button>
@@ -192,7 +192,7 @@ function MessageRow({ message, editable, pending, checked, onCheck, onClip, onRe
         <p className="mb-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
           <span className="font-medium text-slate-700">{message.speaker}</span>
           <Link href={`/assets/${message.assetId}`} className="hover:underline">{message.time}</Link>
-          {message.mention && <span className="rounded bg-amber-100 px-1 text-[10px] text-amber-800">{L.mention}</span>}
+          {message.mention && <span className="rounded bg-amber-100 px-1 text-[0.72rem] text-amber-800">{L.mention}</span>}
         </p>
         <div className={cn("overflow-hidden rounded-2xl rounded-tl-sm border text-sm",
           checked ? "border-sky-400 ring-1 ring-sky-300" : "border-transparent", message.self ? "bg-sky-50" : "bg-white")}>
@@ -218,7 +218,7 @@ function MessageRow({ message, editable, pending, checked, onCheck, onClip, onRe
           {message.body && <p data-talk-text={message.assetId} className="whitespace-pre-wrap break-words px-3 py-2">{message.body}</p>}
           {message.transcript && (
             <div className="border-t border-slate-200/70 px-3 py-2">
-              <p className="text-[10px] text-slate-500">{L.transcript}</p>
+              <p className="text-[0.72rem] text-slate-500">{L.transcript}</p>
               <p data-talk-text={message.assetId} className="whitespace-pre-wrap break-words text-slate-700">{message.transcript}</p>
             </div>
           )}
@@ -320,7 +320,7 @@ function DayFooter({ talk }: { talk: TalkDay }) {
         </>
       ) : (
         <button type="button" disabled={pending} onClick={finish}
-          className="rounded bg-emerald-600 px-4 py-2 text-sm text-white hover:bg-emerald-700 disabled:opacity-50">
+          className="rounded-full bg-emerald-600 px-4 py-2 text-sm text-white hover:bg-emerald-700 disabled:opacity-50">
           {nextHref ? L.finishAndNext : L.finishOnly}
         </button>
       )}

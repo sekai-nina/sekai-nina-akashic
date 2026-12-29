@@ -62,8 +62,8 @@ export function FacesPanel({
 
   return (
     <div className="side-sec">
-      <h3 className="label">
-        <ScanFace className="h-4 w-4 text-sky-600" />
+      <h3 className="label flex items-center gap-1.5">
+        <ScanFace className="h-3.5 w-3.5 text-sky-600" />
         写っている人 (顔認識)
       </h3>
       <ul className="space-y-2">
@@ -79,7 +79,7 @@ export function FacesPanel({
             </div>
             <div className="min-w-0 flex-1">
               <div className="text-sm text-slate-800 truncate">{shownName(f)}</div>
-              <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+              <div className="flex items-center gap-1.5 text-[0.72rem] text-slate-500">
                 <span className={`rounded px-1 ${STATUS_STYLES[f.status]}`}>{STATUS_LABELS[f.status]}</span>
                 {f.similarity != null && <span>{f.similarity.toFixed(2)}</span>}
               </div>

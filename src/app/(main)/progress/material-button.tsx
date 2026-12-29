@@ -24,7 +24,7 @@ export function MaterialProgressButton({ sourceKey, itemKey, field = "done", val
   return (
     <span className="inline-flex flex-col items-start gap-1">
       <button type="button" disabled={pending || !editable || readOnly || controls?.readOnly} aria-pressed={field === "done" ? !value : undefined}
-        className={cn("rounded border px-3 py-1.5 text-xs disabled:opacity-50", field === "done" && !value
+        className={cn("rounded-full border px-3 py-1.5 text-xs disabled:opacity-50", field === "done" && !value
           ? "border-emerald-300 bg-emerald-50 text-emerald-800" : "border-slate-200 bg-white text-slate-700")}
         onClick={() => {
           setError(null);

@@ -57,7 +57,7 @@ export function WatchPlayer({ episode, onClose }: { episode: WatchEpisode; onClo
     >
       <div className={cn("flex items-center gap-3 px-4 py-1", LOW.top)}>
         <p className={cn("line-clamp-1 min-w-0 flex-1 text-sm text-slate-200", LOW.hide)}>{title}</p>
-        <button ref={closeRef} type="button" onClick={onClose} className="-mr-2 h-11 shrink-0 rounded-md px-3 text-sm text-slate-100 hover:bg-white/10">
+        <button ref={closeRef} type="button" onClick={onClose} className="-mr-2 h-11 shrink-0 rounded-full px-3 text-sm text-slate-100 hover:bg-white/10">
           閉じる
         </button>
       </div>

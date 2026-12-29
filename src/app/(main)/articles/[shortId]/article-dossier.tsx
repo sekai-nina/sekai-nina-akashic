@@ -39,7 +39,7 @@ export function ArticleDossier({
         {canEdit && (
           <Link
             href={`/studio/${dossier.id}?article=${articleId}`}
-            className="inline-flex items-center gap-1 ml-1 px-2 py-0.5 rounded text-xs bg-indigo-600 text-white hover:bg-indigo-700"
+            className="inline-flex items-center gap-1 ml-1 px-2 py-0.5 rounded-full text-xs bg-indigo-600 text-white hover:bg-indigo-700"
           >
             <Hammer className="h-3.5 w-3.5" />
             作業台で開く
@@ -74,7 +74,7 @@ export function ArticleDossier({
         type="button"
         onClick={create}
         disabled={isPending}
-        className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded border border-slate-300 hover:bg-slate-50 disabled:opacity-50"
+        className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-full border border-slate-300 hover:bg-slate-50 disabled:opacity-50"
         title="クリップをこの記事に足せるようにする"
       >
         {isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FolderPlus className="h-3.5 w-3.5" />}

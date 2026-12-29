@@ -22,7 +22,7 @@ export function RemoveSource({ id, shortId }: { id: string; shortId: string }) {
         if (!confirm("この紐づけを外しますか？ 抜粋も一緒に消えます")) return;
         startTransition(() => removeArticleSourceAction(id, shortId));
       }}
-      className="inline-flex items-center justify-center w-5 h-5 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-50"
+      className="inline-flex items-center justify-center w-5 h-5 rounded-full text-slate-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-50"
     >
       {isPending ? <Loader2 size={12} className="animate-spin" /> : <X size={12} />}
     </button>

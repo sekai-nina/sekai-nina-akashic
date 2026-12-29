@@ -26,7 +26,7 @@ export function SceneDownloadButton({ file, filename, label = "保存", compact 
     }
   }
   return <div>
-    <button type="button" onClick={download} disabled={progress != null} className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-sky-700 text-white disabled:opacity-60 ${compact ? "px-3 py-2 text-xs" : "px-4 py-2 text-sm"}`}>
+    <button type="button" onClick={download} disabled={progress != null} className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-sky-700 text-white disabled:opacity-60 ${compact ? "px-3 py-2 text-xs" : "px-4 py-2 text-sm"}`}>
       <Download size={15} />{progress == null ? `${label} · ${mediaSize(file.fileSize)}` : `取得中 ${progress}%`}
     </button>
     {progress != null && <button type="button" className="ml-2 min-h-10 text-xs text-slate-600" onClick={() => { controller.current?.abort(); setProgress(null); }}>中止</button>}

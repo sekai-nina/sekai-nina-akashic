@@ -29,16 +29,16 @@ export function NumberControl({
           type="button"
           disabled={disabled}
           onClick={onNumber}
-          className="inline-flex items-center min-h-8 px-2.5 rounded border border-emerald-200 text-xs text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
+          className="inline-flex items-center min-h-8 px-2.5 rounded-full border border-emerald-200 text-xs text-emerald-700 hover:bg-emerald-50 disabled:opacity-50"
         >
           番号を付ける
         </button>
-        <span className="text-[11px] text-slate-400">本文の ^[n] とつなぐには番号が要ります</span>
+        <span className="text-[0.72rem] text-slate-400">本文の ^[n] とつなぐには番号が要ります</span>
       </div>
     );
   }
   return (
-    <div className={cn("mt-1 ml-8 flex flex-wrap items-center gap-1.5 text-[11px]", className)}>
+    <div className={cn("mt-1 ml-8 flex flex-wrap items-center gap-1.5 text-[0.72rem]", className)}>
       <span className="text-emerald-800">
         [{sourceNo}] を付けます。保存で{ARTICLE_SOURCE_STATUS_LABELS.applied}になり、次の push で公開されます
         {!inBody(sourceNo) && <span className="text-amber-700">（本文に ^[{sourceNo}] がありません）</span>}
@@ -47,7 +47,7 @@ export function NumberControl({
         type="button"
         disabled={disabled}
         onClick={onUnnumber}
-        className="inline-flex items-center min-h-8 px-2 rounded text-slate-500 hover:bg-slate-100 disabled:opacity-50"
+        className="inline-flex items-center min-h-8 px-2 rounded-full text-slate-500 hover:bg-slate-100 disabled:opacity-50"
       >
         取り消す
       </button>

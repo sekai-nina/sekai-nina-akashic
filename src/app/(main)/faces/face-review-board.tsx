@@ -223,7 +223,7 @@ export function FaceReviewBoard({
                 title={f.assetTitle}
               >
                 <FaceCrop src={f.thumbnailUrl} bbox={f.bbox} size={TILE - 6} />
-                <span className="absolute left-1 bottom-1 rounded bg-black/60 px-1 text-[11px] text-white">
+                <span className="absolute left-1 bottom-1 rounded bg-black/60 px-1 text-[0.72rem] text-white">
                   {names.length > 1 ? `${f.predictedName} ` : ""}
                   {f.similarity?.toFixed(2) ?? "-"}
                 </span>
@@ -305,7 +305,7 @@ function ChoiceBadge({ choice, marked, mode, members }: { choice: Choice; marked
       <span className="absolute right-1 top-1 rounded-full bg-rose-500 p-0.5">
         <X className="h-4 w-4 text-white" />
       </span>
-      {label && <span className="absolute left-1 top-1 max-w-[96px] truncate rounded bg-rose-600 px-1 text-[11px] text-white">{label}</span>}
+      {label && <span className="absolute left-1 top-1 max-w-[96px] truncate rounded bg-rose-600 px-1 text-[0.72rem] text-white">{label}</span>}
     </>
   );
 }
@@ -331,7 +331,7 @@ function KeyHelp({ mode }: { mode: "pending" | "auto" }) {
         {rows.map(([k, v]) => (
           <div key={k} className="contents">
             <dt>
-              <kbd className="rounded border border-slate-300 bg-slate-50 px-1 font-mono text-[11px]">{k}</kbd>
+              <kbd className="rounded border border-slate-300 bg-slate-50 px-1 font-mono text-[0.72rem]">{k}</kbd>
             </dt>
             <dd>{v}</dd>
           </div>

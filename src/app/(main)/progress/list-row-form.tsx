@@ -97,7 +97,7 @@ export function ListRowForm({
                 type="button"
                 onClick={() => setCells((s) => ({ ...s, [c.name]: m }))}
                 className={cn(
-                  "h-6 w-8 rounded-md border",
+                  "h-6 w-8 rounded-full border",
                   cells[c.name] === m ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 hover:bg-slate-50"
                 )}
               >
@@ -126,14 +126,14 @@ export function ListRowForm({
           </label>
         )}
         <div className="ml-auto flex gap-2">
-          <button type="button" onClick={onCancel} disabled={pending} className="h-7 px-3 rounded-md border border-slate-200 hover:bg-slate-50">
+          <button type="button" onClick={onCancel} disabled={pending} className="h-7 px-3 rounded-full border border-slate-200 hover:bg-slate-50">
             やめる
           </button>
           <button
             type="button"
             onClick={submit}
             disabled={pending || done || !assetId}
-            className="inline-flex items-center gap-1 h-7 px-3 rounded-md border border-slate-900 bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50"
+            className="inline-flex items-center gap-1 h-7 px-3 rounded-full border border-slate-900 bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50"
           >
             {pending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
             足す

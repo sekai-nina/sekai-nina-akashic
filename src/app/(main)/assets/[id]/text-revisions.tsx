@@ -68,14 +68,14 @@ function RevisionItem({
           {!previous && <span className="ml-2 text-slate-400">（初版）</span>}
         </div>
         {previous && (
-          <div className="flex text-[11px] border border-slate-200 rounded overflow-hidden">
+          <div className="flex text-[0.72rem] border border-slate-200 rounded-full overflow-hidden">
             {(["diff", "full"] as const).map((m) => (
               <button
                 key={m}
                 type="button"
                 aria-pressed={mode === m}
                 onClick={() => setMode(m)}
-                className={`px-2 py-0.5 ${mode === m ? "bg-slate-700 text-white" : "text-slate-600 hover:bg-slate-50"}`}
+                className={`px-2.5 py-0.5 ${mode === m ? "bg-slate-700 text-white" : "text-slate-600 hover:bg-slate-50"}`}
               >
                 {m === "diff" ? "差分" : "全文"}
               </button>

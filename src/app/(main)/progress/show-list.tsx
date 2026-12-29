@@ -18,7 +18,7 @@ const STATUS_STYLE: Record<EpisodeStatus, string> = {
   excluded: "border-slate-200 bg-white text-slate-400",
 };
 
-const BUTTON = "inline-flex items-center gap-1 h-6 px-2 rounded-md border text-[11px] disabled:opacity-50";
+const BUTTON = "inline-flex items-center gap-1 h-6 px-2 rounded-full border text-[0.72rem] disabled:opacity-50";
 
 export function ShowList({
   showKey,
@@ -102,7 +102,7 @@ function EpisodeRow({
   return (
     <li className="px-4 py-3">
       <div className="flex items-center gap-2 min-w-0">
-        <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[11px]", STATUS_STYLE[row.status])}>
+        <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[0.72rem]", STATUS_STYLE[row.status])}>
           {SHOW_EPISODE_STATUS_LABELS[row.status]}
         </span>
         <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-900">#{row.episode}</span>
@@ -123,7 +123,7 @@ function EpisodeRow({
             key={v.assetId}
             href={`/assets/${v.assetId}`}
             title={v.title}
-            className="inline-flex items-center gap-1 h-6 max-w-full sm:max-w-[20rem] px-2 rounded-md border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100"
+            className="inline-flex items-center gap-1 h-6 max-w-full sm:max-w-[20rem] px-2 rounded-full border border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100"
           >
             <PlayCircle className="h-3.5 w-3.5 shrink-0" />
             <span className="shrink-0">{v.extra ? (show.extraLabel ?? "番外編") : "本編"}</span>
@@ -241,7 +241,7 @@ function Target({
       <span className="font-medium text-slate-700">{label}</span>
       <span
         className={cn(
-          "rounded px-1.5 py-px text-[10px]",
+          "rounded px-1.5 py-px text-[0.72rem]",
           status === "done" ? "bg-emerald-100 text-emerald-700" : status === "excluded" ? "bg-slate-100 text-slate-400" : "bg-amber-50 text-amber-700"
         )}
       >

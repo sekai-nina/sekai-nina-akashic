@@ -86,7 +86,7 @@ export default async function AssetsPage({
         </div>
         <Link
           href="/assets/new"
-          className="tap bg-blue-600 text-white px-4 py-2 rounded text-sm font-medium hover:bg-blue-700 transition-colors"
+          className="tap bg-blue-600 text-white px-4 py-2 rounded-full text-sm font-medium hover:bg-blue-700 transition-colors"
         >
           + 新規登録
         </Link>
@@ -129,7 +129,7 @@ export default async function AssetsPage({
           <input type="hidden" name="page" value="1" />
           <button
             type="submit"
-            className="bg-slate-700 text-white px-3 py-1 rounded text-sm hover:bg-slate-800 transition-colors"
+            className="bg-slate-700 text-white px-3 py-1 rounded-full text-sm hover:bg-slate-800 transition-colors"
           >
             適用
           </button>
@@ -225,7 +225,7 @@ export default async function AssetsPage({
             {page > 1 && (
               <Link
                 href={buildUrl({ page: String(page - 1) })}
-                className="tap border border-slate-300 text-slate-700 px-3 py-1.5 rounded text-sm hover:bg-slate-50"
+                className="tap border border-slate-300 text-slate-700 px-3 py-1.5 rounded-full text-sm hover:bg-slate-50"
               >
                 ← 前へ
               </Link>
@@ -233,7 +233,7 @@ export default async function AssetsPage({
             {page < totalPages && (
               <Link
                 href={buildUrl({ page: String(page + 1) })}
-                className="tap border border-slate-300 text-slate-700 px-3 py-1.5 rounded text-sm hover:bg-slate-50"
+                className="tap border border-slate-300 text-slate-700 px-3 py-1.5 rounded-full text-sm hover:bg-slate-50"
               >
                 次へ →
               </Link>

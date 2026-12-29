@@ -88,7 +88,7 @@ export function PlacePicker({
                 <span className="truncate">{p?.name ?? id}</span>
                 {p && !p.published && (
                   <span
-                    className="inline-flex items-center gap-0.5 shrink-0 text-[11px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200"
+                    className="inline-flex items-center gap-0.5 shrink-0 text-[0.72rem] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200"
                     title="この聖地は非公開 (confidential 以上) なので、push しても公開サイトの locations には出ません"
                   >
                     <EyeOff size={11} />

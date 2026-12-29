@@ -46,8 +46,8 @@ export function RemoveUnreferenced({
         }}
         className={
           bulk
-            ? "inline-flex items-center gap-1.5 min-h-9 px-3 rounded border border-red-200 bg-white text-sm text-red-700 hover:bg-red-50 disabled:opacity-50"
-            : "inline-flex items-center gap-1 min-h-8 px-2.5 rounded border border-slate-200 text-xs text-slate-600 hover:text-red-700 hover:border-red-200 hover:bg-red-50 disabled:opacity-50"
+            ? "inline-flex items-center gap-1.5 min-h-9 px-3 rounded-full border border-red-200 bg-white text-sm text-red-700 hover:bg-red-50 disabled:opacity-50"
+            : "inline-flex items-center gap-1 min-h-8 px-2.5 rounded-full border border-slate-200 text-xs text-slate-600 hover:text-red-700 hover:border-red-200 hover:bg-red-50 disabled:opacity-50"
         }
       >
         {isPending ? <Loader2 size={bulk ? 14 : 12} className="animate-spin" /> : <Unlink size={bulk ? 14 : 12} />}

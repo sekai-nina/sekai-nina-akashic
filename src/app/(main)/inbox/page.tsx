@@ -70,7 +70,7 @@ export default async function InboxPage({
             {page > 1 && (
               <Link
                 href={`/inbox?page=${page - 1}`}
-                className="border border-slate-300 text-slate-700 px-3 py-1.5 rounded text-sm hover:bg-slate-50"
+                className="border border-slate-300 text-slate-700 px-3 py-1.5 rounded-full text-sm hover:bg-slate-50"
               >
                 ← 前へ
               </Link>
@@ -78,7 +78,7 @@ export default async function InboxPage({
             {page < totalPages && (
               <Link
                 href={`/inbox?page=${page + 1}`}
-                className="border border-slate-300 text-slate-700 px-3 py-1.5 rounded text-sm hover:bg-slate-50"
+                className="border border-slate-300 text-slate-700 px-3 py-1.5 rounded-full text-sm hover:bg-slate-50"
               >
                 次へ →
               </Link>

@@ -221,7 +221,7 @@ export default async function AssetEditPage({
 
         {/* Actions */}
         <div className="flex items-center gap-3 pt-2">
-          <SubmitButton className="bg-blue-600 text-white px-4 py-2 rounded text-sm font-medium hover:bg-blue-700 transition-colors">
+          <SubmitButton className="bg-blue-600 text-white px-4 py-2 rounded-full text-sm font-medium hover:bg-blue-700 transition-colors">
             保存
           </SubmitButton>
           <Link
@@ -351,7 +351,7 @@ export default async function AssetEditPage({
           このアセットとそれに紐づくすべてのデータ（テキスト、出典、アノテーション等）が完全に削除されます。この操作は取り消せません。
         </p>
         <form action={deleteAction}>
-          <SubmitButton className="text-xs bg-red-600 text-white px-3 py-1.5 rounded hover:bg-red-700 transition-colors">
+          <SubmitButton className="text-xs bg-red-600 text-white px-3 py-1.5 rounded-full hover:bg-red-700 transition-colors">
             このアセットを削除する
           </SubmitButton>
         </form>
