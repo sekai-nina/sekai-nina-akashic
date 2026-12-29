@@ -4,8 +4,9 @@
  *
  * FaceDetection / FaceScan は保護テーブル (親 Asset の classification で RLS) なので、
  * withClearance の中で触る。キーの持ち主のクリアランスより上の画像は見えない。
- * 例外は queue (listFaceQueue) だけで、重いので RLS をバイパスして classification を明示で絞る。
+ * 例外は queue (listFaceQueue) と手本の一覧 (listFaceReferenceManifest) だけで、重いので RLS をバイパスして classification を明示で絞る。
  */
+import { createHash } from "node:crypto";
 import { Prisma, type ClearanceLevel } from "@prisma/client";
 import { accessibleClassifications, classificationFilterSql } from "@/lib/classification";
 import { prismaInternal, withClearance } from "@/lib/db";
@@ -17,6 +18,10 @@ export const QUEUE_DEFAULT_LIMIT = 50;
 export const QUEUE_MAX_LIMIT = 200;
 /** 1 件あたり base64 で約 2.9 KB。Vercel の応答上限 4.5 MB に収まるよう 1000 件で止める (上げるときは計算し直す) */
 export const REFERENCES_MAX_LIMIT = 1000;
+/** 手本の一覧 (id と版の印だけ) の 1 ページの上限。1 件 約 40 バイトなので、応答は 1 MB に収まる */
+export const REFERENCE_MANIFEST_MAX_LIMIT = 20_000;
+/** id を指定して取る手本の上限。URL の長さ (cuid 25 文字 × 200) で決めた */
+export const REFERENCE_IDS_MAX = 200;
 
 /**
  * Vercel の関数は応答が 4.5 MB までなので、それより大きい元画像は返さない。
@@ -435,6 +440,29 @@ const referenceSelect = {
   updatedAt: true,
 } satisfies Prisma.FaceDetectionSelect;
 
+type ReferenceVersionRow = {
+  status: string;
+  predictedEntityId: string | null;
+  confirmedEntityId: string | null;
+  modelVersion: string;
+  updatedAt: Date;
+};
+
+/** 却下だけで正解の無い顔の、却下されたメンバー (#447) */
+const negativeEntityIdOf = (r: Pick<ReferenceVersionRow, "status" | "predictedEntityId" | "confirmedEntityId">) =>
+  r.status === "rejected" && !r.confirmedEntityId ? r.predictedEntityId : null;
+
+/**
+ * 手本 1 件の版の印。手本としての中身が変われば変わる。呼ぶ側は手元の印と一覧の印を比べ、違う顔だけ取り直す。
+ * 特徴量は読まない (差し替えると updatedAt が進む)。メンバーは入れる (人物を消すと外部キーが null にし、updatedAt は進まない)
+ */
+export function referenceRev(r: ReferenceVersionRow): string {
+  return createHash("sha256")
+    .update(JSON.stringify([r.confirmedEntityId, negativeEntityIdOf(r), r.modelVersion, r.updatedAt.toISOString()]))
+    .digest("base64url")
+    .slice(0, 10);
+}
+
 /**
  * 1 行を参照の形にする。
  * - `entityId`: 正解のメンバー。その人の手本
@@ -442,7 +470,7 @@ const referenceSelect = {
  * - どちらも無い (メンバー以外・確定で正解なし) なら特徴量を付けない。差分で受けた側は手本から外す
  */
 function toReference(r: Prisma.FaceDetectionGetPayload<{ select: typeof referenceSelect }>) {
-  const negativeEntityId = r.status === "rejected" && !r.confirmedEntityId ? r.predictedEntityId : null;
+  const negativeEntityId = negativeEntityIdOf(r);
   return {
     id: r.id,
     assetId: r.assetId,
@@ -453,6 +481,8 @@ function toReference(r: Prisma.FaceDetectionGetPayload<{ select: typeof referenc
     reviewedAt: r.reviewedAt,
     // 差分を取り始める時刻に使う (#420)
     updatedAt: r.updatedAt,
+    // 一覧 (listFaceReferenceManifest) と突き合わせる版の印
+    rev: referenceRev(r),
   };
 }
 
@@ -468,6 +498,40 @@ export async function listFaceReferences(clearance: string, after: string | unde
       take: limit,
       select: referenceSelect,
     })
+  );
+  return rows.map(toReference);
+}
+
+/**
+ * 手本の一覧: 全件の id と版の印だけ (特徴量は読まない・返さない)。id の昇順。
+ * 差分 (listFaceReferenceChanges) には、消えた顔・アセットの機密が変わって見えなくなった (見えるようになった) 顔が出ない。
+ * 呼ぶ側はこの一覧と手元を突き合わせ、一覧に無い顔を外し、印の違う顔だけを listFaceReferencesByIds で取る。
+ * 全件 (約 46 MB) を毎日取り直さないため。
+ * RLS 越しだと 1 件ごとに Asset を読みに行き、本番で 15 秒の上限を超えた。listFaceQueue と同じく RLS をバイパスして
+ * classification を明示で絞り、見えるアセットを先に索引 (Asset_kind_search_cover_idx) だけで引く
+ */
+export async function listFaceReferenceManifest(clearance: string, after: string | undefined, limit: number) {
+  // WHERE は referenceWhere と同じ条件
+  const rows = await prismaInternal.$queryRaw<(ReferenceVersionRow & { id: string })[]>`
+    WITH visible AS MATERIALIZED (
+      SELECT a."id" FROM "Asset" a WHERE ${classificationFilterSql(clearance, "a")}
+    )
+    SELECT f."id", f."status"::text AS "status", f."predictedEntityId", f."confirmedEntityId", f."modelVersion", f."updatedAt"
+    FROM "FaceDetection" f
+    JOIN visible v ON v."id" = f."assetId"
+    WHERE f."status" IN ('confirmed', 'rejected')
+      AND (f."confirmedEntityId" IS NOT NULL OR (f."status" = 'rejected' AND f."predictedEntityId" IS NOT NULL))
+      ${after ? Prisma.sql`AND f."id" > ${after}` : Prisma.empty}
+    ORDER BY f."id"
+    LIMIT ${limit}
+  `;
+  return rows.map((r): [id: string, rev: string] => [r.id, referenceRev(r)]);
+}
+
+/** id を指定して取る手本。手本でなくなった顔・見えない顔は返らない */
+export async function listFaceReferencesByIds(clearance: string, ids: string[]) {
+  const rows = await withClearance(clearance, (tx) =>
+    tx.faceDetection.findMany({ where: { ...referenceWhere, id: { in: ids } }, orderBy: { id: "asc" }, select: referenceSelect })
   );
   return rows.map(toReference);
 }
