@@ -52,10 +52,10 @@ export async function listSongClipPlaces(user: ActingUser): Promise<{ liveId: st
   return rows.map(({ song, ...r }) => ({ ...r, title: song?.title ?? r.title }));
 }
 
-/** 画面で直した頭と終わりを保存し、「要確認」を消す。変わるのは時刻だけで、動画は切り直さない */
-export async function saveSongClipRange(user: ActingUser, clipId: string, range: { headMs: number; endMs: number }): Promise<void> {
+/** 画面で直した頭と終わりを保存し、「要確認」を消す。変わるのは時刻だけで、動画は切り直さない。返すのはライブの id */
+export async function saveSongClipRange(user: ActingUser, clipId: string, range: { headMs: number; endMs: number }): Promise<string> {
   if (!canSee(user)) throw new LiveInputError("直せるのは編集できる人だけです");
-  await withClearance(user.clearance, async (tx) => {
+  return withClearance(user.clearance, async (tx) => {
     const clip = await tx.liveSongClip.findUnique({ where: { id: clipId }, select: { liveId: true, durationMs: true, headMs: true, endMs: true } });
     if (!clip) throw new LiveInputError("動画が見つかりません。画面を読み込み直してください");
     const problem = rangeProblem(range, clip.durationMs);
@@ -65,5 +65,6 @@ export async function saveSongClipRange(user: ActingUser, clipId: string, range:
       { actorId: user.id, action: "live.songClip.range", targetType: "Live", targetId: clip.liveId, metadata: { clipId, before: { headMs: clip.headMs, endMs: clip.endMs }, after: range } },
       tx
     );
+    return clip.liveId;
   });
 }
