@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { search, splitQueryTerms, type SearchResult } from "@/lib/search";
+import { search, splitQueryTerms, SearchTooBroadError, type SearchResult } from "@/lib/search";
 import { auth } from "@/lib/auth";
 import { getCachedEntityList } from "@/lib/cache";
 import { listDossierMembershipForAssets, listEditableDossiers, type AssetDossierMembership } from "@/lib/domain/dossiers";
@@ -10,6 +10,7 @@ import { FitanPick } from "@/components/fitan/pick";
 import { SendToStudio } from "@/components/send-to-studio";
 import { ASSET_KIND_LABELS, formatDate } from "@/lib/utils";
 import { SearchForm } from "./search-form";
+import { LinkPending } from "./link-pending";
 import { SEARCH_PARAM_KEYS } from "./params";
 import Link from "next/link";
 import type { AssetKind, ClearanceLevel, SourceType } from "@prisma/client";
@@ -24,6 +25,9 @@ const RESULTS_ANCHOR = "search-results";
 const VISUAL_KINDS: AssetKind[] = ["image", "video"];
 
 const PER_PAGE = 20;
+
+/** これより長くかかる検索は打ち切り、画面ごと落とさない */
+const SEARCH_TIMEOUT_MS = 20_000;
 
 function parseKinds(raw: string | undefined): AssetKind[] {
   if (!raw) return [];
@@ -118,12 +122,12 @@ function Pagination({ page, hasNextPage, buildUrl, className }: {
       <span className="text-sm text-slate-500">{page} ページ目</span>
       <div className="flex gap-2">
         {page > 1 ? (
-          <Link href={`${buildUrl({ page: String(page - 1) })}#${RESULTS_ANCHOR}`} className={linkClass}>← 前へ</Link>
+          <Link href={`${buildUrl({ page: String(page - 1) })}#${RESULTS_ANCHOR}`} className={linkClass}><LinkPending>← 前へ</LinkPending></Link>
         ) : (
           <span className={disabledClass} aria-disabled="true">← 前へ</span>
         )}
         {hasNextPage ? (
-          <Link href={`${buildUrl({ page: String(page + 1) })}#${RESULTS_ANCHOR}`} className={linkClass}>次へ →</Link>
+          <Link href={`${buildUrl({ page: String(page + 1) })}#${RESULTS_ANCHOR}`} className={linkClass}><LinkPending>次へ →</LinkPending></Link>
         ) : (
           <span className={disabledClass} aria-disabled="true">次へ →</span>
         )}
@@ -213,7 +217,7 @@ async function SearchResults({
     : effectiveKinds;
   const noVisualKinds = isGallery && searchKinds.length === 0;
 
-  const results: SearchResult = noVisualKinds
+  const results: SearchResult | null = noVisualKinds
     ? { items: [], total: 0, page, perPage: PER_PAGE }
     : await search({
         q, target: effectiveTarget, sourceType: effectiveSourceType,
@@ -226,7 +230,17 @@ async function SearchResults({
         dateTo: params.dateTo ? new Date(params.dateTo) : undefined,
         ninaAppearance,
         page, perPage: PER_PAGE,
-      }, clearance);
+      }, clearance, { statementTimeoutMs: SEARCH_TIMEOUT_MS }).catch((e: unknown) => {
+        if (e instanceof SearchTooBroadError) return null;
+        throw e;
+      });
+  if (!results) {
+    return (
+      <p role="alert" className="text-center py-16 text-amber-700">
+        時間がかかりすぎたため、検索を止めました。画面を読み込み直すか、条件を絞ってください
+      </p>
+    );
+  }
 
   // 企画・クリップのバッジ。失敗しても結果は出す
   const memberships = await listDossierMembershipForAssets(user, [...new Set(results.items.map((i) => i.assetId))])
@@ -265,11 +279,11 @@ async function SearchResults({
         <div className="flex gap-1">
           <Link scroll={false} href={buildUrl({ view: "list", page: "1" })}
             className={`px-3 py-1 rounded text-sm border transition-colors ${effectiveView === "list" ? "bg-slate-700 text-white border-slate-700" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}>
-            リスト
+            <LinkPending>リスト</LinkPending>
           </Link>
           <Link scroll={false} href={buildUrl({ view: "gallery", page: "1" })}
             className={`px-3 py-1 rounded text-sm border transition-colors ${effectiveView === "gallery" ? "bg-slate-700 text-white border-slate-700" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}>
-            ギャラリー
+            <LinkPending>ギャラリー</LinkPending>
           </Link>
         </div>
       </div>

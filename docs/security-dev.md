@@ -66,9 +66,10 @@ const clearance = auth.clearance;
 | CLI ツール・Bot（内部処理） | `prismaInternal` |
 | 統計集計（全体カウント等） | `prismaInternal` |
 | 候補の ID だけを速く引き、`withClearance` の中で引き直す（`src/lib/domain/blog-quotes.ts` の `ownBlogAssetIds`） | 1 段目だけ `prismaInternal`。引き直す前の ID・件数は画面・API・ログに出さない |
+| 検索（`src/lib/search/index.ts`）の「一致するものを探して数える」段 | 1 段目だけ `prismaInternal`。ID と総数を返す SELECT に必ず `classificationFilterSql` を掛け、`Place` にも同じ絞り込みを掛ける。題名・本文・人物は `withClearance` の中で ID から引き直す。総数は区分で絞ったあとの数なので画面に出してよい（`src/lib/fitan/fitan.db.test.ts` が区分ごとの件数・並びを確かめる） |
 | User / Entity / Article / Job / JobRun / StatusCheckState の操作 | `prisma`（保護対象外テーブル） |
 | Entity を一覧・検索でユーザーに返す | `listEntities` / `searchEntities` / `getEntityById`（`entityClearanceWhere` を通す） |
-| 生 SQL で Entity を一致条件に使う（返さなくても） | `e."type" <> 'place' OR EXISTS (SELECT 1 FROM "Place" p WHERE p."entityId" = e."id")` を入れる（`withClearance` の中でだけ有効。`src/lib/search/index.ts` の `visibleEntity`。#345） |
+| 生 SQL で Entity を一致条件に使う（返さなくても） | `e."type" <> 'place' OR EXISTS (SELECT 1 FROM "Place" p WHERE p."entityId" = e."id")` を入れる（この形は `withClearance` の中でだけ有効。`prismaInternal` で使うなら `Place` に `classificationFilterSql(clearance, "p")` も掛ける。無いと全部の聖地が通る。前例は `src/lib/search/index.ts` の `visibleEntity`。#345） |
 
 ## 動画の場面の生成物（#394）
 
