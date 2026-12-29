@@ -43,5 +43,7 @@ describe("メニューの定義", () => {
     expect(pageTitleFor("/progress/materials/blog", "member")).toMatchObject({ title: "作業台", nested: false });
     expect(pageTitleFor("/admin/users", "admin")).toEqual({ title: "設定", nested: true, parent: "/admin" });
     expect(pageTitleFor("/nowhere", "member")).toMatchObject({ title: "Akashic", nested: false });
+    // メニューに無い画面でも「戻る」は出す (本文の「← 〇〇へ」はスマホでは隠れる)
+    for (const p of ["/articles/a", "/entities/e", "/songs/s", "/dossiers/d/article"]) expect(pageTitleFor(p, "viewer").nested).toBe(true);
   });
 });

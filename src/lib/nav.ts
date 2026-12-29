@@ -174,7 +174,8 @@ function prefixOf(item: NavItem, pathname: string): string | undefined {
 /** スマホの上のバーに出すページ名と、一覧より深いページ (詳細。左に「戻る」を出す) か */
 /** parent は「戻る」で履歴が無いとき (URL を直接開いたとき) に行く一覧 */
 export function pageTitleFor(pathname: string, role: string): { title: string; nested: boolean; parent: string } {
-  const items = [...navGroupsFor(role).flatMap((g) => g.items), SETTINGS_ITEM];
+  // メニューに出さない画面 (viewer の記事・エンティティなど) も、リンクからは開ける。「戻る」が無くならないよう全部から探す
+  const items = [...navGroupsFor(role), ...NAV_GROUPS].flatMap((g) => g.items).concat(SETTINGS_ITEM);
   for (const item of items) {
     const prefix = prefixOf(item, pathname);
     if (!prefix) continue;
