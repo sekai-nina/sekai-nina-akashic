@@ -95,6 +95,8 @@ async function main() {
       { dossierId, assetId: "mihonvideo1", sortOrder: 2 },
     ]),
   });
+  // スケッチの参照を選ぶ一覧 (小さい写真が 2 段に並ぶ)
+  await db.dossierItem.createMany({ data: [2, 3, 4, 5, 6].map((n) => ({ dossierId: "kikaku_meetgreet", assetId: `mihonphoto${n}`, sortOrder: n + 1 })) });
   await seedMaterials(db);
 
   // クリップ: 1 件ずつ 2 つと、2 件をまとめたもの 1 つ

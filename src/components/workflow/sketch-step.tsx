@@ -8,6 +8,7 @@ import type { CropMap, CropRect } from "@/lib/meetgreet/crop";
 import { maxReferencePhotos } from "@/lib/meetgreet/config";
 import { isUploadedSketchKey } from "@/lib/meetgreet/sketch-refs";
 import { CropEditor } from "./crop-editor";
+import { PickImage } from "@/components/pick-image";
 import { ImageViewer } from "./image-viewer";
 import { RefUpload } from "./ref-upload";
 import { SketchUpload } from "./sketch-upload";
@@ -105,6 +106,10 @@ export function SketchStep({
 
   // 映像のコマは、選ぶ画面で選んであるので最初から選んだ状態で出す
   const [picked, setPicked] = useState<Set<string>>(() => new Set(frames?.refs.map((f) => f.id)));
+  /** × で外したコマ。保存を待たずに一覧から消し、失敗したら戻す */
+  const [removing, setRemoving] = useState<Set<string>>(new Set());
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const [, startRemove] = useTransition();
   const [extra, setExtra] = useState(extraPrompt);
   const [revisionOf, setRevisionOf] = useState<string | null>(null);
   const [revisionNote, setRevisionNote] = useState("");
@@ -114,11 +119,11 @@ export function SketchStep({
   /** 映像のコマ + ドシエの画像 + アップロードした参考画像 (#159) */
   const items = useMemo<PickItem[]>(
     () => [
-      ...(frames?.refs ?? []).map((f) => ({ ...f, from: "frame" as const })),
+      ...(frames?.refs ?? []).filter((f) => !removing.has(f.id)).map((f) => ({ ...f, from: "frame" as const })),
       ...sources.map((a) => ({ id: a.id, title: a.title, url: a.thumbnailUrl, from: "dossier" as const })),
       ...refs.map((r) => ({ id: r.key, title: r.name, url: r.url, from: "upload" as const })),
     ],
-    [frames, sources, refs]
+    [frames, removing, sources, refs]
   );
   const sourceIds = useMemo(() => new Set(items.map((a) => a.id)), [items]);
   const refKeys = useMemo(() => new Set(refs.map((r) => r.key)), [refs]);
@@ -129,6 +134,8 @@ export function SketchStep({
     const added = [...frameIds].filter((id) => !seenFrames.current.has(id));
     seenFrames.current = frameIds;
     if (added.length > 0) setPicked((s) => new Set([...s, ...added]));
+    // 保存できて一覧から無くなったら印を消す (選び直したときに、また出せるように)
+    setRemoving((s) => (s.size === 0 ? s : new Set([...s].filter((id) => frameIds.has(id)))));
   }, [frameIds]);
   // ドシエから外された画像が選ばれたままにならないようにする
   useEffect(() => {
@@ -246,10 +253,18 @@ export function SketchStep({
   function removeFrame(id: string) {
     const remove = actions.removeFrame;
     if (!remove) return;
-    setMsg("外しています…");
-    startTransition(async () => {
+    const wasPicked = picked.has(id);
+    setRemoveError(null);
+    setRemoving((s) => new Set([...s, id]));
+    startRemove(async () => {
       const res = await remove(id).catch(() => ({ ok: false as const, error: "通信に失敗しました" }));
-      setMsg(res.ok ? "参照から外しました（映像の衣装を選ぶ画面で戻せます）" : `エラー: ${res.error}`);
+      if (res.ok) {
+        setMsg("参照から外しました（映像の衣装を選ぶ画面で戻せます）");
+        return;
+      }
+      setRemoving((s) => new Set([...s].filter((x) => x !== id)));
+      if (wasPicked) setPicked((s) => new Set([...s, id]));
+      setRemoveError(`外せなかったので元に戻しました: ${res.error}`);
     });
   }
 
@@ -360,39 +375,35 @@ export function SketchStep({
       {ownUpload}
       {frameEntry}
 
-      <div>
-        <div className="flex items-baseline justify-between mb-1.5">
-          <span className="text-xs font-medium text-slate-600">
-            参照にする写真 ({picked.size} / 最大 {limit})
-          </span>
-          <span className="text-[11px] text-slate-500">その日の服装・髪型が分かるものを選ぶ</span>
+      {/* 列の数は画面ではなく、この欄の幅で決める (作業台は欄の幅を変えられる) */}
+      <div className="@container">
+        {/* 写真を送っても、選んだ枚数が見えるように上に残す */}
+        <div className="sticky top-0 z-10 mb-2 rounded-md border border-slate-200 bg-white px-2.5 py-1.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <span role="status" className={"text-sm font-semibold tabular-nums " + (overLimit ? "text-red-700" : "text-slate-900")}>
+              選択中 {picked.size} / 最大 {limit} 枚
+            </span>
+            <span className="text-[11px] text-slate-500">その日の服装・髪型が分かるものを選ぶ</span>
+          </div>
+          {frames && overLimit && (
+            <p role="alert" className="text-xs font-medium text-red-700">
+              {picked.size - limit} 枚多く選んでいます。写真を押して外してください（映像のコマと企画の写真を合わせて {limit} 枚まで）
+            </p>
+          )}
+          {removeError && <p role="alert" className="text-xs font-medium text-red-700">{removeError}</p>}
         </div>
-        {frames && overLimit && (
-          <p role="alert" className="mb-1.5 text-xs font-medium text-red-700">
-            {picked.size - limit} 枚多く選んでいます。写真を押して外してください（映像のコマと企画の写真を合わせて {limit} 枚まで）
-          </p>
-        )}
-        <ul className={"grid grid-cols-3 sm:grid-cols-5 gap-2" + (frames ? " items-start" : "")} role="group" aria-label="参照にする写真">
+        <ul className={"grid grid-cols-3 gap-2 sm:@[19rem]:grid-cols-5" + (frames ? " items-start" : "")} role="group" aria-label="参照にする写真">
           {items.map((a) => {
             const on = picked.has(a.id);
             const crop = crops[a.id];
             return (
               <li key={a.id} className={"relative" + (a.from === "frame" ? " mb-3" : "")}>
-                <button
-                  type="button"
-                  onClick={() => togglePhoto(a.id)}
-                  aria-pressed={on}
-                  title={a.title}
-                  className={
-                    "block w-full rounded-md overflow-hidden border-2 transition-colors " +
-                    (on ? "border-slate-900" : "border-transparent hover:border-slate-300")
-                  }
-                >
+                <PickImage on={on} onToggle={() => togglePhoto(a.id)} label={`${a.title} を参照にする`} title={a.title}>
                   {a.url ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={a.thumbUrl ?? a.url}
-                      alt={a.title}
+                      alt=""
                       className={"w-full h-20 object-cover bg-slate-100" + (a.from === "frame" ? " object-top" : "")}
                       loading="lazy"
                       decoding="async"
@@ -402,7 +413,7 @@ export function SketchStep({
                       {a.title}
                     </span>
                   )}
-                </button>
+                </PickImage>
                 {a.url && (
                   <button
                     type="button"
@@ -419,7 +430,7 @@ export function SketchStep({
                     type="button"
                     onClick={() => setCropping(a)}
                     disabled={pending}
-                    aria-label={`${a.title} を切り抜く`}
+                    aria-label={`${a.title} を切り抜く${crop ? "（切り抜き済み）" : ""}`}
                     title={crop ? "切り抜き済み（押すと直せます）" : "切り抜く"}
                     className={
                       "absolute bottom-1 right-1 inline-flex h-6 min-w-6 items-center justify-center gap-0.5 rounded px-1 text-[10px] shadow-sm disabled:opacity-50 " +
@@ -429,7 +440,8 @@ export function SketchStep({
                     }
                   >
                     <Crop size={12} aria-hidden />
-                    {crop ? "済" : ""}
+                    {/* 小さい写真では、左の拡大ボタンに重なるので色だけにする (読み上げ・title には出る) */}
+                    {crop && <span className="sm:hidden sm:@[23rem]:inline">済</span>}
                   </button>
                 )}
                 {a.from !== "dossier" && (
@@ -586,6 +598,7 @@ export function SketchStep({
           onClose={() => setViewing(null)}
           picked={(id) => picked.has(id)}
           onToggle={togglePhoto}
+          status={`選択中 ${picked.size} / ${limit} 枚`}
         />
       )}
 
