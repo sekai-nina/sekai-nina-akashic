@@ -2022,6 +2022,7 @@ X レポ・スケッチはミーグリと同じ仕組み（#150）。記事生�
       "dossier": {"id": "…", "title": "日向坂46 ARENA TOUR 2025「MONSTER GROOVE」", "itemCount": 0, "updatedAt": "…"},
       "dossierId": "…",
       "reportTags": ["MONSTER_GROOVE"],
+      "reportMinLikes": null,
       "repoCollection": {"id": "…", "name": "… 坂井新奈", "lastFetchedAt": null, "keep": 0, "total": 0},
       "article": null,
       "sketch": {"key": null, "url": null, "candidates": [], "extraPrompt": ""},
@@ -2095,6 +2096,7 @@ X レポ・スケッチはミーグリと同じ仕組み（#150）。記事生�
 | フィールド | 型 | 説明 |
 |---|---|---|
 | `reportTags` | string[] (≤10、各 ≤50) | X レポ収集のハッシュタグ。`#` は付けても付けなくてもよい。条件は **「`#坂井新奈` か、本人の名前・呼び名（`src/lib/live/report-query.ts` の `REPORT_PERSON_WORDS`）のどれか」AND「タグのどれか」**。空なら `#坂井新奈` だけ。変えると紐づく `RepoCollection` の条件と期間が追随する（`PUT /setlist` で公演を直したときも同じ）。**収集の条件が手直しされているときは条件を変えず、期間だけ合わせる** |
+| `reportMinLikes` | number \| null（1〜100000） | X レポ収集で、いいねがこの数以上の投稿だけを集める（X の `min_likes:`）。`null` で外す。収集の追加条件に入れるので、専用の列は無い。収集の条件が手直しされているときは 400（`rebuildReportQuery` と一緒なら入る） |
 | `rebuildReportQuery` | boolean | `true` なら手直しされた収集の条件を捨てて、`reportTags` から組み直す |
 | `extraSketchPrompt` | string (≤4000) | スケッチ生成の追加指示（ミーグリと同じ） |
 

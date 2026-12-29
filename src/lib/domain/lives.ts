@@ -43,6 +43,7 @@ import {
   liveReportSearch,
   MAX_ARCHIVE_QUERY,
   userExtraOf,
+  withMinLikes,
   type ReportSearch,
 } from "@/lib/live/report-query";
 import { normalizeSongTitle } from "@/lib/songs/normalize";
@@ -314,12 +315,13 @@ export function cleanReportTags(tags: readonly string[]): string[] {
  * 収集が見えない (機密を上げられた / 消された) ときは何もしない。
  *
  * **人が手直しした条件は変えない** (期間だけ合わせる)。`savedTags` は、今の条件を組んだときのタグ
- * (タグを変えるときは変える前のもの)。`rebuild` なら手直しを捨ててタグから組み直す
+ * (タグを変えるときは変える前のもの)。`rebuild` なら手直しを捨ててタグから組み直す。
+ * `minLikes` はいいね数の下限 (null で外す。undefined なら今のまま)。入れられないときは黙って捨てずに断る
  */
 async function syncReportCollection(
   tx: TransactionClient,
   liveId: string,
-  opts: { savedTags?: readonly string[]; rebuild?: boolean } = {}
+  opts: { savedTags?: readonly string[]; rebuild?: boolean; minLikes?: number | null } = {}
 ): Promise<void> {
   const live = await tx.live.findUnique({
     where: { id: liveId },
@@ -332,15 +334,23 @@ async function syncReportCollection(
     },
   });
   const collection = live?.repoCollection;
-  if (!live || !collection || live.performances.length === 0) return;
+  if (!live || !collection || live.performances.length === 0) {
+    if (opts.minLikes !== undefined) throw new LiveInputError("公演と X レポ収集が無いので、いいね数の条件を入れられません");
+    return;
+  }
   const tags = jsonStringArray(live.reportTags);
   const range = dateRange(live.performances);
   const auto = opts.rebuild || isAutoReportSearch(collection, opts.savedTags ?? tags);
+  if (!auto && opts.minLikes !== undefined) {
+    throw new LiveInputError("集める条件が手直しされているので、いいね数の条件を入れられません。ハッシュタグから組み直してください");
+  }
+  const kept = opts.rebuild ? "" : userExtraOf(collection.extra);
+  const userExtra = opts.minLikes === undefined ? kept : withMinLikes(kept, opts.minLikes);
   await tx.repoCollection.update({
     where: { id: collection.id },
     data: {
       // 既にある収集を紐づけた場合に、その収集側の設定 (RT 除外・日本語・追加条件) は壊さない
-      ...(auto ? searchData(liveReportSearch(tags, opts.rebuild ? "" : userExtraOf(collection.extra)), collection) : {}),
+      ...(auto ? searchData(liveReportSearch(tags, userExtra), collection) : {}),
       startDate: range.first,
       endDate: addDaysToDateString(range.last, REPORT_WINDOW_DAYS),
     },
@@ -673,6 +683,8 @@ export interface UpdateLiveInput {
   note?: string;
   /** X レポ収集のハッシュタグ (#150)。変えると収集の条件も追随する */
   reportTags?: string[];
+  /** X レポ収集で、いいねがこの数以上の投稿だけを集める。null で外す */
+  reportMinLikes?: number | null;
   /** 手直しした収集の条件を捨てて、ハッシュタグから組み直す */
   rebuildReportQuery?: boolean;
   extraSketchPrompt?: string;
@@ -704,10 +716,11 @@ export async function updateLive(user: ActingUser, id: string, input: UpdateLive
       },
       select: { id: true, name: true, note: true, repoCollectionId: true },
     });
-    if (reportTags !== undefined || input.rebuildReportQuery) {
+    if (reportTags !== undefined || input.reportMinLikes !== undefined || input.rebuildReportQuery) {
       await syncReportCollection(tx, id, {
         savedTags: jsonStringArray(before?.reportTags),
         rebuild: input.rebuildReportQuery,
+        minLikes: input.reportMinLikes,
       });
     }
     return updated;

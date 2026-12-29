@@ -67,7 +67,7 @@ export async function createLiveAction(input: {
 
 export async function updateLiveAction(
   id: string,
-  input: { name?: string; note?: string; reportTags?: string[]; rebuildReportQuery?: boolean; extraSketchPrompt?: string }
+  input: { name?: string; note?: string; reportTags?: string[]; reportMinLikes?: number | null; rebuildReportQuery?: boolean; extraSketchPrompt?: string }
 ) {
   const user = await requireMember();
   const parsed = UpdateLiveSchema.safeParse(input);
@@ -77,7 +77,7 @@ export async function updateLiveAction(
     revalidatePath(`/lives/${id}`);
     revalidatePath("/lives");
     // ハッシュタグを変えると収集の条件も変わる
-    if (parsed.data.reportTags !== undefined || parsed.data.rebuildReportQuery) {
+    if (parsed.data.reportTags !== undefined || parsed.data.reportMinLikes !== undefined || parsed.data.rebuildReportQuery) {
       revalidatePath("/repo");
       if (row.repoCollectionId) revalidatePath(`/repo/${row.repoCollectionId}`);
     }

@@ -185,9 +185,17 @@ describe.skipIf(!ADMIN_URL)("ミーグリ・ライブ・進捗 (ローカル DB)
     await updateLive(user, "tour", { reportTags: ["冬ツアー", "冬ツアー大阪"] });
     expect((await row()).query).toMatch(/^\(#冬ツアー OR #冬ツアー大阪\) \(#坂井新奈/);
 
+    await updateLive(user, "tour", { reportMinLikes: 20 });
+    expect((await row()).query).toMatch(/^\(#冬ツアー OR #冬ツアー大阪\) \(#坂井新奈.* min_likes:20 lang:ja/);
+    await updateLive(user, "tour", { reportTags: ["冬ツアー", "冬ツアー東京"] });
+    expect((await row()).query).toMatch(/#冬ツアー東京\).* min_likes:20 lang:ja/);
+    await updateLive(user, "tour", { reportMinLikes: null });
+    expect((await row()).query).not.toContain("min_likes");
+
     const byHand = "(坂井新奈 OR 新奈ちゃん) lang:ja";
     await f.db.repoCollection.update({ where: { id: "r-tour" }, data: { query: byHand } });
     await updateLive(user, "tour", { reportTags: ["冬ツアー"] });
+    await expect(updateLive(user, "tour", { reportMinLikes: 20 })).rejects.toThrow("手直し");
     const live = (await getLive(user, "tour"))!;
     await replaceSetlist(user, live, { performances: [{ id: "p1", date: "2026-11-01", venue: "大阪" }, { id: "p2", date: "2026-12-05", venue: "東京" }], commonSongs: [] } as never);
     expect(await row()).toMatchObject({ query: byHand, startDate: "2026-11-01", endDate: "2026-12-06" });

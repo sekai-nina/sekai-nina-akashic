@@ -62,6 +62,21 @@ function oldGroups(tags: readonly string[]): HashtagGroup[] {
 /** 収集の追加条件から、こちらが入れた名前の条件を除いたもの */
 export const userExtraOf = (extra: string) => extra.replace(PERSON_CLAUSE, "").trim();
 
+/** いいね数の下限。専用の列は持たず、追加条件 (`extra`) に X の `min_likes:N` として入れる */
+const MIN_LIKES = /(^|\s)min_likes:(\d+)(?=\s|$)/g;
+export const MAX_REPORT_MIN_LIKES = 100_000;
+
+export function minLikesOf(extra: string): number | null {
+  const m = [...extra.matchAll(MIN_LIKES)].at(-1);
+  return m ? Number(m[2]) : null;
+}
+
+/** 追加条件のいいね数の下限だけを差し替える。null なら外す。ほかの条件は残す */
+export function withMinLikes(extra: string, min: number | null): string {
+  const rest = extra.replace(MIN_LIKES, "").trim();
+  return [rest, min === null ? "" : `min_likes:${min}`].filter(Boolean).join(" ");
+}
+
 const sameGroups = (a: unknown, b: HashtagGroup[]) =>
   Array.isArray(a) &&
   a.length === b.length &&
@@ -119,10 +134,11 @@ export const COLLECTION_PLAN_SELECT = {
 } as const;
 
 /** 画面に出す「何で集めるか」 */
-export function describeReportSearch(tags: readonly string[]): string {
+export function describeReportSearch(tags: readonly string[], minLikes: number | null = null): string {
   const clean = cleanTags(tags);
-  if (clean.length === 0) return `#${MEETGREET_PERSON_NAME} の付いた投稿`;
-  return `「${REPORT_PERSON_WORDS.join("」「")}」のどれかと、${clean.map((t) => `#${t}`).join(" ")} のどれかが入った投稿`;
+  const likes = minLikes === null ? "" : `いいねが ${minLikes} 以上で、`;
+  if (clean.length === 0) return `${likes}#${MEETGREET_PERSON_NAME} の付いた投稿`;
+  return `${likes}「${REPORT_PERSON_WORDS.join("」「")}」のどれかと、${clean.map((t) => `#${t}`).join(" ")} のどれかが入った投稿`;
 }
 
 /**
