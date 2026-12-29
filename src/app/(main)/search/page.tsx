@@ -9,7 +9,9 @@ import { AddToDossier } from "@/components/add-to-dossier";
 import { FitanPick } from "@/components/fitan/pick";
 import { SendToStudio } from "@/components/send-to-studio";
 import { listWatchEpisodes } from "@/lib/domain/watch-episodes";
-import { ASSET_KIND_LABELS, formatDate, todayJst } from "@/lib/utils";
+import { ASSET_KIND_LABELS, cn, formatDateJa, todayJst } from "@/lib/utils";
+import { listChildThumbnails } from "@/lib/domain/child-thumbnails";
+import { PageIcons } from "./page-icons";
 import { SearchForm } from "./search-form";
 import { WatchShows } from "./watch-shows";
 import { LinkPending } from "./link-pending";
@@ -42,16 +44,14 @@ function defaultView(kinds: AssetKind[]): "list" | "gallery" {
   return kinds.length > 0 && kinds.every((k) => VISUAL_KINDS.includes(k)) ? "gallery" : "list";
 }
 
-function KindBadge({ kind }: { kind: string }) {
-  return (
-    <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700">
-      {ASSET_KIND_LABELS[kind] ?? kind}
-    </span>
-  );
+/** 種類は文字の色だけで分ける (公開サイトの記事の種別と同じ) */
+function KindLabel({ kind }: { kind: string }) {
+  return <span className={cn("kind", `kind-${kind}`)}>{ASSET_KIND_LABELS[kind] ?? kind}</span>;
 }
 
 function stripPlaceholders(text: string): string {
-  return text.replace(/\{\{IMG:[a-zA-Z0-9_-]+\}\}/g, "").replace(/[ \t]{2,}/g, " ");
+  // 区切りの線 (「―――」「-----」) は、短い抜粋では場所を取るだけなので落とす
+  return text.replace(/\{\{IMG:[a-zA-Z0-9_-]+\}\}/g, "").replace(/([^\p{L}\p{N}\s])\1{4,}/gu, " ").replace(/[ \t]{2,}/g, " ");
 }
 
 function HighlightedSnippet({ text, query }: { text: string; query: string }) {
@@ -67,7 +67,7 @@ function HighlightedSnippet({ text, query }: { text: string; query: string }) {
     <>
       {parts.map((part, i) =>
         termsLower.has(part.toLowerCase()) ? (
-          <mark key={i} className="bg-yellow-200 text-yellow-900 rounded-sm px-0.5">{part}</mark>
+          <mark key={i}>{part}</mark>
         ) : (
           <span key={i}>{part}</span>
         )
@@ -89,19 +89,17 @@ function MembershipBadges({ membership, overlay }: { membership?: AssetDossierMe
   const { dossiers, clipCount } = membership;
   if (dossiers.length === 0 && clipCount === 0) return null;
   const base = overlay
-    ? "inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-medium shadow-sm"
-    : "inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium";
+    ? "rounded-full bg-white/95 px-2 py-0.5 text-xs font-semibold text-teal-700 shadow-sm"
+    : "text-xs font-semibold text-teal-700";
   return (
     <>
       {dossiers.length > 0 && (
-        <span className={`${base} ${overlay ? "bg-emerald-600/90 text-white" : "bg-emerald-50 text-emerald-700"}`}
-          title={`入っている企画: ${dossiers.map((d) => d.title).join("、")}`}>
+        <span className={base} title={`入っている企画: ${dossiers.map((d) => d.title).join("、")}`}>
           企画 {dossiers.length}
         </span>
       )}
       {clipCount > 0 && (
-        <span className={`${base} ${overlay ? "bg-amber-500/90 text-white" : "bg-amber-50 text-amber-700"}`}
-          title={`クリップ ${clipCount} 件`}>
+        <span className={base} title={`クリップ ${clipCount} 件`}>
           クリップ {clipCount}
         </span>
       )}
@@ -116,22 +114,22 @@ function Pagination({ page, hasNextPage, buildUrl, className }: {
   className?: string;
 }) {
   if (page <= 1 && !hasNextPage) return null;
-  const linkClass = "tap border border-slate-300 text-slate-700 px-3 py-1.5 rounded text-sm hover:bg-slate-50";
-  const disabledClass = "tap border border-slate-200 text-slate-300 px-3 py-1.5 rounded text-sm cursor-default";
+  const linkClass = "btn-secondary";
+  const disabledClass = "btn-secondary cursor-default opacity-45";
   // 押すたびにボタンの位置がずれないよう、押せない側も枠だけ残す
   return (
     <div className={`flex items-center justify-between ${className ?? ""}`}>
-      <span className="text-sm text-slate-500">{page} ページ目</span>
+      <span className="meta">{page} ページ目</span>
       <div className="flex gap-2">
         {page > 1 ? (
-          <Link href={`${buildUrl({ page: String(page - 1) })}#${RESULTS_ANCHOR}`} className={linkClass}><LinkPending>← 前へ</LinkPending></Link>
+          <Link href={`${buildUrl({ page: String(page - 1) })}#${RESULTS_ANCHOR}`} className={linkClass}><LinkPending>前へ</LinkPending></Link>
         ) : (
-          <span className={disabledClass} aria-disabled="true">← 前へ</span>
+          <span className={disabledClass} aria-disabled="true">前へ</span>
         )}
         {hasNextPage ? (
-          <Link href={`${buildUrl({ page: String(page + 1) })}#${RESULTS_ANCHOR}`} className={linkClass}><LinkPending>次へ →</LinkPending></Link>
+          <Link href={`${buildUrl({ page: String(page + 1) })}#${RESULTS_ANCHOR}`} className={linkClass}><LinkPending>次へ</LinkPending></Link>
         ) : (
-          <span className={disabledClass} aria-disabled="true">次へ →</span>
+          <span className={disabledClass} aria-disabled="true">次へ</span>
         )}
       </div>
     </div>
@@ -148,10 +146,9 @@ function SearchResultsSkeleton() {
           <div className="h-7 w-20 bg-slate-200 rounded" />
         </div>
       </div>
-      <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-100">
+      <div className="space-y-4">
         {Array.from({ length: 5 }).map((_, i) => (
-          <div key={i} className="flex items-start gap-3 px-4 py-3">
-            <div className="w-14 h-14 bg-slate-100 rounded shrink-0" />
+          <div key={i} className="card flex items-start gap-4 p-5">
             <div className="flex-1 space-y-2">
               <div className="h-4 w-3/4 bg-slate-100 rounded" />
               <div className="h-3 w-full bg-slate-50 rounded" />
@@ -172,7 +169,7 @@ async function Watch({ clearance }: { clearance: ClearanceLevel }) {
   });
   if (!list?.latest.length) {
     return (
-      <div className="text-center py-16 text-slate-400">
+      <div className="empty">
         <p>キーワードを入力するか、種別を選択して検索してください</p>
       </div>
     );
@@ -182,9 +179,9 @@ async function Watch({ clearance }: { clearance: ClearanceLevel }) {
 
 function WatchSkeleton() {
   return (
-    <div className="grid grid-cols-2 gap-3 pt-7 animate-pulse">
-      <div className="h-52 rounded-lg bg-slate-100" />
-      <div className="h-52 rounded-lg bg-slate-100" />
+    <div className="grid grid-cols-2 gap-3 pt-10 animate-pulse sm:gap-4">
+      <div className="h-60 rounded-lg bg-slate-100 sm:h-96" />
+      <div className="h-60 rounded-lg bg-slate-100 sm:h-96" />
     </div>
   );
 }
@@ -229,10 +226,9 @@ async function SearchResults({
   // 条件が空でも、ギャラリーなら画像・動画の新しい順の一覧として意味があるので検索する
   if (!q.trim() && !hasFilters && !isGallery) {
     return (
-      <div className="text-center py-16 text-slate-400">
+      <div className="empty">
         <p>キーワードを入力するか、種別を選択して検索してください</p>
-        <Link scroll={false} href={buildUrl({ view: "gallery", page: "1" })}
-          className="inline-block mt-3 text-sm text-blue-500 hover:underline">
+        <Link scroll={false} href={buildUrl({ view: "gallery", page: "1" })} className="section-link">
           画像・動画を一覧する
         </Link>
       </div>
@@ -263,18 +259,27 @@ async function SearchResults({
       });
   if (!results) {
     return (
-      <p role="alert" className="text-center py-16 text-amber-700">
+      <p role="alert" className="empty">
         時間がかかりすぎたため、検索を止めました。画面を読み込み直すか、条件を絞ってください
       </p>
     );
   }
 
   // 企画・クリップのバッジ。失敗しても結果は出す
-  const memberships = await listDossierMembershipForAssets(user, [...new Set(results.items.map((i) => i.assetId))])
-    .catch((e: unknown) => {
+  const [memberships, childThumbs] = await Promise.all([
+    listDossierMembershipForAssets(user, [...new Set(results.items.map((i) => i.assetId))]).catch((e: unknown) => {
       console.error("企画・クリップの件数の取得に失敗:", e);
       return new Map<string, AssetDossierMembership>();
-    });
+    }),
+    // ブログなど文の素材は、添えられた写真を先頭から少しだけ見せる
+    listChildThumbnails(
+      isGallery ? [] : results.items.filter((i) => i.assetKind === "text").map((i) => i.assetId),
+      clearance,
+    ).catch((e: unknown) => {
+      console.error("添えられた写真の取得に失敗:", e);
+      return new Map<string, string[]>();
+    }),
+  ]);
 
   // 件数が正確になったので、最終ページで「次へ」が空振りしないよう total で判定する
   const hasNextPage = page * results.perPage < results.total;
@@ -294,35 +299,29 @@ async function SearchResults({
 
   return (
     <>
-      <div className="flex items-center justify-between gap-2 mb-3">
-        <span className="min-w-0 text-sm text-slate-500">
-          {results.total} 件
-          {q && (() => {
-            const totalMatches = results.items.reduce((sum, item) => sum + item.matchCount, 0);
-            return totalMatches > results.total ? ` (${totalMatches} 箇所)` : "";
-          })()}
-          {isGallery && <span className="ml-2 text-xs text-slate-400">ギャラリーには画像と動画だけを表示します</span>}
-        </span>
-        <div className="flex shrink-0 gap-1 whitespace-nowrap">
-          <Link scroll={false} href={buildUrl({ view: "list", page: "1" })}
-            className={`tap px-3 py-1 rounded text-sm border transition-colors ${effectiveView === "list" ? "bg-slate-700 text-white border-slate-700" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}>
-            <LinkPending>リスト</LinkPending>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <p className="meta">
+          結果: {results.total.toLocaleString()}件
+          {isGallery && <span className="ml-2">画像と動画だけを並べています</span>}
+        </p>
+        <div className="flex gap-1.5" role="group" aria-label="並べ方">
+          <Link scroll={false} href={buildUrl({ view: "list", page: "1" })} className="chip" aria-current={effectiveView === "list" ? "true" : undefined}>
+            <LinkPending>一覧</LinkPending>
           </Link>
-          <Link scroll={false} href={buildUrl({ view: "gallery", page: "1" })}
-            className={`tap px-3 py-1 rounded text-sm border transition-colors ${effectiveView === "gallery" ? "bg-slate-700 text-white border-slate-700" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}>
-            <LinkPending>ギャラリー</LinkPending>
+          <Link scroll={false} href={buildUrl({ view: "gallery", page: "1" })} className="chip" aria-current={effectiveView === "gallery" ? "true" : undefined}>
+            <LinkPending>写真で見る</LinkPending>
           </Link>
         </div>
       </div>
 
-      <Pagination page={page} hasNextPage={hasNextPage} buildUrl={buildUrl} className="mb-3" />
+      {page > 1 && <Pagination page={page} hasNextPage={hasNextPage} buildUrl={buildUrl} className="mb-4" />}
 
       {results.items.length === 0 ? (
-        <div className="text-center py-16 text-slate-400">
+        <div className="empty">
           {noVisualKinds ? (
             <p>
-              選んだ種別に画像・動画が無いため、ギャラリーには何も出ません。
-              <Link scroll={false} href={buildUrl({ view: "list", page: "1" })} className="text-blue-500 hover:underline">リスト表示</Link>
+              選んだ種別に画像・動画が無いため、写真では何も出ません。
+              <Link scroll={false} href={buildUrl({ view: "list", page: "1" })} className="text-blue-500 hover:underline">一覧</Link>
               に切り替えてください
             </p>
           ) : (
@@ -330,123 +329,108 @@ async function SearchResults({
           )}
         </div>
       ) : effectiveView === "gallery" ? (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
           {results.items.map((item, idx) => (
-            <div key={`${item.assetId}-${idx}`} className="relative group">
-              <Link href={`/assets/${item.assetId}`}
-                className="block bg-white border border-slate-200 rounded-lg overflow-hidden hover:border-blue-400 transition-colors">
+            <div key={`${item.assetId}-${idx}`} className="card group relative overflow-hidden">
+              <Link href={`/assets/${item.assetId}`} className="block">
                 {/* storageUrl は Drive の閲覧ページ (HTML) の URL なので <img> には使えない。
                     サムネイルが無ければ kind ラベルのプレースホルダを出す */}
                 <div className="relative">
                   {item.thumbnailUrl ? (
-                    <img src={item.thumbnailUrl} alt={item.assetTitle} className="w-full h-32 object-cover" />
+                    <img loading="lazy" src={item.thumbnailUrl} alt={item.assetTitle} className="aspect-[4/5] w-full object-cover" />
                   ) : (
-                    <div className="w-full h-32 bg-slate-100 flex items-center justify-center text-slate-400 text-xs">
+                    <div className="meta flex aspect-[4/5] w-full items-center justify-center bg-slate-100">
                       {ASSET_KIND_LABELS[item.assetKind] ?? item.assetKind}
                     </div>
                   )}
                   {/* 右上は「企画に追加」のボタンが出るので左下に置く */}
-                  <div className="absolute bottom-1.5 left-1.5 flex gap-1">
+                  <div className="absolute bottom-2 left-2 flex gap-1">
                     <MembershipBadges membership={memberships.get(item.assetId)} overlay />
                   </div>
                 </div>
-                <div className="p-2">
-                  <p className="text-xs font-medium text-slate-800 line-clamp-2">{item.assetTitle}</p>
-                  <div className="mt-1 flex items-center gap-1.5 flex-wrap">
-                    <KindBadge kind={item.assetKind} />
-                    <span className="text-[11px] text-slate-400">
-                      {formatDate(item.canonicalDate ?? item.createdAt)}
-                    </span>
-                  </div>
+                <div className="p-3">
+                  <p className="line-clamp-2 text-sm font-semibold">{item.assetTitle}</p>
+                  <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
+                    <KindLabel kind={item.assetKind} />
+                    <span className="meta">{formatDateJa(item.canonicalDate ?? item.createdAt)}</span>
+                  </p>
                 </div>
               </Link>
               <FitanPick id={item.assetId} title={item.assetTitle} className="absolute left-0 top-0" />
               {editableDossiers.length > 0 && (
                 // ホバーで出すのはマウスのある端末だけ。スマホはホバーが無いので常に出す
-                <div className="absolute top-1.5 right-1.5 max-md:top-0 max-md:right-0 flex items-center gap-1 max-md:gap-0 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100">
+                <div className="absolute right-2 top-2 max-md:right-0 max-md:top-0 flex items-center gap-1 max-md:gap-0 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100">
                   <SendToStudio assetId={item.assetId} caption={item.assetTitle} />
-                  <AddToDossier
-                    assetId={item.assetId}
-                    dossiers={editableDossiers}
-                    defaultCaption={item.assetTitle}
-                  />
+                  <AddToDossier assetId={item.assetId} dossiers={editableDossiers} defaultCaption={item.assetTitle} />
                 </div>
               )}
             </div>
           ))}
         </div>
       ) : (
-        <div className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-100">
-          {results.items.map((item, idx) => (
-            <div key={`${item.assetId}-${idx}`} className="flex items-start gap-3 px-4 py-3 hover:bg-slate-50 transition-colors">
-              <FitanPick id={item.assetId} title={item.assetTitle} className="-ml-2 -mr-2 mt-2 shrink-0" />
-              <Link href={`/assets/${item.assetId}`} className="flex items-start gap-3 flex-1 min-w-0">
-                {/* storageUrl は Drive の閲覧ページ (HTML) の URL なので <img> には使えない。
-                    サムネイルが無ければ kind ラベルのプレースホルダを出す（ギャラリー表示と同じ扱い） */}
-                {item.thumbnailUrl ? (
-                  <img src={item.thumbnailUrl} alt="" className="w-14 h-14 object-cover rounded shrink-0 bg-slate-100" />
-                ) : (
-                  <div className="w-14 h-14 rounded shrink-0 bg-slate-100 flex items-center justify-center text-slate-400 text-[10px] text-center leading-tight px-1">
-                    {ASSET_KIND_LABELS[item.assetKind] ?? item.assetKind}
-                  </div>
-                )}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-medium text-slate-900">{item.assetTitle}</span>
-                    <KindBadge kind={item.assetKind} />
-                    <span className="text-xs text-slate-400">{MATCH_FIELD_LABELS[item.matchField] ?? item.matchField}</span>
-                    {item.matchCount > 1 && (
-                      <span className="text-xs text-blue-500 font-medium">×{item.matchCount}</span>
-                    )}
-                    <MembershipBadges membership={memberships.get(item.assetId)} />
-                  </div>
-                  <div className="mt-1 space-y-0.5">
-                    {item.snippets.map((snip, si) => (
-                      <p key={si} className="text-xs text-slate-500">
-                        <HighlightedSnippet text={snip} query={q} />
-                      </p>
-                    ))}
-                    {item.bodyPreview && (
-                      <p className="text-xs text-slate-500 line-clamp-3 whitespace-pre-wrap">
-                        <HighlightedSnippet text={item.bodyPreview} query={q} />
+        <div className="space-y-4">
+          {results.items.map((item, idx) => {
+            const snippet = item.snippets[0] ?? item.bodyPreview;
+            const thumbs = childThumbs.get(item.assetId) ?? [];
+            return (
+              <article key={`${item.assetId}-${idx}`} className="card result relative p-4 sm:p-5">
+                <div className="flex items-start gap-4">
+                  {item.thumbnailUrl && (
+                    <Link href={`/assets/${item.assetId}`} tabIndex={-1} aria-hidden className="shrink-0">
+                      <img loading="lazy" src={item.thumbnailUrl} alt="" className="h-24 w-24 rounded-md object-cover" />
+                    </Link>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-lg font-bold">
+                      <Link href={`/assets/${item.assetId}`} className="text-teal-600 underline decoration-teal-500/35 underline-offset-[0.18em] hover:decoration-teal-600">
+                        {item.assetTitle}
+                      </Link>
+                    </h2>
+                    {snippet && (
+                      <p className="mt-1.5 line-clamp-2 text-sm text-slate-500">
+                        <HighlightedSnippet text={snippet.replace(/\s+/g, " ").trim()} query={q} />
                       </p>
                     )}
-                  </div>
-                  <div className="flex items-center gap-2 mt-1 text-xs text-slate-400 flex-wrap">
-                    <span>{formatDate(item.canonicalDate ?? item.createdAt)}</span>
-                    {item.personNames.length > 0 && (
-                      <span>{item.personNames.join(", ")}</span>
+                    {thumbs.length > 0 && (
+                      <Link href={`/assets/${item.assetId}`} tabIndex={-1} aria-hidden className="mt-3 flex gap-2">
+                        {thumbs.map((src) => (
+                          <img key={src} src={src} alt="" loading="lazy" className="h-20 w-20 min-w-0 rounded-md object-cover object-[50%_25%] sm:h-24 sm:w-24" />
+                        ))}
+                      </Link>
                     )}
-                    {item.tagNames.length > 0 && item.tagNames.map((tag) => (
-                      <span key={tag} className="bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded">{tag}</span>
-                    ))}
                   </div>
                 </div>
-              </Link>
-              <div className="flex items-center gap-2 shrink-0 max-md:-mr-3 max-md:flex-col max-md:gap-0">
-                {item.storageUrl && (
-                  <a href={item.storageUrl} target="_blank" rel="noopener noreferrer"
-                    className="text-slate-400 hover:text-blue-500 transition-colors p-1 tap justify-center" title="Google Drive で開く">
-                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M7.71 3.5L1.15 15l4.58 7.5h13.54l4.58-7.5L17.29 3.5H7.71zm.58 1h8.42l5.83 10.5h-5.07l-4.5-7.78-4.5 7.78H3.4L8.29 4.5zm3.68 3.72L8.2 15h7.56l-3.79-6.78zM2.27 16h4.86l2.29 3.75H4.56L2.27 16zm12.31 0h4.86l-2.29 3.75h-4.86l2.29-3.75z"/></svg>
-                  </a>
-                )}
-                {editableDossiers.length > 0 && (
-                  <>
-                    <SendToStudio assetId={item.assetId} caption={item.assetTitle} />
-                    <AddToDossier
-                      assetId={item.assetId}
-                      dossiers={editableDossiers}
-                      defaultCaption={item.assetTitle}
-                    />
-                  </>
-                )}
-              </div>
-            </div>
-          ))}
+                <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <KindLabel kind={item.assetKind} />
+                  <span className="meta">{formatDateJa(item.canonicalDate ?? item.createdAt)}</span>
+                  {item.matchCount > 1 && <span className="meta">{item.matchCount}か所</span>}
+                  {!["title", "body"].includes(item.matchField) && <span className="meta">{MATCH_FIELD_LABELS[item.matchField] ?? item.matchField}</span>}
+                  <MembershipBadges membership={memberships.get(item.assetId)} />
+                  {item.tagNames.slice(0, 3).map((tag, ti) => (
+                    <span key={tag} className={cn("text-xs text-slate-500", ti > 0 && "max-sm:hidden")}>#{tag}</span>
+                  ))}
+                  <div className="ml-auto flex items-center gap-2">
+                    <FitanPick id={item.assetId} title={item.assetTitle} className="shrink-0" />
+                    {item.storageUrl && (
+                      <a href={item.storageUrl} target="_blank" rel="noopener noreferrer" className="section-link">
+                        Drive ↗
+                      </a>
+                    )}
+                    {editableDossiers.length > 0 && (
+                      <>
+                        <SendToStudio assetId={item.assetId} caption={item.assetTitle} />
+                        <AddToDossier assetId={item.assetId} dossiers={editableDossiers} defaultCaption={item.assetTitle} />
+                      </>
+                    )}
+                  </div>
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
 
-      <Pagination page={page} hasNextPage={hasNextPage} buildUrl={buildUrl} className="mt-4" />
+      <Pagination page={page} hasNextPage={hasNextPage} buildUrl={buildUrl} className="mt-6" />
     </>
   );
 }
@@ -482,10 +466,10 @@ export default async function SearchPage({
   const hasQuery = !!(q.trim() || selectedKinds.length > 0 || params.dateFrom || params.dateTo || selectedEntityIds.length > 0 || selectedAuthorIds.length > 0 || selectedAppearingIds.length > 0 || isNinaAppearance(params.nina));
 
   return (
-    <div className="tap-scope max-w-4xl mx-auto">
-      <div className="mb-6 max-md:mb-0">
-        <h1 className="max-md:sr-only text-2xl font-bold text-slate-900">検索</h1>
-      </div>
+    <div className="tap-scope measure-page">
+      <header className="page-header">
+        <h1>検索</h1>
+      </header>
 
       <Suspense>
         <SearchForm
@@ -506,9 +490,12 @@ export default async function SearchPage({
           </Suspense>
         </div>
       ) : (
-        <Suspense fallback={<WatchSkeleton />}>
-          <Watch clearance={userClearance} />
-        </Suspense>
+        <>
+          <PageIcons role={session.user.role} />
+          <Suspense fallback={<WatchSkeleton />}>
+            <Watch clearance={userClearance} />
+          </Suspense>
+        </>
       )}
     </div>
   );

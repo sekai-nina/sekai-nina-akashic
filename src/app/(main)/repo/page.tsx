@@ -29,7 +29,7 @@ export default async function RepoPage() {
   return (
     <div className="max-w-4xl mx-auto">
       <div className="mb-6">
-        <h1 className="max-md:sr-only text-2xl font-bold text-slate-900">レポ収集</h1>
+        <h1 className="text-2xl font-bold text-slate-900">レポ収集</h1>
         <p className="text-slate-500 text-sm mt-1">
           Twitter からミーグリレポを収集 → 選別 → 書き出し（X API v2 全期間検索）
         </p>

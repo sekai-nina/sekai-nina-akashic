@@ -47,10 +47,10 @@ interface AssetReferencesPanelProps {
 
 export function AssetReferencesPanel({ assetId, references, dossiers, clips, canEdit }: AssetReferencesPanelProps) {
   return (
-    <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-4">
+    <div className="side-sec space-y-4">
       {references.length > 0 && (
         <section>
-          <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+          <h2 className="label flex items-center gap-1.5">
             <FileText className="h-3.5 w-3.5" />
             記事での参照 ({references.length})
           </h2>
@@ -98,7 +98,7 @@ export function AssetReferencesPanel({ assetId, references, dossiers, clips, can
 
       {dossiers.length > 0 && (
         <section>
-          <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+          <h2 className="label flex items-center gap-1.5">
             <FolderSearch className="h-3.5 w-3.5" />
             含まれている企画 ({dossiers.length})
           </h2>
@@ -112,7 +112,7 @@ export function AssetReferencesPanel({ assetId, references, dossiers, clips, can
 
       {clips.length > 0 && (
         <section>
-          <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2 flex items-center justify-between">
+          <h2 className="label flex items-center justify-between">
             <span className="flex items-center gap-1.5">
               <Scissors className="h-3.5 w-3.5 text-sky-600" />
               クリップ ({clips.length})

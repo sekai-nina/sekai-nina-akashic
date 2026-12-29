@@ -1,5 +1,5 @@
 /**
- * メニューの定義 (docs/sidebar-nav-design.md)。PC のサイドバーとスマホの下のタブ・メニューのシートが同じものを読む。
+ * メニューの定義 (docs/sidebar-nav-design.md)。PC・スマホの上のメニューとスマホの下のタブが同じものを読む。
  *
  * - グループは仕事で分ける (記事をつくる / サイトに出す / 見る / 整える / 集める / 分析・運用)
  * - viewer (読むだけ) には「見る」と「サイトに出す」だけを出す。member は設定以外すべて、admin は設定も
@@ -67,6 +67,16 @@ export const STUDIO_ITEM: NavItem = {
 
 export const SEARCH_ITEM: NavItem = { href: "/search", label: "検索", icon: Search };
 
+export const GALLERY_ITEM: NavItem = { href: "/gallery", label: "ギャラリー", icon: Image };
+
+/** 上の段にいつも出す主なページ。検索と「すべてのページ」を入れて 7 つまで (公開サイトの DESIGN.md I1) */
+export const BAR_ITEMS: NavItem[] = [
+  STUDIO_ITEM,
+  { href: "/clips", label: "クリップ", icon: Scissors, badge: "clips" },
+  GALLERY_ITEM,
+  { href: "/discoveries", label: "今日の発見", icon: Lightbulb },
+];
+
 export const NAV_GROUPS: NavGroup[] = [
   { key: "pinned", label: "", items: [SEARCH_ITEM, STUDIO_ITEM] },
   {
@@ -94,7 +104,7 @@ export const NAV_GROUPS: NavGroup[] = [
     key: "view",
     label: "見る",
     items: [
-      { href: "/gallery", label: "ギャラリー", icon: Image },
+      GALLERY_ITEM,
       { href: "/video-scenes", label: SCENE_LABELS.title, icon: Clapperboard },
       { href: "/assets", label: "アセット", icon: Archive },
     ],

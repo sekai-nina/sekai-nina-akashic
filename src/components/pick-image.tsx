@@ -28,7 +28,7 @@ export function PickMark({ on, size = "normal", onPhoto = false, className }: { 
         // 外側の薄い影は、白い写真でも丸の縁が見えるように
         onPhoto && "border-white shadow-[0_0_0_1px_rgb(15_23_42/0.4)]",
         !onPhoto && (on ? "border-blue-600" : "border-slate-400"),
-        on ? "bg-blue-600 text-white" : onPhoto ? "bg-slate-900/15" : "bg-white",
+        on ? "bg-blue-600 text-white" : onPhoto ? "bg-slate-950/15" : "bg-white",
         className
       )}
     >

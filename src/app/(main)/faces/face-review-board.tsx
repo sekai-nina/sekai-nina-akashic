@@ -216,7 +216,7 @@ export function FaceReviewBoard({
                 // クリックでフォーカスを取らない (Space / Enter は window のキー操作だけが受ける)
                 onMouseDown={(e) => e.preventDefault()}
                 disabled={!canEdit}
-                className={`relative shrink-0 rounded-lg overflow-hidden bg-slate-900 outline-none border-[3px] ${
+                className={`relative shrink-0 rounded-lg overflow-hidden bg-slate-950 outline-none border-[3px] ${
                   i === cursor ? "ring-4 ring-sky-400 ring-offset-1" : ""
                 } ${marked ? (c.action === "confirm" ? "border-emerald-500" : "border-rose-500") : "border-transparent"}`}
                 style={{ width: TILE, height: TILE }}
@@ -234,7 +234,7 @@ export function FaceReviewBoard({
         </div>
 
         {canEdit ? (
-          <div className="sticky bottom-0 max-md:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] mt-4 flex flex-wrap items-center gap-3 border-t border-slate-200 bg-white/95 py-3">
+          <div className="sticky bottom-0 max-md:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] mt-4 flex flex-wrap items-center gap-3 border-t border-slate-200 bg-slate-50/95 py-3">
             <Button onClick={submit} disabled={saving}>
               {saving
                 ? "保存中…"

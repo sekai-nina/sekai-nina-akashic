@@ -18,7 +18,7 @@ export default async function CoveragePage() {
   return (
     <div className="tap-scope max-w-full">
       <div className="mb-6">
-        <h1 className="max-md:sr-only text-2xl font-bold text-slate-900">{L.title}</h1>
+        <h1 className="text-2xl font-bold text-slate-900">{L.title}</h1>
         <p className="text-slate-500 text-sm mt-1">{L.description}{!canEdit && L.readOnly}</p>
         <Link href="/progress" className="tap text-sm text-sky-700 hover:underline">{L.progressLink}</Link>
       </div>

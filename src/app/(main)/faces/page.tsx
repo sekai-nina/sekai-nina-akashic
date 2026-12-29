@@ -49,7 +49,7 @@ export default async function FacesPage({ searchParams }: { searchParams: Promis
   return (
     <div className="tap-scope max-w-6xl mx-auto">
       <div className="mb-4">
-        <h1 className="max-md:sr-only text-2xl font-bold text-slate-900 flex items-center gap-2">
+        <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
           <ScanFace className="h-6 w-6 text-sky-600" />
           顔の確認
         </h1>

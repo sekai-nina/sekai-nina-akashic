@@ -87,7 +87,7 @@ export function ResizeHandle({
       onDoubleClick={reset}
       className={cn("group relative cursor-col-resize touch-none select-none self-stretch", className)}
     >
-      <div className="sticky top-0 flex h-[calc(100dvh-3rem)] max-h-full items-center justify-center">
+      <div className="sticky top-0 flex h-[calc(100dvh-3rem-var(--site-header))] max-h-full items-center justify-center">
         <div className="h-full w-px bg-slate-200 transition-colors group-hover:w-1 group-hover:rounded group-hover:bg-indigo-400 group-active:w-1 group-active:bg-indigo-500" />
       </div>
     </div>

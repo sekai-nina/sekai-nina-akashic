@@ -44,7 +44,7 @@ export default async function DictionaryPage({ searchParams }: { searchParams: P
     <div className="max-w-6xl mx-auto">
       <div className="mb-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="max-md:sr-only text-2xl font-bold text-slate-900 flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
             <BookOpen className="h-6 w-6 text-teal-600" />
             坂井新奈辞典
           </h1>

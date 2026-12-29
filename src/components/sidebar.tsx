@@ -3,17 +3,18 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { useState, useEffect, type ComponentProps } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, LayoutGrid, LogOut, X } from "lucide-react";
+import { useState, useEffect, useRef, type ComponentProps } from "react";
+import { ChevronDown, ChevronLeft, LogOut } from "lucide-react";
 import { QuickCreateModal } from "@/components/quick-create-modal";
 import {
+  BAR_ITEMS,
+  GALLERY_ITEM,
   SEARCH_ITEM,
   SETTINGS_ITEM,
   STUDIO_ITEM,
   isActive,
   navGroupsFor,
   pageTitleFor,
-  type NavGroup,
   type NavItem,
 } from "@/lib/nav";
 import { cn } from "@/lib/utils";
@@ -50,58 +51,10 @@ function NavLink(props: Omit<ComponentProps<typeof Link>, "prefetch">) {
   );
 }
 
-const COLLAPSED_KEY = "akashic.nav.collapsed";
-
-/** PC のグループの開閉。端末に覚える。開いているページのあるグループは閉じていても開く */
-function useCollapsed(groups: NavGroup[]) {
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(groups.map((g) => [g.key, !!g.collapsed])),
-  );
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? "{}") as Record<string, boolean>;
-      setCollapsed((c) => ({ ...c, ...saved }));
-    } catch {
-      // 壊れた値は無視して既定に戻す
-    }
-  }, []);
-  function toggle(key: string) {
-    setCollapsed((c) => {
-      const next = { ...c, [key]: !c[key] };
-      try {
-        localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next));
-      } catch {
-        // プライベートブラウズなどで書けなくても開閉はできる
-      }
-      return next;
-    });
-  }
-  return { collapsed, toggle };
-}
-
+/** 件数の印。サイトの「記事」の未読と同じ形 */
 function ClipBadge({ count }: { count: number }) {
   if (count <= 0) return null;
-  return (
-    <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700 tabular-nums">{count}</span>
-  );
-}
-
-function SideLink({ item, pathname, clipCount }: { item: NavItem; pathname: string; clipCount: number }) {
-  const active = isActive(item, pathname);
-  return (
-    <NavLink
-      href={item.href}
-      aria-current={active ? "page" : undefined}
-      className={cn(
-        "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm",
-        active ? "bg-slate-100 font-medium text-slate-900" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900",
-      )}
-    >
-      <item.icon size={16} />
-      {item.label}
-      {item.badge === "clips" && <ClipBadge count={clipCount} />}
-    </NavLink>
-  );
+  return <span className="site-count">{count}</span>;
 }
 
 async function signOut(router: ReturnType<typeof useRouter>) {
@@ -111,269 +64,162 @@ async function signOut(router: ReturnType<typeof useRouter>) {
   router.refresh();
 }
 
+/**
+ * 公開サイトの SiteHeader と同じ上のメニュー。PC は主なページを横に並べ、残りは「すべてのページ」を押すと全部見える。
+ * スマホは同じ中身を「メニュー」で開き、よく使う 5 つは下のタブに置く
+ */
 export function Sidebar({ user, clipCount = 0, fitan = false }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const groups = navGroupsFor(user.role);
-  const { collapsed, toggle } = useCollapsed(groups);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const groups = navGroupsFor(user.role).filter((g) => g.label);
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLElement>(null);
+  const openerRef = useRef<HTMLButtonElement>(null);
   const canCreate = user.role !== "viewer";
   const isAdmin = user.role === "admin";
 
-  // ページ遷移時にメニューのシートを閉じる
+  useEffect(() => setOpen(false), [pathname]);
+  // Esc・外を押すと閉じる (サイトの I3)。Esc のときは、開いたボタンにフォーカスを戻す
   useEffect(() => {
-    setSheetOpen(false);
-  }, [pathname]);
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      openerRef.current?.focus();
+    };
+    const onDown = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onDown);
+    };
+  }, [open]);
 
   const { title, nested, parent } = pageTitleFor(pathname, user.role);
   // 作業台の中は自前の下のタブ (素材 / 本文 / 出典・AI) があるので、全体のタブは隠す
   const hideTabs = /^\/studio\/[^/]+/.test(pathname);
+  const bar = BAR_ITEMS.filter((i) => canCreate || (i !== STUDIO_ITEM && i.badge !== "clips"));
+  const inBar = [SEARCH_ITEM, ...bar].some((i) => isActive(i, pathname));
 
   return (
     <>
-      {/* スマホの上のバー: ページ名。詳細ページでは戻る */}
-      <header
-        className={cn(
-          "md:hidden fixed top-0 left-0 right-0 z-40 flex h-[calc(3rem+env(safe-area-inset-top))] items-center gap-1 border-b border-slate-200 bg-white pt-[env(safe-area-inset-top)] pl-[max(0.5rem,env(safe-area-inset-left))]",
-          fitan ? "pr-[calc(5.75rem+env(safe-area-inset-right))]" : "pr-[max(1rem,env(safe-area-inset-right))]",
-        )}
-      >
-        {nested ? (
+      <header ref={ref} className="site-header" data-open={open || undefined}>
+        <nav aria-label="メニュー" className="site-nav">
+          {nested && (
+            <button
+              type="button"
+              onClick={() => (window.history.length > 1 ? router.back() : router.push(parent))}
+              aria-label="戻る"
+              className="site-back md:hidden"
+            >
+              <ChevronLeft size={22} strokeWidth={1.8} />
+            </button>
+          )}
+          {/* アイコンはどの画面でも同じ所に置く。下の階層のスマホだけ、文字を今いる所の名前に替える */}
+          <NavLink href="/search" className="site-brand" aria-label="Akashic 検索へ">
+            <img src="/icon-96.jpg" alt="" width={36} height={36} />
+            <span className={nested ? "max-md:hidden" : undefined}>Akashic</span>
+          </NavLink>
+          {nested && <span className="site-here md:hidden">{title}</span>}
+          <ul className="site-bar">
+            {bar.map((item) => (
+              <li key={item.href}>
+                <BarLink item={item} pathname={pathname} clipCount={clipCount} />
+              </li>
+            ))}
+            <li>
+              <BarLink item={SEARCH_ITEM} pathname={pathname} clipCount={0} icon />
+            </li>
+          </ul>
           <button
+            ref={openerRef}
             type="button"
-            onClick={() => (window.history.length > 1 ? router.back() : router.push(parent))}
-            aria-label="戻る"
-            className="flex h-11 w-11 items-center justify-center rounded-full text-slate-600 active:bg-slate-100"
+            aria-expanded={open}
+            aria-current={!inBar ? "true" : undefined}
+            onClick={() => setOpen((o) => !o)}
+            className={cn("site-item", fitan && "max-md:mr-12")}
           >
-            <ChevronLeft size={22} />
+            <span className="name max-md:hidden">すべてのページ</span>
+            <span className="md:hidden">{open ? "閉じる" : "メニュー"}</span>
+            <ChevronDown size={14} strokeWidth={2} className={open ? "rotate-180" : undefined} />
           </button>
-        ) : (
-          <img src="/icon-96.jpg" alt="" className="mx-2 w-6 h-6 rounded-md" />
+          {canCreate && (
+            <span className="max-md:hidden">
+              <QuickCreateModal variant="bar" />
+            </span>
+          )}
+        </nav>
+        {open && (
+          <div className="site-panel">
+            <div className="site-groups">
+              {groups.map((group) => (
+                <div key={group.key}>
+                  <p className="label">{group.label}</p>
+                  <ul>
+                    {group.items.map((item) => (
+                      <li key={item.href}>
+                        <NavLink
+                          href={item.href}
+                          aria-current={isActive(item, pathname) ? "page" : undefined}
+                          onClick={() => setOpen(false)}
+                          className="site-entry"
+                        >
+                          <item.icon size={20} strokeWidth={1.6} />
+                          <span className="name">{item.label}</span>
+                          {item.badge === "clips" && <ClipBadge count={clipCount} />}
+                        </NavLink>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+            <div className="site-foot">
+              <span className="meta">{user.name}</span>
+              {isAdmin && (
+                <NavLink href={SETTINGS_ITEM.href} className="site-entry">
+                  <SETTINGS_ITEM.icon size={18} strokeWidth={1.6} />
+                  設定
+                </NavLink>
+              )}
+              <button type="button" onClick={() => signOut(router)} className="site-entry">
+                <LogOut size={18} strokeWidth={1.6} />
+                ログアウト
+              </button>
+            </div>
+          </div>
         )}
-        <span className="truncate text-base font-bold tracking-tight">{title}</span>
       </header>
 
       {/* スマホの下のタブ */}
-      {!hideTabs && (
-        <nav
-          aria-label="メイン"
-          className="md:hidden fixed bottom-0 inset-x-0 z-40 flex border-t border-slate-200 bg-white/95 backdrop-blur pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
-        >
+      {!hideTabs && !open && (
+        <nav aria-label="メイン" className="site-tabs md:hidden">
           <TabLink item={SEARCH_ITEM} pathname={pathname} />
-          <TabLink item={groups.find((g) => g.key === "view")!.items[0]} pathname={pathname} />
-          {canCreate && <QuickCreateModal variant="tab" />}
+          <TabLink item={GALLERY_ITEM} pathname={pathname} />
           {canCreate && <TabLink item={STUDIO_ITEM} pathname={pathname} />}
-          <button
-            type="button"
-            onClick={() => setSheetOpen(true)}
-            aria-expanded={sheetOpen}
-            className={cn(
-              "flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[10px]",
-              sheetOpen ? "text-indigo-700" : "text-slate-500",
-            )}
-          >
-            <LayoutGrid size={22} />
-            メニュー
-          </button>
+          {canCreate && <QuickCreateModal variant="tab" />}
         </nav>
       )}
-
-      {sheetOpen && (
-        <MenuSheet
-          groups={groups}
-          pathname={pathname}
-          clipCount={clipCount}
-          user={user}
-          isAdmin={isAdmin}
-          onClose={() => setSheetOpen(false)}
-          onSignOut={() => signOut(router)}
-        />
-      )}
-
-      {/* PC のサイドバー */}
-      <aside className="hidden md:flex h-full w-56 shrink-0 flex-col border-r border-slate-200 bg-white">
-        <div className="shrink-0 border-b border-slate-200 px-4 py-3 flex items-center gap-2.5">
-          <img src="/icon-96.jpg" alt="" className="w-8 h-8 rounded-md" />
-          <div>
-            <h1 className="text-sm font-bold tracking-tight leading-tight">Akashic</h1>
-            <p className="text-xs text-slate-500 leading-tight">Sekai Nina</p>
-          </div>
-        </div>
-        {canCreate && (
-          <div className="shrink-0 px-3 py-2 border-b border-slate-200">
-            <QuickCreateModal />
-          </div>
-        )}
-        <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-2 py-2">
-          {groups.map((group) => {
-            const hasActive = group.items.some((item) => isActive(item, pathname));
-            const open = !group.label || !collapsed[group.key] || hasActive;
-            return (
-              <div key={group.key} className={group.label ? "mt-2" : undefined}>
-                {group.label && (
-                  <button
-                    type="button"
-                    onClick={() => toggle(group.key)}
-                    aria-expanded={open}
-                    className="flex w-full items-center justify-between px-3 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide text-slate-400 hover:text-slate-600"
-                  >
-                    {group.label}
-                    {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                  </button>
-                )}
-                {open && (
-                  <div className="space-y-0.5">
-                    {group.items.map((item) => (
-                      <SideLink key={item.href} item={item} pathname={pathname} clipCount={clipCount} />
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </nav>
-        <div className="shrink-0 border-t border-slate-200 px-4 py-2.5 flex items-center gap-2">
-          {user.avatarUrl ? <img src={user.avatarUrl} alt="" className="w-6 h-6 rounded-full" /> : null}
-          <p className="flex-1 truncate text-xs font-medium">{user.name}</p>
-          {isAdmin && (
-            <NavLink
-              href={SETTINGS_ITEM.href}
-              title="設定"
-              aria-label="設定"
-              className={cn(
-                "rounded p-1",
-                isActive(SETTINGS_ITEM, pathname) ? "bg-slate-100 text-slate-900" : "text-slate-500 hover:text-slate-800",
-              )}
-            >
-              <SETTINGS_ITEM.icon size={16} />
-            </NavLink>
-          )}
-          <button
-            type="button"
-            onClick={() => signOut(router)}
-            title="ログアウト"
-            aria-label="ログアウト"
-            className="rounded p-1 text-slate-500 hover:text-slate-800"
-          >
-            <LogOut size={16} />
-          </button>
-        </div>
-      </aside>
     </>
   );
 }
 
-function TabLink({ item, pathname }: { item: NavItem; pathname: string }) {
-  const active = isActive(item, pathname);
+function BarLink({ item, pathname, clipCount, icon }: { item: NavItem; pathname: string; clipCount: number; icon?: boolean }) {
   return (
-    <NavLink
-      href={item.href}
-      aria-current={active ? "page" : undefined}
-      className={cn(
-        "flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[10px]",
-        active ? "text-indigo-700 font-medium" : "text-slate-500",
-      )}
-    >
-      <item.icon size={22} />
-      {item.label}
+    <NavLink href={item.href} aria-current={isActive(item, pathname) ? "page" : undefined} className="site-item">
+      {icon && <item.icon size={20} strokeWidth={1.8} />}
+      <span className="name">{item.label}</span>
+      {item.badge === "clips" && <ClipBadge count={clipCount} />}
     </NavLink>
   );
 }
 
-/** スマホの「メニュー」。下から出るシートに、グループごとのタイル */
-function MenuSheet({
-  groups,
-  pathname,
-  clipCount,
-  user,
-  isAdmin,
-  onClose,
-  onSignOut,
-}: {
-  groups: NavGroup[];
-  pathname: string;
-  clipCount: number;
-  user: SidebarProps["user"];
-  isAdmin: boolean;
-  onClose: () => void;
-  onSignOut: () => void;
-}) {
-  // シートを開いている間は Esc で閉じる
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
+function TabLink({ item, pathname }: { item: NavItem; pathname: string }) {
   return (
-    <div className="md:hidden fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="メニュー">
-      <div className="absolute inset-0 bg-black/30 touch-none" onClick={onClose} />
-      <div className="absolute inset-x-0 bottom-0 max-h-[calc(100dvh-3rem-env(safe-area-inset-top))] flex flex-col rounded-t-2xl bg-slate-50 shadow-xl menu-sheet-up">
-        <div className="flex shrink-0 items-center justify-between px-4 pt-3 pb-1">
-          <span className="text-sm font-bold">メニュー</span>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="閉じる"
-            className="flex h-9 w-9 items-center justify-center rounded-full text-slate-500 active:bg-slate-200"
-          >
-            <X size={18} />
-          </button>
-        </div>
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-          {groups
-            .filter((g) => g.label)
-            .map((group) => (
-              <section key={group.key} className="mt-2">
-                <h2 className="px-1 pb-1.5 text-xs font-semibold text-slate-500">{group.label}</h2>
-                <div className="grid grid-cols-5 gap-1.5">
-                  {group.items.map((item) => {
-                    const active = isActive(item, pathname);
-                    return (
-                      <NavLink
-                        key={item.href}
-                        href={item.href}
-                        aria-current={active ? "page" : undefined}
-                        onClick={() => {
-                          // 同じページを押したときは遷移が起きないので、ここで閉じる
-                          if (active) onClose();
-                        }}
-                        className={cn(
-                          "relative flex h-16 flex-col items-center justify-center gap-1 rounded-xl border px-0.5 text-center text-[10px] leading-tight active:bg-slate-100",
-                          active ? "border-indigo-300 bg-indigo-50 text-indigo-800" : "border-slate-200 bg-white text-slate-700",
-                        )}
-                      >
-                        <item.icon size={20} className="text-indigo-600" />
-                        {item.label}
-                        {item.badge === "clips" && clipCount > 0 && (
-                          <span className="absolute right-1 top-1 rounded-full bg-sky-100 px-1 text-[9px] tabular-nums text-sky-700">
-                            {clipCount}
-                          </span>
-                        )}
-                      </NavLink>
-                    );
-                  })}
-                </div>
-              </section>
-            ))}
-          <div className="mt-4 flex items-center gap-3 border-t border-slate-200 px-1 pt-3 text-sm">
-            {user.avatarUrl ? <img src={user.avatarUrl} alt="" className="w-6 h-6 rounded-full" /> : null}
-            <span className="flex-1 truncate text-xs font-medium">{user.name}</span>
-            {isAdmin && (
-              <NavLink href={SETTINGS_ITEM.href} className="inline-flex items-center gap-1 text-xs text-slate-600">
-                <SETTINGS_ITEM.icon size={14} />
-                設定
-              </NavLink>
-            )}
-            <button type="button" onClick={onSignOut} className="inline-flex items-center gap-1 text-xs text-slate-600">
-              <LogOut size={14} />
-              ログアウト
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+    <NavLink href={item.href} aria-current={isActive(item, pathname) ? "page" : undefined} className="site-tab">
+      <item.icon size={22} strokeWidth={1.6} />
+      <span className="name">{item.label}</span>
+    </NavLink>
   );
 }

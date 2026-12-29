@@ -309,7 +309,7 @@ export function AddToDossier({
           e.stopPropagation();
           setOpen((v) => !v);
         }}
-        className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs border border-slate-300 hover:bg-slate-50"
+        className="chip"
       >
         <FolderSearch className="h-3.5 w-3.5" /> 企画に追加
       </button>

@@ -11,7 +11,7 @@ const PAGE_SIZE = 30;
 function StatusBadge({ status }: { status: string }) {
   const colors: Record<string, string> = {
     inbox: "bg-yellow-100 text-yellow-800",
-    triaging: "bg-blue-100 text-blue-800",
+    triaging: "bg-white text-slate-700 ring-1 ring-inset ring-slate-300",
     organized: "bg-green-100 text-green-800",
     archived: "bg-slate-100 text-slate-600",
   };
@@ -81,7 +81,7 @@ export default async function AssetsPage({
     <div className="tap-scope max-w-5xl mx-auto">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="max-md:sr-only text-2xl font-bold text-slate-900">アセット一覧</h1>
+          <h1 className="text-2xl font-bold text-slate-900">アセット一覧</h1>
           <p className="text-slate-500 text-sm mt-1">全 {total} 件</p>
         </div>
         <Link

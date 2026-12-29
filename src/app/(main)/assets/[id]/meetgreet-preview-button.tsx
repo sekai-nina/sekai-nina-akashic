@@ -45,7 +45,7 @@ export function MeetGreetPreviewButton({ assetId, targets }: { assetId: string; 
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-1 border border-slate-300 text-slate-700 px-3 py-1.5 rounded text-sm hover:bg-slate-50 transition-colors"
+        className="chip"
       >
         <Shirt className={`h-4 w-4 ${linkedCount > 0 ? "text-green-600" : ""}`} />
         ミーグリの予告{linkedCount > 0 && `: ${linkedCount} 回`}

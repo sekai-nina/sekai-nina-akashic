@@ -9,7 +9,7 @@ import { PermissionLog } from "./permission-log";
 
 const CLEARANCE_COLORS: Record<string, string> = {
   public: "bg-green-100 text-green-700",
-  internal: "bg-blue-100 text-blue-700",
+  internal: "bg-white text-slate-700 ring-1 ring-inset ring-slate-300",
   confidential: "bg-orange-100 text-orange-700",
   restricted: "bg-red-100 text-red-700",
 };
@@ -17,7 +17,7 @@ const CLEARANCE_COLORS: Record<string, string> = {
 function RoleBadge({ role }: { role: string }) {
   const colors: Record<string, string> = {
     admin: "bg-red-100 text-red-700",
-    member: "bg-blue-100 text-blue-700",
+    member: "bg-white text-slate-700 ring-1 ring-inset ring-slate-300",
     viewer: "bg-slate-100 text-slate-600",
   };
   return (

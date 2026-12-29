@@ -46,8 +46,8 @@ export function OcrPanel({
   }
 
   return (
-    <div className="bg-white border border-slate-200 rounded-lg p-4">
-      <h2 className="text-sm font-semibold text-slate-700 mb-2">OCR</h2>
+    <div className="side-sec">
+      <h2 className="label">OCR</h2>
       <p className="text-xs text-slate-500 mb-3">
         {ocrAt
           ? ocrError

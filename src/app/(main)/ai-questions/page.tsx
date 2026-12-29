@@ -55,9 +55,9 @@ export default async function AiQuestionsPage({
   };
 
   return (
-    <div className="max-w-5xl">
+    <div className="max-w-5xl mx-auto">
       <div className="mb-6">
-        <h1 className="max-md:sr-only text-2xl font-bold text-slate-900">案内AIへの質問</h1>
+        <h1 className="text-2xl font-bold text-slate-900">案内AIへの質問</h1>
         <p className="text-slate-500 text-sm mt-1">
           サイトの案内AI「ふぃたん」に来た質問と回答です。
           <strong className="text-slate-700">出典が付かなかった質問</strong>

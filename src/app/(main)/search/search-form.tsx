@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Loader2, RotateCcw } from "lucide-react";
+import { Search } from "lucide-react";
 import { ASSET_KIND_LABELS, NINA_APPEARANCE_LABELS, groupEntitiesByKey } from "@/lib/utils";
 import { EntityFilter } from "./entity-filter";
 import { AuthorFilter } from "./author-filter";
@@ -260,172 +260,105 @@ export function SearchForm({
   // テキスト種別で選択中のサブフィルタ
   const activeTextSub = textSubEntities.find((e) => filterEntityIds.has(e.id));
 
+  // 閉じていても、くわしい条件が効いていることが分かるように数を出す
+  const dates = [searchParams.get("dateFrom"), searchParams.get("dateTo"), searchParams.get("nina")].filter(Boolean).length;
+  const generationOnly = generationActive ? generationAuthorIds.length : 0;
+  const detailCount =
+    dates +
+    filterAppearingIds.size +
+    [...filterEntityIds].filter((id) => !textSubEntities.some((e) => e.id === id)).length +
+    [...filterAuthorIds].filter((id) => id !== NINA_ENTITY_ID).length -
+    Math.max(0, generationOnly - 1);
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-3 mb-4">
-      {/* Search bar */}
-      <div className="flex gap-3">
+    <form onSubmit={handleSubmit} className="mb-8">
+      {/* 公開サイトのトップの検索と同じ形。Enter でも右端のボタンでも送れる */}
+      <div className="search-box">
+        <Search aria-hidden size={20} strokeWidth={1.8} />
         <input
           ref={qInputRef}
           type="text"
           name="q"
           defaultValue={initialQ}
-          placeholder="キーワードを入力..."
-          className="min-w-0 flex-1 border border-slate-300 rounded px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+          aria-label="キーワード"
+          placeholder="題名・本文をさがす"
+          enterKeyHint="search"
+          autoComplete="off"
         />
-        <button
-          type="submit"
-          disabled={searching}
-          className="shrink-0 bg-blue-600 text-white px-5 py-2 rounded text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
-        >
-          {searching ? <><Loader2 size={14} className="animate-spin" />検索中</> : "検索"}
+        <button type="submit" disabled={searching}>
+          {searching ? "検索中" : "検索"}
         </button>
       </div>
 
-      {/* 種別チップ（複数選択・OR）+ 坂井新奈トグル */}
-      <div className="flex gap-1.5 flex-wrap items-center">
-        <button
-          type="button"
-          onClick={() => setKinds(new Set())}
-          className={`px-3 py-1.5 rounded-full text-sm transition-colors ${
-            kinds.size === 0
-              ? "bg-blue-600 text-white"
-              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-          }`}
-        >
+      <div className="mt-4 flex flex-wrap items-center gap-1.5">
+        <div className="contents" role="group" aria-label="種類で絞り込み">
+        <button type="button" className="chip" aria-pressed={kinds.size === 0} onClick={() => setKinds(new Set())}>
           すべて
         </button>
         {KIND_CHIPS.map((k) => (
-          <button
-            key={k}
-            type="button"
-            onClick={() => toggleKind(k)}
-            className={`px-3 py-1.5 rounded-full text-sm transition-colors ${
-              kinds.has(k)
-                ? "bg-blue-600 text-white"
-                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-            }`}
-          >
+          <button key={k} type="button" className="chip" aria-pressed={kinds.has(k)} onClick={() => toggleKind(k)}>
             {ASSET_KIND_LABELS[k]}
           </button>
         ))}
-        <span className="text-slate-300 mx-0.5">|</span>
-        <button
-          type="button"
-          onClick={handleNinaToggle}
-          className={`px-3 py-1.5 rounded-full text-sm transition-colors ${
-            ninaOnly
-              ? "bg-purple-600 text-white"
-              : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-          }`}
-        >
+      </div>
+        <span aria-hidden className="mx-1 h-5 w-px bg-slate-300 max-sm:hidden" />
+  <div className="contents" role="group" aria-label="書いた人・出ている人で絞り込み">
+        <button type="button" className="chip" aria-pressed={ninaOnly} onClick={handleNinaToggle}>
           坂井新奈
         </button>
         {generationAuthorIds.length > 0 && (
-          <button
-            type="button"
-            onClick={handleGenerationToggle}
-            className={`px-3 py-1.5 rounded-full text-sm transition-colors ${
-              generationActive
-                ? "bg-purple-600 text-white"
-                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-            }`}
-          >
+          <button type="button" className="chip" aria-pressed={generationActive} onClick={handleGenerationToggle}>
             {GENERATION_LABELS[FEATURED_GENERATION]}
           </button>
         )}
-        <button
-          type="button"
-          onClick={handleReset}
-          title="検索条件をリセット"
-          className="ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors"
-        >
-          <RotateCcw size={12} />
-          リセット
-        </button>
+      </div>
       </div>
 
       {/* テキスト種別: ブログ/トークのサブフィルタ */}
       {kinds.has("text") && textSubEntities.length > 0 && (
-        <div className="flex gap-1 flex-wrap pl-1">
-          <button
-            type="button"
-            onClick={() => {
-              setFilterEntityIds((prev) => {
-                const next = new Set(prev);
-                for (const e of textSubEntities) next.delete(e.id);
-                return next;
-              });
-            }}
-            className={`px-2.5 py-1 rounded-full text-xs transition-colors ${
-              !activeTextSub
-                ? "bg-blue-100 text-blue-700"
-                : "text-slate-500 hover:bg-slate-100 hover:text-slate-700"
-            }`}
-          >
-            すべて
-          </button>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="テキストの種類">
           {textSubEntities.map((e) => (
-            <button
-              key={e.id}
-              type="button"
-              onClick={() => handleTextSubFilter(e.id)}
-              className={`px-2.5 py-1 rounded-full text-xs transition-colors ${
-                filterEntityIds.has(e.id)
-                  ? "bg-blue-100 text-blue-700"
-                  : "text-slate-500 hover:bg-slate-100 hover:text-slate-700"
-              }`}
-            >
+            <button key={e.id} type="button" className="chip" aria-pressed={filterEntityIds.has(e.id)} onClick={() => handleTextSubFilter(e.id)}>
               {e.canonicalName}
             </button>
           ))}
         </div>
       )}
 
-      {/* Filters */}
-      <details className="bg-white border border-slate-200 rounded-lg">
-        <summary className="px-4 py-2.5 text-sm text-slate-500 cursor-pointer hover:text-slate-700">
-          フィルタ
+      <details className="fold mt-1">
+        <summary>
+          日付・人・場所・タグで絞り込む
+          {detailCount > 0 && <span className="tabular-nums">（{detailCount}）</span>}
         </summary>
-        <div className="px-4 pb-4 pt-1 space-y-3">
-          <div className="flex flex-wrap gap-3 items-end">
-            <div>
-              <label className="block text-xs text-slate-500 mb-1">開始日</label>
-              <input
-                ref={dateFromRef}
-                type="date"
-                name="dateFrom"
-                defaultValue={searchParams.get("dateFrom") ?? ""}
-                className="border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-slate-500 mb-1">終了日</label>
-              <input
-                ref={dateToRef}
-                type="date"
-                name="dateTo"
-                defaultValue={searchParams.get("dateTo") ?? ""}
-                className="border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-            <div>
+        <div className="space-y-5 pb-4 pt-2">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <label className="block">
+              <span className="label">開始日</span>
+              <input ref={dateFromRef} type="date" name="dateFrom" defaultValue={searchParams.get("dateFrom") ?? ""} className="input" />
+            </label>
+            <label className="block">
+              <span className="label">終了日</span>
+              <input ref={dateToRef} type="date" name="dateTo" defaultValue={searchParams.get("dateTo") ?? ""} className="input" />
+            </label>
+            <label className="block">
               {/* 出演一覧の更新で「まだ誰も確認していない動画」を出す (#261) */}
-              <label className="block text-xs text-slate-500 mb-1">坂井新奈の出演</label>
+              <span className="label">坂井新奈の出演</span>
               <select
                 // 保存した検索を router.replace で復元したときも表示を URL に合わせる (非制御なので key で作り直す)
                 key={searchParams.get("nina") ?? ""}
                 ref={ninaRef}
                 name="nina"
                 defaultValue={searchParams.get("nina") ?? ""}
-                className="border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                className="input"
               >
                 <option value="">指定しない</option>
                 {Object.entries(NINA_APPEARANCE_LABELS).map(([value, label]) => (
                   <option key={value} value={value}>{label}</option>
                 ))}
               </select>
-            </div>
+            </label>
           </div>
+          <div className="grid gap-4 sm:grid-cols-2">
           <AuthorFilter
             persons={entities.filter((e) => e.type === "person")}
             selected={filterAuthorIds}
@@ -447,6 +380,7 @@ export function SearchForm({
             hint="複数選択で全員が同じ画像に写っているもの"
             placeholder="写っている人を追加..."
           />
+          </div>
           <EntityFilter
             entities={entities}
             match={entityMatch}
@@ -457,6 +391,9 @@ export function SearchForm({
             selected={filterEntityIds}
             onToggle={toggleFilterEntity}
           />
+          <button type="button" onClick={handleReset} className="section-link">
+            条件をすべて外す
+          </button>
         </div>
       </details>
     </form>

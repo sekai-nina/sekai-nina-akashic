@@ -40,7 +40,7 @@ export default async function AdminPage() {
 
   return (
     <div className="max-w-3xl mx-auto">
-      <h1 className="max-md:sr-only text-2xl font-bold text-slate-900">設定</h1>
+      <h1 className="text-2xl font-bold text-slate-900">設定</h1>
       {SECTIONS.map((section) => (
         <section key={section.label} className="mt-6">
           <h2 className="mb-2 text-xs font-semibold text-slate-500">{section.label}</h2>

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./site-theme.css";
 
 /*
  * スマホで「Web サイトっぽく」見える挙動を抑える (ネイティブアプリに寄せる)。

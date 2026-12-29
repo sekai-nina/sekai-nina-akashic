@@ -18,7 +18,7 @@ export default async function AdminDiscordPage() {
   const on = r.holder && !r.stoppedAt;
 
   return (
-    <div className="max-w-2xl">
+    <div className="max-w-2xl mx-auto">
       <h1 className="text-2xl font-bold text-slate-900">Discord からの公開・削除</h1>
       <p className="mt-1 text-sm text-slate-500">Discord のふぃたんに頼んで、記事の公開・push・隠すと、削除をするための設定です。止めても、Akashic の画面ではいつもどおり押せます。</p>
 

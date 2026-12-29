@@ -19,7 +19,7 @@ const CLASSIFICATION_LABEL: Record<string, string> = {
 };
 
 const CLASSIFICATION_BADGE: Record<string, string> = {
-  internal: "bg-blue-100 text-blue-700",
+  internal: "bg-white text-slate-700 ring-1 ring-inset ring-slate-300",
   confidential: "bg-orange-100 text-orange-700",
   restricted: "bg-red-100 text-red-700",
 };

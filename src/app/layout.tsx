@@ -25,7 +25,7 @@ export const viewport: Viewport = {
   viewportFit: "cover",
   // キーボードが出たら画面の高さを縮める (Android。入力欄がキーボードに隠れない)
   interactiveWidget: "resizes-content",
-  themeColor: "#ffffff",
+  themeColor: "#f8f7f4",
 };
 
 export default function RootLayout({
@@ -35,7 +35,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="ja">
-      <body className="bg-slate-50 text-slate-900 antialiased">{children}</body>
+      <body className="bg-slate-50 font-sans leading-relaxed text-slate-900 antialiased">{children}</body>
     </html>
   );
 }

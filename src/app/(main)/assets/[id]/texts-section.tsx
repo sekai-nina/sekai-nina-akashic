@@ -22,6 +22,7 @@ const TEXT_TYPE_LABELS: Record<string, string> = {
   transcript: "文字起こし",
   note: "メモ",
   extracted: "抽出テキスト",
+  annotation: "注釈",
 };
 
 interface EmbeddedImage {
@@ -201,9 +202,9 @@ export function TextsSection({
   }, [editableDossiers.length, articles.length, canClip]);
 
   return (
-    <div className="bg-white border border-slate-200 rounded-lg p-5">
+    <div className="side-sec">
       <div className="flex items-center justify-between gap-2 mb-3">
-        <h2 className="shrink-0 text-xs font-semibold text-slate-500 uppercase tracking-wider">{heading}</h2>
+        <h2 className="label shrink-0">{heading}</h2>
         {(canClip || editableDossiers.length > 0) && (
           <span className="text-[10px] text-slate-400">
             本文を選択すると{canClip ? "クリップや" : ""}企画への引用追加ができます
@@ -212,17 +213,17 @@ export function TextsSection({
       </div>
 
       <div ref={containerRef}>
-        <ul className="space-y-3">
+        <ul className="space-y-8">
           {groupByOwner(texts).map((group) => {
             const items = group.texts.map((text) => (
               <li
                 key={text.id}
                 data-text-id={text.id}
                 data-text-type={text.textType}
-                className="border border-slate-100 rounded-lg p-3"
+                className=""
               >
                 <div className="mb-1.5">
-                  <span className="text-xs font-medium bg-teal-100 text-teal-700 px-2 py-0.5 rounded">
+                  <span className="kind">
                     {TEXT_TYPE_LABELS[text.textType] ?? text.textType}
                   </span>
                 </div>
@@ -439,7 +440,7 @@ function RichTextContent({
   return (
     // data-text-content: 範囲選択を content の添字に直すときの基準 (locateSelection)。
     // この要素の描画テキストは、画像プレースホルダを除いた content と一致していなければならない
-    <div data-text-content className="text-sm text-slate-700 whitespace-pre-wrap select-text">
+    <div data-text-content className="whitespace-pre-wrap leading-[1.9] select-text">
       {parts.map((part, i) => {
         const match = part.match(/^\{\{IMG:([a-zA-Z0-9_-]+)\}\}$/);
         if (match) {
@@ -603,7 +604,7 @@ function ExcerptFloater({
       ref={floaterRef}
       data-excerpt-floater
       style={{ position: "fixed", top, left, zIndex: 60 }}
-      className="bg-slate-900 text-white rounded-lg shadow-lg px-2 py-1 flex items-center gap-2"
+      className="bg-slate-950 text-white rounded-lg shadow-lg px-2 py-1 flex items-center gap-2"
     >
       <Quote className="h-3 w-3" />
       <span className="text-[11px]">この箇所を引用</span>

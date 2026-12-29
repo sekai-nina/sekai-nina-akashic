@@ -108,18 +108,18 @@ export function FitanPane({ role }: { role: string }) {
           type="button"
           onClick={() => setOpen(true)}
           // pr-px は左の線 1px との釣り合い。無いと中が 47px になり、36px の顔が 0.5px ずれた位置に描かれる
-          className="hidden h-full w-12 shrink-0 flex-col items-center gap-3 border-l border-slate-200 bg-white pr-px pt-4 text-xs font-semibold text-indigo-800 hover:bg-indigo-50 md:flex"
+          className="fitan-float hidden md:flex"
+          aria-label="ふぃたんに頼む"
         >
           <FitanFace />
-          <span className="[writing-mode:vertical-rl]">ふぃたんに頼む</span>
-          {working && <span className="font-normal tabular-nums text-slate-500 [writing-mode:vertical-rl]">{working}</span>}
+          {working && <span className="fitan-float-note">{working}</span>}
         </button>
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="fixed right-[max(0.5rem,env(safe-area-inset-right))] top-[env(safe-area-inset-top)] z-40 flex h-12 items-center gap-1.5 px-2 text-xs font-semibold text-indigo-800 md:hidden"
+          className="fixed right-[max(0.5rem,env(safe-area-inset-right))] top-[env(safe-area-inset-top)] z-[41] flex h-[3.5rem] items-center gap-1.5 px-1 text-xs font-semibold text-indigo-800 md:hidden"
         >
-          {chat.run ? <span className="font-normal tabular-nums text-slate-500">{elapsed} 秒</span> : "頼む"}
+          {chat.run ? <span className="font-normal tabular-nums text-slate-500">{elapsed} 秒</span> : null}
           <FitanFace />
           <span className="sr-only">ふぃたんに頼む</span>
         </button>

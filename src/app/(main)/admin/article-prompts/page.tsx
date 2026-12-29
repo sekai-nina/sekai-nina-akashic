@@ -39,7 +39,7 @@ export default async function AdminArticlePromptsPage({
   if (!current) notFound();
 
   return (
-    <div className="max-w-4xl">
+    <div className="max-w-4xl mx-auto">
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">記事 AI のプロンプト</h1>
         <p className="text-slate-500 text-sm mt-1">

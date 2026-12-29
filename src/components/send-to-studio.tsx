@@ -16,6 +16,7 @@ export function SendToStudio({
   caption,
   variant = "icon",
   className,
+  quiet = false,
 }: {
   assetId: string;
   /** 素材のキャプション (通常はアセットの題) */
@@ -23,6 +24,8 @@ export function SendToStudio({
   /** icon: 小さな丸ボタン (検索結果のカード) / button: 文字つき (アセット詳細) */
   variant?: "icon" | "button";
   className?: string;
+  /** 主なボタンが隣にあるときは白い丸にする */
+  quiet?: boolean;
 }) {
   const studio = useLastStudio();
   const [state, setState] = useState<{ sentTo: string } | { error: string } | null>(null);
@@ -53,14 +56,20 @@ export function SendToStudio({
         title={label}
         aria-label={label}
         className={cn(
-          "inline-flex items-center justify-center gap-1 border disabled:opacity-70",
+          variant === "icon" && "inline-flex items-center justify-center gap-1 border disabled:opacity-70",
           variant === "icon"
             ? "tap-out max-md:m-2 h-7 w-7 rounded-full bg-white/95 border-slate-200 text-indigo-700 shadow-sm hover:bg-indigo-50"
-            : "rounded px-2 py-1 text-xs border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100"
+            : quiet ? "chip max-w-full" : "btn max-w-full"
         )}
       >
         {pending ? <Loader2 size={13} className="animate-spin" /> : sent ? <Check size={13} /> : <Hammer size={13} />}
-        {variant === "button" && <span className="max-w-[12rem] truncate">{sent ? "送りました" : label}</span>}
+        {variant === "button" && (sent ? (
+          <span>送りました</span>
+        ) : (
+          <span className="flex min-w-0">
+            作業台「<span className="max-w-[8em] truncate">{target.title}</span>」に送る
+          </span>
+        ))}
       </button>
       {sent && (
         <Link href={studioHref(target)} className="tap text-[11px] text-indigo-700 underline whitespace-nowrap">

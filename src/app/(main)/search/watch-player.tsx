@@ -44,20 +44,20 @@ export function WatchPlayer({ episode, onClose }: { episode: WatchEpisode; onClo
 
   const title = `${episode.show} ${episode.episode} 回 ${episode.subtitle}`;
   const file = `https://drive.google.com/file/d/${encodeURIComponent(episode.driveFileId)}`;
-  const link = "inline-flex h-11 items-center rounded-md border border-slate-600 px-4 text-sm text-slate-100 hover:bg-slate-800";
+  const link = "inline-flex h-11 items-center rounded-full border border-white/35 px-4 text-sm text-slate-100 hover:bg-white/10";
   return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label={title}
       className={cn(
-        "fixed inset-0 z-50 flex flex-col bg-slate-950 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]",
+        "fixed inset-0 z-50 flex flex-col bg-[#14211f] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]",
         LOW.row
       )}
     >
       <div className={cn("flex items-center gap-3 px-4 py-1", LOW.top)}>
         <p className={cn("line-clamp-1 min-w-0 flex-1 text-sm text-slate-200", LOW.hide)}>{title}</p>
-        <button ref={closeRef} type="button" onClick={onClose} className="-mr-2 h-11 shrink-0 rounded-md px-3 text-sm text-slate-100 hover:bg-slate-800">
+        <button ref={closeRef} type="button" onClick={onClose} className="-mr-2 h-11 shrink-0 rounded-md px-3 text-sm text-slate-100 hover:bg-white/10">
           閉じる
         </button>
       </div>

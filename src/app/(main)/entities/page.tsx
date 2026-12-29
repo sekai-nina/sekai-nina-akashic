@@ -16,7 +16,7 @@ export default async function EntitiesPage() {
   return (
     <div className="max-w-4xl mx-auto">
       <div className="mb-6">
-        <h1 className="max-md:sr-only text-2xl font-bold text-slate-900">エンティティ</h1>
+        <h1 className="text-2xl font-bold text-slate-900">エンティティ</h1>
         <p className="text-slate-500 text-sm mt-1">
           人物・場所・ソース・イベント・タグの一覧 — 全 {entities.length} 件
         </p>

@@ -33,7 +33,7 @@ export function AskFitan({ template, title, body, materials, preset }: { templat
   const text = preset ?? askPreset({ title, template, body, materials, selected: !!link?.selection, notes: studio?.assistNotes.length ?? 0, changed: studio?.typeChanged ?? false });
   return (
     <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-      <button type="button" onClick={() => fitanActions.compose(text)} className="min-h-10 shrink-0 rounded-md bg-indigo-600 px-4 text-xs font-bold text-white hover:bg-indigo-700 md:min-h-9">
+      <button type="button" onClick={() => fitanActions.compose(text)} className="btn-secondary shrink-0">
         ふぃたんに頼む
       </button>
       {text && <span className="min-w-0 text-xs text-slate-600">「{text}」</span>}

@@ -89,8 +89,8 @@ export function DossierMaterials({
         key={item.id}
         data-source-no={no ?? undefined}
         className={cn(
-          "rounded-lg border bg-white p-2 text-xs transition-colors",
-          active ? "border-indigo-400 ring-2 ring-indigo-200 bg-indigo-50/40" : "border-slate-200"
+          "text-sm transition-colors", inFlow ? "py-2" : "py-4",
+          active && "bg-amber-100/60"
         )}
       >
         <div className={beside ? "flex gap-2" : undefined}>
@@ -115,7 +115,7 @@ export function DossierMaterials({
               <button
                 type="button"
                 onClick={() => onWatch({ assetId: item.asset!.id, title: item.caption || item.asset!.title })}
-                className="mt-1.5 inline-flex items-center gap-0.5 rounded bg-indigo-600 px-2 py-0.5 text-[11px] text-white hover:bg-indigo-700"
+                className="chip mt-2"
               >
                 <Play size={10} /> 見返す
               </button>
@@ -127,14 +127,14 @@ export function DossierMaterials({
                     type="button"
                     onClick={() => studio?.setActiveNo(active ? null : no)}
                     title="本文と出典で光らせる"
-                    className={cn("rounded px-1.5 py-0.5 text-[10px]", used.has(no) ? "bg-indigo-50 text-indigo-700" : "bg-orange-50 text-orange-700")}
+                    className={cn("inline-flex min-h-6 items-center text-xs font-semibold", used.has(no) ? "text-indigo-700" : "text-orange-700")}
                   >
                     ^[{no}] {used.has(no) ? "本文で使用" : "本文で未使用"}
                   </button>
                 ) : source ? (
-                  <span className="rounded px-1.5 py-0.5 text-[10px] bg-amber-50 text-amber-800">未反映の出典</span>
+                  <span className="text-xs font-semibold text-amber-800">未反映の出典</span>
                 ) : (
-                  <span className="rounded px-1.5 py-0.5 text-[10px] bg-slate-100 text-slate-500">出典なし</span>
+                  <span className="text-xs text-slate-500">出典なし</span>
                 )}
                 {editable && (
                   <button
@@ -151,7 +151,7 @@ export function DossierMaterials({
                         excerptEnd: item.excerptEnd,
                       })
                     }
-                    className="ml-auto inline-flex items-center gap-0.5 rounded border border-slate-300 px-1.5 py-0.5 text-[11px] text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    className="chip chip-tag ml-auto disabled:opacity-50"
                   >
                     {insert.pendingKey === item.id ? <Loader2 size={10} className="animate-spin" /> : <Plus size={10} />}
                     {no != null ? `^[${no}] を挿入` : source ? "番号を付けて挿入" : "出典にして挿入"}
@@ -168,8 +168,8 @@ export function DossierMaterials({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-        <h2 className="text-xs font-semibold text-slate-500">企画の素材 {items.length}</h2>
-        <Link href={`/studio/${dossierId}/materials`} className="text-[11px] text-slate-500 hover:underline">
+        <h2 className="label !mb-0">企画の素材 {items.length}</h2>
+        <Link href={`/studio/${dossierId}/materials`} className="text-xs text-slate-500 hover:underline">
           並べ替え・メモは企画で →
         </Link>
       </div>
@@ -177,17 +177,17 @@ export function DossierMaterials({
         <button
           type="button"
           onClick={() => setFold({ all: !fold.all, except: new Set() })}
-          className="inline-flex min-h-6 items-center gap-1 text-[11px] text-indigo-700 hover:underline"
+          className="inline-flex min-h-6 items-center gap-1 text-xs text-indigo-700 hover:underline"
         >
           {fold.all ? <ChevronsDownUp size={12} /> : <ChevronsUpDown size={12} />}
           {fold.all ? "まとめて閉じる" : "まとめて開く"}
         </button>
       )}
       {!articleId && !insert.unsaved && items.length > 0 && (
-        <p className="text-[11px] text-slate-500">記事を作ると、ここから本文に ^[n] を入れられます</p>
+        <p className="text-xs text-slate-500">記事を作ると、ここから本文に ^[n] を入れられます</p>
       )}
       {articleId && editor?.merging && (
-        <p className="text-[11px] text-indigo-700">AI の差し込み中は挿入できません（保存か取り消しの後で）</p>
+        <p className="text-xs text-indigo-700">AI の差し込み中は挿入できません（保存か取り消しの後で）</p>
       )}
       {onSearch && items.length <= 2 && (
         // トップダウン (先に企画を立て、あとで「あの動画で言ってた」を探す) の入口。クリップが無くても始められる
@@ -199,7 +199,7 @@ export function DossierMaterials({
           <Search size={16} className="shrink-0 text-indigo-600" />
           <span className="min-w-0">
             <span className="block font-semibold">覚えている動画や記事を探す</span>
-            <span className="block text-[11px] text-indigo-800/80">題・日付・うろ覚えの言葉で探し、動画は「▶ 見返す」で作業台の中で再生して、場面を時刻つきの出典にできます</span>
+            <span className="block text-xs text-indigo-800/80">題・日付・うろ覚えの言葉で探し、動画は「▶ 見返す」で作業台の中で再生して、場面を時刻つきの出典にできます</span>
           </span>
         </button>
       )}
@@ -208,14 +208,14 @@ export function DossierMaterials({
           素材はまだありません。{onSearch ? "上の「探す」から入れられます" : "「検索」のタブで探して入れられます"}
         </div>
       ) : (
-        <ul ref={listRef} className="space-y-2">
+        <ul ref={listRef} className="divide-y divide-slate-200 border-t border-slate-200">
           {flows.flatMap((flow) =>
             flow.head ? [
-              <li key={flow.items[0].id} className="rounded-lg bg-slate-100/80 p-1.5">
-                <h3 className="px-1 pb-1 text-[11px] font-medium text-slate-600">
+              <li key={flow.items[0].id} className="py-4">
+                <h3 className="text-xs font-semibold text-slate-600">
                   {flow.head.speaker}のトーク <span className="font-normal text-slate-500">{flow.head.day}・{flow.items.length} 件</span>
                 </h3>
-                <ul className="space-y-1">{flow.items.map((i) => card(i, true))}</ul>
+                <ul>{flow.items.map((i) => card(i, true))}</ul>
               </li>,
             ] : flow.items.map((i) => card(i, false))
           )}
@@ -241,7 +241,7 @@ function MaterialHead({ item, inFlow }: { item: StudioMaterial; inFlow: boolean 
   const custom = item.caption && item.caption !== asset?.title ? item.caption : "";
   if (inFlow && asset) {
     return (
-      <div className="flex items-baseline gap-1.5 text-[11px] text-slate-500">
+      <div className="flex items-baseline gap-1.5 text-xs text-slate-500">
         <Link href={`/assets/${asset.id}`} target="_blank" title={asset.title} className="shrink-0 font-medium tabular-nums hover:underline">
           {date?.time}
         </Link>
@@ -251,7 +251,7 @@ function MaterialHead({ item, inFlow }: { item: StudioMaterial; inFlow: boolean 
   }
   return (
     <div className="min-w-0">
-      <div className="flex items-center gap-1 text-[10px] text-slate-400">
+      <div className="meta flex items-center gap-1">
         <Icon size={10} />
         <span>
           {asset
@@ -263,7 +263,7 @@ function MaterialHead({ item, inFlow }: { item: StudioMaterial; inFlow: boolean 
                 : "見えない素材"}
         </span>
       </div>
-      <div className="font-medium text-slate-800 line-clamp-2 break-all">
+      <div className="font-semibold leading-normal line-clamp-2">
         {asset ? (
           <Link href={`/assets/${asset.id}`} target="_blank" className="hover:underline">
             {item.caption || asset.title || "(無題)"}
@@ -335,7 +335,7 @@ function MaterialContent({
         return (
           <div key={url} className={urls.length > 1 ? "mt-1.5 border-t border-slate-100 pt-1" : undefined}>
             {urls.length > 1 && (
-              <a href={url} target="_blank" rel="noreferrer" className="block text-[11px] text-indigo-700 line-clamp-1 break-all hover:underline">
+              <a href={url} target="_blank" rel="noreferrer" className="block text-xs text-indigo-700 line-clamp-1 break-all hover:underline">
                 {url}
               </a>
             )}
@@ -344,7 +344,7 @@ function MaterialContent({
         );
       })}
       {urls.length > CLOSED_LINKS && (
-        <button type="button" aria-expanded={open} onClick={() => onOpenChange(!open)} className="mt-1 min-h-6 text-[11px] text-indigo-700 hover:underline">
+        <button type="button" aria-expanded={open} onClick={() => onOpenChange(!open)} className="mt-1 min-h-6 text-xs text-indigo-700 hover:underline">
           {open ? "リンクを閉じる" : `ほか ${urls.length - CLOSED_LINKS} 件のリンク`}
         </button>
       )}

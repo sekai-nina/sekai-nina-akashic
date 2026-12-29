@@ -34,7 +34,7 @@ const EFFECT_LABELS: Record<PlannedEffect, string> = {
 };
 
 const EFFECT_BADGE: Record<PlannedEffect, string> = {
-  publish: "bg-sky-100 text-sky-700 border border-sky-300",
+  publish: "bg-white text-slate-700 ring-1 ring-inset ring-slate-300",
   first: "bg-emerald-100 text-emerald-700 border border-emerald-300",
   update: "bg-slate-100 text-slate-700 border border-slate-300",
 };
@@ -338,7 +338,7 @@ export function PushForm({
             <span className="shrink-0 whitespace-nowrap text-xs px-1.5 py-0.5 rounded font-normal bg-emerald-100 text-emerald-700">
               {pushable.length} 本
             </span>
-            <label className="tap ml-auto shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 text-xs font-normal text-slate-600 cursor-pointer">
+            <label className="tap ml-auto inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 text-xs font-normal text-slate-600 cursor-pointer">
               <input
                 type="checkbox"
                 checked={allChecked}
@@ -369,7 +369,7 @@ export function PushForm({
         <section className="mb-6">
           <h2 className="text-sm font-semibold text-slate-700 mb-1 flex flex-wrap items-center gap-x-2">
             非公開（チェックを入れると公開して一緒に push）
-            <span className="shrink-0 whitespace-nowrap text-xs px-1.5 py-0.5 rounded font-normal bg-sky-100 text-sky-700">{drafts.length} 本</span>
+            <span className="shrink-0 whitespace-nowrap text-xs px-1.5 py-0.5 rounded font-normal bg-white text-slate-700 ring-1 ring-inset ring-slate-300">{drafts.length} 本</span>
           </h2>
           <p className="text-xs text-slate-500 mb-2">
             まだサイトに出していない記事です。チェックを入れた記事は公開になり、上の記事と一緒に push します。入れなければ非公開のまま送りません

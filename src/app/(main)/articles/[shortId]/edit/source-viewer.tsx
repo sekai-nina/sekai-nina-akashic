@@ -62,7 +62,7 @@ export function SourceViewer({
   const current = sources.find((s) => s.id === openId);
 
   return (
-    <div className="bg-white border border-slate-200 rounded-lg flex flex-col max-h-[calc(100vh-2rem)]">
+    <div className="bg-white border border-slate-200 rounded-lg flex flex-col max-h-[calc(100dvh-2rem-var(--site-header))]">
       <div className="flex items-start gap-2 p-3 border-b border-slate-100">
         <div className="min-w-0 flex-1">
           <div className="text-xs text-slate-400">出典 {current?.sourceNo != null ? `[${current.sourceNo}]` : ""}</div>

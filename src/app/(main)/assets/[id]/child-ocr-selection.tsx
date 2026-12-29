@@ -99,7 +99,7 @@ export function ChildOcrToolbar({
       <span>OCR:</span>
       {selectableIds.length > 0 && (
         <>
-          <button type="button" onClick={onSelectAll} className="text-blue-600 hover:underline">
+          <button type="button" onClick={onSelectAll} className="inline-flex min-h-6 items-center text-blue-600 hover:underline">
             まだのものをすべて選択 ({selectableIds.length})
           </button>
           {selected.size > 0 && (

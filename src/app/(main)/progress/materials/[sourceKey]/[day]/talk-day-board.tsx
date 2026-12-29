@@ -128,7 +128,7 @@ export function TalkDayBoard({ talk, editable }: { talk: TalkDay; editable: bool
             pressingPick.current = false;
             setDialog({ assetId: pick.assetId, draft: { excerpt: pick.text } });
           }}
-          className="fixed z-20 inline-flex -translate-x-1/2 items-center gap-1 rounded-full bg-slate-900 px-3 py-1.5 text-xs text-white shadow">
+          className="fixed z-20 inline-flex -translate-x-1/2 items-center gap-1 rounded-full bg-slate-950 px-3 py-1.5 text-xs text-white shadow">
           <Scissors className="h-3.5 w-3.5" />{L.clipSelection}
         </button>
       )}

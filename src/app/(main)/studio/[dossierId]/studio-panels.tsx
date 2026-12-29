@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { ExternalLink, FolderSearch, Hammer } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import type { ArticleTemplate } from "@prisma/client";
 import type { DossierArticleWorkflow } from "@/lib/domain/dossier-article-workflow";
 import { ARTICLE_REVIEW_LABELS, ARTICLE_TEMPLATE_LABELS, ARTICLE_WORKFLOW_LABELS as L, cn } from "@/lib/utils";
@@ -36,47 +36,43 @@ export function StudioHeader({
   visibility?: ReactNode;
 }) {
   return (
-    <header className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-      <h1 className="flex items-center gap-1.5 text-base font-bold text-slate-900">
-        <Hammer className="h-4 w-4 text-indigo-600" />
-        記事の作業台
-      </h1>
-      <p className="min-w-0 text-xs text-slate-500 flex flex-wrap items-center gap-x-1.5">
-        <Link href={`/studio/${dossierId}/materials`} className="inline-flex items-center gap-0.5 hover:underline">
-          <FolderSearch size={12} />
-          {dossierTitle || "(無題の企画)"}
-        </Link>
-        <span>›</span>
-        <span className="text-slate-800">{article ? article.title || article.shortId : "記事はまだありません"}</span>
-        {template && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px]">{ARTICLE_TEMPLATE_LABELS[template]}</span>}
-      </p>
+    <header className="page-header !mb-4 flex flex-wrap items-center gap-x-4 gap-y-1">
+      <div className="min-w-0 basis-full">
+        <p className="kicker items-baseline">
+          {template && <span className="font-bold">{ARTICLE_TEMPLATE_LABELS[template]}</span>}
+          <Link href={`/studio/${dossierId}/materials`} className="inline-flex min-h-6 items-center hover:underline">
+            企画「{dossierTitle || "無題"}」
+          </Link>
+        </p>
+        <h1>{article ? article.title || article.shortId : "記事はまだありません"}</h1>
+      </div>
+      {visibility}
       {article?.dirty && <UnpushedBadge editedAt={article.editedAt} />}
       {article?.needsReview && (
-        <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] text-violet-800">{ARTICLE_REVIEW_LABELS.needsReview}</span>
+        <span className="text-xs font-bold text-violet-800">{ARTICLE_REVIEW_LABELS.needsReview}</span>
       )}
-      <nav className="ml-auto flex flex-wrap items-center gap-3 text-xs">
+      <nav className="flex flex-wrap items-center gap-x-4 md:ml-auto">
         {preparation && (
-          <Link href={preparation.href} className="text-slate-600 hover:underline">
+          <Link href={preparation.href} className="section-link">
             {L.backToPreparation} →
           </Link>
         )}
         {article && (
-          <Link href={`/articles/${article.shortId}`} target="_blank" className="inline-flex items-center gap-0.5 text-slate-600 hover:underline">
+          <Link href={`/articles/${article.shortId}`} target="_blank" className="section-link gap-1">
             記事の詳細 <ExternalLink size={11} />
           </Link>
         )}
         {article && template === "quote_blog" && (
-          <Link href={`/quotes/${article.shortId}`} className="text-emerald-700 hover:underline">
+          <Link href={`/quotes/${article.shortId}`} className="section-link">
             {L.selectQuote} →
           </Link>
         )}
         {article && isAdmin && (
-          <Link href="/articles/push" className="text-slate-600 hover:underline">
+          <Link href="/articles/push" className="section-link">
             {L.publish}
           </Link>
         )}
       </nav>
-      {visibility && <div className="basis-full">{visibility}</div>}
     </header>
   );
 }
@@ -110,9 +106,9 @@ export function GenerationPanel({
   extra?: ReactNode;
 }) {
   const { dossier, preparation, template: current, article: target, articleId, needsChoice } = workflow;
-  const box = "rounded-lg border border-slate-200 bg-white p-3";
+  const box = "side-sec";
   return (
-    <div className="space-y-3">
+    <div className="space-y-5">
       {preparation && (
         <section className={box}>
           <div className="flex flex-wrap items-baseline justify-between gap-2">

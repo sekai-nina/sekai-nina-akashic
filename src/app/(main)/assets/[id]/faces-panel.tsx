@@ -14,7 +14,7 @@ const STATUS_LABELS: Record<AssetFace["status"], string> = {
   rejected: "却下",
 };
 const STATUS_STYLES: Record<AssetFace["status"], string> = {
-  auto: "bg-sky-50 text-sky-700",
+  auto: "bg-white text-slate-700 ring-1 ring-inset ring-slate-300",
   pending: "bg-amber-50 text-amber-700",
   confirmed: "bg-emerald-50 text-emerald-700",
   rejected: "bg-slate-100 text-slate-500",
@@ -61,15 +61,15 @@ export function FacesPanel({
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-lg p-4">
-      <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-1.5 mb-3">
+    <div className="side-sec">
+      <h3 className="label">
         <ScanFace className="h-4 w-4 text-sky-600" />
         写っている人 (顔認識)
       </h3>
       <ul className="space-y-2">
         {faces.map((f) => (
           <li key={f.id} className="flex items-center gap-2">
-            <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded bg-slate-900">
+            <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded bg-slate-950">
               {f.frameSec == null ? (
                 <FaceCrop src={imageUrl} bbox={f.bbox} size={56} />
               ) : (

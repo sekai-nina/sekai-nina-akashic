@@ -76,8 +76,8 @@ export function AuthorFilter({
     <>
       <input type="hidden" name={name} value={value} />
       <div>
-        <label className="block text-xs text-slate-500 mb-1">
-          {label} <span className="text-[10px] text-slate-400">({hint})</span>
+        <label className="label">
+          {label}<span className="ml-1 font-normal tracking-normal">{hint}</span>
         </label>
 
         {selected.size > 0 && (
@@ -90,10 +90,10 @@ export function AuthorFilter({
                   key={id}
                   type="button"
                   onClick={() => onToggle(id)}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-purple-100 text-purple-700 hover:bg-purple-200 transition-colors"
+                  className="chip" aria-pressed="true"
                 >
                   {p.canonicalName}
-                  <span className="text-purple-400">&times;</span>
+                  <span aria-hidden>&times;</span>
                 </button>
               );
             })}
@@ -105,7 +105,7 @@ export function AuthorFilter({
           onChange={(e) => {
             if (e.target.value) onToggle(e.target.value);
           }}
-          className="border border-slate-300 rounded px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
+          className="input"
         >
           <option value="">
             {selected.size > 0 ? `${selected.size}名選択中` : placeholder}

@@ -26,7 +26,7 @@ interface Relation {
 
 function RelationTypeBadge({ type }: { type: string }) {
   const colors: Record<string, string> = {
-    parent_child: "bg-blue-100 text-blue-800",
+    parent_child: "bg-white text-slate-700 ring-1 ring-inset ring-slate-300",
     derived_from: "bg-amber-100 text-amber-800",
     reference: "bg-emerald-100 text-emerald-800",
     same_content: "bg-violet-100 text-violet-800",
@@ -88,8 +88,8 @@ export function ParentAssets({
   if (embedded) return content;
 
   return (
-    <div className="bg-white border border-slate-200 rounded-lg p-5">
-      <h2 className="text-sm font-semibold text-slate-700 mb-3">親アセット</h2>
+    <div className="side-sec">
+      <h2 className="label">親アセット</h2>
       {content}
     </div>
   );
@@ -213,8 +213,8 @@ export function ChildAssets({
   if (embedded) return content;
 
   return (
-    <div className="bg-white border border-slate-200 rounded-lg p-5">
-      <h2 className="text-sm font-semibold text-slate-700 mb-3">
+    <div className="side-sec">
+      <h2 className="label">
         関連アセット ({relations.length})
       </h2>
       {content}

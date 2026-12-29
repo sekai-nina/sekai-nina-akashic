@@ -32,7 +32,7 @@ export default async function DossierArticlePage({ params, searchParams }: Props
   });
   if (!workflow) notFound();
   if ("error" in workflow) {
-    return <div className="max-w-4xl mx-auto px-4 py-6">
+    return <div className="max-w-4xl mx-auto">
       <Link href={`/studio/${id}/materials`} className="text-xs text-indigo-700 hover:underline">{L.backToDossier}</Link>
       <h1 className="mt-3 text-lg font-semibold">{L.makeArticle}</h1>
       <p role="alert" className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{workflow.error}</p>
@@ -45,7 +45,7 @@ export default async function DossierArticlePage({ params, searchParams }: Props
   const supported = !!preparation || templates.some((t) => t.key === current);
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-6">
+    <div className="max-w-4xl mx-auto">
       <Link href={`/studio/${dossier.id}/materials`} className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
         <ArrowLeft size={14} /> {L.backToDossier}
       </Link>

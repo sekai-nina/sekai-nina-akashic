@@ -64,7 +64,7 @@ export function SubGraph({ nodes, edges }: Props) {
         >
           <div className="bg-white rounded-2xl shadow-2xl w-[90vw] max-w-[1400px] h-[85vh] flex flex-col overflow-hidden">
             <div className="flex items-center justify-between px-5 py-3 border-b border-slate-200">
-              <h3 className="text-sm font-semibold text-slate-700">リレーショングラフ</h3>
+              <h3 className="label">リレーショングラフ</h3>
               <button
                 onClick={close}
                 className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-md transition-colors"

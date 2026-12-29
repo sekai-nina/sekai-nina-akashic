@@ -52,7 +52,7 @@ export default async function InboxPage({
   return (
     <div className="max-w-4xl mx-auto">
       <div className="mb-6">
-        <h1 className="max-md:sr-only text-2xl font-bold text-slate-900">Inbox</h1>
+        <h1 className="text-2xl font-bold text-slate-900">Inbox</h1>
         <p className="text-slate-500 text-sm mt-1">未整理のアセット一覧 — {total} 件</p>
       </div>
 

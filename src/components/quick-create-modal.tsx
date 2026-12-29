@@ -12,7 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-export function QuickCreateModal({ variant = "desktop" }: { variant?: "desktop" | "tab" }) {
+export function QuickCreateModal({ variant = "bar" }: { variant?: "bar" | "tab" }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState("image");
@@ -145,27 +145,25 @@ export function QuickCreateModal({ variant = "desktop" }: { variant?: "desktop" 
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      {variant === "desktop" ? (
+      {variant === "bar" ? (
         <button
           type="button"
           onClick={handleOpen}
-          className="flex items-center justify-center gap-1.5 w-full bg-blue-600 text-white rounded-md py-1.5 text-sm font-medium hover:bg-blue-700 transition-colors"
+          className="btn-secondary"
         >
-          <Plus size={14} />
-          新規登録
+          <Plus size={16} />
+          登録
         </button>
       ) : (
-        /* スマホの下のタブの真ん中 (src/components/sidebar.tsx) */
+        /* スマホの下のタブの右端 (src/components/sidebar.tsx) */
         <button
           type="button"
           onClick={handleOpen}
           aria-label="新規登録"
-          className="flex flex-1 flex-col items-center justify-center gap-0.5 py-1.5 text-[10px] text-slate-500"
+          className="site-tab"
         >
-          <span className="flex h-7 w-10 items-center justify-center rounded-lg bg-blue-600 text-white active:bg-blue-800">
-            <Plus size={20} />
-          </span>
-          新規
+          <Plus size={22} strokeWidth={1.6} />
+          <span className="name">登録</span>
         </button>
       )}
 

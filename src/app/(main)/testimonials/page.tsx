@@ -46,7 +46,7 @@ export default async function TestimonialsPage({
   return (
     <div className="max-w-5xl mx-auto">
       <div className="mb-6">
-        <h1 className="max-md:sr-only text-2xl font-bold text-slate-900">口コミ管理</h1>
+        <h1 className="text-2xl font-bold text-slate-900">口コミ管理</h1>
         <p className="text-slate-500 text-sm mt-1">
           性格・人柄の抽出結果をレビュー — {total} 件
         </p>

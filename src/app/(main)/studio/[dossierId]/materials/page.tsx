@@ -47,7 +47,7 @@ export default async function DossierDetailPage({ params }: DossierDetailProps) 
   const rows = toDossierRows(dossier.items);
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-6">
+    <div className="max-w-4xl mx-auto">
       <div className="flex items-center gap-3 text-xs">
         <Link href="/studio" className="inline-flex items-center gap-1 text-slate-400 hover:text-slate-600">
           <ArrowLeft size={14} /> 作業台の一覧へ

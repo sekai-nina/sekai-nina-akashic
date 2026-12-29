@@ -5,11 +5,6 @@ import { NINA_APPEARANCE_LABELS } from "@/lib/utils";
 import { NINA_APPEARANCES, type NinaAppearance } from "@/lib/nina";
 import { setAssetNinaAppearance } from "./nina-appearance-actions";
 
-const activeColors: Record<NinaAppearance, string> = {
-  appears: "bg-purple-600 text-white border-purple-600",
-  absent: "bg-slate-600 text-white border-slate-600",
-  unchecked: "bg-amber-100 text-amber-800 border-amber-300",
-};
 
 /**
  * 坂井新奈が出ているか (#261)。出ている = 坂井新奈「出演」を紐づける / 出ていない = 確認して出ていない。
@@ -44,8 +39,8 @@ export function NinaAppearancePanel({
   }
 
   return (
-    <div className="bg-white border border-slate-200 rounded-lg p-4">
-      <h2 id="nina-appearance-heading" className="text-sm font-semibold text-slate-700 mb-3">坂井新奈の出演</h2>
+    <div className="side-sec">
+      <h2 id="nina-appearance-heading" className="label">坂井新奈の出演</h2>
       {editable ? (
         <div role="group" aria-labelledby="nina-appearance-heading" className="flex gap-1.5 flex-wrap">
           {NINA_APPEARANCES.map((s) => (
@@ -55,16 +50,14 @@ export function NinaAppearancePanel({
               disabled={pending}
               onClick={() => handleChange(s)}
               aria-pressed={current === s}
-              className={`border px-3 py-1.5 rounded text-sm transition-colors disabled:opacity-60 ${
-                current === s ? activeColors[s] : "border-slate-300 text-slate-700 hover:bg-slate-50"
-              }`}
+              className="chip"
             >
               {NINA_APPEARANCE_LABELS[s]}
             </button>
           ))}
         </div>
       ) : (
-        <span className={`inline-flex items-center px-2.5 py-0.5 rounded text-xs font-medium border ${activeColors[current]}`}>
+        <span className="text-sm font-semibold">
           {NINA_APPEARANCE_LABELS[current]}
         </span>
       )}

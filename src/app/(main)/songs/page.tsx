@@ -42,7 +42,7 @@ export default async function SongsPage({ searchParams }: Props) {
   return (
     <div className="max-w-4xl mx-auto">
       <div className="mb-6">
-        <h1 className="max-md:sr-only text-2xl font-bold text-slate-900">曲</h1>
+        <h1 className="text-2xl font-bold text-slate-900">曲</h1>
         <p className="text-slate-500 text-sm mt-1">
           公式ディスコグラフィと公演の入力からできた曲マスタ — {songs.length} 曲 (うち披露あり {performed})。
           初出の作品ごと (新しい順)。アルバム再収録は初出のシングルの側に出る。

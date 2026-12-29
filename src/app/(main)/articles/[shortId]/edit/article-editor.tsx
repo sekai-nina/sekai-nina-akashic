@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Loader2, Save } from "lucide-react";
 import type { ArticleSourceStatus, ArticleTemplate } from "@prisma/client";
 import { flushSync } from "react-dom";
+import { moveTab } from "@/lib/tab-keys";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ArticleEditFormValues } from "@/lib/articles/edit";
 import {
@@ -59,9 +60,9 @@ interface SourceRef {
 }
 
 const INPUT =
-  "w-full border border-slate-300 rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-slate-50";
+  "input disabled:bg-slate-50";
 /** 他のフォーム (assets/[id]/edit 等) と同じラベルの見た目 */
-const LABEL = "block text-sm font-medium text-slate-700 mb-1";
+const LABEL = "block text-sm font-semibold mb-1";
 
 /**
  * 記事の編集フォーム。本文 (Markdown) が主役で、frontmatter は右の欄。
@@ -593,20 +594,20 @@ export function ArticleEditor({
             </button>
           </div>
         )}
-        <div className="flex items-center justify-between gap-2 mb-2">
+        <div className="mb-3 flex items-center justify-between gap-2 border-b border-slate-200 [&_.tab-row]:border-b-0">
           <Tabs value={tab} onValueChange={(v) => (v === "preview" ? showPreview() : setTab(v === "side" ? "side" : "edit"))}>
-            <TabsList className="h-8">
+            <TabsList>
               {/* form の中なので type="button" を明示する (既定の submit だと保存が走る) */}
-              <TabsTrigger type="button" value="edit" className="text-xs py-1">
+              <TabsTrigger type="button" value="edit">
                 編集
               </TabsTrigger>
-              <TabsTrigger type="button" value="preview" className="text-xs py-1">
+              <TabsTrigger type="button" value="preview">
                 {isPreviewing ? <Loader2 size={12} className="animate-spin mr-1" /> : null}
                 プレビュー
               </TabsTrigger>
               {/* ペーンを開いて狭くなった作業台だけに出る (studio.css) */}
               {studio && (
-                <TabsTrigger type="button" value="side" className="studio-side-tab text-xs py-1">
+                <TabsTrigger type="button" value="side" className="studio-side-tab">
                   出典・設定
                 </TabsTrigger>
               )}
@@ -659,9 +660,9 @@ export function ArticleEditor({
             {preview && <FootnoteAuditWarnings audit={preview.audit} className="mb-2" />}
             {studio && activeNo != null && (
               // 作業台: 押した [n] を光らせる (本文の HTML は描画済みなので CSS で当てる)
-              <style>{`.studio-preview a[data-source-no="${activeNo}"]{background:#c7d2fe;border-radius:3px;outline:2px solid #818cf8}`}</style>
+              <style>{`.studio-preview a[data-source-no="${activeNo}"]{background:rgba(230,166,93,.35);border-radius:4px}`}</style>
             )}
-            <div className={cn("bg-[#f8f7f4] border border-slate-200 rounded-lg p-5 min-h-[60vh]", studio && "studio-preview")}>
+            <div className={cn("pt-4 min-h-[60vh]", studio && "studio-preview")}>
               {/* [n] を押すと公開サイトと同じ吹き出し (時刻つきなら「▶ 27:39 から見る」)。
                   作業台では素材と出典も光らせる。編集画面に記事の下の出典は無いので「出典へ」は出さない */}
               <FootnotePopover
@@ -745,15 +746,15 @@ export function ArticleEditor({
           />
         )}
         {/* 出典・記事パネルを出している間は隠すだけ (外すと送信に入力が乗らない) */}
-        <div className={cn(studio ? "flex flex-col gap-4" : "space-y-4", side && "hidden")}>
+        <div className={cn(studio ? "flex flex-col gap-5" : "space-y-5", side && "hidden")}>
         {/* 記事のつながり (#319) */}
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
+        <div className={cn("side-sec", studio && "border-t border-slate-200 pt-5")}>
           <div className="flex items-center justify-between gap-2 mb-2">
-            <h2 className="text-sm font-medium text-slate-700">記事のつながり</h2>
+            <h2 className="label !mb-0">記事のつながり</h2>
             <button
               type="button"
               onClick={() => setSide({ kind: "articles" })}
-              className="shrink-0 px-2 py-1 rounded border border-slate-300 text-xs text-slate-600 hover:bg-slate-50"
+              className="chip shrink-0"
             >
               記事パネルを開く
             </button>
@@ -772,7 +773,7 @@ export function ArticleEditor({
           )}
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+        <div className="side-sec space-y-4">
           <div>
             <label htmlFor="title" className={LABEL}>
               タイトル
@@ -946,7 +947,7 @@ export function ArticleEditor({
                 type="button"
                 disabled={locked}
                 onClick={() => set("articleUpdatedAt", todayJst())}
-                className="shrink-0 px-2 py-1 rounded border border-slate-300 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                className="chip shrink-0 disabled:opacity-50"
               >
                 今日にする
               </button>
@@ -983,14 +984,14 @@ export function ArticleEditor({
         </div>
 
         {/* 聖地 (#283) */}
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <h2 className="text-sm font-medium text-slate-700 mb-2">聖地 {places.length} 件（訪問順。push で locations になる）</h2>
+        <div className="side-sec">
+          <h2 className="label">聖地 {places.length} 件（訪問順。push で locations になる）</h2>
           <PlacePicker value={places} onChange={setPlaces} options={placeOptions} disabled={locked} />
         </div>
 
         {/* 出典 (参照用)。作業台では先頭に出す (本文と見比べるのはまずこれ) */}
-        <div className={cn("bg-white border border-slate-200 rounded-lg p-4", studio && "order-first")}>
-          <h2 className="text-sm font-medium text-slate-700 mb-2">出典 {sources.length} 件（本文の ^[n] と対応）</h2>
+        <div className={cn("side-sec", studio && "order-first !border-t-0 !pt-0")}>
+          <h2 className="label">出典 {sources.length} 件（本文の ^[n] と対応）</h2>
           {reservedSources.length > 0 && (
             <ul className="mb-2 space-y-1 text-xs text-slate-700">
               {reservedSources.map((r) => (
@@ -1103,7 +1104,7 @@ export function ArticleEditor({
             <button
               type="submit"
               disabled={saving || !changed}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
+              className="btn"
             >
               {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
               {saving ? "保存中…" : merge ? "AI の組み込みを保存" : "保存"}
@@ -1161,7 +1162,7 @@ function StudioSaveBar({
         <button
           type="submit"
           disabled={saving || !changed}
-          className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-slate-900 text-white text-xs font-medium hover:bg-slate-800 disabled:opacity-50"
+          className="btn shrink-0"
         >
           {saving ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
           {saving ? "保存中…" : merging ? "AI の組み込みを保存" : "保存"}
@@ -1180,7 +1181,7 @@ function StudioSideTabs({ value, onChange }: { value: "article" | "ai"; onChange
     { key: "ai" as const, label: "AI・準備" },
   ];
   return (
-    <div className="flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs" role="tablist">
+    <div className="tab-row" role="tablist" aria-label="右の欄" onKeyDown={moveTab}>
       {tabs.map((t) => (
         <button
           key={t.key}
@@ -1188,10 +1189,7 @@ function StudioSideTabs({ value, onChange }: { value: "article" | "ai"; onChange
           role="tab"
           aria-selected={value === t.key}
           onClick={() => onChange(t.key)}
-          className={cn(
-            "flex-1 rounded-md px-2 py-1.5",
-            value === t.key ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-50"
-          )}
+          className="tab"
         >
           {t.label}
         </button>

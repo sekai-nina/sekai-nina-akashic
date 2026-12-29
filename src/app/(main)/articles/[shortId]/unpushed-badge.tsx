@@ -4,7 +4,7 @@
  */
 export function UnpushedBadge({ editedAt }: { editedAt: Date | null }) {
   return (
-    <span className="text-xs px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">
+    <span className="text-xs px-1.5 py-0.5 rounded bg-white text-slate-700 ring-1 ring-inset ring-slate-300">
       {editedAt ? "akashic で編集（未 push）" : "未 push"}
     </span>
   );
