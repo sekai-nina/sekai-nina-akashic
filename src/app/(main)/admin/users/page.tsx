@@ -154,7 +154,7 @@ export default async function AdminUsersPage() {
                   <summary className="text-blue-600 hover:text-blue-800 cursor-pointer list-none">
                     編集
                   </summary>
-                  <div className="absolute left-0 top-6 z-10 bg-white border border-slate-200 rounded-lg shadow-lg p-4 w-72">
+                  <div className="absolute left-0 top-6 z-10 bg-white border border-slate-200 rounded-lg shadow-lg p-4 w-72 max-w-[calc(100vw-4.5rem)]">
                     <h3 className="text-xs font-semibold text-slate-700 mb-3">ユーザー編集: {user.name}</h3>
                     <form action={updateAction} className="space-y-2">
                       <div>

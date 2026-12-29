@@ -13,7 +13,7 @@ export const PATHS = [
   "/studio", "/dossiers/new", "/studio/kikaku_item", "/studio/kikaku_kiji", "/studio/kikaku_sozai", "/studio/kikaku_outing/materials",
   "/studio/kikaku_meetgreet", "/studio/kikaku_live", "/studio/kikaku_live?tab=sketch",
   "/articles", "/articles/kiji", "/articles/site", "/articles/kanren", "/articles/snapode/edit", "/articles/push", "/articles/tweets",
-  "/progress", "/progress/blog", "/progress/hinaai", "/progress/hinanari", "/progress/madamada", "/progress/materials/talk", "/progress/materials/talk/2026-11-12",
+  "/progress", "/progress/materials/blog", "/progress/blog", "/progress/hinaai", "/progress/hinanari", "/progress/madamada", "/progress/materials/talk", "/progress/materials/talk/2026-11-12",
   "/meetgreets", "/meetgreets/new", "/meetgreets/import", "/meetgreets/mihonmg", "/lives", "/lives/new", "/lives/mihonlive", "/lives/mihonlive/frames",
   "/songs", "/repo", "/repo/sozairepo", "/mentions", "/testimonials", "/quotes", "/video-scenes", "/video-scenes/mihonvideo2",
   "/discoveries", "/discoveries?tab=foods", "/dictionary", "/dictionary/word3", "/coverage", "/graph", "/analysis", "/dashboard", "/status", "/costs", "/ai-questions",
@@ -35,6 +35,12 @@ export function findSideways() {
   const page = document.scrollingElement;
   if (page.scrollWidth > vw + 1) out.push(`ページ全体が横に ${page.scrollWidth - vw}px 動く`);
   const main = document.querySelector("main");
+  // 指では動かなくても、入力欄に移ったときなどに勝手にずれて、そのまま残ることがある
+  if (main) {
+    main.scrollLeft = 200;
+    if (main.scrollLeft) out.push(`main が横に ${main.scrollLeft}px ずれたまま残る`);
+    main.scrollLeft = 0;
+  }
   const bad = new Set();
   for (const e of document.body.querySelectorAll("*")) {
     if (e.closest("nextjs-portal, svg *, script, style, option")) continue;
@@ -95,6 +101,14 @@ export async function sweep(page, where, found, widths = WIDTHS) {
   }
 }
 
+/** 前の画面の移動が残っていると 1 回目は止められることがある */
+async function go(page, path) {
+  const opt = { waitUntil: "load", timeout: 60_000 };
+  await page.goto(path, opt).catch(async () => { await page.waitForTimeout(500); await page.goto(path, opt); });
+  // 中身が出るまで待つ (骨組みだけを見て通さない)
+  await page.waitForFunction(() => !document.querySelector("main .animate-pulse"), null, { timeout: 10_000 }).catch(() => {});
+}
+
 /** 押すと出る欄・窓・ペーンも見る。見えているボタンとタブを 1 つずつ押す (見本データと偽の外部なので、保存を押してもよい) */
 async function clickThrough(page, path, found) {
   const width = 320;
@@ -117,7 +131,7 @@ async function clickThrough(page, path, found) {
     await lengthenSelects(page).catch(() => {});
     await sweep(page, `${path} →「${n}」`, found, [width]).catch(() => {});
     // 次のボタンは、開き直した画面で押す
-    await page.goto(path, { waitUntil: "load" });
+    await go(page, path);
     await page.waitForTimeout(150);
     await openDetails(page);
   }
@@ -132,11 +146,11 @@ export async function sideways(args) {
   const session = await open({ size: "sp", engine });
   const found = new Map();
   const work = async ({ page, shoot }) => {
-    page.on("dialog", (d) => d.dismiss().catch(() => {}));
+    page.on("dialog", (d) => (d.type() === "beforeunload" ? d.accept() : d.dismiss()).catch(() => {}));
     for (let path; (path = queue.shift()); ) {
       try {
         const before = found.size;
-        await page.goto(path, { waitUntil: "load" });
+        await go(page, path);
         await page.waitForLoadState("networkidle", { timeout: 4000 }).catch(() => {});
         if (await page.getByText("This page could not be found").count()) found.set(path, `${path} 見つからない画面 (見本データの番号を直す)`);
         await openDetails(page);

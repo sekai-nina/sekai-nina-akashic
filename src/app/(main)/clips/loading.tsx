@@ -3,7 +3,7 @@ export default function Loading() {
     <div className="max-w-5xl mx-auto animate-pulse">
       <div className="mb-5 space-y-2">
         <div className="h-7 w-28 bg-slate-200 rounded" />
-        <div className="h-4 w-80 bg-slate-100 rounded" />
+        <div className="h-4 w-80 max-w-full bg-slate-100 rounded" />
       </div>
       <div className="h-10 w-full bg-slate-100 rounded-lg mb-3" />
       <div className="flex flex-wrap gap-2 mb-4">

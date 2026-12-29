@@ -130,8 +130,8 @@ export default async function StatusPage() {
                   <summary className="px-4 py-2.5 flex items-center gap-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
                     <ChevronRight size={14} className="shrink-0 text-slate-400 transition-transform group-open:rotate-90" />
                     <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${LEVEL_STYLE[s.status].dot}`} />
-                    <span className="font-medium text-slate-900 shrink-0">{s.name}</span>
-                    <span className="text-sm text-slate-600 truncate">{s.summary}</span>
+                    <span className="min-w-0 font-medium text-slate-900 md:shrink-0">{s.name}</span>
+                    <span className="min-w-0 text-sm text-slate-600 truncate max-md:flex-1">{s.summary}</span>
                     <span className="ml-auto flex items-center gap-2 shrink-0">
                       {!s.notify && (
                         <span className="text-[10px] text-slate-400 border border-slate-200 rounded px-1">通知なし</span>

@@ -260,7 +260,7 @@
   .pmap-results { left: 0; right: 0; top: 48px; }
   .pmap-map .leaflet-control-zoom { display: none; }
   .pmap-map .leaflet-bottom { bottom: var(--pmap-peek); }
-  .pmap-hint { top: 64px; z-index: 1000; }
+  .pmap-hint { top: 64px; z-index: 1000; left: 12px; right: 12px; width: fit-content; margin: 0 auto; transform: none; white-space: normal; border-radius: 16px; }
   .pmap-panel {
     position: absolute; z-index: 1100; left: 0; right: 0; bottom: 0; top: var(--pmap-sheet-y, calc(100% - var(--pmap-peek))); border-right: 0;
     border-radius: 16px 16px 0 0; box-shadow: 0 -8px 30px rgba(15, 23, 42, 0.18);

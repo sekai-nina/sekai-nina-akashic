@@ -429,7 +429,7 @@ export function AnalysisClient({
               {tagEntities.map((ent) => (
                 <label
                   key={ent.id}
-                  className="flex items-center gap-1.5 text-sm whitespace-nowrap"
+                  className="flex min-w-0 items-center gap-1.5 text-sm md:whitespace-nowrap"
                 >
                   <input
                     type="checkbox"
@@ -457,7 +457,7 @@ export function AnalysisClient({
             value={wordInput}
             onChange={(e) => setWordInput(e.target.value)}
             placeholder="ワードをカンマ区切り、エイリアスは/区切り（例: 世界/せかい/セカイ/🌍, ライブ/らいぶ）"
-            className="flex-1 border border-slate-300 rounded px-3 py-2 text-sm"
+            className="min-w-0 flex-1 border border-slate-300 rounded px-3 py-2 text-sm"
             onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && handleAnalyze()}
           />
           <button

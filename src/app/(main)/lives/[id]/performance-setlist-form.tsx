@@ -271,7 +271,8 @@ function PerformanceEditor({
       </div>
 
       {rows.length > 0 && (
-        <table className="mt-3 w-full text-sm">
+        <div className="mt-3 overflow-x-auto overscroll-x-contain">
+        <table className="w-full min-w-[34rem] text-sm">
           <thead>
             <tr className="text-[11px] text-slate-500 text-left">
               <th className="w-8 font-normal">#</th>
@@ -347,6 +348,7 @@ function PerformanceEditor({
             ))}
           </tbody>
         </table>
+        </div>
       )}
 
       {rows.length > 0 && (
