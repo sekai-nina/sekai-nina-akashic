@@ -16,6 +16,7 @@ import { listDossiersForPlace } from "@/lib/domain/dossiers";
 import { PlaceSaveForm } from "./place-save-form";
 import { PlaceDetailMap } from "./place-detail-map";
 import { listAreaHints } from "@/lib/domain/places";
+import { PageBackLink } from "@/components/page-back-link";
 
 export default async function PlaceDetailPage({
   params,
@@ -56,13 +57,13 @@ export default async function PlaceDetailPage({
     <div className="max-w-4xl mx-auto">
       {/* Header */}
       <div className="mb-6">
-        <Link
+        <PageBackLink
           href="/places"
           className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700 mb-3"
         >
           <ArrowLeft className="h-4 w-4" />
           聖地一覧に戻る
-        </Link>
+        </PageBackLink>
         <div className="flex items-start justify-between">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">

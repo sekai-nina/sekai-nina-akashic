@@ -6,6 +6,7 @@ import { previewArticlePush } from "@/lib/domain/articles";
 import { defaultCommitSubject, PUSH_CONFLICT_LABELS, type PushPlanItem } from "@/lib/articles/push";
 import { ARTICLE_SOURCE_STATUS_LABELS } from "@/lib/utils";
 import { PushForm } from "./push-form";
+import { PageBackLink } from "@/components/page-back-link";
 
 // Server Action (push) は GitHub と 5 往復 + tree の POST (~800KB) を直列で行う。
 // 初回の全件正規化 (334 本) は 10 秒を超えうるので、関数の上限を明示しておく
@@ -92,9 +93,9 @@ export default async function ArticlePushPage() {
   return (
     <div className="tap-scope max-w-5xl mx-auto">
       <div className="mb-6">
-        <Link href="/articles" className="tap text-sm text-slate-500 hover:underline">
+        <PageBackLink href="/articles" className="tap text-sm text-slate-500 hover:underline">
           ← 記事一覧
-        </Link>
+        </PageBackLink>
         <h1 className="text-2xl font-bold text-slate-900 mt-2">GitHub へ push</h1>
         <p className="text-slate-500 text-sm mt-1">
           未 push の記事を <span className="font-mono">{preview.repo}</span> の main に 1 コミットで書き出します。

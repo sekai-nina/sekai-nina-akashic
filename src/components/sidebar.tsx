@@ -18,6 +18,7 @@ import {
   type NavItem,
 } from "@/lib/nav";
 import { cn } from "@/lib/utils";
+import { usePageBack } from "@/components/use-page-back";
 
 interface SidebarProps {
   user: { name: string; role: string; avatarUrl?: string | null };
@@ -97,6 +98,7 @@ export function Sidebar({ user, clipCount = 0, fitan = false }: SidebarProps) {
   }, [open]);
 
   const { title, nested, parent } = pageTitleFor(pathname, user.role);
+  const goBack = usePageBack(parent, user.role);
   // 作業台の中は自前の下のタブ (素材 / 本文 / 出典・AI) があるので、全体のタブは隠す
   const hideTabs = /^\/studio\/[^/]+/.test(pathname);
   const bar = BAR_ITEMS.filter((i) => canCreate || (i !== STUDIO_ITEM && i.badge !== "clips"));
@@ -109,7 +111,7 @@ export function Sidebar({ user, clipCount = 0, fitan = false }: SidebarProps) {
           {nested && (
             <button
               type="button"
-              onClick={() => (window.history.length > 1 ? router.back() : router.push(parent))}
+              onClick={goBack}
               aria-label="戻る"
               className="site-back md:hidden"
             >

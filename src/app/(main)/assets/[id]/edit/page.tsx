@@ -20,6 +20,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { entityClearanceWhere } from "@/lib/domain/entities";
+import { PageBackLink } from "@/components/page-back-link";
 
 
 const TEXT_TYPE_LABELS: Record<string, string> = {
@@ -83,10 +84,10 @@ export default async function AssetEditPage({
     <div className="max-w-2xl mx-auto space-y-6">
       <div>
         <div className="flex items-center gap-2 text-sm text-slate-400 mb-2">
-          <Link href={`/assets/${id}`} replace className="flex items-center gap-1 hover:text-slate-600">
+          <PageBackLink href={`/assets/${id}`} replace className="flex items-center gap-1 hover:text-slate-600">
             <ArrowLeft size={14} />
             戻る
-          </Link>
+          </PageBackLink>
         </div>
         <h1 className="text-2xl font-bold text-slate-900">アセットを編集</h1>
       </div>

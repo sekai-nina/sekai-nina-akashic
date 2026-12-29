@@ -1,12 +1,12 @@
 import { auth } from "@/lib/auth";
 import { notFound } from "next/navigation";
-import Link from "next/link";
 import { ArrowLeft, ExternalLink, Trash2 } from "lucide-react";
 import { SubmitButton } from "@/components/submit-button";
 import { getAnnouncementById, renderAnnouncementBodies } from "@/lib/domain/announcements";
 import { ANNOUNCEMENT_KIND_LABELS, formatDate, toJstDateTimeLocal } from "@/lib/utils";
 import { AnnouncementForm } from "../announcement-form";
 import { deleteAnnouncementAction, updateAnnouncementAction } from "../actions";
+import { PageBackLink } from "@/components/page-back-link";
 import "../../articles/article-content.css";
 
 const SITE = "https://sekai-nina.com";
@@ -27,13 +27,13 @@ export default async function AnnouncementDetailPage({ params }: { params: Promi
   return (
     <div className="max-w-2xl mx-auto">
       <div className="mb-6">
-        <Link
+        <PageBackLink
           href="/announcements"
           className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700 mb-3"
         >
           <ArrowLeft className="h-4 w-4" />
           お知らせ一覧に戻る
-        </Link>
+        </PageBackLink>
         <h1 className="text-2xl font-bold text-slate-900">
           {row.title}
         </h1>

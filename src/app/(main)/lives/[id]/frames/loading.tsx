@@ -1,7 +1,7 @@
 export default function Loading() {
   return (
     <div className="max-w-4xl mx-auto animate-pulse">
-      <div className="h-3 w-24 bg-slate-100 rounded mb-4" />
+      <div className="max-md:hidden h-3 w-24 bg-slate-100 rounded mb-4" />
       <div className="h-7 w-56 bg-slate-200 rounded mb-2" />
       <div className="h-4 w-72 max-w-full bg-slate-100 rounded mb-6" />
       {Array.from({ length: 2 }).map((_, i) => (

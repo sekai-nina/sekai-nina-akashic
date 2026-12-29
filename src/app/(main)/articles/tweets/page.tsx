@@ -6,6 +6,7 @@ import { listArticleTweets } from "@/lib/domain/article-tweets";
 import { ARTICLE_TWEET_STATUS_BADGE, ARTICLE_TWEET_STATUS_LABELS, ARTICLE_TYPE_LABELS, formatDate } from "@/lib/utils";
 import { tweetUrl } from "@/lib/x/post";
 import { TweetRowActions } from "./tweet-row";
+import { PageBackLink } from "@/components/page-back-link";
 
 /**
  * 新しい記事の告知ツイート (#463)。**admin のみ。**
@@ -21,9 +22,9 @@ export default async function ArticleTweetsPage() {
   return (
     <div className="max-w-3xl mx-auto">
       <div className="mb-6">
-        <Link href="/articles" className="text-sm text-slate-500 hover:underline">
+        <PageBackLink href="/articles" className="text-sm text-slate-500 hover:underline">
           ← 記事一覧
-        </Link>
+        </PageBackLink>
         <h1 className="text-2xl font-bold text-slate-900 mt-2">告知ツイート</h1>
         <p className="text-slate-500 text-sm mt-1">
           初めて公開した記事を、世界新奈の X アカウントで古い順に 1 件ずつ告知します。前の投稿から {TWEET_INTERVAL_LABEL}空け、

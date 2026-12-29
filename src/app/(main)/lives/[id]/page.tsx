@@ -24,6 +24,7 @@ import { describeReportSearch, isAutoReportSearch, minLikesOf } from "@/lib/live
 import { ReportTagsForm } from "./report-tags-form";
 import { PerformanceSetlistForm } from "./performance-setlist-form";
 import { SetlistForm } from "./setlist-form";
+import { PageBackLink } from "@/components/page-back-link";
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -60,9 +61,9 @@ export default async function LiveDetailPage({ params, searchParams }: Props) {
 
   return (
     <div className="max-w-4xl mx-auto">
-      <Link href="/lives/work" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
+      <PageBackLink href="/lives/work" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
         <ArrowLeft size={14} /> ライブ一覧へ
-      </Link>
+      </PageBackLink>
 
       <div className="mt-2 mb-6">
         <h1 className="text-2xl font-bold text-slate-900">{live.name}</h1>

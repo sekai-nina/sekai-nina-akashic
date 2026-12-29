@@ -1,10 +1,10 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getEntry } from "@/lib/domain/dictionary";
 import { EntryEditor } from "./entry-editor";
+import { PageBackLink } from "@/components/page-back-link";
 
 /** 辞典の項目の編集。意味・読み・数える書き方・使用例・関連・サイトに出すか */
 export default async function DictionaryEntryPage({ params }: { params: Promise<{ id: string }> }) {
@@ -24,10 +24,10 @@ export default async function DictionaryEntryPage({ params }: { params: Promise<
 
   return (
     <div className="max-w-6xl mx-auto">
-      <Link href="/dictionary?tab=entries" className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700">
+      <PageBackLink href="/dictionary?tab=entries" className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-700">
         <ChevronLeft className="h-4 w-4" />
         辞典の項目
-      </Link>
+      </PageBackLink>
       <EntryEditor
         canEdit={canEdit}
         entry={{

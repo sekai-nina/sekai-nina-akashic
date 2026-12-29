@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import {
@@ -15,6 +14,7 @@ import { isPublishablePlace } from "@/lib/articles/frontmatter";
 import { frontmatterExtraKeys, toArticleEditFormValues, toArticleEditValues } from "@/lib/articles/edit";
 import { UnpushedBadge } from "../unpushed-badge";
 import { ArticleEditor } from "./article-editor";
+import { PageBackLink } from "@/components/page-back-link";
 import "../../article-content.css";
 import "katex/dist/katex.min.css";
 
@@ -71,9 +71,9 @@ export default async function ArticleEditPage({
 
   return (
     <div className="max-w-6xl mx-auto">
-      <Link href={`/articles/${shortId}`} className="text-sm text-slate-500 hover:underline">
+      <PageBackLink href={`/articles/${shortId}`} className="text-sm text-slate-500 hover:underline">
         ← {article.title || "(無題)"}
-      </Link>
+      </PageBackLink>
       <div className="mt-3 mb-6">
         <div className="flex items-baseline gap-2 flex-wrap">
           <h1 className="text-2xl font-bold text-slate-900">記事を編集</h1>

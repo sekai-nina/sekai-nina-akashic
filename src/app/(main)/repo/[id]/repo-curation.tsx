@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import type { RepoTweetStatus } from "@prisma/client";
@@ -10,6 +9,7 @@ import {
   fetchCollectionAction,
   exportCollectionAction,
 } from "../actions";
+import { PageBackLink } from "@/components/page-back-link";
 
 type Status = "undecided" | "keep" | "reject";
 
@@ -171,9 +171,9 @@ export function RepoCuration({
 
   return (
     <div className="max-w-3xl mx-auto">
-      <Link href="/repo" className="text-sm text-slate-500 hover:underline">
+      <PageBackLink href="/repo" className="text-sm text-slate-500 hover:underline">
         ← 一覧に戻る
-      </Link>
+      </PageBackLink>
       <h1 className="text-xl font-bold text-slate-900 mt-2">{collection.name}</h1>
       <p className="text-xs text-slate-400 mb-4 break-all">{collection.query}</p>
 

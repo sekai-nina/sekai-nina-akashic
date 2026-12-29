@@ -12,6 +12,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { LoadingLink } from "@/components/loading-link";
 import { CsvDownloadButton } from "./csv-download-button";
 import type { ClearanceLevel } from "@prisma/client";
+import { PageBackLink } from "@/components/page-back-link";
 
 const TEXT_TYPE_LABELS: Record<string, string> = {
   title: "タイトル",
@@ -82,10 +83,10 @@ export default async function EntityDetailPage({
       {/* Header */}
       <div>
         <div className="flex items-center gap-2 text-sm text-slate-400 mb-2">
-          <Link href="/entities" className="flex items-center gap-1 hover:text-slate-600">
+          <PageBackLink href="/entities" className="flex items-center gap-1 hover:text-slate-600">
             <ArrowLeft size={14} />
             エンティティ一覧
-          </Link>
+          </PageBackLink>
         </div>
         <div className="flex items-center gap-3">
           <h1 className="text-2xl font-bold text-slate-900">{entity.canonicalName}</h1>

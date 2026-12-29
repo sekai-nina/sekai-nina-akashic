@@ -6,6 +6,7 @@ import { getSong, listMergeTargets } from "@/lib/domain/songs";
 import { formatJpDate, LIVE_SONG_ROLE_LABELS, RELEASE_KIND_LABELS, SONG_PARTICIPATION_LABELS } from "@/lib/utils";
 import { SongEditForm } from "./song-edit-form";
 import { MergeForm } from "./merge-form";
+import { PageBackLink } from "@/components/page-back-link";
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -33,9 +34,9 @@ export default async function SongDetailPage({ params }: Props) {
 
   return (
     <div className="max-w-3xl mx-auto">
-      <Link href="/songs" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
+      <PageBackLink href="/songs" className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600">
         <ArrowLeft size={14} /> 曲一覧へ
-      </Link>
+      </PageBackLink>
       <div className="mt-2 mb-6">
         <h1 className="text-2xl font-bold text-slate-900">{song.title}</h1>
         <p className="text-xs text-slate-500 mt-1">
