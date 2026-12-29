@@ -3,10 +3,12 @@
  *
  * 動画は非公開バケット (R2_VIDEO_BUCKET_NAME) の `live-songs/<ライブ>/` に置き、行は `LiveSongClip` にだけ足す。
  * アセット・企画・記事・セトリには触らない。もうある曲は飛ばすので、途中で止まったら同じ目録で流し直す。
+ * 切り直した曲は `--replace` で入れ替える (人が直した頭と終わりも、目録の時刻に戻る)。
  *
  * Usage:
  *   pnpm cli:live-songs <目録.json>            # 下見 (全ファイルの先頭が読めるかも確かめる)
  *   pnpm cli:live-songs <目録.json> --apply    # 登録
+ *   pnpm cli:live-songs <目録.json> --replace [--apply]  # もうある曲も入れ替える
  */
 import "dotenv/config";
 import { execFile } from "node:child_process";
@@ -23,6 +25,7 @@ import { headPlaybackObject, isVideoPlaybackConfigured, uploadPlaybackFile } fro
 const run = promisify(execFile);
 const args = process.argv.slice(2);
 const apply = args.includes("--apply");
+const replace = args.includes("--replace");
 const path = args.find((a) => !a.startsWith("--"));
 
 function fail(message: string): never {
@@ -76,7 +79,7 @@ async function main() {
     select: {
       id: true, name: true, classification: true,
       performances: { select: { date: true, label: true, setlist: { select: { position: true, songId: true, song: { select: { title: true } } } } } },
-      songClips: { select: { date: true, label: true, position: true } },
+      songClips: { select: { id: true, date: true, label: true, position: true } },
     },
   });
   if (!live) fail(`ライブが見つかりません: ${m.live}`);
@@ -94,20 +97,22 @@ async function main() {
   if (problems.length > 0) fail(problems.map((p) => `- ${p}`).join("\n"));
 
   const placeOf = (c: { date: string; label: string; position: number }) => `${c.date} ${c.label} ${c.position}`;
-  const already = new Set(live.songClips.map(placeOf));
-  const todo = m.clips.filter((c) => !already.has(placeOf(c)));
+  const already = new Map(live.songClips.map((c) => [placeOf(c), c.id]));
+  const todo = m.clips.filter((c) => replace || !already.has(placeOf(c)));
   const ready = await mapWithConcurrency(todo, 3, async (c) => {
     const file = fileOf(c);
     const { durationMs, problem } = await probe(file);
-    return { c, file, sizeBytes: statSync(file).size, durationMs, problem, ...clipTimes(c, durationMs) };
+    // 別の範囲で切ったファイルと取り違えると、終わりが動画の外に出る
+    const short = (c.endSec - c.startSec) * 1000 > durationMs + 500 ? "動画が曲の終わりより短い" : null;
+    return { c, file, sizeBytes: statSync(file).size, durationMs, problem: problem ?? short, ...clipTimes(c, durationMs) };
   });
-  const broken = ready.filter((r) => r.problem || r.endMs - r.headMs < 5000);
-  if (broken.length > 0) fail(broken.map((r) => `- ${r.c.file}: ${r.problem ?? "動画が曲の終わりより短い"}`).join("\n"));
+  const broken = ready.filter((r) => r.problem);
+  if (broken.length > 0) fail(broken.map((r) => `- ${r.c.file}: ${r.problem}`).join("\n"));
 
   console.log(`${live.name} (${live.id})`);
   for (const r of ready) {
     const sec = (ms: number) => (ms / 1000).toFixed(1).padStart(6);
-    console.log(`  ${r.c.date} ${String(r.c.position + 1).padStart(2)} ${(r.sizeBytes / 1e6).toFixed(0).padStart(4)} MB 頭 ${sec(r.headMs)} 終 ${sec(r.endMs)} / ${sec(r.durationMs)} 秒${r.c.unsure ? " 要確認" : ""}  ${r.c.title}`);
+    console.log(`  ${r.c.date} ${String(r.c.position + 1).padStart(2)} ${(r.sizeBytes / 1e6).toFixed(0).padStart(4)} MB 頭 ${sec(r.headMs)} 終 ${sec(r.endMs)} / ${sec(r.durationMs)} 秒${r.c.unsure ? " 要確認" : ""}${already.has(placeOf(r.c)) ? " 入れ替え" : ""}  ${r.c.title}`);
   }
   const bytes = ready.reduce((n, r) => n + r.sizeBytes, 0);
   console.log(`入れる ${ready.length} 曲 ${(bytes / 1e9).toFixed(2)} GB / もう入っている ${m.clips.length - todo.length} 曲`);
@@ -121,12 +126,13 @@ async function main() {
     const put = await headPlaybackObject(key);
     if (put !== r.sizeBytes) throw new Error(`置いた大きさが違います: ${r.c.file} (${put} / ${r.sizeBytes})`);
     const songId = performances.find((p) => p.date === r.c.date && p.label === r.c.label)!.setlist.find((s) => s.position === r.c.position)!.songId;
-    await prismaInternal.liveSongClip.create({
-      data: {
-        liveId: live.id, date: r.c.date, label: r.c.label, position: r.c.position, songId, title: r.c.title, videoAssetId: r.c.video,
-        startMs: r.startMs, key, sizeBytes: r.sizeBytes, durationMs: r.durationMs, headMs: r.headMs, endMs: r.endMs, unsure: r.c.unsure,
-      },
-    });
+    const data = {
+      songId, title: r.c.title, videoAssetId: r.c.video, startMs: r.startMs, key, sizeBytes: r.sizeBytes, durationMs: r.durationMs,
+      headMs: r.headMs, endMs: r.endMs, unsure: r.c.unsure, checkedAt: null,
+    };
+    const id = already.get(placeOf(r.c));
+    if (id) await prismaInternal.liveSongClip.update({ where: { id }, data });
+    else await prismaInternal.liveSongClip.create({ data: { liveId: live.id, date: r.c.date, label: r.c.label, position: r.c.position, ...data } });
     console.log(`  置いた: ${r.c.date} ${r.c.position + 1} ${r.c.title}`);
   });
   console.log(`登録しました: ${ready.length} 曲 ${(bytes / 1e9).toFixed(2)} GB`);

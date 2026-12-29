@@ -68,6 +68,14 @@ describe.skipIf(!ADMIN_URL)("ライブの曲ごとの動画 (ローカル DB)", 
     await expect(clips.saveSongClipRange(VIEWER as never, "live-1", { headMs: 0, endMs: 90_000 })).rejects.toThrow("編集できる人");
   });
 
+  it("曲を統合しても、動画は統合先の曲に付いていく", async () => {
+    for (const [id, title] of [["ayamari", "きょくA"], ["tadashii", "曲A"]]) await f.db.song.create({ data: { id, title, normalizedTitle: title } });
+    await f.db.liveSongClip.update({ where: { id: "live-0" }, data: { songId: "ayamari", title: "きょくA" } });
+    const { mergeSongs } = await import("./songs");
+    await mergeSongs(OWNER as never, "ayamari", "tadashii");
+    expect((await clips.listSongClips(MEMBER as never, "live"))[0].title).toBe("曲A");
+  });
+
   it("ライブの詳細 (記事・公開 API のもと) に、曲ごとの動画は入らない", async () => {
     const live = await lives.getLive(OWNER as never, "live");
     expect(live).not.toBeNull();

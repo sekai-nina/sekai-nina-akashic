@@ -13,7 +13,8 @@ const files = readdirSync(SRC, { recursive: true, withFileTypes: true })
 const using = (pattern: RegExp) => files.filter((f) => pattern.test(readFileSync(f, "utf8"))).map((f) => relative(SRC, f)).sort();
 
 it("表と置き場所を触るのは、専用のファイルと登録の CLI だけ", () => {
-  expect(using(/\bliveSongClip\b|"LiveSongClip"|\bsongClips\b/)).toEqual(["cli/import-live-songs.ts", "lib/domain/live-song-clips.ts"]);
+  // songs.ts は、曲を統合したときに songId を付け替えるだけ
+  expect(using(/\bliveSongClip\b|"LiveSongClip"|\bsongClips\b/)).toEqual(["cli/import-live-songs.ts", "lib/domain/live-song-clips.ts", "lib/domain/songs.ts"]);
   expect(using(/live-songs\/\$\{/)).toEqual(["lib/live/song-clips.ts"]);
 });
 

@@ -193,6 +193,8 @@ def decide(sp, low, mid):
 def read(a):
     os.makedirs(a.work, exist_ok=True)
     songs = load(a.songs)
+    if len({norm(s) for s in songs}) != len(songs):
+        raise SystemExit("同じ曲を 2 回披露した公演は、まだ切れません (曲名で見分けているため)")
     wav = a.work + "/audio.wav"
     with ThreadPoolExecutor(2) as pool:
         jobs = []
@@ -297,7 +299,8 @@ def cut(a):
     os.makedirs(a.out, exist_ok=True)
     clips, t0 = [], time.time()
     for c in load(a.work + "/plan.json"):
-        name = f"{a.date}-{c['position'] + 1:02d}.mp4"
+        # 範囲を名前に入れる: 直してから切り直したときに、前の範囲のファイルを使い回さない
+        name = f"{a.date}{a.label and '-' + a.label}-{c['position'] + 1:02d}-{c['startSec']:.2f}-{c['stopSec']:.2f}.mp4"
         path = f"{a.out}/{name}"
         if not os.path.exists(path):
             t = time.time()
