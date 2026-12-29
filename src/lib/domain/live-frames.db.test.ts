@@ -66,7 +66,7 @@ describe.skipIf(!ADMIN_URL)("ライブ映像の衣装のコマ (ローカル DB)
     expect(await frames.listFrameRefs(VIEWER as never, "live")).toEqual({ registered: false, total: 0, outfits: 0, refs: [] });
     expect(await frames.listLiveFrames(MEMBER as never, "himitsu")).toEqual([]);
     const list = await frames.listLiveFrames(MEMBER as never, "live");
-    expect([list.length, list[0].cropUrl]).toEqual([17, "https://signed.example.com/live-frames/live/0-crop.webp"]);
+    expect([list.length, list[0].thumbUrl]).toEqual([17, "https://signed.example.com/live-frames/live/0-thumb.webp"]);
     expect(JSON.stringify(list[0])).not.toContain("cropKey");
   });
 

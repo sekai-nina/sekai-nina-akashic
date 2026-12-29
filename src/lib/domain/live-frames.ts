@@ -3,11 +3,11 @@
  *
  * アセットにも企画の素材にもしないので、ギャラリー・関連メディア・記事の出典・公開サイト・公開 API には出ない。
  * `LiveFrame` を読み書きするのはこのファイルと登録の CLI だけ (`live-frames.boundary.test.ts` が見張る)。
- * 画像は非公開バケットにあり、`withClearance` で読めた admin / member にだけ期限つきの URL を付ける。
+ * 画像は非公開バケットから**ブラウザが直接取る** (Vercel の関数でも next/image でも中継しない)。`withClearance` で読めた admin / member にだけ期限つきの URL を付ける。
  */
 
 import { withClearance, type TransactionClient } from "@/lib/db";
-import { frameTitle, mergeIntoPrevious, splitFromSong, type FramePlace, type LiveFrameView } from "@/lib/live/frames";
+import { frameThumbKey, frameTitle, mergeIntoPrevious, splitFromSong, type FramePlace, type LiveFrameView } from "@/lib/live/frames";
 import { maxReferencePhotos } from "@/lib/meetgreet/config";
 import { isValidCrop } from "@/lib/meetgreet/crop";
 import { signPlaybackUrl } from "@/lib/r2/videos";
@@ -26,7 +26,7 @@ export async function listLiveFrames(user: ActingUser, liveId: string): Promise<
   const rows = await withClearance(user.clearance, (tx) => tx.liveFrame.findMany({ where: { liveId }, orderBy: [...ORDER] }));
   return Promise.all(
     rows.map(async (r) => {
-      const [cropUrl, fullUrl] = await Promise.all([signPlaybackUrl(r.cropKey), signPlaybackUrl(r.fullKey)]);
+      const [thumbUrl, fullUrl] = await Promise.all([signPlaybackUrl(frameThumbKey(r.cropKey)), signPlaybackUrl(r.fullKey)]);
       return {
         id: r.id,
         date: r.date,
@@ -37,7 +37,7 @@ export async function listLiveFrames(user: ActingUser, liveId: string): Promise<
         rejected: r.rejected,
         isRef: r.isRef,
         rect: isValidCrop(r.rect) ? r.rect : FULL,
-        cropUrl,
+        thumbUrl,
         fullUrl,
       };
     })
@@ -48,7 +48,7 @@ export async function listLiveFrames(user: ActingUser, liveId: string): Promise<
 export async function listFrameRefs(
   user: ActingUser,
   liveId: string
-): Promise<{ registered: boolean; total: number; outfits: number; refs: { id: string; title: string; url: string | null }[] }> {
+): Promise<{ registered: boolean; total: number; outfits: number; refs: { id: string; title: string; url: string | null; thumbUrl: string | null }[] }> {
   if (!canSee(user)) return { registered: false, total: 0, outfits: 0, refs: [] };
   const all = await withClearance(user.clearance, (tx) =>
     tx.liveFrame.findMany({
@@ -63,7 +63,10 @@ export async function listFrameRefs(
     total: rows.filter((r) => !r.unsure).length,
     outfits: new Set(rows.map((r) => r.outfit)).size,
     refs: await Promise.all(
-      rows.filter((r) => r.isRef).map(async (r) => ({ id: r.id, title: frameTitle(r), url: await signPlaybackUrl(r.cropKey) }))
+      rows.filter((r) => r.isRef).map(async (r) => {
+        const [url, thumbUrl] = await Promise.all([signPlaybackUrl(r.cropKey), signPlaybackUrl(frameThumbKey(r.cropKey))]);
+        return { id: r.id, title: frameTitle(r), url, thumbUrl };
+      })
     ),
   };
 }

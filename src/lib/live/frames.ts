@@ -22,9 +22,13 @@ export interface LiveFrameView extends FramePlace {
   isRef: boolean;
   /** 全体のコマの中の、切り抜いた範囲 (割合) */
   rect: { x: number; y: number; w: number; h: number };
-  cropUrl: string | null;
+  /** 一覧に出す小さい画像 */
+  thumbUrl: string | null;
   fullUrl: string | null;
 }
+
+/** 一覧用の小さい画像の置き場所。切り抜きと同じ所に、名前だけ変えて置く */
+export const frameThumbKey = (cropKey: string) => cropKey.replace(/-crop\.webp$/, "-thumb.webp");
 
 /** 1 着につき、最初に選んでおく枚数 */
 export const PRESELECT_PER_OUTFIT = 2;

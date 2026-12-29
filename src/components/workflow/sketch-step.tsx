@@ -42,7 +42,7 @@ export interface SketchFrames {
   outfits: number;
   total: number;
   /** 参照に入れたコマ */
-  refs: { id: string; title: string; url: string | null }[];
+  refs: { id: string; title: string; url: string | null; thumbUrl: string | null }[];
 }
 
 interface Props {
@@ -70,6 +70,8 @@ interface PickItem {
   url: string | null;
   /** 企画の画像 / アップロードした参考画像 (#159) / 映像のコマ。切り抜きの元と消せるかが変わる */
   from: "dossier" | "upload" | "frame";
+  /** 映像のコマだけ。並べるときの小さい画像 (拡大と切り抜きは `url`) */
+  thumbUrl?: string | null;
 }
 
 const textareaCls =
@@ -389,7 +391,7 @@ export function SketchStep({
                   {a.url ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={a.url}
+                      src={a.thumbUrl ?? a.url}
                       alt={a.title}
                       className={"w-full h-20 object-cover bg-slate-100" + (a.from === "frame" ? " object-top" : "")}
                       loading="lazy"

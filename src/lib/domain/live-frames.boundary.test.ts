@@ -25,3 +25,10 @@ it("読む関数を使うのは、選ぶ画面・スケッチの欄・スケッ�
     "lib/domain/live-sketch.ts",
   ]);
 });
+
+it("コマの画像を Vercel で中継・変換しない (next/image も、画像を返す route も使わない)", () => {
+  const pages = using(/domain\/live-frames"|live\/frames"/).filter((f) => f.startsWith("app/"));
+  expect(pages.length).toBeGreaterThan(0);
+  for (const f of [...pages, "components/workflow/sketch-step.tsx"]) expect(readFileSync(join(SRC, f), "utf8")).not.toMatch(/next\/image|readPlaybackImage/);
+  expect(using(/readPlaybackImage/)).toEqual(["lib/meetgreet/sketch.ts", "lib/r2/videos.ts"]);
+});

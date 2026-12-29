@@ -274,7 +274,7 @@ async function r2(path, q, r) {
   }
   if (q.method === "DELETE") return objects.delete(path), r.writeHead(204).end();
   // 見本のライブ映像のコマ (seed.ts)。名前の「<番号>-crop / -full」から絵を作る
-  const frame = path.match(/\/live-frames\/mihon\/(\d+)-(crop|full)\.webp$/);
+  const frame = path.match(/\/live-frames\/mihon\/(\d+)-(crop|thumb|full)\.webp$/);
   if (frame) return r.writeHead(200, { "content-type": "image/svg+xml", ...CORS }).end(frameSvg(Number(frame[1]), frame[2] === "full"));
   const o = objects.get(path);
   return o ? r.writeHead(200, { "content-type": o.type, ...CORS }).end(o.bytes) : r.writeHead(404).end();

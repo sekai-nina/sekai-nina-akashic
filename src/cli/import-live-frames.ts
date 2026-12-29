@@ -2,7 +2,8 @@
  * ライブ映像の衣装のコマを登録する (docs/live-frames.md)。既定は下見で、`--apply` を付けたときだけ書く。
  *
  * 画像は非公開バケット (R2_VIDEO_BUCKET_NAME) の `live-frames/<ライブ>/` に置き、行は `LiveFrame` にだけ足す。
- * アセット・企画・記事には触らない。途中で止まったら、同じ目録で `--add` を付けて流し直す (入った分は飛ばす)。
+ * アセット・企画・記事には触らない。途中で止まったら、同じ目録で `--add` を付けて流し直す
+ * (画像は同じ場所に置き直し、行はまだ無い分だけ足す)。
  *
  * Usage:
  *   pnpm cli:live-frames <目録.json>                  # 下見
@@ -17,8 +18,12 @@ import { mapWithConcurrency } from "@/lib/async";
 import { accessibleClassifications } from "@/lib/classification";
 import { prismaInternal } from "@/lib/db";
 import { cropAround, frameAtMs, FrameManifestSchema, frameKeys, manifestProblems } from "@/lib/live/frames-import";
+import { frameThumbKey } from "@/lib/live/frames";
 import { toPixelRect } from "@/lib/meetgreet/crop";
 import { isVideoPlaybackConfigured, uploadPlaybackBuffer } from "@/lib/r2/videos";
+
+/** 一覧用の幅。画面では 1 枚 170px ほど (高精細の画面で 2 倍) */
+const THUMB_WIDTH = 340;
 
 const args = process.argv.slice(2);
 const apply = args.includes("--apply");
@@ -62,7 +67,8 @@ async function main() {
   const already = new Set(existing.map((f) => `${f.date}:${f.atMs}`));
   // 足すときは、もうあるコマの後ろに並べる (最初に選ばれる 2 枚を変えない)
   const from = Math.max(-1, ...existing.map((f) => f.sortOrder)) + 1;
-  const todo = m.frames.map((f, i) => ({ ...f, sortOrder: from + i })).filter((f) => !already.has(`${f.date}:${frameAtMs(f)}`));
+  const frames = m.frames.map((f, i) => ({ ...f, sortOrder: from + i }));
+  const todo = frames.filter((f) => !already.has(`${f.date}:${frameAtMs(f)}`));
 
   console.log(`${live.name} (${live.id})`);
   for (const n of [...new Set(m.frames.map((f) => f.outfit))].sort((a, b) => a - b)) {
@@ -74,7 +80,7 @@ async function main() {
   if (!isVideoPlaybackConfigured()) fail("非公開バケットの設定 (R2_VIDEO_BUCKET_NAME など) がありません");
 
   let bytes = 0;
-  const rows = await mapWithConcurrency(todo, 4, async (f) => {
+  const rows = await mapWithConcurrency(frames, 4, async (f) => {
     const image = await sharp(fileOf(f)).rotate().toBuffer({ resolveWithObject: true });
     const { width, height } = image.info;
     const rect = f.rect ?? cropAround(f.box, width, height);
@@ -85,8 +91,13 @@ async function main() {
       sharp(image.data).extract(area).webp({ quality: 90 }).toBuffer(),
       sharp(image.data).webp({ quality: 85 }).toBuffer(),
     ]);
-    await Promise.all([uploadPlaybackBuffer(keys.cropKey, crop, "image/webp"), uploadPlaybackBuffer(keys.fullKey, full, "image/webp")]);
-    bytes += crop.length + full.length;
+    const thumb = await sharp(crop).resize({ width: THUMB_WIDTH, withoutEnlargement: true }).webp({ quality: 75 }).toBuffer();
+    await Promise.all([
+      uploadPlaybackBuffer(frameThumbKey(keys.cropKey), thumb, "image/webp"),
+      uploadPlaybackBuffer(keys.cropKey, crop, "image/webp"),
+      uploadPlaybackBuffer(keys.fullKey, full, "image/webp"),
+    ]);
+    bytes += crop.length + full.length + thumb.length;
     return { liveId: live.id, date: f.date, atMs: frameAtMs(f), song: f.song, videoAssetId: m.videos[f.date], outfit: f.outfit, sortOrder: f.sortOrder, unsure: f.unsure, rect, ...keys };
   });
   // 画像を全部置き終えてから行を入れる (画像の無い行を作らない)

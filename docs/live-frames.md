@@ -16,6 +16,7 @@
 - 表は `LiveFrame` 1 つ。アセット・企画の素材・記事の出典にはしない。だからギャラリー・関連メディア・公開サイト・REST API・MCP に出ない
 - 読み書きは `src/lib/domain/live-frames.ts` と登録の CLI だけ（`live-frames.boundary.test.ts` が見張る）。REST の `POST /lives/:id/sketch` はコマを受け取らない
 - 画像は動画の再生用と同じ非公開バケット（`R2_VIDEO_BUCKET_NAME`）の `live-frames/<ライブ>/`。見られるのは admin / member で、期限つきの URL（6 時間）だけを渡す
+- **Vercel を通さない**: ブラウザは期限つきの URL で R2 から直接取る。関数での中継も `next/image` も使わない。並べる所は小さい画像 (幅 340px)、大きいのは「大きく見る」を押した 1 枚だけ。コマの切り出しと縮小は手元の CLI でする
 - スケッチを作るときに外部の AI へ送るのは、参照に入れて選んだコマの切り抜きだけ。機密が `internal` を超えるライブには登録できない
 - ライブを消すと行は消える。画像は非公開のまま残る（自動では消さない）
 

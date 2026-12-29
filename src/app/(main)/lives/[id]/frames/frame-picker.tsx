@@ -166,9 +166,9 @@ export function FramePicker({ liveId, frames, max, next }: { liveId: string; fra
 const label = (f: LiveFrameView) => `${frameDay(f.date)} ${frameTime(f.atMs)} ${f.song}`;
 
 function FrameImage({ frame, className }: { frame: LiveFrameView; className?: string }) {
-  return frame.cropUrl ? (
+  return frame.thumbUrl ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={frame.cropUrl} alt={label(frame)} loading="lazy" decoding="async" className={cn("aspect-[2/3] w-full bg-slate-100 object-cover", className)} />
+    <img src={frame.thumbUrl} alt={label(frame)} loading="lazy" decoding="async" className={cn("aspect-[2/3] w-full bg-slate-100 object-cover", className)} />
   ) : (
     <span className="flex aspect-[2/3] items-center justify-center bg-slate-100 px-1 text-center text-[10px] text-slate-500">画像を読めません</span>
   );
