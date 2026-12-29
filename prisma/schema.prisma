@@ -1551,6 +1551,10 @@ model LiveOutfit {
   name      String @default("")
   /// 短い注記 (「足元は未確認」等)。公開サイトにも出る
   note      String @default("")
+  /// 記事に絵を出さず、名前と曲だけを載せる (アンコールの T シャツなど)。絵は消さない
+  hidePicture Boolean @default(false)
+  /// 絵を出さないときの、その行の見出し (「アンコール」など)。空でよい
+  scene       String  @default("")
 
   /// スケッチ候補の R2 key の配列 (`live/<ライブ>/sketch/…`)
   sketchCandidates  Json      @default("[]")
