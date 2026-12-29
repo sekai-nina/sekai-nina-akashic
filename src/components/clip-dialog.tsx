@@ -119,7 +119,7 @@ export function ClipDialog({ assetId, hasTexts, open, onOpenChange, draft, onCre
               <button
                 type="button"
                 onClick={() => onOpenChange(false)}
-                className="px-3 py-1.5 text-sm rounded border border-slate-300 hover:bg-slate-50"
+                className="px-3 py-1.5 text-sm rounded-full border border-slate-300 hover:bg-slate-50"
               >
                 閉じる
               </button>
@@ -170,21 +170,21 @@ export function ClipDialog({ assetId, hasTexts, open, onOpenChange, draft, onCre
               <p className="text-xs text-red-600 bg-red-50 border border-red-100 rounded px-2 py-1.5">{error}</p>
             )}
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[0.72rem] text-slate-400">
                 {hasTexts ? "メモか引用のどちらかは必須" : "メモは必須"}
               </p>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => onOpenChange(false)}
-                  className="px-3 py-1.5 text-sm rounded border border-slate-300 hover:bg-slate-50"
+                  className="px-3 py-1.5 text-sm rounded-full border border-slate-300 hover:bg-slate-50"
                 >
                   キャンセル
                 </button>
                 <button
                   type="submit"
                   disabled={!canSubmit}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-full bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-50"
                 >
                   {isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   クリップする

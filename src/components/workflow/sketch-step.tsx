@@ -290,7 +290,7 @@ export function SketchStep({
     // Link にしない。作業台の本文が未保存のとき、ブラウザの確認 (beforeunload) を出すため
     <a
       href={frames.href}
-      className="flex min-h-11 w-full items-center justify-center rounded-md border border-slate-900 px-4 text-sm font-semibold text-slate-900 hover:bg-slate-50 sm:w-fit"
+      className="flex min-h-11 w-full items-center justify-center rounded-full border border-slate-900 px-4 text-sm font-semibold text-slate-900 hover:bg-slate-50 sm:w-fit"
     >
       {frames.refs.length > 0 ? outfitId ? "この衣装のコマを選び直す" : "映像の衣装を選び直す" : outfitId ? `この衣装のコマを選ぶ（${frames.total} 枚）` : `映像の衣装を見る（${frames.outfits} 着・${frames.total} 枚）`}
     </a>
@@ -323,7 +323,7 @@ export function SketchStep({
                 />
               </a>
               {isUploadedSketchKey(c.key) && (
-                <span className="absolute left-1 top-1 rounded bg-slate-950/80 px-1.5 py-0.5 text-[10px] text-white">手元の絵</span>
+                <span className="absolute left-1 top-1 rounded bg-slate-950/80 px-1.5 py-0.5 text-[0.72rem] text-white">手元の絵</span>
               )}
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap px-2 py-1.5 border-t border-slate-100">
                 {isSelected ? (
@@ -335,7 +335,7 @@ export function SketchStep({
                     type="button"
                     onClick={() => select(c.key)}
                     disabled={pending}
-                    className={outfitId ? "min-h-10 w-full rounded-md bg-slate-900 px-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50" : "text-xs text-slate-700 hover:text-slate-900 underline underline-offset-2 disabled:opacity-50"}
+                    className={outfitId ? "min-h-10 w-full rounded-full bg-slate-900 px-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50" : "text-xs text-slate-700 hover:text-slate-900 underline underline-offset-2 disabled:opacity-50"}
                   >
                     {outfitId ? "この絵に決める" : "これにする"}
                   </button>
@@ -391,7 +391,7 @@ export function SketchStep({
             <span role="status" className={"text-sm font-semibold tabular-nums " + (overLimit ? "text-red-700" : "text-slate-900")}>
               選択中 {picked.size} / 最大 {limit} 枚
             </span>
-            <span className="text-[11px] text-slate-500">{outfitId ? "この衣装だけを選ぶ（足元まで見えるものを 1 枚以上）" : "その日の服装・髪型が分かるものを選ぶ"}</span>
+            <span className="text-[0.72rem] text-slate-500">{outfitId ? "この衣装だけを選ぶ（足元まで見えるものを 1 枚以上）" : "その日の服装・髪型が分かるものを選ぶ"}</span>
           </div>
           {frames && overLimit && (
             <p role="alert" className="text-xs font-medium text-red-700">
@@ -417,7 +417,7 @@ export function SketchStep({
                       decoding="async"
                     />
                   ) : (
-                    <span className="flex h-20 items-center justify-center bg-slate-100 text-[10px] text-slate-400 px-1 text-center">
+                    <span className="flex h-20 items-center justify-center bg-slate-100 text-[0.72rem] text-slate-400 px-1 text-center">
                       {a.title}
                     </span>
                   )}
@@ -428,7 +428,7 @@ export function SketchStep({
                     onClick={() => setViewing(viewable.findIndex((v) => v.id === a.id))}
                     aria-label={`${a.title} を拡大`}
                     title="拡大して見る"
-                    className="absolute bottom-1 left-1 inline-flex h-6 w-6 items-center justify-center rounded bg-white/90 text-slate-600 shadow-sm hover:bg-white"
+                    className="absolute bottom-1 left-1 inline-flex h-6 w-6 items-center justify-center rounded-full bg-white/90 text-slate-600 shadow-sm hover:bg-white"
                   >
                     <Maximize2 size={12} aria-hidden />
                   </button>
@@ -441,7 +441,7 @@ export function SketchStep({
                     aria-label={`${a.title} を切り抜く${crop ? "（切り抜き済み）" : ""}`}
                     title={crop ? "切り抜き済み（押すと直せます）" : "切り抜く"}
                     className={
-                      "absolute bottom-1 right-1 inline-flex h-6 min-w-6 items-center justify-center gap-0.5 rounded px-1 text-[10px] shadow-sm disabled:opacity-50 " +
+                      "absolute bottom-1 right-1 inline-flex h-6 min-w-6 items-center justify-center gap-0.5 rounded-full px-2 text-[0.72rem] shadow-sm disabled:opacity-50 " +
                       (crop
                         ? "bg-emerald-600 text-white hover:bg-emerald-700"
                         : "bg-white/90 text-slate-600 hover:bg-white")
@@ -459,20 +459,20 @@ export function SketchStep({
                     disabled={pending}
                     aria-label={`${a.title} を${a.from === "frame" ? "参照から外す" : "消す"}`}
                     title={a.from === "frame" ? "参照から外す" : "この参考画像を消す"}
-                    className="absolute top-1 right-1 inline-flex h-5 w-5 items-center justify-center rounded bg-white/90 text-slate-500 shadow-sm hover:bg-white hover:text-rose-600 disabled:opacity-50"
+                    className="absolute top-1 right-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-white/90 text-slate-500 shadow-sm hover:bg-white hover:text-rose-600 disabled:opacity-50"
                   >
                     <X size={11} aria-hidden />
                   </button>
                 )}
                 {a.from === "frame" && (
                   // 作業台の幅では写真が小さく、上に重ねるとボタンに隠れる
-                  <p className="absolute inset-x-0 top-full text-center text-[10px] leading-4 text-slate-600">{a.title.split(" ").slice(0, 2).join(" ")}</p>
+                  <p className="absolute inset-x-0 top-full text-center text-[0.72rem] leading-4 text-slate-600">{a.title.split(" ").slice(0, 2).join(" ")}</p>
                 )}
               </li>
             );
           })}
         </ul>
-        <p className="mt-1.5 text-[11px] text-slate-500">
+        <p className="mt-1.5 text-[0.72rem] text-slate-500">
           写真の左下で拡大して見られます。ツーショットは右下の切り抜きで本人だけにしてください（隣の人の髪型や服がスケッチに混ざります）
         </p>
       </div>
@@ -486,7 +486,7 @@ export function SketchStep({
             className="w-24 shrink-0 rounded border border-slate-200 bg-white"
           />
         ) : (
-          <span className="flex h-16 w-24 shrink-0 items-center justify-center rounded border border-slate-200 bg-white text-[10px] text-slate-400">
+          <span className="flex h-16 w-24 shrink-0 items-center justify-center rounded border border-slate-200 bg-white text-[0.72rem] text-slate-400">
             見本なし
           </span>
         )}
@@ -527,7 +527,7 @@ export function SketchStep({
                 : "例: 中央はハーフアップ、左右に帽子ありと後ろ姿を置いてほしい"
           }
         />
-        <p className="mt-1 text-[11px] text-slate-500">
+        <p className="mt-1 text-[0.72rem] text-slate-500">
           顔を描かない・写真のポーズや背景を写さない・服の絵柄やロゴを細かく写さない、の 3 つは、ここや修正指示より優先されます
         </p>
       </div>
@@ -549,7 +549,7 @@ export function SketchStep({
           <button
             type="button"
             onClick={() => setRevisionOf(null)}
-            className="mt-1.5 text-[11px] text-amber-700 hover:underline"
+            className="mt-1.5 text-[0.72rem] text-amber-700 hover:underline"
           >
             作り直しをやめる
           </button>
@@ -566,11 +566,11 @@ export function SketchStep({
                 setConfirming(false);
                 generate();
               }}
-              className="inline-flex h-7 items-center gap-1 rounded-md bg-slate-900 px-3 text-white hover:bg-slate-800"
+              className="inline-flex h-7 items-center gap-1 rounded-full bg-slate-900 px-3 text-white hover:bg-slate-800"
             >
               <Sparkles size={12} /> 生成する
             </button>
-            <button type="button" onClick={() => setConfirming(false)} className="h-7 rounded-md border border-amber-300 px-3 hover:bg-amber-100">
+            <button type="button" onClick={() => setConfirming(false)} className="h-7 rounded-full border border-amber-300 px-3 hover:bg-amber-100">
               やめる
             </button>
           </span>
@@ -579,7 +579,7 @@ export function SketchStep({
             type="button"
             onClick={() => (confirmCost && picked.size > 0 && !overLimit ? setConfirming(true) : generate())}
             disabled={pending || picked.size === 0 || overLimit}
-            className="inline-flex items-center gap-1 h-9 px-4 rounded-md bg-slate-900 text-white text-sm hover:bg-slate-800 disabled:opacity-50"
+            className="inline-flex items-center gap-1 h-9 px-4 rounded-full bg-slate-900 text-white text-sm hover:bg-slate-800 disabled:opacity-50"
           >
             <Sparkles size={14} /> {revisionOf ? "作り直す" : "候補を生成"}
           </button>

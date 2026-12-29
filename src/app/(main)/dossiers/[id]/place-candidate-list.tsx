@@ -21,7 +21,7 @@ import { DeleteConfirm } from "./delete-confirm";
 
 /** カード下の操作ボタン。スマホでは指で押せる高さにする */
 const ACTION_BUTTON =
-  "inline-flex items-center gap-1 rounded-md border px-3 py-2 sm:px-2 sm:py-1 text-xs font-medium transition-colors disabled:opacity-40";
+  "inline-flex items-center gap-1 rounded-full border px-3 py-2 sm:px-2 sm:py-1 text-xs font-medium transition-colors disabled:opacity-40";
 /** フォームの入力欄。スマホは 16px 未満だと iOS がフォーカス時に拡大するので text-base にする */
 const INPUT =
   "border border-slate-300 rounded px-2 py-2 sm:py-1 text-base sm:text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500";
@@ -208,7 +208,7 @@ export function PlaceCandidateList({
         </div>
       )}
       {suggestions.length > 0 && (
-        <p className="text-[11px] text-slate-500">薄いピンは、まだ候補に入れていないアセットの聖地です。</p>
+        <p className="text-[0.72rem] text-slate-500">薄いピンは、まだ候補に入れていないアセットの聖地です。</p>
       )}
 
       {(candidates.length > 0 || suggestions.length > 0) && (
@@ -233,7 +233,7 @@ export function PlaceCandidateList({
                         c.name || "(無題)"
                       )}
                       {isConfirmed && (
-                        <span className="inline-flex items-center gap-0.5 text-[10px] bg-emerald-100 text-emerald-700 px-1 rounded">
+                        <span className="inline-flex items-center gap-0.5 text-[0.72rem] bg-emerald-100 text-emerald-700 px-1 rounded">
                           <BadgeCheck className="h-2.5 w-2.5" /> 登録済み
                         </span>
                       )}
@@ -245,7 +245,7 @@ export function PlaceCandidateList({
                           onChange={(e) => changeClassification(c, e.target.value as ClearanceLevel)}
                           disabled={isPending}
                           title="公開サイトに出すか"
-                          className="mt-1 max-w-full border border-slate-200 rounded px-2 py-1.5 sm:px-1 sm:py-0.5 text-base sm:text-[11px] text-slate-600 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:opacity-50"
+                          className="mt-1 max-w-full border border-slate-200 rounded px-2 py-1.5 sm:px-1 sm:py-0.5 text-base sm:text-[0.72rem] text-slate-600 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:opacity-50"
                         >
                           {classifications.map((level) => (
                             <option key={level} value={level}>
@@ -254,14 +254,14 @@ export function PlaceCandidateList({
                           ))}
                         </select>
                       ) : (
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-[0.72rem] text-slate-500">
                           {PLACE_CLASSIFICATION_LABELS[c.place.classification]}
                         </p>
                       )
                     )}
-                    {!c.placeId && <p className="text-[11px] text-amber-800">聖地に登録するまで、サイトには出ません</p>}
-                    {c.address && <p className="text-[11px] text-slate-500 truncate">{c.address}</p>}
-                    {c.note && <p className="text-[11px] text-slate-600 mt-1">{c.note}</p>}
+                    {!c.placeId && <p className="text-[0.72rem] text-amber-800">聖地に登録するまで、サイトには出ません</p>}
+                    {c.address && <p className="text-[0.72rem] text-slate-500 truncate">{c.address}</p>}
+                    {c.note && <p className="text-[0.72rem] text-slate-600 mt-1">{c.note}</p>}
                     {!hidden && <CandidateCertainty dossierId={dossierId} candidate={c} editable={editable} />}
                   </div>
                 </div>
@@ -338,7 +338,7 @@ export function PlaceCandidateList({
                         type="button"
                         onClick={() => promote(c)}
                         disabled={isPending}
-                        className="bg-emerald-600 text-white px-4 py-2 sm:px-3 sm:py-1 rounded-md text-sm sm:text-xs font-medium hover:bg-emerald-700 disabled:opacity-50 transition-colors"
+                        className="bg-emerald-600 text-white px-4 py-2 sm:px-3 sm:py-1 rounded-full text-sm sm:text-xs font-medium hover:bg-emerald-700 disabled:opacity-50 transition-colors"
                       >
                         登録
                       </button>
@@ -346,7 +346,7 @@ export function PlaceCandidateList({
                         type="button"
                         onClick={() => setPromotingId(null)}
                         disabled={isPending}
-                        className="px-3 py-2 sm:px-2 sm:py-1 rounded-md text-sm sm:text-xs text-slate-500 hover:bg-slate-100 disabled:opacity-40"
+                        className="px-3 py-2 sm:px-2 sm:py-1 rounded-full text-sm sm:text-xs text-slate-500 hover:bg-slate-100 disabled:opacity-40"
                       >
                         やめる
                       </button>
@@ -363,22 +363,22 @@ export function PlaceCandidateList({
                 <Link href={`/places/${s.id}`} className="truncate hover:text-indigo-600 hover:underline">
                   {s.name}
                 </Link>
-                <span className="inline-flex items-center gap-0.5 text-[10px] bg-indigo-50 text-indigo-700 px-1 rounded shrink-0">
+                <span className="inline-flex items-center gap-0.5 text-[0.72rem] bg-indigo-50 text-indigo-700 px-1 rounded shrink-0">
                   <Link2 className="h-2.5 w-2.5" /> アセットから
                 </span>
               </p>
-              {s.address && <p className="text-[11px] text-slate-500 truncate">{s.address}</p>}
+              {s.address && <p className="text-[0.72rem] text-slate-500 truncate">{s.address}</p>}
               <ul className="mt-1 space-y-0.5">
                 {s.assets.map((a) => (
                   <li key={a.id} className="truncate">
-                    <Link href={`/assets/${a.id}`} className="text-[11px] text-indigo-600 hover:underline">
+                    <Link href={`/assets/${a.id}`} className="text-[0.72rem] text-indigo-600 hover:underline">
                       {a.title || a.id}
                     </Link>
                   </li>
                 ))}
               </ul>
               {editable && hasArticles && (
-                <p className="mt-1.5 text-[11px] text-amber-800">
+                <p className="mt-1.5 text-[0.72rem] text-amber-800">
                   入れるとこの企画の記事にも「確定」で付きます。外す・確度を変えるのは記事の編集画面から
                 </p>
               )}
@@ -420,7 +420,7 @@ export function PlaceCandidateList({
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="inline-flex items-center gap-1 rounded-md border border-indigo-200 px-3 py-2 sm:px-2 sm:py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50"
+          className="inline-flex items-center gap-1 rounded-full border border-indigo-200 px-3 py-2 sm:px-2 sm:py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50"
         >
           <Plus className="h-3.5 w-3.5" /> 候補を追加
         </button>
@@ -434,7 +434,7 @@ export function PlaceCandidateList({
               type="button"
               onClick={() => setOpen(false)}
               aria-label="閉じる"
-              className="-mr-1 inline-flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              className="-mr-1 inline-flex h-9 w-9 sm:h-7 sm:w-7 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600"
             >
               <X className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
             </button>
@@ -455,7 +455,7 @@ export function PlaceCandidateList({
           />
 
           <div className="border-t border-slate-100 pt-2 mt-2">
-            <p className="text-[10px] text-slate-400 mb-1.5">詳細・微修正</p>
+            <p className="text-[0.72rem] text-slate-400 mb-1.5">詳細・微修正</p>
             <div className="grid gap-2 sm:grid-cols-2">
               <input
                 value={name}
@@ -512,7 +512,7 @@ export function PlaceCandidateList({
               type="button"
               onClick={add}
               disabled={isPending}
-              className="bg-indigo-600 text-white px-4 py-2 sm:px-3 sm:py-1 rounded-md text-sm sm:text-xs font-medium hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+              className="bg-indigo-600 text-white px-4 py-2 sm:px-3 sm:py-1 rounded-full text-sm sm:text-xs font-medium hover:bg-indigo-700 disabled:opacity-50 transition-colors"
             >
               追加
             </button>
@@ -553,7 +553,7 @@ function CandidateCertainty({
   if (!editable) {
     if (candidate.certainty !== "likely") return null;
     return (
-      <p className="text-[11px] text-amber-800 mt-1">
+      <p className="text-[0.72rem] text-amber-800 mt-1">
         <span className="bg-amber-100 px-1 rounded mr-1">{PLACE_CERTAINTY_LABELS.likely}</span>
         {candidate.certaintyNote}
       </p>

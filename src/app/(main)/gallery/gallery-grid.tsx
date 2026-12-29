@@ -294,12 +294,12 @@ export function GalleryGrid({
           onClick={openSlideshow}
           disabled={items.length === 0}
           title="今の絞り込みを順番かランダムで流し続ける"
-          className="shrink-0 inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-sm bg-slate-900 text-white active:bg-slate-700 [@media(hover:hover)]:hover:bg-slate-700 disabled:opacity-40 transition-colors"
+          className="chip shrink-0 text-teal-600 disabled:opacity-40"
         >
           <MonitorPlay size={15} />
           スライドショー
         </button>
-        <span aria-hidden className="shrink-0 w-px my-1.5 bg-slate-300" />
+        <span aria-hidden className="mx-1 my-1.5 w-px shrink-0 bg-slate-300" />
         {entityId && (
           <>
             <button
@@ -307,16 +307,12 @@ export function GalleryGrid({
               onClick={() => setFaceOnly((v) => !v)}
               aria-pressed={faceOnly}
               title={faceOnly ? "顔認識で判定したものだけ表示中 (押すとタグの付いたものすべて)" : "タグの付いたものすべてを表示中 (押すと顔認識で判定したものだけ)"}
-              className={`shrink-0 inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full text-sm transition-colors ${
-                faceOnly
-                  ? "bg-emerald-600 text-white"
-                  : "bg-slate-100 text-slate-600 active:bg-slate-300 [@media(hover:hover)]:hover:bg-slate-200"
-              }`}
+              className="chip shrink-0"
             >
               <ScanFace size={15} />
               顔認識
             </button>
-            <span aria-hidden className="shrink-0 w-px my-1.5 bg-slate-300" />
+            <span aria-hidden className="mx-1 my-1.5 w-px shrink-0 bg-slate-300" />
           </>
         )}
         {visibleChips.map((chip) => (
@@ -325,11 +321,7 @@ export function GalleryGrid({
             type="button"
             onClick={() => setFilter(chip.key)}
             aria-pressed={filter === chip.key}
-            className={`shrink-0 px-3.5 py-1.5 rounded-full text-sm transition-colors ${
-              filter === chip.key
-                ? "bg-blue-600 text-white"
-                : "bg-slate-100 text-slate-600 active:bg-slate-300 [@media(hover:hover)]:hover:bg-slate-200"
-            }`}
+            className="chip shrink-0"
           >
             {chip.label}
           </button>

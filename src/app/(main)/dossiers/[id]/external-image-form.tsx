@@ -119,7 +119,7 @@ export function ExternalImageForm({ dossierId }: { dossierId: string }) {
             rows={2}
             className="w-full border border-slate-300 rounded px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
-          {error && <p className="text-[11px] text-rose-600">{error}</p>}
+          {error && <p className="text-[0.72rem] text-rose-600">{error}</p>}
           <div className="flex justify-end gap-2">
             <button
               type="button"
@@ -132,7 +132,7 @@ export function ExternalImageForm({ dossierId }: { dossierId: string }) {
               type="button"
               onClick={submit}
               disabled={isPending}
-              className="inline-flex items-center gap-1 bg-indigo-600 text-white px-3 py-1 rounded text-xs font-medium hover:bg-indigo-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1 bg-indigo-600 text-white px-3 py-1 rounded-full text-xs font-medium hover:bg-indigo-700 disabled:opacity-50"
             >
               {isPending && <Loader2 className="h-3 w-3 animate-spin" />}
               アップロード

@@ -196,7 +196,7 @@ export function MaterialsStep({
                 >
                   {v.isClosed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
                 </button>
-                <span className="text-[11px] rounded-full border border-slate-200 bg-white px-2 py-0.5 text-slate-600 shrink-0">
+                <span className="text-[0.72rem] rounded-full border border-slate-200 bg-white px-2 py-0.5 text-slate-600 shrink-0">
                   {MEETGREET_CANDIDATE_GROUP_LABELS[g.kind]}
                 </span>
                 {g.title && (
@@ -213,7 +213,7 @@ export function MaterialsStep({
                 {g.matched && (
                   <span
                     title={`本文に${topic}の話がある`}
-                    className="shrink-0 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-700"
+                    className="shrink-0 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[0.72rem] text-emerald-700"
                   >
                     {topic}の話
                   </span>
@@ -227,7 +227,7 @@ export function MaterialsStep({
                     onClick={() => toggleGroup(v.visibleIds)}
                     disabled={pending}
                     aria-label={`${groupName(g)} を${v.onCount === v.visibleIds.length ? "全部外す" : "全部選ぶ"}`}
-                    className="-my-1 shrink-0 rounded px-1 py-1 text-xs text-blue-700 hover:underline disabled:opacity-50"
+                    className="-my-1 shrink-0 rounded-full px-2 py-1 text-xs text-blue-700 hover:underline disabled:opacity-50"
                   >
                     {v.onCount === v.visibleIds.length ? "全部外す" : "全部選ぶ"}
                   </button>
@@ -300,7 +300,7 @@ export function MaterialsStep({
             type="button"
             onClick={() => setSelected((s) => new Set([...s, ...suggested]))}
             disabled={pending}
-            className="h-9 px-3 rounded-md border border-slate-200 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="h-9 px-3 rounded-full border border-slate-200 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             おすすめ {suggested.size} 件を選ぶ
           </button>
@@ -309,7 +309,7 @@ export function MaterialsStep({
           type="button"
           onClick={apply}
           disabled={pending || targetIds.length === 0}
-          className="h-9 px-4 rounded-md bg-slate-900 text-white text-sm hover:bg-slate-800 disabled:opacity-50"
+          className="h-9 px-4 rounded-full bg-slate-900 text-white text-sm hover:bg-slate-800 disabled:opacity-50"
         >
           企画に反映 ({targetIds.length})
         </button>
@@ -442,7 +442,7 @@ function MediaTile({
           // 選び直せないので、丸ではなく文字の札で出す
           <div className="relative overflow-hidden rounded-lg">
             <div className="opacity-60">{image}</div>
-            <span className="absolute left-1 top-1 inline-flex items-center gap-0.5 rounded bg-white px-1 py-0.5 text-[11px] font-medium text-emerald-700 shadow-sm">
+            <span className="absolute left-1 top-1 inline-flex items-center gap-0.5 rounded bg-white px-1 py-0.5 text-[0.72rem] font-medium text-emerald-700 shadow-sm">
               <Check size={12} aria-hidden /> 追加済み
             </span>
           </div>
@@ -456,7 +456,7 @@ function MediaTile({
             type="button"
             onClick={onZoom}
             aria-label={`${asset.title} を拡大`}
-            className="absolute bottom-1.5 left-1.5 flex h-8 w-8 items-center justify-center rounded bg-slate-950/70 text-white hover:bg-slate-950"
+            className="absolute bottom-1.5 left-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-slate-950/70 text-white hover:bg-slate-950"
           >
             <Maximize2 size={14} aria-hidden />
           </button>
@@ -470,7 +470,7 @@ function MediaTile({
       </div>
       <p
         className={
-          "mt-1 text-[11px] leading-tight line-clamp-2 " +
+          "mt-1 text-[0.72rem] leading-tight line-clamp-2 " +
           (asset.inDossier ? "text-slate-400" : "text-slate-600")
         }
         title={asset.title}
@@ -479,7 +479,7 @@ function MediaTile({
       </p>
       {asset.canonicalDate && (
         // 同じ題のスクショが並ぶので、時刻が無いと見分けられない
-        <p className="text-[11px] text-slate-400 tabular-nums">
+        <p className="text-[0.72rem] text-slate-400 tabular-nums">
           {formatDate(asset.canonicalDate, showTime)}
         </p>
       )}

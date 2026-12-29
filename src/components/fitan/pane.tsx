@@ -174,7 +174,7 @@ const clampWidth = (w: number) => Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WI
 
 function HeadButton({ children, onClick, disabled, pressed }: { children: React.ReactNode; onClick: () => void; disabled?: boolean; pressed?: boolean }) {
   return (
-    <button type="button" onClick={onClick} disabled={disabled} aria-pressed={pressed} className="min-h-9 rounded px-2 hover:bg-slate-100 disabled:text-slate-300">
+    <button type="button" onClick={onClick} disabled={disabled} aria-pressed={pressed} className="min-h-9 rounded-full px-2 hover:bg-slate-100 disabled:text-slate-300">
       {children}
     </button>
   );
@@ -413,7 +413,7 @@ function Conversation({ chat, pathname, selected, clips, role, elapsed, onCard }
                 type="button"
                 aria-label="見ているものを渡さない"
                 onClick={() => (picked ? setPicked(null) : now.viewing.kind === "studio" && now.viewing.selection ? setIgnored(selectionKey) : setDetached(key))}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-indigo-100"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full hover:bg-indigo-100"
               >
                 <X size={12} />
               </button>
@@ -436,7 +436,7 @@ function Conversation({ chat, pathname, selected, clips, role, elapsed, onCard }
                   type="button"
                   aria-label={`${n.label} を外す`}
                   onClick={() => studio?.setNotes(notes.filter((x) => x.id !== n.id))}
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-indigo-100"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full hover:bg-indigo-100"
                 >
                   <X size={12} />
                 </button>
@@ -479,7 +479,7 @@ function Conversation({ chat, pathname, selected, clips, role, elapsed, onCard }
           <button
             type="submit"
             disabled={!text.trim() || !!run || !chat.loaded || exhausted}
-            className="min-h-11 shrink-0 rounded-lg bg-indigo-600 px-4 text-sm font-bold text-white hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-500"
+            className="min-h-11 shrink-0 rounded-full bg-indigo-600 px-4 text-sm font-bold text-white hover:bg-indigo-700 disabled:bg-slate-200 disabled:text-slate-500"
           >
             頼む
           </button>
@@ -647,7 +647,7 @@ function Reply({ message, cards, error, last, onChoice, onAdd, onResume }: { mes
       {pages.length > 0 && <WebPages pages={pages} />}
       {error && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">{error}</p>}
       {last && message.resumable && onResume && (
-        <button type="button" onClick={onResume} className="min-h-10 rounded-lg bg-indigo-600 px-4 text-xs font-bold text-white hover:bg-indigo-700">
+        <button type="button" onClick={onResume} className="min-h-10 rounded-full bg-indigo-600 px-4 text-xs font-bold text-white hover:bg-indigo-700">
           続きから頼む
         </button>
       )}
@@ -697,7 +697,7 @@ function Spots({ spots, onPick }: { spots: FoundCard[]; onPick?: (t: string) => 
             <p className="break-words text-xs text-slate-600">{s.meta || "住所は取れませんでした"}</p>
             <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-semibold">
               {s.ask && onPick && (
-                <button type="button" onClick={() => onPick(s.ask!.text)} className="min-h-10 rounded-lg bg-emerald-700 px-3 text-white hover:bg-emerald-800">
+                <button type="button" onClick={() => onPick(s.ask!.text)} className="min-h-10 rounded-full bg-emerald-700 px-3 text-white hover:bg-emerald-800">
                   {s.ask.label}
                 </button>
               )}
@@ -777,7 +777,7 @@ function OperationRow({ operation: o, undo }: { operation: OperationCard; undo: 
               setError(await undo(o.id));
               setBusy(false);
             }}
-            className="min-h-10 shrink-0 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium hover:bg-slate-50 disabled:text-slate-400"
+            className="min-h-10 shrink-0 rounded-full border border-slate-300 bg-white px-3 text-xs font-medium hover:bg-slate-50 disabled:text-slate-400"
           >
             {busy ? "戻しています" : "元に戻す"}
           </button>
@@ -813,7 +813,7 @@ function Working({ run, elapsed, operations, undo, act, onStop }: { run: ActiveR
         <FitanFace className="animate-pulse motion-reduce:animate-none" />
         <span className="line-clamp-2 min-w-0 flex-1 break-words">{run.stopping ? "止めています" : (run.steps.at(-1) ?? "考えています")}</span>
         <span aria-hidden className="tabular-nums">{elapsed} 秒</span>
-        <button type="button" onClick={onStop} disabled={run.stopping || !run.runId} className="min-h-9 rounded-lg border border-slate-300 px-3 font-medium text-slate-700 hover:bg-slate-50 disabled:text-slate-400">
+        <button type="button" onClick={onStop} disabled={run.stopping || !run.runId} className="min-h-9 rounded-full border border-slate-300 px-3 font-medium text-slate-700 hover:bg-slate-50 disabled:text-slate-400">
           やめる
         </button>
       </div>

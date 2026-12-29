@@ -87,7 +87,7 @@ export function HitokotoField({
           type="button"
           onClick={askAi}
           disabled={disabled || busy}
-          className="inline-flex min-h-8 items-center gap-1 rounded border border-indigo-200 bg-white px-2 text-xs text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
+          className="inline-flex min-h-8 items-center gap-1 rounded-full border border-indigo-200 bg-white px-2 text-xs text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
         >
           {busy ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
           {busy ? "書いています…" : value === null ? "AI に書いてもらう" : "AI に書き直してもらう"}
@@ -97,7 +97,7 @@ export function HitokotoField({
             type="button"
             onClick={() => onChange("", "hand")}
             disabled={disabled || busy}
-            className="min-h-8 rounded border border-slate-300 px-2 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+            className="min-h-8 rounded-full border border-slate-300 px-2 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50"
           >
             なしにする
           </button>

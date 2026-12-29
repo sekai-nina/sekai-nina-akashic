@@ -193,10 +193,10 @@ export function WatchTab({
     <div className="@container space-y-2">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <div className="text-[10px] text-slate-400">見返す{info?.date ? ` · ${info.date.slice(0, 10)}` : ""}</div>
+          <div className="text-[0.72rem] text-slate-400">見返す{info?.date ? ` · ${info.date.slice(0, 10)}` : ""}</div>
           <h2 className="text-xs font-semibold text-slate-800 line-clamp-2 break-all">{title}</h2>
         </div>
-        <button type="button" onClick={onClose} aria-label="見返すを閉じる" className="shrink-0 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+        <button type="button" onClick={onClose} aria-label="見返すを閉じる" className="shrink-0 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
           <X size={14} />
         </button>
       </div>
@@ -230,7 +230,7 @@ export function WatchTab({
                     <button
                       type="button"
                       onClick={() => player.current?.seek(Math.max(0, (now ?? 0) - 5))}
-                      className="h-8 rounded border border-slate-300 bg-white px-2 text-[11px] text-slate-600 hover:bg-slate-50"
+                      className="h-8 rounded-full border border-slate-300 bg-white px-2 text-[0.72rem] text-slate-600 hover:bg-slate-50"
                     >
                       5 秒戻す
                     </button>
@@ -242,7 +242,7 @@ export function WatchTab({
                     onClick={footnoteHere}
                     disabled={!insert.canInsert || now == null}
                     title={insert.canInsert ? undefined : "本文のエディタが開くと押せます"}
-                    className="inline-flex h-11 basis-full items-center justify-center gap-1.5 rounded-md bg-indigo-600 px-3 text-[13px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 @[40rem]:h-9 @[40rem]:basis-auto"
+                    className="inline-flex h-11 basis-full items-center justify-center gap-1.5 rounded-full bg-indigo-600 px-3 text-[13px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50 @[40rem]:h-9 @[40rem]:basis-auto"
                   >
                     <Timer size={15} /> 今の時刻{now != null ? ` ${formatTime(now)} ` : ""}で脚注を入れる
                   </button>
@@ -252,18 +252,18 @@ export function WatchTab({
                     type="button"
                     onClick={memoHere}
                     disabled={!!draft}
-                    className="inline-flex h-8 items-center gap-1 rounded border border-indigo-300 bg-white px-2.5 text-[12px] font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
+                    className="inline-flex h-8 items-center gap-1 rounded-full border border-indigo-300 bg-white px-2.5 text-[12px] font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-50"
                   >
                     <SquarePen size={13} /> ここでメモ（止めて書く）
                   </button>
                 )}
-                {!readsTime && <span className="text-[11px] text-slate-500">この再生では位置を読めないので、メモの欄で時刻を入れます</span>}
+                {!readsTime && <span className="text-[0.72rem] text-slate-500">この再生では位置を読めないので、メモの欄で時刻を入れます</span>}
                 {put && (
-                  <span role="status" className="basis-full text-[11px] text-emerald-700">
+                  <span role="status" className="basis-full text-[0.72rem] text-emerald-700">
                     {put}
                   </span>
                 )}
-                {insert?.error && <span className="basis-full text-[11px] text-red-700">{insert.error}</span>}
+                {insert?.error && <span className="basis-full text-[0.72rem] text-red-700">{insert.error}</span>}
               </div>
             )}
           </div>
@@ -278,15 +278,15 @@ export function WatchTab({
                   inputMode="numeric"
                   className="h-7 w-20 rounded border border-indigo-200 bg-indigo-50 px-1.5 text-center font-semibold tabular-nums text-indigo-700"
                 />
-                <button type="button" onClick={() => shift(-5)} className="h-7 rounded border border-slate-300 px-1.5 text-[11px] text-slate-600 hover:bg-slate-50">
+                <button type="button" onClick={() => shift(-5)} className="h-7 rounded-full border border-slate-300 px-2 text-[0.72rem] text-slate-600 hover:bg-slate-50">
                   −5 秒
                 </button>
-                <button type="button" onClick={() => shift(5)} className="h-7 rounded border border-slate-300 px-1.5 text-[11px] text-slate-600 hover:bg-slate-50">
+                <button type="button" onClick={() => shift(5)} className="h-7 rounded-full border border-slate-300 px-2 text-[0.72rem] text-slate-600 hover:bg-slate-50">
                   +5 秒
                 </button>
-                <span className="text-[10px] text-slate-400">この時刻で残す</span>
+                <span className="text-[0.72rem] text-slate-400">この時刻で残す</span>
               </div>
-              {draftLine && <div className="mt-1.5 rounded bg-slate-100 px-1.5 py-1 text-[11px] text-slate-600">字幕（参考）: {draftLine}</div>}
+              {draftLine && <div className="mt-1.5 rounded bg-slate-100 px-1.5 py-1 text-[0.72rem] text-slate-600">字幕（参考）: {draftLine}</div>}
               <textarea
                 ref={textRef}
                 value={draft.text}
@@ -303,7 +303,7 @@ export function WatchTab({
                   type="button"
                   onClick={() => void save()}
                   disabled={notes.busy}
-                  className="inline-flex h-8 items-center gap-1 rounded bg-slate-900 px-2.5 text-[12px] font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                  className="inline-flex h-8 items-center gap-1 rounded-full bg-slate-900 px-2.5 text-[12px] font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
                 >
                   {notes.busy && <Loader2 size={12} className="animate-spin" />}
                   {draft.id ? "メモを直す" : "メモを残して再生に戻る"}
@@ -312,31 +312,31 @@ export function WatchTab({
                   <button
                     type="button"
                     onClick={() => setDraft({ ...draft, text: `${draft.text}${draft.text ? " " : ""}「${draftLine}」` })}
-                    className="h-8 rounded border border-slate-300 px-2 text-[11px] text-slate-600 hover:bg-slate-50"
+                    className="h-8 rounded-full border border-slate-300 px-2 text-[0.72rem] text-slate-600 hover:bg-slate-50"
                   >
                     字幕の文をメモに写す
                   </button>
                 )}
-                <button type="button" onClick={() => setDraft(null)} className="h-8 rounded border border-slate-300 px-2 text-[11px] text-slate-600 hover:bg-slate-50">
+                <button type="button" onClick={() => setDraft(null)} className="h-8 rounded-full border border-slate-300 px-2 text-[0.72rem] text-slate-600 hover:bg-slate-50">
                   やめる
                 </button>
               </div>
-              <p className="mt-1 text-[10px] text-slate-400">メモは企画に残ります（別の端末・後日でも、企画を見られる人に見えます）</p>
+              <p className="mt-1 text-[0.72rem] text-slate-400">メモは企画に残ります（別の端末・後日でも、企画を見られる人に見えます）</p>
             </div>
           )}
 
-          {(error || notes.error) && <p className="text-[11px] text-red-700">{error ?? notes.error}</p>}
+          {(error || notes.error) && <p className="text-[0.72rem] text-red-700">{error ?? notes.error}</p>}
 
           {info && (
             <div className="order-2 space-y-1.5 @[40rem]:order-none @[40rem]:min-h-0 @[40rem]:flex-1 @[40rem]:overflow-y-auto">
-              <div className="text-[11px] font-medium text-slate-600">
+              <div className="text-[0.72rem] font-medium text-slate-600">
                 この動画のメモ {mine.length}
                 {mine.length > 0 && <span className="ml-1 font-normal text-slate-400">（企画の「メモ」タブから本文に入れられます）</span>}
               </div>
               {notes.groups === null ? (
-                <p className="text-[11px] text-slate-400">メモを読み込み中…</p>
+                <p className="text-[0.72rem] text-slate-400">メモを読み込み中…</p>
               ) : mine.length === 0 ? (
-                <p className="rounded border border-dashed border-slate-300 bg-white px-2 py-3 text-center text-[11px] text-slate-500">
+                <p className="rounded border border-dashed border-slate-300 bg-white px-2 py-3 text-center text-[0.72rem] text-slate-500">
                   まだメモはありません。気になった所で「ここでメモ（止めて書く）」
                 </p>
               ) : (
@@ -368,7 +368,7 @@ export function WatchTab({
             />
           )}
           {info && !info.youtubeId && !info.playbackUrl && info.driveFileId && (
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[0.72rem] text-slate-500">
               作業台で再生できるコピーが無いので Drive で再生しています（Drive の権限が要ります）。
               <Link href={`/assets/${info.assetId}`} target="_blank" className="ml-1 inline-flex items-center gap-0.5 hover:underline">
                 素材を開く <ExternalLink size={10} />
@@ -402,26 +402,26 @@ export function WatchNoteCard({
           type="button"
           onClick={onSeek}
           disabled={!onSeek}
-          className="inline-flex items-center gap-0.5 rounded bg-indigo-50 px-1.5 py-0.5 font-semibold tabular-nums text-indigo-700 hover:bg-indigo-100 disabled:opacity-60"
+          className="inline-flex items-center gap-0.5 rounded-full bg-indigo-50 px-2 py-0.5 font-semibold tabular-nums text-indigo-700 hover:bg-indigo-100 disabled:opacity-60"
         >
           <Play size={10} fill="currentColor" /> {formatTime(note.sec)} から見る
         </button>
-        {note.createdBy && <span className="truncate text-[10px] text-slate-400">{note.createdBy}</span>}
+        {note.createdBy && <span className="truncate text-[0.72rem] text-slate-400">{note.createdBy}</span>}
         <span className="ml-auto flex items-center gap-0.5">
           {onEdit && (
-            <button type="button" onClick={onEdit} aria-label={`${formatTime(note.sec)} のメモを直す`} className="rounded p-1 text-slate-400 hover:text-slate-700">
+            <button type="button" onClick={onEdit} aria-label={`${formatTime(note.sec)} のメモを直す`} className="rounded-full p-1 text-slate-400 hover:text-slate-700">
               <Pencil size={12} />
             </button>
           )}
           {onRemove && (
-            <button type="button" onClick={onRemove} aria-label={`${formatTime(note.sec)} のメモを消す`} className="rounded p-1 text-slate-400 hover:text-rose-600">
+            <button type="button" onClick={onRemove} aria-label={`${formatTime(note.sec)} のメモを消す`} className="rounded-full p-1 text-slate-400 hover:text-rose-600">
               <Trash2 size={12} />
             </button>
           )}
         </span>
       </div>
       <p className="mt-1 whitespace-pre-wrap text-slate-800">{note.note.trim() || <span className="text-slate-400">（メモなし）</span>}</p>
-      {note.line && <p className="mt-1 rounded bg-slate-100 px-1.5 py-1 text-[11px] text-slate-600">字幕: {note.line}</p>}
+      {note.line && <p className="mt-1 rounded bg-slate-100 px-1.5 py-1 text-[0.72rem] text-slate-600">字幕: {note.line}</p>}
       {children}
     </li>
   );
@@ -466,13 +466,13 @@ function Captions({
   }
 
   if (!captions || rows.length === 0) {
-    return <p className="text-[11px] text-slate-400">字幕はまだありません（言葉で場面を探すには字幕が要ります）</p>;
+    return <p className="text-[0.72rem] text-slate-400">字幕はまだありません（言葉で場面を探すには字幕が要ります）</p>;
   }
   return (
     <div className="space-y-1">
       <div className="flex items-center gap-1.5">
-        <span className="shrink-0 text-[11px] font-medium text-slate-600">字幕</span>
-        <span className="shrink-0 text-[10px] text-slate-400">{CAPTION_SOURCE_LABEL[captions.source]}</span>
+        <span className="shrink-0 text-[0.72rem] font-medium text-slate-600">字幕</span>
+        <span className="shrink-0 text-[0.72rem] text-slate-400">{CAPTION_SOURCE_LABEL[captions.source]}</span>
         <label className="ml-auto flex min-w-0 flex-1 items-center gap-1 rounded border border-slate-300 bg-white px-1.5">
           <Search size={11} className="shrink-0 text-slate-400" />
           <input
@@ -480,17 +480,17 @@ function Captions({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="言っていた言葉で探す"
             aria-label="字幕を探す"
-            className="h-7 min-w-0 flex-1 bg-transparent text-[11px] outline-none"
+            className="h-7 min-w-0 flex-1 bg-transparent text-[0.72rem] outline-none"
           />
         </label>
       </div>
-      <div className="flex items-center gap-2 text-[10px] text-slate-400">
+      <div className="flex items-center gap-2 text-[0.72rem] text-slate-400">
         <span>
           {query.trim() ? `${hits.length} 行` : `${rows.length} 行`}
           {hits.length > CAPTION_ROWS ? `（先頭の ${CAPTION_ROWS} 行）` : ""}
         </span>
         {current >= 0 && (
-          <button type="button" onClick={toCurrent} className="ml-auto rounded px-1 text-indigo-600 hover:bg-indigo-50">
+          <button type="button" onClick={toCurrent} className="ml-auto rounded-full px-2 text-indigo-600 hover:bg-indigo-50">
             今の行へ（{formatTime(rows[current].s)}）
           </button>
         )}
@@ -506,18 +506,18 @@ function Captions({
                 onClick={() => onSeek(row.s)}
                 disabled={!canSeek}
                 title="ここから再生"
-                className="shrink-0 rounded px-1 py-0.5 font-semibold tabular-nums text-indigo-700 hover:bg-indigo-50 disabled:text-slate-500"
+                className="shrink-0 rounded-full px-2 py-0.5 font-semibold tabular-nums text-indigo-700 hover:bg-indigo-50 disabled:text-slate-500"
               >
                 {formatTime(row.s)}
               </button>
               <span className="min-w-0 flex-1 py-0.5 leading-snug text-slate-700">{row.t}</span>
-              {marked(row) && <span className="shrink-0 py-0.5 text-[10px] text-emerald-600">メモあり</span>}
+              {marked(row) && <span className="shrink-0 py-0.5 text-[0.72rem] text-emerald-600">メモあり</span>}
               {onMark && (
                 <button
                   type="button"
                   onClick={() => onMark(row)}
                   aria-label={`${formatTime(row.s)} の行でメモを書く`}
-                  className="shrink-0 rounded border border-slate-300 px-1.5 py-0.5 text-[10px] text-slate-600 hover:bg-slate-50"
+                  className="shrink-0 rounded-full border border-slate-300 px-2 py-0.5 text-[0.72rem] text-slate-600 hover:bg-slate-50"
                 >
                   ここでメモ
                 </button>
@@ -525,9 +525,9 @@ function Captions({
             </li>
           );
         })}
-        {shown.length === 0 && <li className="px-2 py-3 text-center text-[11px] text-slate-400">見つかりません</li>}
+        {shown.length === 0 && <li className="px-2 py-3 text-center text-[0.72rem] text-slate-400">見つかりません</li>}
       </ul>
-      {captions.source !== "youtube" && <p className="text-[10px] text-slate-400">自動の字幕は聞き違いがあります。引用にするときは再生して確かめてください</p>}
+      {captions.source !== "youtube" && <p className="text-[0.72rem] text-slate-400">自動の字幕は聞き違いがあります。引用にするときは再生して確かめてください</p>}
     </div>
   );
 }

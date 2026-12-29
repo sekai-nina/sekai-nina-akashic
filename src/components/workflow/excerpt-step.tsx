@@ -99,7 +99,7 @@ export function ExcerptStep({
           type="button"
           onClick={propose}
           disabled={pending}
-          className="inline-flex items-center gap-1 h-8 px-3 rounded-md border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          className="inline-flex items-center gap-1 h-8 px-3 rounded-full border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
         >
           <Wand2 size={12} /> 本人の感想の抜粋を提案
         </button>
@@ -141,7 +141,7 @@ export function ExcerptStep({
                           }
                         >
                           <span className="block whitespace-pre-wrap text-sm leading-6 text-slate-800">{p.text}</span>
-                          {p.reason && <span className="mt-1 block text-[11px] text-slate-500">{p.reason}</span>}
+                          {p.reason && <span className="mt-1 block text-[0.72rem] text-slate-500">{p.reason}</span>}
                         </PickRow>
                       </li>
                     );
@@ -154,11 +154,11 @@ export function ExcerptStep({
               type="button"
               onClick={apply}
               disabled={pending || picked.size === 0}
-              className="h-8 px-3 rounded-md bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
+              className="h-8 px-3 rounded-full bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
             >
               企画に入れる ({picked.size})
             </button>
-            <span className="text-[11px] text-slate-400">
+            <span className="text-[0.72rem] text-slate-400">
               入れたあと、引用文は企画の画面で直せます
             </span>
           </div>

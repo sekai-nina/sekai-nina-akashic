@@ -20,7 +20,7 @@ export function CertaintyToggle({
 }) {
   return (
     <span className="inline-flex items-center gap-1">
-      <span className="text-[11px] text-slate-400">訪問の確度</span>
+      <span className="text-[0.72rem] text-slate-400">訪問の確度</span>
       <span className="inline-flex rounded border border-slate-200 overflow-hidden" role="group" aria-label="訪問の確度">
         {CERTAINTIES.map((c) => (
           <button
@@ -30,7 +30,7 @@ export function CertaintyToggle({
             disabled={disabled}
             aria-pressed={value === c}
             title={PLACE_CERTAINTY_HINTS[c]}
-            className={`px-2.5 py-1.5 sm:px-2 sm:py-0.5 text-xs sm:text-[11px] disabled:opacity-50 ${
+            className={`px-2.5 py-1.5 sm:px-2 sm:py-0.5 text-xs sm:text-[0.72rem] disabled:opacity-50 ${
               value === c
                 ? c === "likely"
                   ? "bg-amber-100 text-amber-900"

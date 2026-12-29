@@ -92,7 +92,7 @@ export function FootnotePopover({
           <div className="flex items-start gap-2">
             <span className="shrink-0 font-mono text-xs text-slate-400">[{open.no}]</span>
             <span className="min-w-0 flex-1 break-words text-slate-800">{source?.label || "（この番号の出典がありません）"}</span>
-            <button type="button" onClick={() => setOpen(null)} aria-label="閉じる" className="-mr-1 -mt-1 rounded px-1.5 text-slate-400 hover:text-slate-700">
+            <button type="button" onClick={() => setOpen(null)} aria-label="閉じる" className="-mr-1 -mt-1 rounded-full px-2 text-slate-400 hover:text-slate-700">
               ×
             </button>
           </div>
@@ -102,7 +102,7 @@ export function FootnotePopover({
                 href={youtubeTimeUrl(yt, open.at)}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex min-h-11 items-center gap-1 rounded-md bg-red-600 px-3 text-sm font-semibold text-white hover:bg-red-700"
+                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-red-600 px-3 text-sm font-semibold text-white hover:bg-red-700"
               >
                 ▶ {formatFootnoteTime(open.at)} から見る
               </a>
@@ -146,7 +146,7 @@ export function SourceTimes({ no, url, times }: { no: number; url: string | null
             href={youtubeTimeUrl(yt, sec)}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center rounded bg-red-50 px-2 py-1 text-xs font-semibold tabular-nums text-red-700 hover:bg-red-100 target:outline target:outline-2 target:outline-red-400 scroll-mt-16"
+            className="inline-flex items-center rounded-full bg-red-50 px-2 py-1 text-xs font-semibold tabular-nums text-red-700 hover:bg-red-100 target:outline target:outline-2 target:outline-red-400 scroll-mt-16"
           >
             ▶ {formatFootnoteTime(sec)}
           </a>

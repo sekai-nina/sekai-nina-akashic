@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Hammer, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { listDossiers, listPublishedDossierIds } from "@/lib/domain/dossiers";
@@ -26,17 +26,14 @@ export default async function StudioListPage({ searchParams }: { searchParams: P
       <StudioListTabs />
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0 basis-md grow">
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <Hammer className="h-6 w-6 text-indigo-600" />
-            作業台
-          </h1>
+          <h1 className="text-2xl font-bold text-slate-900">作業台</h1>
           <p className="text-slate-500 text-sm mt-1">
             1 つの企画 (記事の素材箱) が 1 つの作業台。素材を集め、本文を書き、AI に組み込ませて保存する。クリップから組むか、タイトルが決まっていれば最初から作る
           </p>
         </div>
         <Link
           href="/dossiers/new"
-          className="tap shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors"
+          className="tap shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-full transition-colors"
         >
           <Plus className="h-4 w-4" />
           新しい企画

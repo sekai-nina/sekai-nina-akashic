@@ -72,7 +72,7 @@ export function ContainerReadiness({
           )}
           <span className={cn(r.done ? "text-slate-700" : "text-slate-800")}>
             {r.label}
-            {r.note && <span className="block text-[11px] text-slate-500">{r.note}</span>}
+            {r.note && <span className="block text-[0.72rem] text-slate-500">{r.note}</span>}
           </span>
         </li>
       ))}

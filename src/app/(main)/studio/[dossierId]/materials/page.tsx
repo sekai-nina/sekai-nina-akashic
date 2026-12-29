@@ -89,7 +89,7 @@ export default async function DossierDetailPage({ params }: DossierDetailProps) 
         {canMakeArticle && editable && (
           <Link
             href={`/studio/${dossier.id}`}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs bg-indigo-600 hover:bg-indigo-700 text-white"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs bg-indigo-600 hover:bg-indigo-700 text-white"
           >
             <Hammer className="h-3.5 w-3.5" />
             {L.openStudio}
@@ -98,7 +98,7 @@ export default async function DossierDetailPage({ params }: DossierDetailProps) 
         {canMakeArticle && !editable && (
           <Link
             href={`/dossiers/${dossier.id}/article`}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800"
           >
             <FileText className="h-3.5 w-3.5" />
             {dossier.articles.length > 0 ? L.appendArticle : L.makeArticle}
@@ -180,7 +180,7 @@ export default async function DossierDetailPage({ params }: DossierDetailProps) 
         )}
       </section>
 
-      <p className="mt-8 text-[10px] text-slate-400">
+      <p className="mt-8 text-[0.72rem] text-slate-400">
         最終更新 {formatDate(dossier.updatedAt, true)}
       </p>
     </div>

@@ -53,7 +53,7 @@ export function PlaceLookup({
   const spinnerClass = compact
     ? "absolute right-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 animate-spin"
     : "absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 animate-spin";
-  const errorClass = compact ? "mt-1 text-[10px] text-rose-500" : "mt-1 text-xs text-rose-500";
+  const errorClass = compact ? "mt-1 text-[0.72rem] text-rose-500" : "mt-1 text-xs text-rose-500";
 
   // Google Places 検索
   const [searchQuery, setSearchQuery] = useState("");
@@ -169,7 +169,7 @@ export function PlaceLookup({
                   className="w-full text-left px-2 py-1.5 hover:bg-indigo-50 border-b border-slate-100 last:border-b-0"
                 >
                   <p className="text-xs font-medium text-slate-900 truncate">{r.name}</p>
-                  <p className="text-[10px] text-slate-500 truncate">{r.address}</p>
+                  <p className="text-[0.72rem] text-slate-500 truncate">{r.address}</p>
                 </button>
               </li>
             ))}

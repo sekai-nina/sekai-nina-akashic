@@ -84,7 +84,7 @@ export function ReportsStep({
           onClick={refetch}
           disabled={pending}
           className={
-            "inline-flex items-center gap-1 h-8 px-3 rounded-md text-xs disabled:opacity-50 " +
+            "inline-flex items-center gap-1 h-8 px-3 rounded-full text-xs disabled:opacity-50 " +
             (fetched
               ? "border border-slate-200 text-slate-700 hover:bg-slate-50"
               : "bg-slate-900 text-white hover:bg-slate-800")
@@ -113,7 +113,7 @@ export function ReportsStep({
               type="button"
               onClick={count}
               disabled={pending}
-              className="h-8 px-3 rounded-md border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="h-8 px-3 rounded-full border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             >
               件数だけ数える（約 {usd(X_COUNT_USD)}〜）
             </button>
@@ -127,7 +127,7 @@ export function ReportsStep({
       </div>
 
       {keeps && !keeps.publishable && keeps.total > 0 && (
-        <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
+        <p className="text-[0.72rem] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
           機密レベルが高いため、採用にしても記事の本文には載りません（記事は公開リポジトリに push されるため）。収集か{WORKFLOW_OWNER_NOUN[kind]}の機密レベルを下げてください。
         </p>
       )}

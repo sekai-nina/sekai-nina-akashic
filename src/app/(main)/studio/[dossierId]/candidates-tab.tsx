@@ -25,7 +25,7 @@ export function CandidatesTab({ dossierId }: { dossierId: string }) {
     void load();
   }, [load]);
 
-  if (error) return <p className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1">{error}</p>;
+  if (error) return <p className="text-[0.72rem] text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1">{error}</p>;
   if (!data) {
     return (
       <p className="text-xs text-slate-400 flex items-center gap-1">

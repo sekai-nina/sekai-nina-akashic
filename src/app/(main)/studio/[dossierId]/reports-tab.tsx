@@ -117,7 +117,7 @@ export function ReportsTab({
     });
   }
 
-  if (error) return <p className="text-[11px] text-red-700">{error}</p>;
+  if (error) return <p className="text-[0.72rem] text-red-700">{error}</p>;
   if (!data) {
     return (
       <p className="flex items-center gap-1 text-xs text-slate-400">
@@ -137,23 +137,23 @@ export function ReportsTab({
           type="button"
           onClick={refetch}
           disabled={refetching || !data.collectionId}
-          className="inline-flex h-7 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 text-[11px] text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          className="inline-flex h-7 items-center gap-1 rounded-full border border-slate-200 bg-white px-2 text-[0.72rem] text-slate-700 hover:bg-slate-50 disabled:opacity-50"
         >
           <RefreshCw size={11} className={refetching ? "animate-spin" : ""} />
           {tweets.length > 0 ? "再収集" : "X を収集する"}
         </button>
         {data.collectionId && (
-          <a href={`/repo/${data.collectionId}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-[11px] text-slate-500 hover:underline">
+          <a href={`/repo/${data.collectionId}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-[0.72rem] text-slate-500 hover:underline">
             収集の条件 <ExternalLink size={10} />
           </a>
         )}
         {hasArticle && container.kind === "meetgreet" && (
-          <span className="ml-auto text-[11px] text-slate-500">
+          <span className="ml-auto text-[0.72rem] text-slate-500">
             ★ サイトに出す {featuredCount} / {SITE_FEATURED_REPORTS_LIMIT}
           </span>
         )}
       </div>
-      {msg && <p role="status" className="text-[11px] text-slate-600">{msg}</p>}
+      {msg && <p role="status" className="text-[0.72rem] text-slate-600">{msg}</p>}
 
       {/* 一覧を送っても、採用した数が見えるように上に残す */}
       <div className="sticky top-0 z-10 flex flex-wrap gap-1 rounded-md bg-white py-1" role="group" aria-label="判定で絞り込む">
@@ -164,8 +164,8 @@ export function ReportsTab({
             aria-pressed={filter === f}
             onClick={() => setFilter(f)}
             className={cn(
-              "rounded-full px-2 py-0.5 text-[11px]",
-              filter === f ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+              "rounded-full px-2 py-0.5 text-[0.72rem]",
+              filter === f ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:text-teal-600 hover:ring-teal-500"
             )}
           >
             {FILTER_LABELS[f]} {counts[f]}
@@ -178,7 +178,7 @@ export function ReportsTab({
           type="button"
           disabled={!canEdit}
           onClick={() => insert(keptMissing)}
-          className="inline-flex items-center gap-1 rounded border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
+          className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-1 text-[0.72rem] text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
         >
           <Plus size={11} /> 採用のうち本文に無い {keptMissing.length} 件を「ファンのレポ」に入れる
         </button>
@@ -198,7 +198,7 @@ export function ReportsTab({
                   t.status === "keep" ? "bg-blue-50" : t.status === "reject" && "opacity-60"
                 )}
               >
-                <div className="flex items-baseline justify-between gap-2 text-[10px] text-slate-400">
+                <div className="flex items-baseline justify-between gap-2 text-[0.72rem] text-slate-400">
                   <span className="truncate">{t.author}</span>
                   <span className="shrink-0 inline-flex items-center gap-1">
                     {t.tweetedAt && formatDate(t.tweetedAt, true)}
@@ -216,7 +216,7 @@ export function ReportsTab({
                     aria-pressed={t.status === "keep"}
                     onClick={() => setStatus(t, "keep")}
                     className={cn(
-                      "inline-flex min-h-7 items-center gap-1 rounded-full border bg-white py-0.5 pl-1.5 pr-2.5 text-[11px]",
+                      "inline-flex min-h-7 items-center gap-1 rounded-full border bg-white py-0.5 pl-1.5 pr-2.5 text-[0.72rem]",
                       t.status === "keep" ? "border-blue-600 font-semibold text-blue-700" : "border-slate-200 text-slate-700 hover:bg-blue-50"
                     )}
                   >
@@ -227,7 +227,7 @@ export function ReportsTab({
                     aria-pressed={t.status === "reject"}
                     onClick={() => setStatus(t, "reject")}
                     className={cn(
-                      "inline-flex min-h-7 items-center gap-0.5 rounded-full px-2.5 py-0.5 text-[11px]",
+                      "inline-flex min-h-7 items-center gap-0.5 rounded-full px-2.5 py-0.5 text-[0.72rem]",
                       t.status === "reject" ? "bg-slate-600 text-white" : "border border-slate-200 text-slate-700 hover:bg-slate-50"
                     )}
                   >
@@ -238,13 +238,13 @@ export function ReportsTab({
                       type="button"
                       disabled={!canEdit}
                       onClick={() => insert([t])}
-                      className="ml-auto inline-flex items-center gap-0.5 rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
+                      className="ml-auto inline-flex items-center gap-0.5 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[0.72rem] text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
                     >
                       <Plus size={10} /> レポの章に入れる
                     </button>
                   )}
                   {embedded && container.kind === "live" && (
-                    <span className="ml-auto inline-flex items-center gap-0.5 text-[11px] text-emerald-700">
+                    <span className="ml-auto inline-flex items-center gap-0.5 text-[0.72rem] text-emerald-700">
                       <Check size={10} /> 本文にあり
                     </span>
                   )}
@@ -256,7 +256,7 @@ export function ReportsTab({
                       onClick={() => toggleFeatured(t, !embedded.featured)}
                       title="サイトのミーグリのページに出す (最大 9 件)"
                       className={cn(
-                        "ml-auto inline-flex items-center gap-0.5 rounded px-2 py-0.5 text-[11px] disabled:opacity-50",
+                        "ml-auto inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[0.72rem] disabled:opacity-50",
                         embedded.featured ? "bg-amber-400 text-amber-950" : "border border-amber-200 text-amber-800 hover:bg-amber-50"
                       )}
                     >
@@ -270,7 +270,7 @@ export function ReportsTab({
           })}
         </ul>
       )}
-      {!hasArticle && <p className="text-[11px] text-slate-500">記事を作ると、採用したレポを本文に入れられます (記事を作るときは採用したレポが自動で入ります)</p>}
+      {!hasArticle && <p className="text-[0.72rem] text-slate-500">記事を作ると、採用したレポを本文に入れられます (記事を作るときは採用したレポが自動で入ります)</p>}
     </div>
   );
 }

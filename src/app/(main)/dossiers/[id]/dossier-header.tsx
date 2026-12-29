@@ -6,7 +6,7 @@ import { updateDossierMetaAction, deleteDossierAction } from "../actions";
 import { DeleteConfirm } from "./delete-confirm";
 
 /** アイコンだけのボタン。スマホでは指で押せる大きさ (36px) にする */
-const ICON_BUTTON = "inline-flex items-center justify-center h-9 w-9 sm:h-7 sm:w-7 rounded-md hover:bg-slate-100";
+const ICON_BUTTON = "inline-flex items-center justify-center h-9 w-9 sm:h-7 sm:w-7 rounded-full hover:bg-slate-100";
 
 const CLASSIFICATION_LABEL: Record<string, string> = {
   internal: "一般",
@@ -113,11 +113,11 @@ export function DossierHeader({ dossier, editable, manageable }: DossierHeaderPr
         </div>
         <div className="flex items-center gap-1 sm:gap-2 shrink-0">
           <span
-            className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium ${CLASSIFICATION_BADGE[dossier.classification] ?? "bg-slate-100 text-slate-600"}`}
+            className={`inline-flex items-center px-2 py-0.5 rounded text-[0.72rem] font-medium ${CLASSIFICATION_BADGE[dossier.classification] ?? "bg-slate-100 text-slate-600"}`}
           >
             {CLASSIFICATION_LABEL[dossier.classification] ?? dossier.classification}
           </span>
-          <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
+          <span className="inline-flex items-center gap-1 text-[0.72rem] text-slate-500">
             {dossier.viewMode === "private" ? <Lock className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
             {dossier.editMode === "clearance" && <Pencil className="h-3 w-3" />}
           </span>
@@ -181,7 +181,7 @@ export function DossierHeader({ dossier, editable, manageable }: DossierHeaderPr
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
-              <label className="block text-[11px] text-slate-500 mb-1">クリアランス</label>
+              <label className="block text-[0.72rem] text-slate-500 mb-1">クリアランス</label>
               <select
                 value={classification}
                 onChange={(e) => setClassification(e.target.value)}
@@ -193,7 +193,7 @@ export function DossierHeader({ dossier, editable, manageable }: DossierHeaderPr
               </select>
             </div>
             <div>
-              <label className="block text-[11px] text-slate-500 mb-1">閲覧</label>
+              <label className="block text-[0.72rem] text-slate-500 mb-1">閲覧</label>
               <select
                 value={viewMode}
                 onChange={(e) => setViewMode(e.target.value)}
@@ -204,7 +204,7 @@ export function DossierHeader({ dossier, editable, manageable }: DossierHeaderPr
               </select>
             </div>
             <div>
-              <label className="block text-[11px] text-slate-500 mb-1">編集</label>
+              <label className="block text-[0.72rem] text-slate-500 mb-1">編集</label>
               <select
                 value={editMode}
                 onChange={(e) => setEditMode(e.target.value)}
@@ -215,7 +215,7 @@ export function DossierHeader({ dossier, editable, manageable }: DossierHeaderPr
               </select>
             </div>
           </div>
-          <p className="mt-2 text-[10px] text-slate-400">
+          <p className="mt-2 text-[0.72rem] text-slate-400">
             「クリアランス以上」を選ぶと、設定したクリアランス以上のユーザー全員が閲覧/編集できます。
           </p>
           <div className="mt-3 flex justify-end">
@@ -223,7 +223,7 @@ export function DossierHeader({ dossier, editable, manageable }: DossierHeaderPr
               type="button"
               onClick={persistSharing}
               disabled={isPending}
-              className="bg-indigo-600 text-white px-4 py-2 sm:px-3 sm:py-1 rounded text-sm sm:text-xs font-medium hover:bg-indigo-700 disabled:opacity-50"
+              className="bg-indigo-600 text-white px-4 py-2 sm:px-3 sm:py-1 rounded-full text-sm sm:text-xs font-medium hover:bg-indigo-700 disabled:opacity-50"
             >
               保存
             </button>
@@ -244,7 +244,7 @@ export function DossierHeader({ dossier, editable, manageable }: DossierHeaderPr
         <p className="mt-3 text-sm text-slate-700 whitespace-pre-wrap">{dossier.summary}</p>
       ) : null}
 
-      <p className="mt-3 text-[11px] text-slate-400">
+      <p className="mt-3 text-[0.72rem] text-slate-400">
         作成者: {dossier.owner.name}
       </p>
     </div>

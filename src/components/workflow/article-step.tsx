@@ -170,7 +170,7 @@ export function ArticleStep({
           type="button"
           onClick={() => load()}
           disabled={pending}
-          className="inline-flex items-center gap-1 h-8 px-3 rounded-md border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          className="inline-flex items-center gap-1 h-8 px-3 rounded-full border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
         >
           <FileText size={12} /> {hasArticle ? "追記する差分を見る" : "記事を組み立てる"}
         </button>
@@ -179,7 +179,7 @@ export function ArticleStep({
             type="button"
             onClick={save}
             disabled={pending}
-            className="h-8 px-3 rounded-md bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
+            className="h-8 px-3 rounded-full bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
           >
             {preview.mode === "create"
               ? preview.ai
@@ -193,7 +193,7 @@ export function ArticleStep({
             type="button"
             onClick={() => load(unchecked)}
             disabled={pending}
-            className="h-8 px-3 rounded-md border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="h-8 px-3 rounded-full border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             外した分を反映して見直す
           </button>
@@ -216,7 +216,7 @@ export function ArticleStep({
       {preview?.ai && (
         <p
           className={
-            "text-[11px] rounded-md px-3 py-2 border " +
+            "text-[0.72rem] rounded-md px-3 py-2 border " +
             (preview.ai.status === "unavailable"
               ? "text-amber-800 bg-amber-50 border-amber-200"
               : "text-slate-600 bg-slate-50 border-slate-200")
@@ -243,7 +243,7 @@ export function ArticleStep({
       {preview?.ai?.talkBlocked && <TalkBlockedDraft blocked={preview.ai.talkBlocked} />}
 
       {preview && preview.droppedByClearance > 0 && (
-        <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
+        <p className="text-[0.72rem] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
           機密レベルが {MAX_ARTICLE_CLEARANCE} を超えるアセット {preview.droppedByClearance} 件は本文に載せていません
           （記事は公開リポジトリに push されるため）。必要なら記事の編集画面から手で足してください。
         </p>
@@ -296,7 +296,7 @@ export function ArticleStep({
                   onClick={() => restore(e.key)}
                   disabled={pending}
                   aria-label={`${e.label} を戻す`}
-                  className="shrink-0 h-6 px-2 rounded border border-slate-200 text-[11px] text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                  className="shrink-0 h-6 px-2 rounded-full border border-slate-200 text-[0.72rem] text-slate-600 hover:bg-slate-50 disabled:opacity-50"
                 >
                   戻す
                 </button>
@@ -313,11 +313,11 @@ export function ArticleStep({
               {preview.mode === "create" ? `本文（${preview.title}）` : "追記後の本文（緑が追加分）"}
             </span>
             {preview.newSources.length > 0 && (
-              <span className="text-[11px] text-slate-500">出典 +{preview.newSources.length} 件</span>
+              <span className="text-[0.72rem] text-slate-500">出典 +{preview.newSources.length} 件</span>
             )}
           </div>
           {stale && (
-            <p className="mb-1.5 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
+            <p className="mb-1.5 text-[0.72rem] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
               外した {unchecked.length} 件は、この本文にはまだ含まれています（保存時に除かれます）。
               反映した形で見るには「外した分を反映して見直す」を押してください。
             </p>
@@ -326,7 +326,7 @@ export function ArticleStep({
             role="region"
             aria-label="生成した本文のプレビュー"
             tabIndex={0}
-            className="max-h-64 sm:max-h-96 overflow-auto rounded-md border border-slate-200 bg-white font-mono text-[11px] leading-relaxed"
+            className="max-h-64 sm:max-h-96 overflow-auto rounded-md border border-slate-200 bg-white font-mono text-[0.72rem] leading-relaxed"
           >
             {preview.body.split("\n").map((line, i) => (
               <div
@@ -342,7 +342,7 @@ export function ArticleStep({
             ))}
           </div>
           {preview.newSources.length > 0 && (
-            <ul className="mt-2 text-[11px] text-slate-500 space-y-0.5">
+            <ul className="mt-2 text-[0.72rem] text-slate-500 space-y-0.5">
               {preview.newSources.map((s) => (
                 <li key={`${s.sourceNo}-${s.assetId ?? s.url}`}>
                   + 出典 {s.sourceNo}: {s.label}

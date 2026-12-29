@@ -163,7 +163,7 @@ export function CropEditor({
         )}
       </div>
 
-      <div className="flex items-center gap-2 flex-wrap justify-center text-white/80 text-[11px]">
+      <div className="flex items-center gap-2 flex-wrap justify-center text-white/80 text-[0.72rem]">
         {(["x", "y", "w", "h"] as const).map((k) => (
           <label key={k} className="inline-flex items-center gap-1">
             {{ x: "左", y: "上", w: "幅", h: "高さ" }[k]}
@@ -186,7 +186,7 @@ export function CropEditor({
           type="button"
           onClick={() => rect && onSave(rect)}
           disabled={saving || tooSmall}
-          className="h-9 px-4 rounded-md bg-white text-sm text-slate-900 hover:bg-slate-100 disabled:opacity-50"
+          className="h-9 px-4 rounded-full bg-white text-sm text-slate-900 hover:bg-slate-100 disabled:opacity-50"
         >
           この範囲で使う
         </button>
@@ -194,7 +194,7 @@ export function CropEditor({
           type="button"
           onClick={onClear}
           disabled={saving || !value}
-          className="h-9 px-3 rounded-md border border-white/40 text-sm text-white hover:bg-white/10 disabled:opacity-40"
+          className="h-9 px-3 rounded-full border border-white/40 text-sm text-white hover:bg-white/10 disabled:opacity-40"
         >
           切り抜きをやめる（画像全体を使う）
         </button>
@@ -203,13 +203,13 @@ export function CropEditor({
           type="button"
           onClick={onClose}
           disabled={saving}
-          className="h-9 px-3 rounded-md text-sm text-white/80 hover:text-white"
+          className="h-9 px-3 rounded-full text-sm text-white/80 hover:text-white"
         >
           閉じる
         </button>
       </div>
       {tooSmall && rect && (
-        <p className="text-[11px] text-amber-200">範囲が小さすぎます。もう少し大きく囲ってください。</p>
+        <p className="text-[0.72rem] text-amber-200">範囲が小さすぎます。もう少し大きく囲ってください。</p>
       )}
     </div>
   );

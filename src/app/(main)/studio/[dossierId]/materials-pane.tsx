@@ -158,7 +158,7 @@ export function MaterialsPane({
         ))}
       </div>
       {insert.error && (
-        <p className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1">{insert.error}</p>
+        <p className="text-[0.72rem] text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1">{insert.error}</p>
       )}
       {watching && (
         <div hidden={tab !== "watch"}>

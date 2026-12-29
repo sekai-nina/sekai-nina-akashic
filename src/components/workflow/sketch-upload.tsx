@@ -115,7 +115,7 @@ export function SketchUpload({
             className="sr-only"
           />
         </label>
-        <span className="text-[11px] text-slate-500">
+        <span className="text-[0.72rem] text-slate-500">
           そのまま使います。AI は使わず、費用もかかりません
           <span className="hidden sm:inline">（ここに画像を置いても入ります）</span>
         </span>

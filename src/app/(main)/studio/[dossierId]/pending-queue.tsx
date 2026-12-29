@@ -44,7 +44,7 @@ export async function StudioPendingQueue({
           {nextPending && (
             <Link
               href={`/studio/${nextPending.dossierId}`}
-              className="inline-flex items-center gap-1 rounded-md bg-indigo-600 px-3 py-1.5 text-xs text-white hover:bg-indigo-700"
+              className="inline-flex items-center gap-1 rounded-full bg-indigo-600 px-3 py-1.5 text-xs text-white hover:bg-indigo-700"
             >
               {L.nextPending}
               {nextPending.title ? `: ${nextPending.title}` : ""} →

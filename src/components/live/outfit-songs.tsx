@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 type Row = OutfitSong & { key: string };
 
-const iconBtn = "inline-flex h-9 w-8 shrink-0 items-center justify-center rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30";
+const iconBtn = "inline-flex h-9 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 disabled:opacity-30";
 const field = "min-h-9 min-w-0 rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-900";
 
 const toRows = (songs: OutfitSongRow[]): Row[] => songs.map((s) => ({ outfitId: s.outfitId, date: s.date, label: s.label, title: s.title, unsure: s.unsure, key: s.id }));
@@ -117,7 +117,7 @@ export function OutfitSongs({ liveId, outfit, outfits, songs, performances, titl
                     aria-pressed={r.unsure}
                     onClick={() => patch(r.key, { unsure: !r.unsure })}
                     aria-label={`${r.title} の衣装に自信なし`}
-                    className={cn("min-h-9 shrink-0 rounded-md border px-2 text-xs", r.unsure ? "border-amber-400 bg-amber-50 font-semibold text-amber-900" : "border-slate-200 text-slate-400")}
+                    className={cn("min-h-9 shrink-0 rounded-full border px-2 text-xs", r.unsure ? "border-amber-400 bg-amber-50 font-semibold text-amber-900" : "border-slate-200 text-slate-400")}
                   >
                     自信なし
                   </button>
@@ -173,7 +173,7 @@ export function OutfitSongs({ liveId, outfit, outfits, songs, performances, titl
           className={cn(field, "w-40 flex-1")}
         />
         <datalist id={`outfit-titles-${liveId}`}>{titles.map((t) => <option key={t} value={t} />)}</datalist>
-        <button type="button" onClick={add} disabled={!title.trim() || !day} className="inline-flex min-h-9 items-center gap-1 rounded-md border border-slate-300 px-3 text-sm text-slate-800 hover:bg-slate-50 disabled:opacity-50">
+        <button type="button" onClick={add} disabled={!title.trim() || !day} className="inline-flex min-h-9 items-center gap-1 rounded-full border border-slate-300 px-3 text-sm text-slate-800 hover:bg-slate-50 disabled:opacity-50">
           <Plus size={14} aria-hidden /> 足す
         </button>
       </div>
@@ -185,12 +185,12 @@ export function OutfitSongs({ liveId, outfit, outfits, songs, performances, titl
             <button type="button" disabled={pending} onClick={uncheck} className="min-h-9 text-xs text-slate-500 hover:underline disabled:opacity-50">取り消す</button>
           </>
         ) : (
-          <button type="button" disabled={pending || own.length === 0} onClick={() => save(outfit.id)} className="min-h-11 rounded-md bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50">
+          <button type="button" disabled={pending || own.length === 0} onClick={() => save(outfit.id)} className="min-h-11 rounded-full bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50">
             {pending ? "保存中…" : "曲はこれで合っている"}
           </button>
         )}
         {dirty && (
-          <button type="button" disabled={pending} onClick={() => save(null)} className="min-h-11 rounded-md border border-slate-300 px-4 text-sm text-slate-800 hover:bg-slate-50 disabled:opacity-50">
+          <button type="button" disabled={pending} onClick={() => save(null)} className="min-h-11 rounded-full border border-slate-300 px-4 text-sm text-slate-800 hover:bg-slate-50 disabled:opacity-50">
             直しだけ保存
           </button>
         )}

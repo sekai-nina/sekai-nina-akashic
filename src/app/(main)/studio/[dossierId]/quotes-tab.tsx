@@ -92,11 +92,11 @@ export function QuotesTab({
     <div className="space-y-4">
       <section>
         <h3 className="mb-1 text-xs font-semibold text-slate-600">本文に入れる</h3>
-        <p className="mb-2 text-[11px] text-slate-500">
+        <p className="mb-2 text-[0.72rem] text-slate-500">
           抜粋のあるブログを「本人の感想」の章に引用で入れます (出典の ^[n] つき)。抜粋は下の「抜粋を提案」で付けます
         </p>
-        {error && <p className="text-[11px] text-red-700">{error}</p>}
-        {insert.error && <p className="text-[11px] text-red-700">{insert.error}</p>}
+        {error && <p className="text-[0.72rem] text-red-700">{error}</p>}
+        {insert.error && <p className="text-[0.72rem] text-red-700">{insert.error}</p>}
         {!blogs ? (
           <p className="flex items-center gap-1 text-xs text-slate-400">
             <Loader2 size={12} className="animate-spin" /> 読み込み中…
@@ -118,7 +118,7 @@ export function QuotesTab({
                   ))}
                   <div className="mt-1.5 flex justify-end">
                     {missing.length === 0 ? (
-                      <span className="inline-flex items-center gap-0.5 text-[11px] text-emerald-700">
+                      <span className="inline-flex items-center gap-0.5 text-[0.72rem] text-emerald-700">
                         <Check size={11} /> 本文にあります
                       </span>
                     ) : (
@@ -132,7 +132,7 @@ export function QuotesTab({
                             (n) => quoteBlock(b, missing, n)
                           )
                         }
-                        className="inline-flex items-center gap-0.5 rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
+                        className="inline-flex items-center gap-0.5 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[0.72rem] text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
                       >
                         {insert.pendingKey === key ? <Loader2 size={10} className="animate-spin" /> : <Plus size={10} />}
                         感想の章に入れる{missing.length < b.excerpts.length ? ` (残り ${missing.length})` : ""}
@@ -144,7 +144,7 @@ export function QuotesTab({
             })}
           </ul>
         )}
-        {!articleId && <p className="mt-2 text-[11px] text-slate-500">記事を作ると本文に入れられます</p>}
+        {!articleId && <p className="mt-2 text-[0.72rem] text-slate-500">記事を作ると本文に入れられます</p>}
       </section>
       <section className="border-t border-slate-100 pt-3">
         <h3 className="mb-1 text-xs font-semibold text-slate-600">抜粋を提案</h3>

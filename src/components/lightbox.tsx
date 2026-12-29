@@ -63,7 +63,7 @@ export function Lightbox({
         ref={closeRef}
         type="button"
         onClick={onClose}
-        className="absolute top-4 right-4 h-9 px-3 rounded-md bg-white/90 text-sm text-slate-800 hover:bg-white"
+        className="absolute top-4 right-4 h-9 px-3 rounded-full bg-white/90 text-sm text-slate-800 hover:bg-white"
       >
         閉じる
       </button>

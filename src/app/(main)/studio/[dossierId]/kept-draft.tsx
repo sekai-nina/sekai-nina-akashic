@@ -6,7 +6,7 @@ import { footnoteRe } from "@/lib/articles/footnotes";
 import type { AssistAdapter } from "./ai-assist";
 import { creatingArticles, isInserted, markInserted, readDraft, removeDraft, templateSources, type SavedDraft } from "./draft-storage";
 
-const BUTTON = "min-h-9 rounded-md border border-amber-300 bg-white px-3 font-semibold hover:bg-amber-100 disabled:opacity-50";
+const BUTTON = "min-h-9 rounded-full border border-amber-300 bg-white px-3 font-semibold hover:bg-amber-100 disabled:opacity-50";
 
 /**
  * 記事を作る前に書いていた本文が、エディタの無い画面に移って見えなくなるのを防ぐ。

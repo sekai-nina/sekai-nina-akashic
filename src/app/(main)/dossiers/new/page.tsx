@@ -71,7 +71,7 @@ export default async function NewDossierPage() {
           </div>
         </div>
         <div className="flex justify-end pt-2">
-          <SubmitButton className="bg-indigo-600 text-white px-4 py-2 rounded text-sm font-medium hover:bg-indigo-700 transition-colors">
+          <SubmitButton className="bg-indigo-600 text-white px-4 py-2 rounded-full text-sm font-medium hover:bg-indigo-700 transition-colors">
             作成
           </SubmitButton>
         </div>

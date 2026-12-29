@@ -137,7 +137,7 @@ export function MaterialBody({
   const clamp = open ? "" : dense ? CLAMP.dense : CLAMP.normal;
   const para = cn("whitespace-pre-wrap break-words", clamp);
   const empty = !excerpt && !note && scenes.length === 0 && heads.length === 0;
-  if (empty) return emptyText ? <p className="mt-1 text-[11px] text-slate-400">{emptyText}</p> : null;
+  if (empty) return emptyText ? <p className="mt-1 text-[0.72rem] text-slate-400">{emptyText}</p> : null;
 
   return (
     <div ref={ref} className="mt-1 space-y-1 text-xs leading-relaxed text-slate-700">
@@ -156,7 +156,7 @@ export function MaterialBody({
                 disabled={!onSeek}
                 onClick={() => onSeek?.(s.sec)}
                 aria-label={`${formatTime(s.sec)} から見返す`}
-                className="shrink-0 rounded bg-indigo-50 px-1 text-[11px] tabular-nums text-indigo-700 enabled:hover:bg-indigo-100"
+                className="shrink-0 rounded-full bg-indigo-50 px-2 text-[0.72rem] tabular-nums text-indigo-700 enabled:hover:bg-indigo-100"
               >
                 {formatTime(s.sec)}
               </button>
@@ -180,9 +180,9 @@ export function MaterialBody({
           </p>
         </div>
       ))}
-      {failed && <p className="text-[11px] text-red-700">続きを読めませんでした。もう一度押してください</p>}
+      {failed && <p className="text-[0.72rem] text-red-700">続きを読めませんでした。もう一度押してください</p>}
       {open && full?.some((t) => t.more) && assetId && (
-        <Link href={`/assets/${assetId}`} target="_blank" className="text-[11px] text-indigo-700 hover:underline">
+        <Link href={`/assets/${assetId}`} target="_blank" className="text-[0.72rem] text-indigo-700 hover:underline">
           長いので途中までです。残りはアセットの画面で →
         </Link>
       )}
@@ -230,7 +230,7 @@ export function TweetBody({ tweet, dense, open = false }: { tweet: TweetPreview;
   const preview = useMemo<Preview>(() => ({ talk: true, texts: tweet.text ? [{ type: "message_body", text: tweet.text, more: false }] : [] }), [tweet.text]);
   return (
     <div className="mt-1">
-      <p className="text-[10px] text-slate-400 line-clamp-1">
+      <p className="text-[0.72rem] text-slate-400 line-clamp-1">
         {tweet.author}
         {tweet.tweetedAt && ` · ${formatDate(tweet.tweetedAt, true)}`}
       </p>
@@ -255,12 +255,12 @@ export function ImageStrip({ images, alt }: { images: (string | CardImage)[]; al
 }
 
 function Label({ children }: { children: ReactNode }) {
-  return <span className="block text-[10px] text-slate-400">{children}</span>;
+  return <span className="block text-[0.72rem] text-slate-400">{children}</span>;
 }
 
 function FoldButton({ children, onClick, disabled, expanded }: { children: ReactNode; onClick: () => void; disabled?: boolean; expanded: boolean }) {
   return (
-    <button type="button" onClick={onClick} disabled={disabled} aria-expanded={expanded} className="inline-flex min-h-6 items-center gap-0.5 text-[11px] text-indigo-700 hover:underline disabled:opacity-50">
+    <button type="button" onClick={onClick} disabled={disabled} aria-expanded={expanded} className="inline-flex min-h-6 items-center gap-0.5 text-[0.72rem] text-indigo-700 hover:underline disabled:opacity-50">
       {children}
     </button>
   );

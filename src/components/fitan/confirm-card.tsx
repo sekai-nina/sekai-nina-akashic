@@ -87,7 +87,7 @@ export function ConfirmCard({ operation: o, act }: { operation: OperationCard; a
           type="button"
           disabled={!!busy}
           onClick={() => void press("renew")}
-          className="mt-2 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs font-bold hover:bg-slate-50 disabled:text-slate-400"
+          className="mt-2 min-h-11 w-full rounded-full border border-slate-300 bg-white px-3 text-xs font-bold hover:bg-slate-50 disabled:text-slate-400"
         >
           {busy ? "確かめています" : "今の内容で確認を出し直す"}
         </button>
@@ -123,7 +123,7 @@ export function ConfirmCard({ operation: o, act }: { operation: OperationCard; a
           type="button"
           disabled={running || !!busy || nothing}
           onClick={() => void press("run")}
-          className="min-h-11 min-w-0 flex-1 rounded-lg bg-slate-900 px-3 text-xs font-bold text-white hover:bg-slate-700 disabled:bg-slate-400"
+          className="min-h-11 min-w-0 flex-1 rounded-full bg-slate-900 px-3 text-xs font-bold text-white hover:bg-slate-700 disabled:bg-slate-400"
         >
           {running ? "実行しています" : busy === "cancel" ? "やめています" : button}
         </button>
@@ -131,7 +131,7 @@ export function ConfirmCard({ operation: o, act }: { operation: OperationCard; a
           type="button"
           disabled={running || !!busy}
           onClick={() => void press("cancel")}
-          className="min-h-11 shrink-0 rounded-lg border border-slate-300 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:text-slate-400"
+          className="min-h-11 shrink-0 rounded-full border border-slate-300 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:text-slate-400"
         >
           やめる
         </button>
@@ -146,7 +146,7 @@ export function ConfirmCard({ operation: o, act }: { operation: OperationCard; a
 
 function Links({ links }: { links: { label: string; href: string }[] }) {
   return links.map((l) => (
-    <Link key={l.href} href={l.href} className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium hover:bg-slate-50">
+    <Link key={l.href} href={l.href} className="inline-flex min-h-11 items-center rounded-full border border-slate-300 bg-white px-3 text-xs font-medium hover:bg-slate-50">
       {l.label}
     </Link>
   ));

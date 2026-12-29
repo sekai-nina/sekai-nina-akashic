@@ -157,7 +157,7 @@ export function AddToArticle({
         className={
           variant === "button"
             ? "chip"
-            : `tap-out inline-flex items-center justify-center rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100 ${
+            : `tap-out inline-flex items-center justify-center rounded-full text-slate-500 hover:text-slate-900 hover:bg-slate-100 ${
                 size === "sm" ? "w-6 h-6" : "w-8 h-8"
               }`
         }
@@ -230,7 +230,7 @@ export function AddToArticle({
                     )}
                     <span className="truncate flex-1">{a.title}</span>
                     {a.type && (
-                      <span className="text-[10px] text-slate-400 shrink-0">
+                      <span className="text-[0.72rem] text-slate-400 shrink-0">
                         {ARTICLE_TYPE_LABELS[a.type]}
                       </span>
                     )}

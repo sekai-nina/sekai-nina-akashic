@@ -66,7 +66,7 @@ export function PickCount({ children, note }: { children: React.ReactNode; note?
       <span role="status" className="text-sm font-semibold tabular-nums text-slate-900">
         {children}
       </span>
-      {note && <span className="text-[11px] text-slate-500">{note}</span>}
+      {note && <span className="text-[0.72rem] text-slate-500">{note}</span>}
     </div>
   );
 }

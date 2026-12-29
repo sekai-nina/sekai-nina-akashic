@@ -71,7 +71,7 @@ export function TypeBar({
           <p className="min-w-0 flex-1 basis-48">
             <span className="font-semibold">形を「{label(current)}」に変えました。</span>本文は変えていません。
           </p>
-          <button type="button" onClick={() => change(previous, true)} className="min-h-9 rounded-md border border-slate-300 bg-white px-3 font-semibold hover:bg-slate-50">
+          <button type="button" onClick={() => change(previous, true)} className="min-h-9 rounded-full border border-slate-300 bg-white px-3 font-semibold hover:bg-slate-50">
             元の種類に戻す
           </button>
         </div>
