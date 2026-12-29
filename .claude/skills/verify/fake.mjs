@@ -255,6 +255,14 @@ async function claude(m, r, json) {
 
 const svg = (n) => `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="${n % 3 ? 800 : 400}"><rect width="100%" height="100%" fill="hsl(${(n * 47) % 360} 60% 75%)"/><text x="50%" y="50%" font-size="90" text-anchor="middle" font-family="sans-serif">見本 ${n}</text></svg>`;
 
+/** 見本のコマ。服の色だけが衣装ごとに違う人形 */
+const frameSvg = (n, full) => {
+  const doll = `<circle cx="100" cy="45" r="22" fill="#f3d3bd"/><path d="M60 80h80l25 130H35z" fill="hsl(${Math.floor(n / 10) * 67} 55% 60%)"/><path d="M75 210v70M125 210v70" stroke="#f3d3bd" stroke-width="14"/><text x="100" y="150" font-size="26" text-anchor="middle" font-family="sans-serif">${n}</text>`;
+  return full
+    ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 533 300" width="1920" height="1080"><rect width="533" height="300" fill="#334"/><g transform="translate(167 0)">${doll}</g></svg>`
+    : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300" width="660" height="990"><rect width="200" height="300" fill="#334"/>${doll}</svg>`;
+};
+
 /** 偽の R2。置いた画像はこのプロセスの中だけに残る */
 const objects = new Map();
 async function r2(path, q, r) {
@@ -265,6 +273,9 @@ async function r2(path, q, r) {
     return r.writeHead(200, { etag: '"mihon"' }).end();
   }
   if (q.method === "DELETE") return objects.delete(path), r.writeHead(204).end();
+  // 見本のライブ映像のコマ (seed.ts)。名前の「<番号>-crop / -full」から絵を作る
+  const frame = path.match(/\/live-frames\/mihon\/(\d+)-(crop|thumb|full)\.webp$/);
+  if (frame) return r.writeHead(200, { "content-type": "image/svg+xml", ...CORS }).end(frameSvg(Number(frame[1]), frame[2] === "full"));
   const o = objects.get(path);
   return o ? r.writeHead(200, { "content-type": o.type, ...CORS }).end(o.bytes) : r.writeHead(404).end();
 }

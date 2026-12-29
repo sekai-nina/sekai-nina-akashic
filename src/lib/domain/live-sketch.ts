@@ -14,6 +14,7 @@ import {
   type SketchOwner,
   type SketchStore,
 } from "./sketch";
+import { findFrameRefKeys } from "./live-frames";
 import { LiveInputError, type ActingUser } from "./lives";
 
 export { listSketchSources, type GenerateSketchOptions } from "./sketch";
@@ -40,6 +41,7 @@ export const liveSketchStore: SketchStore = {
     const row = await tx.live.findUnique({ where: { id }, select: { sketchRefs: true } });
     return row?.sketchRefs;
   },
+  findFrames: findFrameRefKeys,
   async update(tx, id, data) {
     await tx.live.update({
       where: { id },

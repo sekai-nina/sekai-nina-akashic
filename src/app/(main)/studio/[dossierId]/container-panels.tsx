@@ -6,6 +6,7 @@ import { listSongKeys, listSongParticipation } from "@/lib/domain/songs";
 import { getSketchSetting } from "@/lib/domain/sketch-setting";
 import { listSketchSources as listMeetGreetSketchSources } from "@/lib/domain/meetgreet-sketch";
 import { listSketchSources as listLiveSketchSources } from "@/lib/domain/live-sketch";
+import { listFrameRefs } from "@/lib/domain/live-frames";
 import { getPreviewSources } from "@/lib/domain/meetgreet-preview";
 import { jsonStringArray } from "@/lib/meetgreet/config";
 import { cropsFromJson } from "@/lib/meetgreet/crop";
@@ -14,6 +15,7 @@ import { getR2PublicUrl } from "@/lib/r2";
 import { SketchStep } from "@/components/workflow/sketch-step";
 import * as mgActions from "@/app/(main)/meetgreets/actions";
 import * as liveActions from "@/app/(main)/lives/actions";
+import { removeFrameRefAction } from "@/app/(main)/lives/[id]/frames/actions";
 import { MeetGreetFields } from "@/app/(main)/meetgreets/[id]/meetgreet-fields";
 import { MetaForm as LiveMetaForm } from "@/app/(main)/lives/[id]/meta-form";
 import { SetlistForm } from "@/app/(main)/lives/[id]/setlist-form";
@@ -32,11 +34,12 @@ type User = Parameters<typeof getMeetGreet>[0] & { role: string };
 export async function StudioSketchPanel({ user, kind, id }: { user: User; kind: "meetgreet" | "live"; id: string }) {
   const owner = kind === "meetgreet" ? await getMeetGreet(user, id) : await getLive(user, id);
   if (!owner) return <p className="text-xs text-slate-400">スケッチを表示できません</p>;
-  const [sources, setting] = await Promise.all([
+  const [sources, setting, frames] = await Promise.all([
     kind === "meetgreet"
       ? listMeetGreetSketchSources(user, owner as NonNullable<Awaited<ReturnType<typeof getMeetGreet>>>)
       : listLiveSketchSources(user, owner as NonNullable<Awaited<ReturnType<typeof getLive>>>),
     getSketchSetting(),
+    kind === "live" ? listFrameRefs(user, id) : null,
   ]);
   const actions = kind === "meetgreet" ? mgActions : liveActions;
   const candidates = jsonStringArray(owner.sketchCandidates)
@@ -59,6 +62,7 @@ export async function StudioSketchPanel({ user, kind, id }: { user: User; kind: 
           generate: actions.generateSketchAction.bind(null, id),
           saveCrops: actions.saveSketchCropsAction.bind(null, id),
           select: actions.selectSketchAction.bind(null, id),
+          ...(kind === "live" ? { removeFrame: removeFrameRefAction.bind(null, id) } : {}),
         }}
         sources={sources}
         candidates={candidates}
@@ -66,6 +70,7 @@ export async function StudioSketchPanel({ user, kind, id }: { user: User; kind: 
         extraPrompt={owner.extraSketchPrompt}
         crops={cropsFromJson(owner.sketchCrops)}
         refs={refsFromJson(owner.sketchRefs).map((r) => ({ ...r, url: getR2PublicUrl(r.key) }))}
+        frames={frames?.registered ? { ...frames, href: `/lives/${id}/frames` } : null}
         styleReference={{
           url: setting.styleReferenceUrl,
           isDefault: setting.isDefaultStyleReference,

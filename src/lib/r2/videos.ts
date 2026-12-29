@@ -81,6 +81,19 @@ export async function signPlaybackUrl(key: string | null | undefined): Promise<s
   );
 }
 
+/** 置いてある画像を読む (スケッチの参照にするライブ映像のコマ。1 枚 100 KB ほど)。無ければ null */
+export async function readPlaybackImage(key: string): Promise<Buffer | null> {
+  try {
+    const res = await getClient().send(new GetObjectCommand({ Bucket: R2_VIDEO_BUCKET_NAME, Key: key }), {
+      // 止まった R2 で呼び出し側の maxDuration を食い潰さない
+      abortSignal: AbortSignal.timeout(30_000),
+    });
+    return res.Body ? Buffer.from(await res.Body.transformToByteArray()) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** 置いてある大きさ (バイト)。無ければ null */
 export async function headPlaybackObject(key: string): Promise<number | null> {
   try {

@@ -13,6 +13,7 @@
 import sharp from "sharp";
 import { downloadFromDrive, isDriveEnabled } from "@/lib/drive";
 import { getR2PublicUrl, isR2Configured, uploadToR2 } from "@/lib/r2";
+import { readPlaybackImage } from "@/lib/r2/videos";
 import { maxReferencePhotos, SKETCH_CANDIDATE_COUNT } from "./config";
 import { toPixelRect, type CropRect } from "./crop";
 import { buildSketchPrompt, sketchRevisionSection } from "./sketch-prompt";
@@ -249,6 +250,15 @@ export async function loadR2Reference(
     if (e instanceof SketchConfigError) throw e;
     return null;
   }
+}
+
+/**
+ * ライブ映像のコマ (docs/live-frames.md) を、非公開バケットから取る。本人のまわりだけに切り抜き済みの 1 枚で、
+ * 画面でさらに枠を引いていればその範囲だけにする。取れない・切れないときは null (参考画像と同じ)
+ */
+export async function loadFrameReference(id: string, key: string, crop?: CropRect): Promise<SketchSourceImage | null> {
+  const bytes = await readPlaybackImage(key);
+  return bytes ? toReferenceImage(id, bytes, crop) : null;
 }
 
 /**
