@@ -14,6 +14,8 @@ export interface Show {
   key: ShowKey;
   /** タブ・見出し */
   label: string;
+  /** 検索の最初の画面の「番組」に並べる番組名。省くと並べない (新しい番組は、ここに足して名前を書けば出る) */
+  watchName?: string;
   /** 動画アセットの題に含まれる番組名 */
   titleMarker: string;
   /** 番組名を含んでも別番組として外す題 (ひなあいから見たまだまだ)。動画・出演一覧の記事の両方に効く */
@@ -39,6 +41,7 @@ export const SHOWS: Record<ShowKey, Show> = {
   hinaai: {
     key: "hinaai",
     label: "ひなあい",
+    watchName: "日向坂で会いましょう",
     titleMarker: "日向坂で会いましょう",
     excludeMarker: MADAMADA_MARKER,
     listTitleSuffix: "日向坂で会いましょう出演一覧",
@@ -50,6 +53,7 @@ export const SHOWS: Record<ShowKey, Show> = {
   madamada: {
     key: "madamada",
     label: "まだまだ",
+    watchName: MADAMADA_MARKER,
     titleMarker: MADAMADA_MARKER,
     listTitleSuffix: "まだまだ！日向坂で会いましょう出演一覧",
     isExtra: () => false,
@@ -80,6 +84,13 @@ export function episodeOf(show: Show, title: string): number | null {
 /** `日向坂で会いましょう【宮崎が似合う女決定戦】#372` → `宮崎が似合う女決定戦` */
 export function subtitleOf(title: string): string {
   return title.match(/【(.+)】/)?.[1] ?? title;
+}
+
+/** 画面に出す副題。企画名がまだ無い回の仮の題 (`【26/12/28配信】`) は「12/28 配信の回」にする */
+export function displaySubtitle(title: string): string {
+  const subtitle = subtitleOf(title.trim());
+  const tentative = subtitle.match(/^\d{2}\/(\d{1,2})\/(\d{1,2})配信$/);
+  return tentative ? `${Number(tentative[1])}/${Number(tentative[2])} 配信の回` : subtitle;
 }
 
 export function isListTitle(show: Show, title: string): boolean {

@@ -117,7 +117,7 @@ export function FitanPane({ role }: { role: string }) {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="fixed right-[max(0.5rem,env(safe-area-inset-right))] top-[env(safe-area-inset-top)] z-[1001] flex h-[3.5rem] items-center gap-1.5 px-1 text-xs font-semibold text-indigo-800 md:hidden"
+          className="fixed right-[max(0.5rem,env(safe-area-inset-right))] top-[env(safe-area-inset-top)] z-[41] flex h-[3.5rem] items-center gap-1.5 px-1 text-xs font-semibold text-indigo-800 md:hidden"
         >
           {chat.run ? <span className="font-normal tabular-nums text-slate-500">{elapsed} 秒</span> : null}
           <FitanFace />

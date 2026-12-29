@@ -27,7 +27,7 @@ import {
   type GeneratedSketch,
 } from "@/lib/meetgreet/sketch";
 import { cropsFromJson, withCrops, type CropMap, type CropRect } from "@/lib/meetgreet/crop";
-import { FRAME_SKETCH_ADDENDUM, sketchAddendumFor } from "@/lib/meetgreet/sketch-prompt";
+import { FRAME_SKETCH_ADDENDUM, OUTFIT_SKETCH_PROMPT, sketchAddendumFor } from "@/lib/meetgreet/sketch-prompt";
 import { deleteFromR2 } from "@/lib/r2";
 import {
   isRefKeyOf,
@@ -46,6 +46,8 @@ import { WorkflowInputError, type ActingUser } from "./article-workflow";
 /** スケッチを持つ器の、生成に要る列 */
 export interface SketchOwner {
   id: string;
+  /** R2 の置き場に使う id。無ければ `id` (ライブの衣装は、ライブの置き場に入れる) */
+  placeId?: string;
   dossierId: string;
   /** 外部 AI に出してよい器か見る (#159) */
   classification: string;
@@ -60,7 +62,9 @@ export interface SketchOwner {
 /** 器ごとの書き込み先と名前 */
 export interface SketchStore {
   kind: SketchOwnerKind;
-  /** 監査ログの targetType (`MeetGreet` / `Live`) */
+  /** 縦長に 1 着だけを描く (ライブの衣装)。無ければ横長で、メインと補助を描く */
+  oneOutfit?: boolean;
+  /** 監査ログの targetType (`MeetGreet` / `Live` / `LiveOutfit`) */
   targetType: string;
   /** エラー文に出す器の呼び名 (ミーグリは 1 回分を「回」、ライブは「ライブ」) */
   noun: string;
@@ -215,26 +219,30 @@ export async function generateSketch(
     : undefined;
 
   // プロンプトと画風の見本は画面から直せる (#136)。未設定なら組み込みの既定。
-  // ライブは「ステージ衣装である」旨を追加指示の先頭に足す (本体は私服向けに書かれている)
+  // ライブは「ステージ衣装である」旨を追加指示の先頭に足す (本体は私服向けに書かれている)。
+  // 衣装 1 着の縦長は構図が逆なので、本体の文面ごと替える (画面で編集した本体は使わない)
   const setting = await getSketchSetting();
-  const extraPrompt = [sketchAddendumFor(store.kind), frames.length > 0 ? FRAME_SKETCH_ADDENDUM : "", owner.extraSketchPrompt].filter((s) => s.trim()).join("\n");
+  const extraPrompt = [store.oneOutfit ? "" : sketchAddendumFor(store.kind), frames.length > 0 ? FRAME_SKETCH_ADDENDUM : "", owner.extraSketchPrompt].filter((s) => s.trim()).join("\n");
   const candidates = await generateSketches({
-    keyPrefix: sketchKeyPrefix(store.kind, owner.id),
+    keyPrefix: sketchKeyPrefix(store.kind, owner.placeId ?? owner.id),
     photos,
     extraPrompt,
     revisionOf,
     revisionNote: options.revisionNote,
-    basePrompt: setting.prompt,
+    basePrompt: store.oneOutfit ? OUTFIT_SKETCH_PROMPT : setting.prompt,
+    layout: store.oneOutfit ? "portrait" : "card",
     styleReferenceKey: setting.styleReferenceKey,
   });
 
-  await withClearance(user.clearance, (tx) =>
+  const kept = await withClearance(user.clearance, (tx) =>
     store.appendCandidates(
       tx,
       owner.id,
       candidates.map((c) => c.key)
     )
   );
+  // 作っている間に消された・まとめられた (0 行のまま「できました」と言わない)
+  if (kept === 0) throw new Err("作っている間に、入れる先が消されたか、ほかとまとめられました。絵は候補に入っていません");
 
   await logAudit({
     actorId: user.id,
@@ -265,11 +273,11 @@ export async function generateSketch(
 export async function addUploadedSketch(
   store: SketchStore,
   user: ActingUser,
-  owner: { id: string },
+  owner: { id: string; placeId?: string },
   upload: { key: string; name: string }
 ): Promise<{ selected: boolean }> {
   // 他の器の画像や R2 の任意のオブジェクトを、候補に仕立てられないようにする
-  if (!upload.key.startsWith(uploadedSketchPrefix(store.kind, owner.id))) {
+  if (!upload.key.startsWith(uploadedSketchPrefix(store.kind, owner.placeId ?? owner.id))) {
     throw new store.inputError(`この${store.noun}のスケッチではありません`);
   }
   const selected = await withClearance(user.clearance, async (tx) => {

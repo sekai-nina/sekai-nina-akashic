@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { Check, Crop, Maximize2, Sparkles, X } from "lucide-react";
 import type { SketchCandidate, SketchSourceAsset } from "@/lib/meetgreet/types";
 import type { CropMap, CropRect } from "@/lib/meetgreet/crop";
@@ -37,8 +37,8 @@ export interface SketchStepActions {
 
 /** ライブ映像の衣装のコマ (docs/live-frames.md)。コマを入れていないライブには渡さない */
 export interface SketchFrames {
-  /** 選ぶ画面 */
-  href: string;
+  /** 選ぶ画面。null なら入口を出さない */
+  href: string | null;
   /** 登録してある衣装とコマの数 */
   outfits: number;
   total: number;
@@ -48,6 +48,8 @@ export interface SketchFrames {
 
 interface Props {
   owner: WorkflowOwner;
+  /** ライブの衣装 1 着のスケッチ (docs/live-outfits.md)。縦長で、記事のサムネではない */
+  outfitId?: string;
   actions: SketchStepActions;
   sources: SketchSourceAsset[];
   candidates: SketchCandidate[];
@@ -85,6 +87,7 @@ const textareaCls =
  */
 export function SketchStep({
   owner,
+  outfitId,
   actions,
   sources,
   candidates,
@@ -103,14 +106,17 @@ export function SketchStep({
   const [cropping, setCropping] = useState<PickItem | null>(null);
   /** 拡大表示している写真 (viewable の何番目か) */
   const [viewing, setViewing] = useState<number | null>(null);
+  /** 衣装 1 着のとき、描く道具は候補があればたたんでおく (絵を決めて曲へ進めるように) */
+  const [toolsOpen, setToolsOpen] = useState(candidates.length === 0);
 
   // 映像のコマは、選ぶ画面で選んであるので最初から選んだ状態で出す
-  const [picked, setPicked] = useState<Set<string>>(() => new Set(frames?.refs.map((f) => f.id)));
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(frames?.refs.slice(0, maxReferencePhotos(false)).map((f) => f.id)));
   /** × で外したコマ。保存を待たずに一覧から消し、失敗したら戻す */
   const [removing, setRemoving] = useState<Set<string>>(new Set());
   const [removeError, setRemoveError] = useState<string | null>(null);
   const [, startRemove] = useTransition();
   const [extra, setExtra] = useState(extraPrompt);
+  const extraId = useId();
   const [revisionOf, setRevisionOf] = useState<string | null>(null);
   const [revisionNote, setRevisionNote] = useState("");
 
@@ -201,6 +207,7 @@ export function SketchStep({
         return;
       }
       setMsg(`${res.candidates.length} 枚できました`);
+      if (candidates.length === 0) setToolsOpen(false);
       setRevisionOf(null);
       setRevisionNote("");
     });
@@ -274,29 +281,29 @@ export function SketchStep({
         ok: false as const,
         error: e instanceof Error ? e.message : "通信に失敗しました",
       }));
-      setMsg(res.ok ? "確定しました (記事のサムネになります)" : `エラー: ${res.error}`);
+      setMsg(res.ok ? (outfitId ? "この絵に確定しました" : "確定しました (記事のサムネになります)") : `エラー: ${res.error}`);
     });
   }
 
   const canUseAi = sources.length > 0 || (frames?.refs.length ?? 0) > 0;
-  const frameEntry = frames && (
+  const frameEntry = frames?.href && (
     // Link にしない。作業台の本文が未保存のとき、ブラウザの確認 (beforeunload) を出すため
     <a
       href={frames.href}
       className="flex min-h-11 w-full items-center justify-center rounded-md border border-slate-900 px-4 text-sm font-semibold text-slate-900 hover:bg-slate-50 sm:w-fit"
     >
-      {frames.refs.length > 0 ? "映像の衣装を選び直す" : `映像の衣装を見る（${frames.outfits} 着・${frames.total} 枚）`}
+      {frames.refs.length > 0 ? outfitId ? "この衣装のコマを選び直す" : "映像の衣装を選び直す" : outfitId ? `この衣装のコマを選ぶ（${frames.total} 枚）` : `映像の衣装を見る（${frames.outfits} 着・${frames.total} 枚）`}
     </a>
   );
   const ownUpload = (
-    <SketchUpload owner={owner} candidates={candidates} selectedKey={selectedKey} select={actions.select} />
+    <SketchUpload owner={owner} outfitId={outfitId} candidates={candidates} selectedKey={selectedKey} select={actions.select} />
   );
   const candidateList = candidates.length > 0 && (
     <div>
       <span className="block text-xs font-medium text-slate-600 mb-1.5">
         候補（新しい順）
       </span>
-      <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <ul className={outfitId ? "grid grid-cols-2 gap-3" : "grid grid-cols-1 sm:grid-cols-2 gap-3"}>
         {candidates.map((c, i) => {
           const isSelected = c.key === selectedKey;
           return (
@@ -328,9 +335,9 @@ export function SketchStep({
                     type="button"
                     onClick={() => select(c.key)}
                     disabled={pending}
-                    className="text-xs text-slate-700 hover:text-slate-900 underline underline-offset-2 disabled:opacity-50"
+                    className={outfitId ? "min-h-10 w-full rounded-md bg-slate-900 px-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50" : "text-xs text-slate-700 hover:text-slate-900 underline underline-offset-2 disabled:opacity-50"}
                   >
-                    これにする
+                    {outfitId ? "この絵に決める" : "これにする"}
                   </button>
                 )}
                 {canUseAi && (
@@ -338,6 +345,7 @@ export function SketchStep({
                     type="button"
                     onClick={() => {
                       setRevisionOf(c.key);
+                      setToolsOpen(true);
                       setMsg(null);
                     }}
                     disabled={pending}
@@ -370,8 +378,8 @@ export function SketchStep({
     );
   }
 
-  return (
-    <div className="space-y-4">
+  const tools = (
+    <>
       {ownUpload}
       {frameEntry}
 
@@ -383,7 +391,7 @@ export function SketchStep({
             <span role="status" className={"text-sm font-semibold tabular-nums " + (overLimit ? "text-red-700" : "text-slate-900")}>
               選択中 {picked.size} / 最大 {limit} 枚
             </span>
-            <span className="text-[11px] text-slate-500">その日の服装・髪型が分かるものを選ぶ</span>
+            <span className="text-[11px] text-slate-500">{outfitId ? "この衣装だけを選ぶ（足元まで見えるものを 1 枚以上）" : "その日の服装・髪型が分かるものを選ぶ"}</span>
           </div>
           {frames && overLimit && (
             <p role="alert" className="text-xs font-medium text-red-700">
@@ -444,7 +452,7 @@ export function SketchStep({
                     {crop && <span className="sm:hidden sm:@[23rem]:inline">済</span>}
                   </button>
                 )}
-                {a.from !== "dossier" && (
+                {(a.from === "frame" ? !!actions.removeFrame : a.from !== "dossier") && (
                   <button
                     type="button"
                     onClick={() => (a.from === "frame" ? removeFrame(a.id) : removeRef(a.id, a.title))}
@@ -497,19 +505,27 @@ export function SketchStep({
         </div>
       </div>
 
-      <RefUpload owner={owner} />
+      {!outfitId && <RefUpload owner={owner} />}
 
       <div>
-        <label className="block text-xs font-medium text-slate-600 mb-1.5" htmlFor="mg-extra-prompt">
-          {WORKFLOW_OWNER_THIS[owner.kind]}だけの追加指示 (任意。どの髪型・衣装を中央にするか、配置の希望など)
+        <label className="block text-xs font-medium text-slate-600 mb-1.5" htmlFor={extraId}>
+          {outfitId
+            ? "この衣装だけの追加指示 (任意。動きや、間違えやすい所)"
+            : `${WORKFLOW_OWNER_THIS[owner.kind]}だけの追加指示 (任意。どの${owner.kind === "live" ? "" : "髪型・"}衣装を中央にするか、配置の希望など)`}
         </label>
         <textarea
-          id="mg-extra-prompt"
+          id={extraId}
           className={textareaCls}
           rows={2}
           value={extra}
           onChange={(e) => setExtra(e.target.value)}
-          placeholder="例: 中央はハーフアップ、左右に帽子ありと後ろ姿を置いてほしい"
+          placeholder={
+            outfitId
+              ? "例: 動き：Tシャツ。片手を肩の横で軽く振る。靴下は黒、靴は黒"
+              : owner.kind === "live"
+                ? "例: 中央は 1 曲目のワンピース、左右にアンコールの T シャツとユニット曲の衣装を置いてほしい"
+                : "例: 中央はハーフアップ、左右に帽子ありと後ろ姿を置いてほしい"
+          }
         />
         <p className="mt-1 text-[11px] text-slate-500">
           顔を描かない・写真のポーズや背景を写さない・服の絵柄やロゴを細かく写さない、の 3 つは、ここや修正指示より優先されます
@@ -528,6 +544,7 @@ export function SketchStep({
             onChange={(e) => setRevisionNote(e.target.value)}
             placeholder="例: 袖のふくらみをもっと大きく、中央の髪をもう少し明るく"
             aria-label="修正指示"
+            autoFocus={!!outfitId}
           />
           <button
             type="button"
@@ -601,7 +618,26 @@ export function SketchStep({
           status={`選択中 ${picked.size} / ${limit} 枚`}
         />
       )}
+    </>
+  );
 
+  if (outfitId) {
+    // 候補の有無で枠の形を変えない。変えると、最初の 1 枚を入れたときに SketchUpload が作り直され、完了の知らせが消える
+    return (
+      <div className="space-y-3">
+        {candidateList}
+        {!toolsOpen && msg && <p role="status" className="text-xs text-slate-500">{msg}</p>}
+        <details open={toolsOpen} onToggle={(e) => setToolsOpen(e.currentTarget.open)} className="rounded-md border border-slate-200 px-3">
+          <summary className="min-h-11 cursor-pointer py-3 text-sm text-slate-700">{candidates.length > 0 ? "描き直す・候補を足す" : "絵を描く・手元の絵を入れる"}</summary>
+          <div className="space-y-4 pb-3">{tools}</div>
+        </details>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {tools}
       {candidateList}
     </div>
   );

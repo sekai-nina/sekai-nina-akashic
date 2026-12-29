@@ -81,7 +81,7 @@ const clearance = auth.clearance;
 
 ## ライブ映像の衣装のコマ（`LiveFrame`）
 
-スケッチの参照専用。アセットにも企画の素材にもしない。RLS は親の `Live` の機密に従い、画面に出すのは admin / member だけ。画像は上と同じ非公開バケットの `live-frames/` に置き、`withClearance` で読めた行にだけ `signPlaybackUrl` を付ける。`liveFrame` を触れるのは `src/lib/domain/live-frames.ts` と登録の CLI だけで、`live-frames.boundary.test.ts` が見張る。**公開 API・MCP・記事の経路に足さない** → [設計](./live-frames.md)。
+スケッチの参照専用。アセットにも企画の素材にもしない。RLS は親の `Live` の機密に従い、画面に出すのは admin / member だけ。画像は上と同じ非公開バケットの `live-frames/` に置き、`withClearance` で読めた行にだけ `signPlaybackUrl` を付ける。コマが付く衣装（`LiveOutfit`）の絵と曲は記事に出るが、コマは出ない。`liveFrame` を触れるのは `src/lib/domain/live-frames.ts` と登録の CLI だけで、`live-frames.boundary.test.ts` が見張る。**公開 API・MCP・記事の経路に足さない** → [設計](./live-frames.md)。
 
 ## 保護テーブル一覧
 
@@ -99,7 +99,7 @@ const clearance = auth.clearance;
 - `RepoQueryPreset`（X レポ収集の検索ワードのプリセット。行は `internal` 固定。`src/lib/domain/repo-presets.ts` が `withClearance` で読み書きする）
 - `ArticlePromptSetting`（記事テンプレートの AI のルール文。**テンプレートごとに 1 行**。`SketchSetting` と同じく固定のクリアランス（`MAX_EXTERNAL_AI_CLEARANCE`）で読み書きする。生成のたびに外部 AI（Anthropic）へ送られるので、機密の内容を書き込まない）
 - `XMentionWatch`, `XMentionSetting`, `XMentionHit`（X 言及監視。cron は `prismaInternal`、`/mentions` は `withClearance`）
-- `Live`, `LivePerformance`, `LiveSong`, `LiveSetlistItem`, `LiveFrame`（ライブ記事ワークフロー。`Live` は自前の classification、子 4 つは親 `Live` に従う。`LiveFrame` は映像の衣装のコマで、スケッチの参照専用。`LiveSetlistItem` は公演のセトリ全曲で、`LiveSong` はそこから組み直す派生。`MeetGreet` と同じく `withSession`。参考画像 `sketchRefs` とスケッチ候補も `MeetGreet` と同じ扱い → 下の「外部の AI に渡すもの」）
+- `Live`, `LivePerformance`, `LiveSong`, `LiveSetlistItem`, `LiveFrame`, `LiveOutfit`, `LiveOutfitSong`（ライブ記事ワークフロー。`Live` は自前の classification、子 6 つは親 `Live` に従う。`LiveFrame` は映像の衣装のコマで、スケッチの参照専用。`LiveOutfit` / `LiveOutfitSong` は衣装ごとの絵と曲で、確かめたものだけ記事に出る（[設計](./live-outfits.md)）。`LiveSetlistItem` は公演のセトリ全曲で、`LiveSong` はそこから組み直す派生。`MeetGreet` と同じく `withSession`。参考画像 `sketchRefs` とスケッチ候補も `MeetGreet` と同じ扱い → 下の「外部の AI に渡すもの」）
 - `Anniversary`（記念日。出典アセットの本文は持たないが、機密アセットから作った記念日が漏れないよう自前の classification で守る）
 - `InstaWatchTarget`, `InstaAccount`, `InstaStoryJob`（Instagram 監視。`InstaStoryJob` は iPad ワーカーのジョブで、人 / API キーからの読み書きは `withClearance`、キューの操作（失効・次の送信）は cron からも走るので `prismaInternal`）
 - `TiktokWatchTarget`, `TiktokVideo`（TikTok 監視 #179。対象と「どの動画を取ったか」の台帳。画面 `/admin/tiktok` も bot 向け API `/api/v1/tiktok/*` も `withClearance`。`prismaInternal` で回す経路は無い）

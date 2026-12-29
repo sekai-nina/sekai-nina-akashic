@@ -8,10 +8,12 @@ import { isNinaAppearance } from "@/lib/nina";
 import { AddToDossier } from "@/components/add-to-dossier";
 import { FitanPick } from "@/components/fitan/pick";
 import { SendToStudio } from "@/components/send-to-studio";
-import { ASSET_KIND_LABELS, cn, formatDateJa } from "@/lib/utils";
+import { listWatchEpisodes } from "@/lib/domain/watch-episodes";
+import { ASSET_KIND_LABELS, cn, formatDateJa, todayJst } from "@/lib/utils";
 import { listChildThumbnails } from "@/lib/domain/child-thumbnails";
-import { SearchHome } from "./search-home";
+import { PageIcons } from "./page-icons";
 import { SearchForm } from "./search-form";
+import { WatchShows } from "./watch-shows";
 import { LinkPending } from "./link-pending";
 import { SEARCH_PARAM_KEYS } from "./params";
 import Link from "next/link";
@@ -159,6 +161,31 @@ function SearchResultsSkeleton() {
   );
 }
 
+/** 条件が空のときに出す「番組」。読めなくても検索は使えるように、失敗したら案内の文だけにする */
+async function Watch({ clearance }: { clearance: ClearanceLevel }) {
+  const list = await listWatchEpisodes(clearance).catch((e: unknown) => {
+    console.error("番組の一覧の取得に失敗:", e);
+    return null;
+  });
+  if (!list?.latest.length) {
+    return (
+      <div className="empty">
+        <p>キーワードを入力するか、種別を選択して検索してください</p>
+      </div>
+    );
+  }
+  return <WatchShows list={list} thisYear={todayJst().slice(0, 4)} />;
+}
+
+function WatchSkeleton() {
+  return (
+    <div className="grid grid-cols-2 gap-3 pt-10 animate-pulse sm:gap-4">
+      <div className="h-60 rounded-lg bg-slate-100 sm:h-96" />
+      <div className="h-60 rounded-lg bg-slate-100 sm:h-96" />
+    </div>
+  );
+}
+
 async function SearchResults({
   params,
   user,
@@ -197,7 +224,16 @@ async function SearchResults({
   const isGallery = effectiveView === "gallery";
 
   // 条件が空でも、ギャラリーなら画像・動画の新しい順の一覧として意味があるので検索する
-  if (!q.trim() && !hasFilters && !isGallery) return <SearchHome user={user} />;
+  if (!q.trim() && !hasFilters && !isGallery) {
+    return (
+      <div className="empty">
+        <p>キーワードを入力するか、種別を選択して検索してください</p>
+        <Link scroll={false} href={buildUrl({ view: "gallery", page: "1" })} className="section-link">
+          画像・動画を一覧する
+        </Link>
+      </div>
+    );
+  }
 
   const searchKinds = isGallery
     ? (effectiveKinds.length > 0 ? effectiveKinds.filter((k) => VISUAL_KINDS.includes(k)) : VISUAL_KINDS)
@@ -450,7 +486,12 @@ export default async function SearchPage({
           </Suspense>
         </div>
       ) : (
-        <SearchHome user={session.user} />
+        <>
+          <PageIcons role={session.user.role} />
+          <Suspense fallback={<WatchSkeleton />}>
+            <Watch clearance={userClearance} />
+          </Suspense>
+        </>
       )}
     </div>
   );

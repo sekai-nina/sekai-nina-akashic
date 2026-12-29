@@ -96,7 +96,9 @@ export function ArticleStep({
                 ? "AI が本文を書きました。確認して保存してください (「AI 書きたて（未確認）」として保存されます)"
                 : "新しい記事の本文です。確認して保存してください"
               : res.preview.addedLines.length === 0
-                ? `出典 ${res.preview.newSources.length} 件を足します（本文は変わりません）`
+                ? res.preview.newSources.length > 0
+                  ? `出典 ${res.preview.newSources.length} 件を足します（本文は変わりません）`
+                  : "本文は変えずに、ライブの情報（公演・衣装の絵と曲）だけを更新します"
                 : `${res.preview.addedLines.length} 行増えます`)
       );
     });

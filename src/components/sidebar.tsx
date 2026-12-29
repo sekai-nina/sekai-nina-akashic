@@ -10,7 +10,6 @@ import {
   BAR_ITEMS,
   GALLERY_ITEM,
   SEARCH_ITEM,
-  SHOWS_ITEM,
   SETTINGS_ITEM,
   STUDIO_ITEM,
   isActive,
@@ -106,16 +105,18 @@ export function Sidebar({ user, clipCount = 0, fitan = false }: SidebarProps) {
             <button
               type="button"
               onClick={() => (window.history.length > 1 ? router.back() : router.push(parent))}
+              aria-label="戻る"
               className="site-back md:hidden"
             >
-              <ChevronLeft size={20} strokeWidth={1.8} />
-              {title}
+              <ChevronLeft size={22} strokeWidth={1.8} />
             </button>
           )}
-          <NavLink href="/search" className={cn("site-brand", nested && "max-md:hidden")} aria-label="Akashic 検索へ">
-            <img src="/sekai-nina-logo.webp" alt="世界新奈" />
-            <span>Akashic</span>
+          {/* アイコンはどの画面でも同じ所に置く。下の階層のスマホだけ、文字を今いる所の名前に替える */}
+          <NavLink href="/search" className="site-brand" aria-label="Akashic 検索へ">
+            <img src="/icon-96.jpg" alt="" width={36} height={36} />
+            <span className={nested ? "max-md:hidden" : undefined}>Akashic</span>
           </NavLink>
+          {nested && <span className="site-here md:hidden">{title}</span>}
           <ul className="site-bar">
             {bar.map((item) => (
               <li key={item.href}>
@@ -190,7 +191,6 @@ export function Sidebar({ user, clipCount = 0, fitan = false }: SidebarProps) {
         <nav aria-label="メイン" className="site-tabs md:hidden">
           <TabLink item={SEARCH_ITEM} pathname={pathname} />
           <TabLink item={GALLERY_ITEM} pathname={pathname} />
-          <TabLink item={SHOWS_ITEM} pathname={pathname} />
           {canCreate && <TabLink item={STUDIO_ITEM} pathname={pathname} />}
           {canCreate && <QuickCreateModal variant="tab" />}
         </nav>

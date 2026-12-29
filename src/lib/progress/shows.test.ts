@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { episodeOf, isListTitle, listedEpisodes, SHOWS, subtitleOf } from "./shows";
+import { displaySubtitle, episodeOf, isListTitle, listedEpisodes, SHOWS, subtitleOf } from "./shows";
 
 const { hinaai, madamada, hinanari } = SHOWS;
 
@@ -41,6 +41,14 @@ describe("題の扱い", () => {
     expect(isListTitle(madamada, "【2年目】まだまだ！日向坂で会いましょう出演一覧")).toBe(true);
     expect(isListTitle(madamada, "【2年目】日向坂で会いましょう出演一覧")).toBe(false);
     expect(isListTitle(hinanari, "【1年目】日向坂になりましょう出演一覧")).toBe(true);
+  });
+});
+
+describe("displaySubtitle", () => {
+  it("仮の題は配信日にし、企画名はそのまま出す", () => {
+    expect(displaySubtitle("まだまだ！日向坂で会いましょう 【26/12/28配信】#395")).toBe("12/28 配信の回");
+    expect(displaySubtitle("まだまだ！日向坂で会いましょう【27/01/04配信】#396\n")).toBe("1/4 配信の回");
+    expect(displaySubtitle("日向坂で会いましょう【宮崎が似合う女決定戦】#372")).toBe("宮崎が似合う女決定戦");
   });
 });
 

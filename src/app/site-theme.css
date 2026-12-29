@@ -194,6 +194,10 @@
   ::selection {
     background: rgba(230, 166, 93, 0.35);
   }
+  /* 地図の中の重なり順 (400〜1000) を外に出さない。メニューやダイアログの上に地図が出るため */
+  .leaflet-container {
+    isolation: isolate;
+  }
   mark {
     background-color: rgba(230, 166, 93, 0.35);
     color: var(--text);
@@ -502,7 +506,7 @@
 /* ===== 上のメニュー (サイトの SiteHeader と同じ形) と、スマホの下のタブ ===== */
 .site-header {
   position: relative;
-  z-index: 1000;
+  z-index: 40;
   flex: none;
   padding: 0.75rem 0;
   background: var(--color-slate-50);
@@ -515,27 +519,42 @@
   gap: 0.25rem;
   padding: 0 1.5rem;
 }
-.site-brand,
-.site-back {
+.site-brand {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 0.6rem;
   min-height: 44px;
   margin-right: auto;
 }
 .site-brand img {
-  height: 24px;
-  width: auto;
+  width: 36px;
+  height: 36px;
+  /* アイコンの角はもとの比率のまま (32px に 6px) */
+  border-radius: 6.75px;
 }
 .site-brand span {
-  font-size: var(--fs-meta);
-  font-weight: 600;
-  color: var(--muted);
+  font-size: 1.1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 .site-back {
-  gap: 0.15rem;
-  padding-right: 0.75rem;
-  font-weight: 600;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -0.6rem;
+}
+.site-here {
+  flex: 1;
+  min-width: 0;
+  margin-left: 0.35rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
 }
 .site-bar {
   display: flex;
@@ -686,6 +705,9 @@
   }
   .site-bar {
     display: none;
+  }
+  .site-back ~ .site-brand {
+    margin-right: 0;
   }
   .site-panel {
     position: fixed;

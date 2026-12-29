@@ -6,7 +6,7 @@ import { cropAround, frameKeys, FrameManifestSchema, manifestProblems } from "./
 const D1 = "2026-07-15";
 const D2 = "2026-07-16";
 const f = (id: string, date: string, min: number, song: string, outfit: number, extra: Partial<LiveFrameView> = {}): LiveFrameView => ({
-  id, date, atMs: min * 60_000, song, outfit, unsure: false, rejected: false, isRef: false, rect: { x: 0, y: 0, w: 1, h: 1 }, thumbUrl: null, fullUrl: null, ...extra,
+  id, date, atMs: min * 60_000, song, outfit, outfitId: null, unsure: false, rejected: false, isRef: false, rect: { x: 0, y: 0, w: 1, h: 1 }, thumbUrl: null, fullUrl: null, ...extra,
 });
 /** 衣装 1 に 2 日分。b2 は 2 日目だけの曲 */
 const FRAMES = [f("a1", D1, 10, "A", 1), f("b1", D1, 20, "B", 1), f("a2", D2, 11, "A", 1), f("b2", D2, 25, "C", 1), f("c1", D1, 40, "D", 2), f("d1", D1, 60, "E", 3)];

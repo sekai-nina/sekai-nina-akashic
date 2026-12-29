@@ -5,17 +5,14 @@ import { getLive, livePeriodLabel } from "@/lib/domain/lives";
 import { listSongKeys, listSongParticipation } from "@/lib/domain/songs";
 import { getSketchSetting } from "@/lib/domain/sketch-setting";
 import { listSketchSources as listMeetGreetSketchSources } from "@/lib/domain/meetgreet-sketch";
-import { listSketchSources as listLiveSketchSources } from "@/lib/domain/live-sketch";
-import { listFrameRefs } from "@/lib/domain/live-frames";
 import { getPreviewSources } from "@/lib/domain/meetgreet-preview";
 import { jsonStringArray } from "@/lib/meetgreet/config";
 import { cropsFromJson } from "@/lib/meetgreet/crop";
 import { refsFromJson } from "@/lib/meetgreet/sketch-refs";
 import { getR2PublicUrl } from "@/lib/r2";
+import { LiveSketchSection } from "@/components/live/live-sketch-section";
 import { SketchStep } from "@/components/workflow/sketch-step";
 import * as mgActions from "@/app/(main)/meetgreets/actions";
-import * as liveActions from "@/app/(main)/lives/actions";
-import { removeFrameRefAction } from "@/app/(main)/lives/[id]/frames/actions";
 import { MeetGreetFields } from "@/app/(main)/meetgreets/[id]/meetgreet-fields";
 import { MetaForm as LiveMetaForm } from "@/app/(main)/lives/[id]/meta-form";
 import { SetlistForm } from "@/app/(main)/lives/[id]/setlist-form";
@@ -31,24 +28,26 @@ import { PerformanceSetlistForm } from "@/app/(main)/lives/[id]/performance-setl
 type User = Parameters<typeof getMeetGreet>[0] & { role: string };
 
 /** スケッチ (記事のサムネになる)。費用がかかるので生成の前に確認を挟む */
-export async function StudioSketchPanel({ user, kind, id }: { user: User; kind: "meetgreet" | "live"; id: string }) {
-  const owner = kind === "meetgreet" ? await getMeetGreet(user, id) : await getLive(user, id);
+export async function StudioSketchPanel({ user, kind, id, outfitId }: { user: User; kind: "meetgreet" | "live"; id: string; outfitId?: string }) {
+  if (kind === "live") {
+    const live = await getLive(user, id);
+    if (!live) return <p className="text-xs text-slate-400">スケッチを表示できません</p>;
+    return (
+      <div className="studio-sketch">
+        <LiveSketchSection user={user} live={live} outfitId={outfitId} confirmCost />
+      </div>
+    );
+  }
+  const owner = await getMeetGreet(user, id);
   if (!owner) return <p className="text-xs text-slate-400">スケッチを表示できません</p>;
-  const [sources, setting, frames] = await Promise.all([
-    kind === "meetgreet"
-      ? listMeetGreetSketchSources(user, owner as NonNullable<Awaited<ReturnType<typeof getMeetGreet>>>)
-      : listLiveSketchSources(user, owner as NonNullable<Awaited<ReturnType<typeof getLive>>>),
-    getSketchSetting(),
-    kind === "live" ? listFrameRefs(user, id) : null,
-  ]);
-  const actions = kind === "meetgreet" ? mgActions : liveActions;
+  const [sources, setting] = await Promise.all([listMeetGreetSketchSources(user, owner), getSketchSetting()]);
   const candidates = jsonStringArray(owner.sketchCandidates)
     .map((key) => ({ key, url: getR2PublicUrl(key) }))
     .reverse();
   return (
     <div className="studio-sketch space-y-2">
       <p className="text-[11px] text-slate-500">
-        {kind === "meetgreet" ? "その日の服装のスケッチ。確定したものが記事のサムネになります。" : "ステージ衣装のスケッチ。確定したものが記事のサムネになります。"}
+        その日の服装のスケッチ。確定したものが記事のサムネになります。
         {owner.sketchKey && (
           <a href={getR2PublicUrl(owner.sketchKey)} target="_blank" rel="noreferrer" className="ml-1 inline-flex items-center gap-0.5 text-indigo-700 hover:underline">
             確定した画像 <ExternalLink size={10} />
@@ -58,11 +57,10 @@ export async function StudioSketchPanel({ user, kind, id }: { user: User; kind: 
       <SketchStep
         owner={{ kind, id }}
         actions={{
-          saveExtraPrompt: actions.saveExtraSketchPromptAction.bind(null, id),
-          generate: actions.generateSketchAction.bind(null, id),
-          saveCrops: actions.saveSketchCropsAction.bind(null, id),
-          select: actions.selectSketchAction.bind(null, id),
-          ...(kind === "live" ? { removeFrame: removeFrameRefAction.bind(null, id) } : {}),
+          saveExtraPrompt: mgActions.saveExtraSketchPromptAction.bind(null, id),
+          generate: mgActions.generateSketchAction.bind(null, id),
+          saveCrops: mgActions.saveSketchCropsAction.bind(null, id),
+          select: mgActions.selectSketchAction.bind(null, id),
         }}
         sources={sources}
         candidates={candidates}
@@ -70,7 +68,6 @@ export async function StudioSketchPanel({ user, kind, id }: { user: User; kind: 
         extraPrompt={owner.extraSketchPrompt}
         crops={cropsFromJson(owner.sketchCrops)}
         refs={refsFromJson(owner.sketchRefs).map((r) => ({ ...r, url: getR2PublicUrl(r.key) }))}
-        frames={frames?.registered ? { ...frames, href: `/lives/${id}/frames` } : null}
         styleReference={{
           url: setting.styleReferenceUrl,
           isDefault: setting.isDefaultStyleReference,

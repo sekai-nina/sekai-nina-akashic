@@ -53,7 +53,7 @@ import "katex/dist/katex.min.css";
 
 interface Props {
   params: Promise<{ dossierId: string }>;
-  searchParams: Promise<{ article?: string; tab?: string }>;
+  searchParams: Promise<{ article?: string; tab?: string; outfit?: string }>;
 }
 
 /** AI の下書き・組み込みを含む (記事の生成画面と同じ) */
@@ -66,7 +66,7 @@ export const maxDuration = 300;
  */
 export default async function StudioPage({ params, searchParams }: Props) {
   const { dossierId } = await params;
-  const { article: chosen, tab } = await searchParams;
+  const { article: chosen, tab, outfit } = await searchParams;
   const session = await auth();
   if (!session?.user) notFound();
   const user = session.user;
@@ -248,7 +248,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
               ? {
                   sketch: (
                     <Suspense fallback={<p className="text-xs text-slate-400">スケッチを読み込み中…</p>}>
-                      <StudioSketchPanel user={user} kind={container.kind} id={container.id} />
+                      <StudioSketchPanel user={user} kind={container.kind} id={container.id} outfitId={outfit} />
                     </Suspense>
                   ),
                   setlist:

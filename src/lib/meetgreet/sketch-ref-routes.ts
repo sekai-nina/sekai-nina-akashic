@@ -117,7 +117,7 @@ export async function uploadOwnSketch(
   request: Request,
   store: SketchStore,
   user: ActingUser,
-  owner: { id: string; classification: string }
+  owner: { id: string; placeId?: string; classification: string }
 ): Promise<NextResponse> {
   const file = await receiveImage(request, store, owner, "スケッチ");
   if (file instanceof NextResponse) return file;
@@ -130,7 +130,7 @@ export async function uploadOwnSketch(
     throw e;
   }
 
-  const key = `${uploadedSketchPrefix(store.kind, owner.id)}${randomUUID()}.png`;
+  const key = `${uploadedSketchPrefix(store.kind, owner.placeId ?? owner.id)}${randomUUID()}.png`;
   await uploadToR2(key, png, "image/png");
   try {
     const { selected } = await addUploadedSketch(store, user, owner, { key, name: file.name });
