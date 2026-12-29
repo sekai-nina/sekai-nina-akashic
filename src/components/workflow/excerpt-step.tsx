@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Wand2 } from "lucide-react";
 import type { ApplyExcerptInput, BlogExcerptProposals } from "@/lib/meetgreet/types";
+import { PickCount, PickRow } from "../pick-image";
 import { WORKFLOW_OWNER_NOUN, type WorkflowOwnerKind } from "./owner";
 
 export type ProposeExcerptsResult = { ok: true; blogs: BlogExcerptProposals[] } | { ok: false; error: string };
@@ -43,7 +44,7 @@ export function ExcerptStep({
       }
       setBlogs(res.blogs);
       const total = res.blogs.reduce((n, b) => n + b.proposals.length, 0);
-      // 提案は既定で全部チェック (人は外すだけで済む)
+      // 提案は既定で全部選ぶ (人は外すだけで済む)
       setPicked(
         new Set(
           res.blogs.flatMap((b) => b.proposals.map((p) => keyOf(b.assetId, p.start, p.end)))
@@ -67,7 +68,7 @@ export function ExcerptStep({
         .map((p) => ({ assetId: b.assetId, start: p.start, end: p.end }))
     );
     if (inputs.length === 0) {
-      setMsg("チェックされた抜粋がありません");
+      setMsg("抜粋を選んでいません");
       return;
     }
     setMsg("反映中…");
@@ -83,7 +84,7 @@ export function ExcerptStep({
       setMsg(
         `${res.added} 件を企画に入れました${res.skipped > 0 ? ` (${res.skipped} 件は既にある範囲などで見送り)` : ""}`
       );
-      // 入ったぶんだけチェックを外す。見送られたものは選び直せるよう候補は残す
+      // 入ったぶんだけ選択を外す。見送られたものは選び直せるよう候補は残す
       setPicked(new Set());
       if (res.skipped === 0) setBlogs(null);
     });
@@ -107,6 +108,9 @@ export function ExcerptStep({
 
       {blogs && total > 0 && (
         <div className="mt-3 space-y-3">
+          <PickCount note="押して選ぶ・外す">
+            選択中 {picked.size} / {total} 件
+          </PickCount>
           {blogs
             .filter((b) => b.proposals.length > 0)
             .map((b) => (
@@ -120,32 +124,25 @@ export function ExcerptStep({
                     b.title
                   )}
                 </div>
-                <ul className="divide-y divide-slate-100">
+                <ul className="space-y-1 p-1">
                   {b.proposals.map((p) => {
                     const k = keyOf(b.assetId, p.start, p.end);
                     return (
                       <li key={k}>
-                        <label className="flex gap-3 px-3 py-2 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            className="mt-1 shrink-0"
-                            checked={picked.has(k)}
-                            onChange={() =>
-                              setPicked((s) => {
-                                const next = new Set(s);
-                                if (next.has(k)) next.delete(k);
-                                else next.add(k);
-                                return next;
-                              })
-                            }
-                          />
-                          <span className="min-w-0">
-                            <span className="block text-sm text-slate-800 whitespace-pre-wrap">{p.text}</span>
-                            {p.reason && (
-                              <span className="block text-[11px] text-slate-400 mt-1">{p.reason}</span>
-                            )}
-                          </span>
-                        </label>
+                        <PickRow
+                          on={picked.has(k)}
+                          onToggle={() =>
+                            setPicked((s) => {
+                              const next = new Set(s);
+                              if (next.has(k)) next.delete(k);
+                              else next.add(k);
+                              return next;
+                            })
+                          }
+                        >
+                          <span className="block whitespace-pre-wrap text-sm leading-6 text-slate-800">{p.text}</span>
+                          {p.reason && <span className="mt-1 block text-[11px] text-slate-500">{p.reason}</span>}
+                        </PickRow>
                       </li>
                     );
                   })}

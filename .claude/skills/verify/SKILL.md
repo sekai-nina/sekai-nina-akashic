@@ -82,7 +82,7 @@ try {
 | スケッチ | `/studio/kikaku_meetgreet` `/studio/kikaku_live` の「スケッチ」、`/meetgreets/mihonmg2` (企画に画像が無い回) `/lives/mihonlive` | 「手元の絵をスケッチにする」で絵を入れると、確定して候補の一覧に「手元の絵」と出る。2 枚目は候補に足すだけで、確定は変わらない。置き場は偽の R2。AI で作るのは試せない。`kikaku_meetgreet` は写真 6 枚。押すと青い枠・白いすき間・青い丸のチェックになり、「選択中 N」が上に残る |
 | 映像の衣装のコマ | `/lives/mihonlive/frames` (入口は `/lives/mihonlive` と `/studio/kikaku_live?tab=sketch`) | 衣装 3 着・7 枚と、自信のない 1 枚 (閉じた欄)。「参照に入れる」で作業台のスケッチへ移り、入れたコマが選ばれている。企画に写真が無くても「候補を生成」が押せる (AI は試せない)。viewer には入口も出ない。コマの絵は偽の R2 が作る |
 | ライブの X レポ | `/lives/mihonlive` の「X レポ」 | 集める条件が手直しされている知らせ。「組み直す」にチェックを入れてタグを保存すると、「集めるもの: …」に変わる。「いいね N 以上」は、手直し中は押せず、組み直すと一緒に保存できる。上限の欄と「件数だけ数える」(X は呼べないので、押すとエラー) |
-| 作業台のほかの一覧 | `/studio/kikaku_meetgreet` の「候補」「感想」「レポ」、`/studio/kikaku_sozai` の「検索」「クリップ」 | 題名だけの行が無いか。候補は開催日から 10 日のトーク 4 件、レポは 2 件 |
+| 作業台のほかの一覧 | `/studio/kikaku_meetgreet` の「候補」「感想」「レポ」、`/studio/kikaku_sozai` の「検索」「クリップ」 | 題名だけの行が無いか。候補は開催日から 10 日のトーク 4 件、レポは 2 件。候補を押すと青い枠と丸いチェックが付き、上の「選択中 N 件」が変わる（文の行も同じ。左下の印で拡大）。採用したレポも同じ青い枠。感想の「抜粋を提案」は偽の AI では試せない（`materials-step.test.tsx`） |
 | 企画の素材の整理 | `/studio/kikaku_outing/materials` | 素材 3 つと場所の候補。企画を新しく作るのは `/dossiers/new` |
 | サイトの再ビルドの案内 | `/anniversaries/kinenbi1` `/meetgreets/mihonmg2` `/places/cafe` と、それぞれの一覧 | 「サイトを再ビルド」と説明。保存すると黄色の案内が見える所に出る。`/places/himitsu` (限定)・`/meetgreets/mihonmg` (過ぎた回・記事なし)・viewer には出ない |
 | 記事 | `/articles` `/articles/kiji` | 非公開・未 push の印、出典の番号 |
