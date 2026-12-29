@@ -241,3 +241,47 @@ export function outfitsForArticle(
   const unknown = of(null);
   return { outfits: ready, ...(unknown.length > 0 ? { outfit_unknown_songs: unknown } : {}) };
 }
+
+/** 記事の `live.performances[].setlist` の 1 曲 (docs/live-outfits.md)。キーを変えるときは公開サイトも直す */
+export interface SetlistExtra {
+  title: string;
+  /** 本編には付かない */
+  section?: string;
+  participated: boolean;
+  center?: true;
+  /** `live.outfits` に出ている衣装の id */
+  outfit?: string;
+  outfit_unsure?: true;
+}
+
+/**
+ * 公演ごとの全曲に、着ていた衣装を付ける (返す順は `performances` と同じ)。
+ *
+ * セトリと衣装の曲は行でつながっていないので、公演と曲名で合わせる。同じ曲を 2 回やった公演は、出てきた順に合わせ、
+ * 数が合わないときは自信なしにする。衣装を付けるのは、出た曲で、`shown` (記事に出す衣装) にあるものだけ
+ */
+export function setlistsForArticle(
+  performances: { date: string; label: string; setlist: { title: string; section: string; participated: boolean; center: boolean }[] }[],
+  songs: OutfitSong[],
+  shown: Set<string>
+): SetlistExtra[][] {
+  return performances.map((p) => {
+    // 公演の呼び分けをあとで変えても、その日に 1 公演なら切れないようにする
+    const only = performances.filter((q) => q.date === p.date).length === 1;
+    const wornOf = (title: string) => songs.filter((s) => s.date === p.date && (only || s.label === p.label) && normalizeSongTitle(s.title) === normalizeSongTitle(title));
+    const sung = p.setlist.filter((s) => s.participated);
+    return p.setlist.map((s): SetlistExtra => {
+      const base = { title: s.title, ...(s.section ? { section: s.section } : {}), participated: s.participated };
+      if (!s.participated) return base;
+      const same = sung.filter((x) => normalizeSongTitle(x.title) === normalizeSongTitle(s.title));
+      const worn = wornOf(s.title);
+      const row = worn[same.indexOf(s)];
+      const unsure = row?.unsure || worn.length !== same.length;
+      return {
+        ...base,
+        ...(s.center ? { center: true as const } : {}),
+        ...(row?.outfitId && shown.has(row.outfitId) ? { outfit: row.outfitId, ...(unsure ? { outfit_unsure: true as const } : {}) } : {}),
+      };
+    });
+  });
+}

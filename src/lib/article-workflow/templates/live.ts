@@ -15,7 +15,7 @@
  */
 
 import { MEETGREET_APPEND_LAYOUT } from "@/lib/meetgreet/append";
-import type { outfitsForArticle } from "@/lib/live/outfits";
+import type { outfitsForArticle, SetlistExtra } from "@/lib/live/outfits";
 import {
   buildParts,
   classifyMaterials,
@@ -56,7 +56,13 @@ export interface LivePerformanceInput {
   /** 公演限定の追加曲 */
   songs: string[];
   centerSongs: string[];
+  /** その公演の全曲 (披露した順)。無ければ空 */
+  setlist?: SetlistExtra[];
+  setlistSource?: { label: string; url: string };
 }
+
+/** 表の列を決めるのに要るもの。セトリは、あるかどうかだけを見る */
+export type PerformanceForTable = Omit<LivePerformanceInput, "setlist" | "setlistSource"> & { setlist?: unknown[] };
 
 export interface LiveRenderInput {
   name: string;
@@ -89,6 +95,8 @@ export interface LiveExtra extends Record<string, unknown> {
       songs: string[];
       center_songs: string[];
       note: string;
+      setlist?: SetlistExtra[];
+      setlist_source?: { label: string; url?: string };
     }[];
     outfit_image?: string;
   } & ReturnType<typeof outfitsForArticle>;
@@ -123,10 +131,17 @@ function cell(text: string): string {
   return text.replace(/\r?\n/g, " ").replace(/\|/g, "／").trim();
 }
 
+/**
+ * すべての公演にセトリがあるか。あれば公開サイトが `live.performances[].setlist` から曲を並べるので、
+ * 本文には曲を書かない (同じ曲が 2 回並ぶ)。1 公演でも無ければ、本文に書く
+ */
+const songsOnSite = (performances: { setlist?: unknown[] }[]) => performances.length > 0 && performances.every((p) => !!p.setlist?.length);
+
 /** 公演の表に出す列。中身の無い列は出さない */
-export function performanceColumns(performances: LivePerformanceInput[]) {
-  const hasSongs = performances.some((p) => p.songs.length > 0);
-  const hasCenter = performances.some((p) => p.centerSongs.length > 0);
+export function performanceColumns(performances: PerformanceForTable[]) {
+  const inBody = !songsOnSite(performances);
+  const hasSongs = inBody && performances.some((p) => p.songs.length > 0);
+  const hasCenter = inBody && performances.some((p) => p.centerSongs.length > 0);
   const hasNote = performances.some((p) => p.note.trim().length > 0);
   const headers = ["日付", "会場", ...(hasSongs ? ["追加曲"] : []), ...(hasCenter ? ["センター曲"] : []), ...(hasNote ? ["備考"] : [])];
   return { hasSongs, hasCenter, hasNote, headers };
@@ -153,8 +168,21 @@ export function renderPerformancesBlock(input: {
     lines.push(`| ${cells.join(" | ")} |`);
   }
   // 表の直後に置くと GFM が表の行として飲み込む (空行で表を閉じる)
-  if (commonSongs.length > 0) lines.push("", `共通披露曲：${commonSongs.join(" / ")}`);
+  if (commonSongs.length > 0 && !songsOnSite(performances)) lines.push("", `共通披露曲：${commonSongs.join(" / ")}`);
   return lines;
+}
+
+/** 区間の中で、人が足した行。機械が書くのは、最初の表・「共通披露曲」・「公演は未設定」だけ */
+function handWritten(lines: string[]): string[] {
+  const from = lines.findIndex((l) => l.startsWith("|"));
+  const after = from < 0 ? -1 : lines.findIndex((l, i) => i > from && !l.startsWith("|"));
+  const to = after < 0 ? lines.length : after;
+  const text = lines
+    .filter((l, i) => (from < 0 || i < from || i >= to) && !l.startsWith("共通披露曲：") && l !== "（公演は未設定）")
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return text ? text.split("\n") : [];
 }
 
 /** マーカーつきの公演の区間 (追記の差し替え単位) */
@@ -166,6 +194,7 @@ export function livePerformancesBlock(input: {
     start: LIVE_PERFORMANCES_START,
     end: LIVE_PERFORMANCES_END,
     lines: renderPerformancesBlock(input),
+    handWritten,
     section: {
       heading: LIVE_PERFORMANCES_HEADING,
       before: [QUOTES_HEADING, LIVE_REPORTS_LAYOUT.heading, "## 関連メディア"],
@@ -179,6 +208,11 @@ export function liveLead(input: { name: string; performances: { date: string }[]
   return range
     ? `${jpDateRange(range.first, range.last)}、${input.name}が開催された。坂井新奈は${input.performances.length}公演に参加した。`
     : `${input.name}が開催された。`;
+}
+
+function setlistSource(source: LivePerformanceInput["setlistSource"]): { setlist_source?: { label: string; url?: string } } {
+  if (!source?.label) return {};
+  return { setlist_source: { label: source.label, ...(/^https?:\/\//.test(source.url) ? { url: source.url } : {}) } };
 }
 
 /** 記事の本文と出典を組み立てる */
@@ -222,6 +256,7 @@ export function renderLiveArticle(input: LiveRenderInput): RenderedLiveArticle {
       songs: p.songs,
       center_songs: p.centerSongs,
       note: p.note,
+      ...(p.setlist?.length ? { setlist: p.setlist, ...setlistSource(p.setlistSource) } : {}),
     })),
   };
   if (input.thumbnailUrl) live.outfit_image = input.thumbnailUrl;
@@ -257,7 +292,7 @@ const SHAPE = `## ライブの記事の形 (上から順)
 
 1. サムネイル (機械)
 2. 冒頭の文: 「2025年9月20日〜11月21日、(ライブの名前)が開催された。坂井新奈は8公演に参加した。」の 2 文 (公演が未設定なら 1 文目だけ)
-3. \`## 公演\`: ライブの補足の文と、\`${LIVE_PERFORMANCES_START}\` から \`${LIVE_PERFORMANCES_END}\` までの表・共通披露曲 (機械。公演を直すたびに作り直すので、間に書いた文は消える)
+3. \`## 公演\`: ライブの補足の文と、\`${LIVE_PERFORMANCES_START}\` から \`${LIVE_PERFORMANCES_END}\` までの表・共通披露曲 (機械。公演を直すたびに作り直す。間に人が書いた文は、表の後ろに残る)。すべての公演にセトリがあれば、曲は本文に書かず、公開サイトが \`live\` から並べる
 4. \`${QUOTES_HEADING}\`: 本人のブログの引用ブロックと、その下の \`*引用: …*\` の行 (機械)
 5. \`${LIVE_REPORTS_LAYOUT.heading}\`: X の投稿の埋め込み (機械)
 6. \`## 関連メディア\` (機械)

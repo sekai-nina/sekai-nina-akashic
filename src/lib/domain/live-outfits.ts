@@ -13,6 +13,7 @@ import {
   MAX_OUTFIT_SONGS,
   MAX_OUTFITS,
   outfitsForArticle,
+  setlistsForArticle,
   addDraftSongs,
   draftOutfitSongs,
   groupByPerformance,
@@ -85,10 +86,11 @@ async function readSongs(tx: TransactionClient, liveId: string): Promise<OutfitS
   return rows.map(({ song, ...r }) => ({ ...r, title: song?.title ?? r.title }));
 }
 
-/** 記事の `live` ブロックに足す分。絵を確定し (「絵を出さない」なら要らない)、曲を確かめた衣装だけ */
-export async function loadOutfitsForArticle(user: ActingUser, liveId: string) {
+/** 記事の `live` ブロックに足す分と、公演ごとの全曲 (`performances` と同じ順)。衣装は、絵を確定し (「絵を出さない」なら要らない)、曲を確かめた衣装だけ */
+export async function loadOutfitsForArticle(user: ActingUser, liveId: string, performances: Parameters<typeof setlistsForArticle>[0]) {
   const { outfits, songs } = await listOutfits(user, liveId);
-  return outfitsForArticle(outfits.map((o) => ({ id: o.id, name: o.name, note: o.note, image: o.sketchUrl, hidePicture: o.hidePicture, scene: o.scene, songsChecked: o.songsChecked })), songs);
+  const extra = outfitsForArticle(outfits.map((o) => ({ id: o.id, name: o.name, note: o.note, image: o.sketchUrl, hidePicture: o.hidePicture, scene: o.scene, songsChecked: o.songsChecked })), songs);
+  return { outfits: extra, setlists: setlistsForArticle(performances, songs, new Set(extra.outfits?.map((o) => o.id))) };
 }
 
 /** ライブの行を押さえてから書く (並べ替え・まとめる・曲の保存が、同時に走って混ざらないように) */
