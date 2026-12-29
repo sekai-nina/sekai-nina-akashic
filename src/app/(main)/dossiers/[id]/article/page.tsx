@@ -84,7 +84,7 @@ export default async function DossierArticlePage({ params, searchParams }: Props
         {!preparation && dossier.articles.length > 1 && <div className="mb-3">
           <p className="mb-2 text-xs text-slate-500">{L.chooseArticle}</p>
           <ul className="flex flex-wrap gap-2">{dossier.articles.map((a) => <li key={a.id}>
-            <Link href={`/dossiers/${dossier.id}/article?article=${a.id}`} className={cn("inline-flex rounded-md border px-3 py-1.5 text-xs", a.id === articleId ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 text-slate-700 hover:bg-slate-50")}>{a.title || a.shortId}</Link>
+            <Link href={`/dossiers/${dossier.id}/article?article=${a.id}`} className={cn("inline-flex rounded-full border px-3 py-1.5 text-xs", a.id === articleId ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 text-slate-700 hover:bg-slate-50")}>{a.title || a.shortId}</Link>
           </li>)}</ul>
         </div>}
         <p className="text-xs text-slate-500">{L.readOnly}</p>
@@ -95,8 +95,8 @@ export default async function DossierArticlePage({ params, searchParams }: Props
         <p className="mt-2 text-sm text-slate-700">{target.title || target.shortId}{target.draft ? ` · ${L.draft}` : ""}</p>
         <p className="mt-1 text-xs text-slate-500">{L.afterSave} {L.saveDoesNotPublish}</p>
         <div className="mt-3 flex flex-wrap gap-3">
-          <Link href={`/articles/${target.shortId}`} className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-3 py-2 text-xs text-white">{L.viewArticle}<ExternalLink size={12} /></Link>
-          {session.user.role === "admin" && <Link href="/articles/push" className="rounded-md border border-slate-200 px-3 py-2 text-xs text-slate-700">{L.publish}</Link>}
+          <Link href={`/articles/${target.shortId}`} className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-3 py-2 text-xs text-white">{L.viewArticle}<ExternalLink size={12} /></Link>
+          {session.user.role === "admin" && <Link href="/articles/push" className="rounded-full border border-slate-200 px-3 py-2 text-xs text-slate-700">{L.publish}</Link>}
         </div>
       </section>}
     </div>

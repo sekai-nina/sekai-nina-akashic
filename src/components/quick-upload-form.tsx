@@ -111,14 +111,14 @@ export function QuickUploadForm() {
           <button
             type="button"
             onClick={() => setMode("file")}
-            className={`px-2 py-1 rounded ${mode === "file" ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+            className={`px-2 py-1 rounded-full ${mode === "file" ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:text-teal-600 hover:ring-teal-500"}`}
           >
             ファイル
           </button>
           <button
             type="button"
             onClick={() => setMode("url")}
-            className={`px-2 py-1 rounded ${mode === "url" ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+            className={`px-2 py-1 rounded-full ${mode === "url" ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:text-teal-600 hover:ring-teal-500"}`}
           >
             URL
           </button>
@@ -165,7 +165,7 @@ export function QuickUploadForm() {
           <button
             type="submit"
             disabled={uploading}
-            className="bg-blue-600 text-white px-4 py-1.5 rounded text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50 flex items-center gap-1.5"
+            className="bg-blue-600 text-white px-4 py-1.5 rounded-full text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50 flex items-center gap-1.5"
           >
             {uploading ? (
               <>

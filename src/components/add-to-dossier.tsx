@@ -383,7 +383,7 @@ export function AddToDossier({
             placeholder="企画を検索 / 新規作成..."
             className="w-full text-xs border border-slate-300 rounded px-2 py-1 mb-2 focus:outline-none focus:ring-1 focus:ring-indigo-500"
           />
-          <div className="mb-2 shrink-0 rounded bg-slate-50 px-2 py-1.5 text-[11px]">
+          <div className="mb-2 shrink-0 rounded bg-slate-50 px-2 py-1.5 text-[0.72rem]">
             {containing === null ? (
               <span className="inline-flex items-center gap-1 text-slate-400">
                 <Loader2 className="h-3 w-3 animate-spin" /> 入っている企画を確認中…
@@ -412,7 +412,7 @@ export function AddToDossier({
           </div>
           {pinned && (
             <div className="mb-1 shrink-0 border-b border-slate-100 pb-1">
-              <p className="flex items-center gap-1 px-2 text-[10px] text-slate-400">
+              <p className="flex items-center gap-1 px-2 text-[0.72rem] text-slate-400">
                 <History className="h-3 w-3" /> 前回の追加先{!addedIds.has(pinned.id) && "（Enter で追加）"}
               </p>
               <ul>{renderRow(pinned)}</ul>
@@ -420,11 +420,11 @@ export function AddToDossier({
           )}
           <ul className="flex-1 min-h-0 overflow-y-auto space-y-0.5">
             {filtered.length === 0 && !canQuickCreate && (
-              <li className="text-[11px] text-slate-400 px-2 py-1.5">該当なし</li>
+              <li className="text-[0.72rem] text-slate-400 px-2 py-1.5">該当なし</li>
             )}
             {filtered.map(renderRow)}
           </ul>
-          {error && <p className="mt-1 shrink-0 text-[11px] text-red-600 px-2">{error}</p>}
+          {error && <p className="mt-1 shrink-0 text-[0.72rem] text-red-600 px-2">{error}</p>}
           <div className="mt-2 shrink-0 border-t border-slate-100 pt-2">
             {canQuickCreate ? (
               <button
@@ -470,7 +470,7 @@ export function AddToDossier({
             placeholder="タイトル"
             className="w-full text-xs border border-slate-300 rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500"
           />
-          <p className="text-[10px] text-slate-400">
+          <p className="text-[0.72rem] text-slate-400">
             作成と同時に、このアセットを新しい企画に追加します。
           </p>
           <div className="flex justify-end gap-2">
@@ -485,7 +485,7 @@ export function AddToDossier({
               type="button"
               onClick={() => createAndAdd(newTitle)}
               disabled={!newTitle.trim() || isPending}
-              className="bg-indigo-600 text-white px-2 py-1 rounded text-xs font-medium hover:bg-indigo-700 disabled:opacity-50 inline-flex items-center gap-1"
+              className="bg-indigo-600 text-white px-2 py-1 rounded-full text-xs font-medium hover:bg-indigo-700 disabled:opacity-50 inline-flex items-center gap-1"
             >
               {isPending && <Loader2 className="h-3 w-3 animate-spin" />}
               作成して追加

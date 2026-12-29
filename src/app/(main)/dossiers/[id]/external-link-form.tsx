@@ -64,7 +64,7 @@ export function ExternalLinkForm({ dossierId }: { dossierId: string }) {
           className="w-full border border-slate-300 rounded px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
         />
         {urlCount > 1 && (
-          <p className="text-[10px] text-slate-400">{urlCount} 件のリンクを1アイテムにまとめます</p>
+          <p className="text-[0.72rem] text-slate-400">{urlCount} 件のリンクを1アイテムにまとめます</p>
         )}
         <input
           value={caption}
@@ -84,7 +84,7 @@ export function ExternalLinkForm({ dossierId }: { dossierId: string }) {
             type="button"
             onClick={submit}
             disabled={urlCount === 0 || isPending}
-            className="bg-indigo-600 text-white px-3 py-1 rounded text-xs font-medium hover:bg-indigo-700 disabled:opacity-50 transition-colors"
+            className="bg-indigo-600 text-white px-3 py-1 rounded-full text-xs font-medium hover:bg-indigo-700 disabled:opacity-50 transition-colors"
           >
             {urlCount > 1 ? `${urlCount} 件を追加` : "追加"}
           </button>

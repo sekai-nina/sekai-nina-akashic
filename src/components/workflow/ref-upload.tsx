@@ -60,7 +60,7 @@ export function RefUpload({ owner }: { owner: WorkflowOwner }) {
           className="sr-only"
         />
       </label>
-      <span className="text-[11px] text-slate-500">
+      <span className="text-[0.72rem] text-slate-500">
         AI に見せる材料です（スケッチそのものにはなりません）。企画には入らず、{WORKFLOW_OWNER_THIS[owner.kind]}だけで使います
       </span>
       {msg && (

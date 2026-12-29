@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { EmptyPart } from "@/lib/article-workflow/shape-guide";
 
-const BUTTON = "min-h-9 rounded-md px-3 font-semibold";
+const BUTTON = "min-h-9 rounded-full px-3 font-semibold";
 
 /** 保存の前に、中身の無い見出し・記号だけの行があることを知らせる */
 export function EmptyPartsBar({ parts, onDrop, onKeep, onCancel }: { parts: EmptyPart[]; onDrop(): void; onKeep(): void; onCancel(): void }) {

@@ -262,7 +262,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
                 ? {
                     places: (
                       <div className="space-y-2">
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-[0.72rem] text-slate-500">
                           行った場所。記事の作成・追記で Google マップのカードと地図 (locations) になります。サイトに出るのは、聖地に登録した場所だけです。場所の無い出来事 (観た作品など) は空のままで構いません
                         </p>
                         <PlaceCandidateList

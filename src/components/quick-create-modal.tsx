@@ -180,7 +180,7 @@ export function QuickCreateModal({ variant = "bar" }: { variant?: "bar" | "tab" 
               <Link
                 href={`/assets/${createdAssetId}`}
                 onClick={() => setOpen(false)}
-                className="inline-flex items-center gap-1.5 bg-blue-600 text-white px-4 py-2 rounded text-sm font-medium hover:bg-blue-700 transition-colors"
+                className="inline-flex items-center gap-1.5 bg-blue-600 text-white px-4 py-2 rounded-full text-sm font-medium hover:bg-blue-700 transition-colors"
               >
                 <ExternalLink size={14} />
                 アセットを開く
@@ -188,7 +188,7 @@ export function QuickCreateModal({ variant = "bar" }: { variant?: "bar" | "tab" 
               <button
                 type="button"
                 onClick={() => { reset(); }}
-                className="text-sm border border-slate-300 text-slate-600 px-4 py-2 rounded hover:bg-slate-50 transition-colors"
+                className="text-sm border border-slate-300 text-slate-600 px-4 py-2 rounded-full hover:bg-slate-50 transition-colors"
               >
                 続けて登録
               </button>
@@ -286,7 +286,7 @@ export function QuickCreateModal({ variant = "bar" }: { variant?: "bar" | "tab" 
                 <button
                   type="button"
                   onClick={addTag}
-                  className="text-sm text-slate-600 border border-slate-300 px-2.5 py-1.5 rounded hover:bg-slate-50 transition-colors"
+                  className="text-sm text-slate-600 border border-slate-300 px-2.5 py-1.5 rounded-full hover:bg-slate-50 transition-colors"
                 >
                   追加
                 </button>
@@ -337,7 +337,7 @@ export function QuickCreateModal({ variant = "bar" }: { variant?: "bar" | "tab" 
               <button
                 type="submit"
                 disabled={uploading}
-                className="bg-blue-600 text-white px-5 py-2 rounded text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
+                className="bg-blue-600 text-white px-5 py-2 rounded-full text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
               >
                 {uploading ? <><Loader2 size={14} className="animate-spin" />処理中…</> : "登録する"}
               </button>

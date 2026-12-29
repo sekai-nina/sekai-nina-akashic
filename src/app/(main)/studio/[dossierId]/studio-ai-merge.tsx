@@ -102,7 +102,7 @@ export function StudioAiMerge({ dossierId, articleId }: { dossierId: string; art
           type="button"
           onClick={() => propose(false)}
           disabled={pending || !!editor?.merging}
-          className="inline-flex items-center gap-1 h-8 px-3 rounded-md bg-indigo-600 text-white text-xs hover:bg-indigo-700 disabled:opacity-50"
+          className="inline-flex items-center gap-1 h-8 px-3 rounded-full bg-indigo-600 text-white text-xs hover:bg-indigo-700 disabled:opacity-50"
         >
           <Sparkles size={12} /> {proposal?.ai ? "もう一度 AI に組み込ませる" : "AI に組み込ませる"}
         </button>
@@ -110,13 +110,13 @@ export function StudioAiMerge({ dossierId, articleId }: { dossierId: string; art
           type="button"
           onClick={() => propose(true)}
           disabled={pending || !!editor?.merging}
-          className="inline-flex items-center gap-1 h-8 px-3 rounded-md border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          className="inline-flex items-center gap-1 h-8 px-3 rounded-full border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
         >
           <PenLine size={12} /> 手で書く
         </button>
       </div>
       {!proposal && (
-        <p className="text-[11px] text-slate-500">
+        <p className="text-[0.72rem] text-slate-500">
           企画に新しく入れた素材を、AI が今の本文に書き足す案を作ります（既存の文は変えません。1 回数十円）。案はエディタに差し込んでから保存します
         </p>
       )}
@@ -129,14 +129,14 @@ export function StudioAiMerge({ dossierId, articleId }: { dossierId: string; art
       {proposal && (
         <div className="space-y-2">
           {proposal.ai && (
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[0.72rem] text-slate-500">
               AI ({proposal.ai.model}){proposal.ai.costUsd != null ? ` 約 $${proposal.ai.costUsd.toFixed(3)}` : ""}
             </p>
           )}
           {added.length > 0 && (
             <div>
-              <div className="text-[11px] font-medium text-slate-600 mb-1">足す行</div>
-              <div className="max-h-48 overflow-auto rounded-md border border-emerald-200 bg-emerald-50 p-2 font-mono text-[11px] leading-relaxed text-emerald-900 space-y-1">
+              <div className="text-[0.72rem] font-medium text-slate-600 mb-1">足す行</div>
+              <div className="max-h-48 overflow-auto rounded-md border border-emerald-200 bg-emerald-50 p-2 font-mono text-[0.72rem] leading-relaxed text-emerald-900 space-y-1">
                 {added.map((l, i) => (
                   <div key={i} className="whitespace-pre-wrap break-all">
                     + <TalkCopyText text={l} copies={lineCopies} />
@@ -147,10 +147,10 @@ export function StudioAiMerge({ dossierId, articleId }: { dossierId: string; art
           )}
           {proposal.newSources.length > 0 && (
             <details className="rounded-md border border-slate-200 bg-slate-50 p-2">
-              <summary className="cursor-pointer text-[11px] text-slate-600">新しい素材 {proposal.newSources.length} 件</summary>
+              <summary className="cursor-pointer text-[0.72rem] text-slate-600">新しい素材 {proposal.newSources.length} 件</summary>
               <div className="mt-2 max-h-64 overflow-auto space-y-2">
                 {proposal.newSources.map((s) => (
-                  <pre key={s.sourceNo} className="whitespace-pre-wrap break-all text-[11px] leading-relaxed text-slate-700">
+                  <pre key={s.sourceNo} className="whitespace-pre-wrap break-all text-[0.72rem] leading-relaxed text-slate-700">
                     {s.material || `^[${s.sourceNo}] ${s.label}`}
                   </pre>
                 ))}
@@ -164,14 +164,14 @@ export function StudioAiMerge({ dossierId, articleId }: { dossierId: string; art
             type="button"
             onClick={insert}
             disabled={pending || blocked || proposal.talkCopies.length > 0}
-            className="inline-flex items-center gap-1 h-8 px-3 rounded-md bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
+            className="inline-flex items-center gap-1 h-8 px-3 rounded-full bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
           >
             <ArrowLeftToLine size={12} /> エディタに差し込む
           </button>
           {editor?.changed && !editor.merging && (
-            <p className="text-[11px] text-amber-700">本文に保存していない変更があります。先に保存してください</p>
+            <p className="text-[0.72rem] text-amber-700">本文に保存していない変更があります。先に保存してください</p>
           )}
-          <p className="text-[11px] text-slate-400">
+          <p className="text-[0.72rem] text-slate-400">
             保存すると、本文で ^[n] を使った新しい出典だけが記事に入り、使わなかったものは今後足さないになります
           </p>
         </div>
@@ -179,16 +179,16 @@ export function StudioAiMerge({ dossierId, articleId }: { dossierId: string; art
 
       {excluded.length > 0 && (
         <details className="rounded-md border border-slate-200 p-2">
-          <summary className="cursor-pointer text-[11px] text-slate-600">今後足さないもの {excluded.length} 件</summary>
+          <summary className="cursor-pointer text-[0.72rem] text-slate-600">今後足さないもの {excluded.length} 件</summary>
           <ul className="mt-1 divide-y divide-slate-100">
             {excluded.map((e) => (
               <li key={e.key} className="flex items-start gap-2 py-1.5">
-                <span className="flex-1 break-all text-[11px] text-slate-500 line-through">{e.label}</span>
+                <span className="flex-1 break-all text-[0.72rem] text-slate-500 line-through">{e.label}</span>
                 <button
                   type="button"
                   onClick={() => restore(e.key)}
                   disabled={pending}
-                  className="shrink-0 h-6 px-2 rounded border border-slate-200 text-[11px] text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                  className="shrink-0 h-6 px-2 rounded-full border border-slate-200 text-[0.72rem] text-slate-600 hover:bg-slate-50 disabled:opacity-50"
                 >
                   戻す
                 </button>

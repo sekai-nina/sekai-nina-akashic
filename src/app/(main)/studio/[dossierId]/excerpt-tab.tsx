@@ -135,7 +135,7 @@ export function ExcerptTab({
   return (
     <div className="space-y-3">
       <div className="flex items-start justify-between gap-2">
-        <p className="text-[11px] text-slate-500">
+        <p className="text-[0.72rem] text-slate-500">
           本文をなぞって選び「抜粋に入れる」。抜粋がそのまま記事の引用になります
         </p>
         {editable && (
@@ -143,7 +143,7 @@ export function ExcerptTab({
             type="button"
             onClick={next}
             disabled={pending}
-            className="shrink-0 inline-flex items-center gap-1 h-7 px-2.5 rounded-md border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="shrink-0 inline-flex items-center gap-1 h-7 px-2.5 rounded-full border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
             title="進捗 (ブログ → 言葉記事) の、このブログより古い未着手のブログを開く"
           >
             次のブログへ
@@ -167,7 +167,7 @@ export function ExcerptTab({
               type="button"
               onClick={addPicked}
               disabled={pending}
-              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-slate-900 text-xs text-white hover:bg-slate-800 disabled:opacity-50"
+              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full bg-slate-900 text-xs text-white hover:bg-slate-800 disabled:opacity-50"
             >
               {pending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Plus className="h-3 w-3" />}
               抜粋に入れる
@@ -175,7 +175,7 @@ export function ExcerptTab({
             <button
               type="button"
               onClick={() => setPicked(null)}
-              className="inline-flex items-center h-7 px-2 rounded-md text-xs text-slate-500 hover:bg-white"
+              className="inline-flex items-center h-7 px-2 rounded-full text-xs text-slate-500 hover:bg-white"
               aria-label="選んだ範囲を取り消す"
             >
               <X className="h-3 w-3" />
@@ -188,7 +188,7 @@ export function ExcerptTab({
       <section>
         <h3 className="text-xs font-semibold text-slate-600">抜粋 {excerpts.length}</h3>
         {excerpts.length === 0 ? (
-          <p className="mt-1 text-[11px] text-slate-400">まだありません</p>
+          <p className="mt-1 text-[0.72rem] text-slate-400">まだありません</p>
         ) : (
           <ul className="mt-1 space-y-1.5">
             {excerpts.map((ex) => {
@@ -200,7 +200,7 @@ export function ExcerptTab({
                     <div className="mt-1.5 flex flex-wrap items-center justify-end gap-1.5">
                       {article &&
                         (inBody ? (
-                          <span className="inline-flex items-center gap-0.5 text-[11px] text-emerald-700">
+                          <span className="inline-flex items-center gap-0.5 text-[0.72rem] text-emerald-700">
                             <Check className="h-3 w-3" />
                             本文にあります
                           </span>
@@ -208,7 +208,7 @@ export function ExcerptTab({
                           <button
                             type="button"
                             onClick={() => appendToBody(ex.excerpt)}
-                            className="inline-flex items-center gap-1 h-6 px-2 rounded border border-indigo-200 bg-indigo-50 text-[11px] text-indigo-700 hover:bg-indigo-100"
+                            className="inline-flex items-center gap-1 h-6 px-2 rounded-full border border-indigo-200 bg-indigo-50 text-[0.72rem] text-indigo-700 hover:bg-indigo-100"
                           >
                             <Plus className="h-3 w-3" />
                             本文の末尾に入れる
@@ -218,7 +218,7 @@ export function ExcerptTab({
                         type="button"
                         onClick={() => remove(ex.itemId)}
                         disabled={pending}
-                        className="inline-flex items-center h-6 px-2 rounded border border-slate-200 text-[11px] text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                        className="inline-flex items-center h-6 px-2 rounded-full border border-slate-200 text-[0.72rem] text-slate-600 hover:bg-slate-50 disabled:opacity-50"
                       >
                         外す
                       </button>
@@ -233,14 +233,14 @@ export function ExcerptTab({
 
       <div ref={containerRef} className="space-y-3">
         {sources.length === 0 ? (
-          <p className="text-[11px] text-slate-400">企画に本文のある素材がありません</p>
+          <p className="text-[0.72rem] text-slate-400">企画に本文のある素材がありません</p>
         ) : (
           sources.map((s) =>
             s.texts.map((t) => (
               <section key={t.id} data-text-id={t.id} data-asset-id={s.assetId} className="rounded-md border border-slate-200 bg-white p-3">
                 <h3 className="mb-1.5 text-xs font-medium text-slate-600">
                   {s.title}
-                  <span className="ml-1.5 rounded bg-teal-100 px-1.5 py-0.5 text-[10px] text-teal-700">
+                  <span className="ml-1.5 rounded bg-teal-100 px-1.5 py-0.5 text-[0.72rem] text-teal-700">
                     {TEXT_TYPE_LABELS[t.textType] ?? t.textType}
                   </span>
                 </h3>

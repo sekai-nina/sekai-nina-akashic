@@ -72,7 +72,7 @@ export function ClipsTab({
 
   if (!clips) {
     return error ? (
-      <p className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1">{error}</p>
+      <p className="text-[0.72rem] text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1">{error}</p>
     ) : (
       <p className="text-xs text-slate-400 flex items-center gap-1">
         <Loader2 size={12} className="animate-spin" /> 読み込み中…
@@ -83,7 +83,7 @@ export function ClipsTab({
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+      <div className="flex items-center justify-between gap-2 text-[0.72rem] text-slate-500">
         <label className="inline-flex items-center gap-1">
           <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} />
           自分のだけ
@@ -92,8 +92,8 @@ export function ClipsTab({
           クリップ一覧 →
         </Link>
       </div>
-      {error && <p className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1">{error}</p>}
-      {hasMore && <p className="text-[11px] text-amber-700">古いクリップは出していません (一覧で振り分けてください)</p>}
+      {error && <p className="text-[0.72rem] text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1">{error}</p>}
+      {hasMore && <p className="text-[0.72rem] text-amber-700">古いクリップは出していません (一覧で振り分けてください)</p>}
       {shown.length === 0 ? (
         <p className="text-xs text-slate-400">クリップはありません</p>
       ) : (
@@ -101,7 +101,7 @@ export function ClipsTab({
           {shown.map((c) => (
             <li key={c.id} className="rounded-lg border border-slate-200 bg-white p-2 text-xs">
               {c.asset && (
-                <div className="text-[10px] text-slate-400">
+                <div className="text-[0.72rem] text-slate-400">
                   {ASSET_KIND_LABELS[c.asset.kind] ?? c.asset.kind}
                   {c.asset.date ? ` · ${c.asset.date.slice(0, 10)}` : ""}
                   {!c.mine && c.createdBy ? ` · ${c.createdBy}` : ""}
@@ -130,7 +130,7 @@ export function ClipsTab({
                     type="button"
                     disabled={moving !== null}
                     onClick={() => move(c, false)}
-                    className="inline-flex items-center gap-0.5 rounded border border-slate-300 px-1.5 py-0.5 text-[11px] text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    className="inline-flex items-center gap-0.5 rounded-full border border-slate-300 px-2 py-0.5 text-[0.72rem] text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                   >
                     {moving === c.id ? <Loader2 size={10} className="animate-spin" /> : <FolderInput size={10} />}
                     素材に移す
@@ -141,7 +141,7 @@ export function ClipsTab({
                       disabled={moving !== null || !insert.canInsert}
                       onClick={() => move(c, true)}
                       className={cn(
-                        "ml-auto inline-flex items-center gap-0.5 rounded border border-indigo-300 bg-indigo-50 px-1.5 py-0.5 text-[11px] text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
+                        "ml-auto inline-flex items-center gap-0.5 rounded-full border border-indigo-300 bg-indigo-50 px-2 py-0.5 text-[0.72rem] text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
                       )}
                     >
                       <Plus size={10} /> 移して本文に ^[n]

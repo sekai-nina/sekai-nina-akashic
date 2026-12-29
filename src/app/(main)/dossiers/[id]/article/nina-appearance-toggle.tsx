@@ -39,7 +39,7 @@ export function NinaAppearanceToggle({
   return (
     <div>
       <div role="group" aria-label="坂井新奈の出演" className="flex flex-wrap items-center gap-1">
-        <span className="mr-1 text-[11px] text-slate-500">坂井新奈が</span>
+        <span className="mr-1 text-[0.72rem] text-slate-500">坂井新奈が</span>
         {/* 本人の投稿は著者の紐づきを外せないので「未確認」は無い */}
         {NINA_APPEARANCES.filter((s) => !author || s !== "unchecked").map((s) => (
           <button
@@ -49,7 +49,7 @@ export function NinaAppearanceToggle({
             onClick={() => change(s)}
             aria-pressed={current === s}
             className={cn(
-              "h-6 px-2 rounded border text-[11px] disabled:opacity-60",
+              "h-6 px-2 rounded-full border text-[0.72rem] disabled:opacity-60",
               current === s
                 ? s === "appears"
                   ? "bg-purple-600 text-white border-purple-600"
@@ -61,8 +61,8 @@ export function NinaAppearanceToggle({
           </button>
         ))}
       </div>
-      {author && <p className="mt-0.5 text-[10px] text-slate-400">坂井新奈本人の投稿。写っていなければ「{NINA_APPEARANCE_LABELS.absent}」に</p>}
-      {error && <p className="mt-1 text-[11px] text-red-600">{error}</p>}
+      {author && <p className="mt-0.5 text-[0.72rem] text-slate-400">坂井新奈本人の投稿。写っていなければ「{NINA_APPEARANCE_LABELS.absent}」に</p>}
+      {error && <p className="mt-1 text-[0.72rem] text-red-600">{error}</p>}
     </div>
   );
 }

@@ -32,7 +32,7 @@ export type PanelOutfit = LiveOutfitView & {
 };
 
 const field = "min-h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900";
-const smallBtn = "inline-flex min-h-9 items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-40";
+const smallBtn = "inline-flex min-h-9 items-center gap-1 rounded-full border border-slate-300 bg-white px-2.5 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-40";
 
 /**
  * ライブの衣装ごとの絵と曲 (docs/live-outfits.md)。
@@ -101,7 +101,7 @@ export function OutfitsPanel({ liveId, outfits, songs, performances, titles, ini
   }
 
   const start = canStart && (
-    <button type="button" disabled={pending} onClick={() => run(() => startOutfitsAction(liveId))} className="min-h-11 w-full rounded-md bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50 sm:w-fit">
+    <button type="button" disabled={pending} onClick={() => run(() => startOutfitsAction(liveId))} className="min-h-11 w-full rounded-full bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50 sm:w-fit">
       {pending ? "作っています…" : outfits.length === 0 ? "映像のコマから衣装の一覧を作る" : "まだ一覧に無い衣装を足す"}
     </button>
   );
@@ -138,11 +138,11 @@ export function OutfitsPanel({ liveId, outfits, songs, performances, titles, ini
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={url} alt="" loading="lazy" decoding="async" className="aspect-[2/3] w-full bg-white object-contain" />
                 ) : (
-                  <span className="flex aspect-[2/3] items-center justify-center bg-slate-50 text-[11px] text-slate-400">絵なし</span>
+                  <span className="flex aspect-[2/3] items-center justify-center bg-slate-50 text-[0.72rem] text-slate-400">絵なし</span>
                 )}
               </PickImage>
               <p className="mt-0.5 truncate text-xs font-semibold text-slate-900">{o.no} {o.name}</p>
-              <p className="flex flex-wrap gap-x-1.5 text-[11px]">
+              <p className="flex flex-wrap gap-x-1.5 text-[0.72rem]">
                 <Mark on={pictureDone(o)} text={o.hidePicture ? "絵なし" : "絵"} /> <Mark on={o.songsChecked} text="曲" />
               </p>
             </li>
@@ -232,7 +232,7 @@ export function OutfitsPanel({ liveId, outfits, songs, performances, titles, ini
 
 function Mark({ on, text }: { on: boolean; text: string }) {
   return (
-    <span className={cn("inline-flex items-center gap-0.5 whitespace-nowrap text-[11px]", on ? "font-semibold text-emerald-700" : "text-slate-500")}>
+    <span className={cn("inline-flex items-center gap-0.5 whitespace-nowrap text-[0.72rem]", on ? "font-semibold text-emerald-700" : "text-slate-500")}>
       {on ? <Check size={11} strokeWidth={3} aria-hidden /> : <span aria-hidden>・</span>}
       {text}
       {(text === "絵" || text === "曲") && <span className="sr-only">{on ? "は済み" : "はまだ"}</span>}

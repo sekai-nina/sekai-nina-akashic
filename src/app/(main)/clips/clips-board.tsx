@@ -62,7 +62,7 @@ const CHIPS_COLLAPSED = 16;
 const MAX_DOSSIER_OPTIONS = 100;
 /** 位置未確定 (本文と一致しなかった) クリップのバッジ */
 const UNLOCATED_BADGE = (
-  <span className="text-[10px] px-1 rounded bg-slate-100 text-slate-500" title="本文内の位置が確定していないため、本文上のハイライトは出ません">
+  <span className="text-[0.72rem] px-1 rounded bg-slate-100 text-slate-500" title="本文内の位置が確定していないため、本文上のハイライトは出ません">
     位置未確定
   </span>
 );
@@ -186,25 +186,25 @@ export function ClipsBoard({ clips, dossiers, currentUserId, canEdit }: ClipsBoa
       {/* 絞り込み */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center mb-3">
         <label className="relative flex-1">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="抜粋・メモ・アセット名で絞り込む"
-            className="w-full pl-8 pr-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+            className="input pl-9"
           />
         </label>
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex items-center gap-2 text-sm">
           <select
             value={sort}
             onChange={(e) => setSort(e.target.value as SortKey)}
-            className="min-w-0 px-2 py-2 border border-slate-200 rounded-lg bg-white"
+            className="h-11 min-w-0 px-2 border border-slate-200 rounded-lg bg-white"
           >
             <option value="clipped">クリップした順</option>
             <option value="assetDate">アセットの日付順</option>
           </select>
-          <label className="tap inline-flex shrink-0 items-center gap-1.5 px-2 py-2 border border-slate-200 rounded-lg bg-white cursor-pointer">
+          <label className="chip shrink-0 cursor-pointer">
             <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} />
             自分のだけ
           </label>
@@ -221,7 +221,7 @@ export function ClipsBoard({ clips, dossiers, currentUserId, canEdit }: ClipsBoa
                 type="button"
                 onClick={() => setEntityId(active ? null : e.id)}
                 title={ENTITY_TYPE_LABELS[e.type] ?? e.type}
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border transition-colors ${
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.72rem] border transition-colors ${
                   ENTITY_TYPE_BADGE[e.type] ?? ENTITY_TYPE_BADGE.tag
                 } ${active ? "ring-2 ring-indigo-400 ring-offset-1" : "hover:brightness-95"}`}
               >
@@ -234,7 +234,7 @@ export function ClipsBoard({ clips, dossiers, currentUserId, canEdit }: ClipsBoa
             <button
               type="button"
               onClick={() => setShowAllChips((v) => !v)}
-              className="text-[11px] text-indigo-600 hover:underline px-1"
+              className="text-[0.72rem] text-indigo-600 hover:underline px-1"
             >
               {showAllChips ? "折りたたむ" : `他 ${entityChips.length - CHIPS_COLLAPSED} 件を表示`}
             </button>
@@ -243,7 +243,7 @@ export function ClipsBoard({ clips, dossiers, currentUserId, canEdit }: ClipsBoa
             <button
               type="button"
               onClick={() => setEntityId(null)}
-              className="inline-flex items-center gap-0.5 text-[11px] text-slate-500 hover:text-slate-800 px-1"
+              className="inline-flex items-center gap-0.5 text-[0.72rem] text-slate-500 hover:text-slate-800 px-1"
             >
               <X className="h-3 w-3" /> 絞り込み解除
             </button>
@@ -257,7 +257,7 @@ export function ClipsBoard({ clips, dossiers, currentUserId, canEdit }: ClipsBoa
           {visible.length} 件{visible.length !== clips.length && <> / 全 {clips.length} 件</>}
         </span>
         {canEdit && visible.length > 0 && (
-          <button type="button" onClick={selectAllVisible} className="text-indigo-600 hover:underline">
+          <button type="button" onClick={selectAllVisible} className="section-link">
             {allVisibleSelected ? "選択を解除" : "表示中をすべて選択"}
           </button>
         )}
@@ -300,7 +300,7 @@ export function ClipsBoard({ clips, dossiers, currentUserId, canEdit }: ClipsBoa
                 type="button"
                 onClick={removeSelected}
                 disabled={isDeleting}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs rounded-lg border border-white/30 hover:bg-white/10 disabled:opacity-50"
+                className="inline-flex min-h-10 items-center gap-1 px-3.5 text-xs rounded-full border border-white/30 hover:bg-white/10 disabled:opacity-50"
               >
                 {isDeleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
                 削除
@@ -308,7 +308,7 @@ export function ClipsBoard({ clips, dossiers, currentUserId, canEdit }: ClipsBoa
               <button
                 type="button"
                 onClick={() => setMoveOpen(true)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg bg-sky-500 hover:bg-sky-400"
+                className="inline-flex min-h-10 items-center gap-1 px-4 text-xs font-medium rounded-full bg-teal-600 hover:bg-teal-700"
               >
                 <FolderPlus className="h-3.5 w-3.5" />
                 企画にまとめる
@@ -378,8 +378,8 @@ function ClipCardView({
 
   return (
     <li
-      className={`bg-white border rounded-lg p-3.5 flex gap-3 transition-colors ${
-        selected ? "border-sky-400 ring-1 ring-sky-300" : "border-slate-200"
+      className={`bg-white border rounded-lg p-3.5 flex gap-3 shadow-sm transition-colors ${
+        selected ? "border-teal-600 ring-2 ring-teal-600" : "border-slate-200"
       }`}
     >
       {canEdit && (
@@ -410,7 +410,7 @@ function ClipCardView({
                 <button
                   type="button"
                   onClick={() => setExpanded((v) => !v)}
-                  className="text-[11px] text-indigo-600 hover:underline"
+                  className="text-[0.72rem] text-indigo-600 hover:underline"
                 >
                   {expanded ? "折りたたむ" : "全文を表示"}
                 </button>
@@ -449,7 +449,7 @@ function ClipCardView({
                 type="button"
                 onClick={saveNote}
                 disabled={isSaving}
-                className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded bg-slate-900 text-white disabled:opacity-50"
+                className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-full bg-slate-900 text-white disabled:opacity-50"
               >
                 {isSaving && <Loader2 className="h-3 w-3 animate-spin" />}
                 保存
@@ -475,7 +475,7 @@ function ClipCardView({
           <button
             type="button"
             onClick={startNote}
-            className="mt-2 text-[11px] text-slate-400 hover:text-slate-700"
+            className="mt-2 text-[0.72rem] text-slate-400 hover:text-slate-700"
           >
             + メモを書く
           </button>
@@ -499,7 +499,7 @@ function ClipCardView({
             ) : (
               <span className="text-slate-400">(アセットが見つかりません)</span>
             )}
-            <div className="text-[11px] text-slate-400 mt-0.5">
+            <div className="text-[0.72rem] text-slate-400 mt-0.5">
               {clip.asset && <>{ASSET_KIND_LABELS[clip.asset.kind] ?? clip.asset.kind}</>}
               {clip.asset?.date && <> ・ {formatDate(clip.asset.date)}</>}
               {clip.memberIds.length > 1 && <> ・ {clip.memberIds.length} 件をまとめたクリップ</>}
@@ -512,7 +512,7 @@ function ClipCardView({
                     type="button"
                     onClick={() => onEntityClick(e.id)}
                     title={`「${e.name}」で絞り込む`}
-                    className={`tap-out max-md:my-2.5 px-1.5 py-0.5 rounded-full text-[10px] border ${ENTITY_TYPE_BADGE[e.type] ?? ENTITY_TYPE_BADGE.tag} hover:brightness-95`}
+                    className={`tap-out max-md:my-2.5 px-1.5 py-0.5 rounded-full text-[0.72rem] border ${ENTITY_TYPE_BADGE[e.type] ?? ENTITY_TYPE_BADGE.tag} hover:brightness-95`}
                   >
                     {e.name}
                   </button>
@@ -522,7 +522,7 @@ function ClipCardView({
           </div>
         </div>
 
-        <div className="mt-2 text-[10px] text-slate-400">
+        <div className="mt-2 text-[0.72rem] text-slate-400">
           {formatDate(clip.createdAt, true)}
           {clip.createdBy && <> ・ {clip.createdBy}</>}
         </div>
@@ -616,7 +616,7 @@ function MoveDialog({
               <button
                 type="button"
                 onClick={() => close(false)}
-                className="px-3 py-1.5 text-sm rounded border border-slate-300 hover:bg-slate-50"
+                className="px-3 py-1.5 text-sm rounded-full border border-slate-300 hover:bg-slate-50"
               >
                 閉じる
               </button>
@@ -624,7 +624,7 @@ function MoveDialog({
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="flex gap-1 border-b border-slate-200 text-sm">
+            <div className="tab-row">
               {(
                 [
                   ["existing", "既存の企画"],
@@ -635,9 +635,8 @@ function MoveDialog({
                   key={key}
                   type="button"
                   onClick={() => setMode(key)}
-                  className={`px-3 py-1.5 -mb-px border-b-2 ${
-                    mode === key ? "border-sky-600 text-sky-700 font-medium" : "border-transparent text-slate-500 hover:text-slate-800"
-                  }`}
+                  aria-current={mode === key ? "page" : undefined}
+                  className="tab"
                 >
                   {label}
                 </button>
@@ -681,7 +680,7 @@ function MoveDialog({
                         <span className="truncate flex-1">{d.title || "(無題)"}</span>
                         {d.articleTitles.length > 0 && (
                           <span
-                            className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 shrink-0"
+                            className="inline-flex items-center gap-0.5 text-[0.72rem] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 shrink-0"
                             title="記事の企画"
                           >
                             <FileText className="h-3 w-3" /> 記事
@@ -713,14 +712,14 @@ function MoveDialog({
                   placeholder="企画のタイトル (あとで記事名になる想定で)"
                   className="w-full px-2 py-1.5 text-sm border border-slate-200 rounded"
                 />
-                <p className="text-[11px] text-slate-400">
+                <p className="text-[0.72rem] text-slate-400">
                   共有設定は非公開で作ります。企画の画面から変えられます
                 </p>
                 <div className="flex justify-end">
                   <button
                     type="submit"
                     disabled={isPending || newTitle.trim() === ""}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-full bg-sky-600 text-white hover:bg-sky-700 disabled:opacity-50"
                   >
                     {pending?.kind === "new" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
                     作って移す

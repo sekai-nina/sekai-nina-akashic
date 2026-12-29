@@ -200,7 +200,7 @@ export function AiAssistPanel({
       >
         <Sparkles className="h-3.5 w-3.5 shrink-0" />
         <span className="font-semibold">AI に頼む</span>
-        <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[11px] text-slate-500">指示から書く・選んだ部分を整える</span>
+        <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[0.72rem] text-slate-500">指示から書く・選んだ部分を整える</span>
       </button>
     );
   }
@@ -210,11 +210,11 @@ export function AiAssistPanel({
       <div className="flex items-center gap-1.5">
         <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
         <h2 className="text-xs font-semibold text-slate-700">AI に頼む</h2>
-        <button type="button" onClick={() => setOpen(false)} className="ml-auto text-[11px] text-slate-400 hover:text-slate-600">
+        <button type="button" onClick={() => setOpen(false)} className="ml-auto text-[0.72rem] text-slate-400 hover:text-slate-600">
           閉じる
         </button>
       </div>
-      <p className="mt-1 text-[11px] text-slate-500">
+      <p className="mt-1 text-[0.72rem] text-slate-500">
         {empty
           ? "本文はまだ空です。どんな記事にしたいか・何を中心に書くかを書いて「指示で書く」。AI が素材を読み、^[n] 付きの下書きを書きます。"
           : "指示だけで頼むと本文全体を書き直します。雑に書いたメモや直したい部分を選んでから押すと、その部分だけ整えます。AI が素材で確かめ、^[n] を付けます。"}
@@ -223,7 +223,7 @@ export function AiAssistPanel({
 
       {proposal && session && (
         <div className="mt-2 rounded-md border border-slate-200 bg-white p-2">
-          <div className="mb-1 flex items-center justify-between text-[11px] text-slate-500">
+          <div className="mb-1 flex items-center justify-between text-[0.72rem] text-slate-500">
             <span>
               案{session.rounds.length ? ` (${session.rounds.length + 1} 回目)` : ""} ·{" "}
               {writing ? "指示から書いた下書き" : session.whole ? "本文全体" : `選んだ ${session.original.length} 字`}
@@ -239,7 +239,7 @@ export function AiAssistPanel({
             </div>
           )}
           {proposal.sources.length > 0 && (
-            <ul className="mt-1.5 space-y-0.5 border-t border-slate-100 pt-1.5 text-[11px] text-slate-500">
+            <ul className="mt-1.5 space-y-0.5 border-t border-slate-100 pt-1.5 text-[0.72rem] text-slate-500">
               {proposal.sources.map((s) => (
                 <li key={s.no}>
                   <span className="font-mono text-indigo-700">^[{s.no}]</span> {s.label}
@@ -253,7 +253,7 @@ export function AiAssistPanel({
               type="button"
               onClick={apply}
               disabled={pending || disabled || proposal.talkCopies.length > 0}
-              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-slate-900 text-xs text-white hover:bg-slate-800 disabled:opacity-50"
+              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full bg-slate-900 text-xs text-white hover:bg-slate-800 disabled:opacity-50"
             >
               <Check className="h-3 w-3" />
               {writing ? "本文に入れる" : session.whole ? "本文を置き換える" : "選んだ部分を置き換える"}
@@ -262,7 +262,7 @@ export function AiAssistPanel({
               type="button"
               onClick={() => setSession(null)}
               disabled={pending}
-              className="inline-flex items-center gap-1 h-7 px-2 rounded-md text-xs text-slate-500 hover:bg-slate-100 disabled:opacity-50"
+              className="inline-flex items-center gap-1 h-7 px-2 rounded-full text-xs text-slate-500 hover:bg-slate-100 disabled:opacity-50"
             >
               <X className="h-3 w-3" />
               やめる
@@ -273,10 +273,10 @@ export function AiAssistPanel({
 
       {picked.length > 0 && !proposal && (
         <div className="mt-2 rounded-md border border-indigo-200 bg-white p-2">
-          <div className="text-[11px] font-medium text-slate-600">渡す見返しメモ {picked.length}（前後 15 秒の字幕もあわせて渡します）</div>
+          <div className="text-[0.72rem] font-medium text-slate-600">渡す見返しメモ {picked.length}（前後 15 秒の字幕もあわせて渡します）</div>
           <ul className="mt-1 flex flex-wrap gap-1">
             {picked.map((n) => (
-              <li key={n.id} className="inline-flex max-w-[18rem] items-center gap-0.5 rounded-full bg-indigo-50 py-0.5 pl-2 pr-0.5 text-[10px] text-indigo-800">
+              <li key={n.id} className="inline-flex max-w-[18rem] items-center gap-0.5 rounded-full bg-indigo-50 py-0.5 pl-2 pr-0.5 text-[0.72rem] text-indigo-800">
                 <span className="truncate">{n.label}</span>
                 <button
                   type="button"
@@ -313,7 +313,7 @@ export function AiAssistPanel({
             key={ex}
             type="button"
             onClick={() => setInstruction((v) => (v.trim() ? `${v.trim()}。${ex}` : ex))}
-            className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10px] text-slate-600 hover:bg-slate-50"
+            className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[0.72rem] text-slate-600 hover:bg-slate-50"
           >
             {ex}
           </button>
@@ -325,7 +325,7 @@ export function AiAssistPanel({
             type="button"
             onClick={refine}
             disabled={pending || disabled || !instruction.trim()}
-            className="inline-flex items-center gap-1 h-8 px-3 rounded-md bg-indigo-600 text-xs text-white hover:bg-indigo-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1 h-8 px-3 rounded-full bg-indigo-600 text-xs text-white hover:bg-indigo-700 disabled:opacity-50"
           >
             {pending ? <Loader2 className="h-3 w-3 animate-spin" /> : <RotateCcw className="h-3 w-3" />}
             この指示で直す
@@ -335,21 +335,21 @@ export function AiAssistPanel({
             type="button"
             onClick={start}
             disabled={pending || disabled}
-            className="inline-flex items-center gap-1 h-8 px-3 rounded-md bg-indigo-600 text-xs text-white hover:bg-indigo-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1 h-8 px-3 rounded-full bg-indigo-600 text-xs text-white hover:bg-indigo-700 disabled:opacity-50"
           >
             {pending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
             {picked.length ? (empty ? "メモから書く" : "メモを使って整える") : empty ? "指示で書く" : "整える"}
           </button>
         )}
-        {pending && <span className="text-[11px] text-slate-500">AI が書いています…（数十秒）</span>}
+        {pending && <span className="text-[0.72rem] text-slate-500">AI が書いています…（数十秒）</span>}
       </div>
       {error && (
-        <p role="alert" className="mt-1.5 text-[11px] text-red-700">
+        <p role="alert" className="mt-1.5 text-[0.72rem] text-red-700">
           {error}
         </p>
       )}
       {note && (
-        <p role="status" className="mt-1.5 text-[11px] text-emerald-700">
+        <p role="status" className="mt-1.5 text-[0.72rem] text-emerald-700">
           {note}
         </p>
       )}

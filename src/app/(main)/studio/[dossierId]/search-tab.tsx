@@ -126,12 +126,12 @@ export function SearchTab({
           aria-label="素材を検索"
           className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-400"
         />
-        <button type="submit" disabled={searching || !q.trim()} className="shrink-0 rounded bg-slate-900 px-2 text-white disabled:opacity-50" aria-label="検索">
+        <button type="submit" disabled={searching || !q.trim()} className="shrink-0 rounded-full bg-slate-900 px-2 text-white disabled:opacity-50" aria-label="検索">
           {searching ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
         </button>
       </form>
       {defaults && (hasPeriod || defaults.people.length > 0) && (
-        <div className="flex flex-wrap items-center gap-1 text-[11px]">
+        <div className="flex flex-wrap items-center gap-1 text-[0.72rem]">
           <span className="text-slate-500">絞り込み (押すと外す):</span>
           {hasPeriod && (
             <Chip
@@ -160,9 +160,9 @@ export function SearchTab({
           ))}
         </div>
       )}
-      {error && <p className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1">{error}</p>}
+      {error && <p className="text-[0.72rem] text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1">{error}</p>}
       {result && (
-        <p className="text-[11px] text-slate-500">
+        <p className="text-[0.72rem] text-slate-500">
           「{result.q}」{result.filters.dateFrom ? "・同じ時期" : ""}
           {result.filters.personIds?.length ? "・本人か同行者" : ""} {result.total.toLocaleString("ja-JP")} 件
           <Link href={`/search?q=${encodeURIComponent(result.q)}${result.filters.dateFrom ? `&dateFrom=${result.filters.dateFrom}&dateTo=${result.filters.dateTo}` : ""}`} target="_blank" className="ml-2 hover:underline">
@@ -183,7 +183,7 @@ export function SearchTab({
                   </div>
                 )}
                 <div className="min-w-0 flex-1">
-                  <div className="text-[10px] text-slate-400">
+                  <div className="text-[0.72rem] text-slate-400">
                     {ASSET_KIND_LABELS[item.kind] ?? item.kind}
                     {item.date ? ` · ${item.date.slice(0, 10)}` : ""}
                   </div>
@@ -192,13 +192,13 @@ export function SearchTab({
                   </Link>
                 </div>
               </div>
-              {item.reason && <p className="mt-1 break-all text-[11px] text-slate-500">{item.reason}</p>}
+              {item.reason && <p className="mt-1 break-all text-[0.72rem] text-slate-500">{item.reason}</p>}
               <FoldingMaterial assetId={item.assetId} preview={item.preview} excerpt={item.excerpt} excerptLabel="見つかった所" bare dense />
               {item.watchable && onWatch && (
                 <button
                   type="button"
                   onClick={() => onWatch({ assetId: item.assetId, title: item.title })}
-                  className="mt-1.5 inline-flex items-center gap-0.5 rounded bg-indigo-600 px-2 py-0.5 text-[11px] text-white hover:bg-indigo-700"
+                  className="mt-1.5 inline-flex items-center gap-0.5 rounded-full bg-indigo-600 px-2 py-0.5 text-[0.72rem] text-white hover:bg-indigo-700"
                 >
                   <Play size={10} /> 見返す
                 </button>
@@ -206,7 +206,7 @@ export function SearchTab({
               {editable && (
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   {isIn ? (
-                    <span className="inline-flex items-center gap-0.5 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] text-emerald-700">
+                    <span className="inline-flex items-center gap-0.5 rounded bg-emerald-50 px-1.5 py-0.5 text-[0.72rem] text-emerald-700">
                       <Check size={10} /> 企画の素材
                     </span>
                   ) : (
@@ -214,7 +214,7 @@ export function SearchTab({
                       type="button"
                       disabled={adding !== null}
                       onClick={() => addToDossier(item)}
-                      className="inline-flex items-center gap-0.5 rounded border border-slate-300 px-1.5 py-0.5 text-[11px] text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                      className="inline-flex items-center gap-0.5 rounded-full border border-slate-300 px-2 py-0.5 text-[0.72rem] text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                     >
                       {adding === item.assetId ? <Loader2 size={10} className="animate-spin" /> : <FolderPlus size={10} />}
                       素材に
@@ -225,7 +225,7 @@ export function SearchTab({
                       type="button"
                       disabled={!insert.canInsert}
                       onClick={() => insert.insert({ key: `s:${item.assetId}`, assetId: item.assetId, label: item.title })}
-                      className="ml-auto inline-flex items-center gap-0.5 rounded border border-indigo-300 bg-indigo-50 px-1.5 py-0.5 text-[11px] text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
+                      className="ml-auto inline-flex items-center gap-0.5 rounded-full border border-indigo-300 bg-indigo-50 px-2 py-0.5 text-[0.72rem] text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
                     >
                       {insert.pendingKey === `s:${item.assetId}` ? <Loader2 size={10} className="animate-spin" /> : <Plus size={10} />}
                       {source?.sourceNo != null ? `本文に ^[${source.sourceNo}]` : "本文に ^[n]"}
@@ -242,7 +242,7 @@ export function SearchTab({
           type="button"
           onClick={() => run(result.page + 1)}
           disabled={searching}
-          className="w-full rounded border border-slate-200 bg-white py-1.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+          className="w-full rounded-full border border-slate-200 bg-white py-1.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50"
         >
           {searching ? "読み込み中…" : "もっと見る"}
         </button>

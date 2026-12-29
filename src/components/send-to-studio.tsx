@@ -72,11 +72,11 @@ export function SendToStudio({
         ))}
       </button>
       {sent && (
-        <Link href={studioHref(target)} className="tap text-[11px] text-indigo-700 underline whitespace-nowrap">
+        <Link href={studioHref(target)} className="tap text-[0.72rem] text-indigo-700 underline whitespace-nowrap">
           作業台を開く
         </Link>
       )}
-      {state && "error" in state && <span className="text-[11px] text-red-600">{state.error}</span>}
+      {state && "error" in state && <span className="text-[0.72rem] text-red-600">{state.error}</span>}
     </span>
   );
 }

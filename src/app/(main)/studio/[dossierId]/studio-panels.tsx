@@ -122,7 +122,7 @@ export function GenerationPanel({
           <p className="mt-1 text-xs text-slate-500">
             {preparation.title} · {preparation.period}
           </p>
-          <p className="mt-1 text-[11px] text-slate-500">
+          <p className="mt-1 text-[0.72rem] text-slate-500">
             {L.materials} {preparation.materialCount}
           </p>
           <ContainerReadiness
@@ -163,7 +163,7 @@ export function GenerationPanel({
                 <Link
                   href={`/studio/${dossierId}?article=${a.id}`}
                   className={cn(
-                    "inline-flex rounded-md border px-3 py-1.5 text-xs",
+                    "inline-flex rounded-full border px-3 py-1.5 text-xs",
                     a.id === articleId ? "border-slate-900 bg-slate-900 text-white" : "border-slate-200 text-slate-700 hover:bg-slate-50"
                   )}
                 >

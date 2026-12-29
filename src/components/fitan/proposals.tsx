@@ -86,7 +86,7 @@ export function Proposals({ set, all, newest, newestMeta, onMark, onFix }: {
   );
 }
 
-const BUTTON = "min-h-10 rounded-lg px-3 text-xs font-semibold disabled:opacity-40";
+const BUTTON = "min-h-10 rounded-full px-3 text-xs font-semibold disabled:opacity-40";
 
 const metaName = (meta: ProposalMeta) => (meta.hitokoto === undefined ? "タグ・時期" : "タグ・時期・ひとこと");
 

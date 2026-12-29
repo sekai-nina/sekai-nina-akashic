@@ -26,7 +26,7 @@ export function PendingClips({ clips, media = {} }: { clips: PendingClip[]; medi
             <Link href={`/assets/${c.assetId}`} className="text-sm text-slate-800 hover:underline line-clamp-1">
               {c.title || "(無題)"}
             </Link>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[0.72rem] text-slate-500">
               {ASSET_KIND_LABELS[c.kind] ?? c.kind}
               {c.canonicalDate ? ` · ${formatDate(c.canonicalDate)}` : ""}
             </p>
@@ -37,7 +37,7 @@ export function PendingClips({ clips, media = {} }: { clips: PendingClip[]; medi
             )}
             {c.note && (
               <p className="mt-1.5 rounded bg-slate-50 px-2 py-1.5 text-xs text-slate-700 whitespace-pre-wrap">
-                <span className="mr-1 text-[10px] text-slate-400">{L.clipNote}</span>
+                <span className="mr-1 text-[0.72rem] text-slate-400">{L.clipNote}</span>
                 {c.note}
               </p>
             )}

@@ -125,7 +125,7 @@ export function ShapeGuide({
               <span className="block text-xs">{onPress ? r.example : `記事を作ったあとに、本文に書けます。${r.example}`}</span>
             </button>
             {onPress && (
-              <button type="button" onClick={() => hide([...hidden, r.id])} aria-label={`${r.label}を使わない`} className="min-w-14 shrink-0 rounded-md px-2 text-xs hover:bg-slate-50 hover:text-slate-700">
+              <button type="button" onClick={() => hide([...hidden, r.id])} aria-label={`${r.label}を使わない`} className="min-w-14 shrink-0 rounded-full px-2 text-xs hover:bg-slate-50 hover:text-slate-700">
                 使わない
               </button>
             )}
@@ -198,7 +198,7 @@ function PlacePlan({
                 disabled={disabled}
                 onClick={() => onSkip(p.where === "skip" ? skip.filter((n) => n !== p.name) : [...skip, p.name])}
                 aria-label={`${p.name}のカードを${p.where === "skip" ? "入れる" : "入れない"}`}
-                className="min-h-11 min-w-14 shrink-0 rounded-md px-2 font-semibold text-indigo-700 hover:bg-white disabled:opacity-60"
+                className="min-h-11 min-w-14 shrink-0 rounded-full px-2 font-semibold text-indigo-700 hover:bg-white disabled:opacity-60"
               >
                 {p.where === "skip" ? "入れる" : "入れない"}
               </button>

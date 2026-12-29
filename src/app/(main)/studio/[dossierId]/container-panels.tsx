@@ -46,7 +46,7 @@ export async function StudioSketchPanel({ user, kind, id, outfitId }: { user: Us
     .reverse();
   return (
     <div className="studio-sketch space-y-2">
-      <p className="text-[11px] text-slate-500">
+      <p className="text-[0.72rem] text-slate-500">
         その日の服装のスケッチ。確定したものが記事のサムネになります。
         {owner.sketchKey && (
           <a href={getR2PublicUrl(owner.sketchKey)} target="_blank" rel="noreferrer" className="ml-1 inline-flex items-center gap-0.5 text-indigo-700 hover:underline">
@@ -85,7 +85,7 @@ export async function StudioSetlistPanel({ user, id }: { user: User; id: string 
   if (!live) return <p className="text-xs text-slate-400">公演を表示できません</p>;
   return (
     <div className="space-y-4">
-      <p className="text-[11px] text-slate-500">
+      <p className="text-[0.72rem] text-slate-500">
         記事の「公演」の表になります (保存して記事の差分を保存すると表が組み直されます)。全公演で披露した曲は共通披露曲に、その公演だけの曲は行の追加曲に入れてください。
       </p>
       <SetlistForm liveId={live.id} commonSongs={live.commonSongs} performances={live.performances} knownKeys={songKeys} />
@@ -111,7 +111,7 @@ export async function StudioContainerInfo({ user, kind, id }: { user: User; kind
       <section className="rounded-lg border border-slate-200 bg-white p-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-xs font-semibold text-slate-600">開催情報</h2>
-          <Link href={`/meetgreets/${mg.id}`} className="text-[11px] text-slate-500 hover:underline">準備画面 →</Link>
+          <Link href={`/meetgreets/${mg.id}`} className="text-[0.72rem] text-slate-500 hover:underline">準備画面 →</Link>
         </div>
         <p className="mt-1 text-sm font-medium text-slate-800">{meetGreetTitle(mg)}</p>
         <div className="studio-info-form">
@@ -126,10 +126,10 @@ export async function StudioContainerInfo({ user, kind, id }: { user: User; kind
     <section className="rounded-lg border border-slate-200 bg-white p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-xs font-semibold text-slate-600">ライブの情報</h2>
-        <Link href={`/lives/${live.id}`} className="text-[11px] text-slate-500 hover:underline">準備画面 →</Link>
+        <Link href={`/lives/${live.id}`} className="text-[0.72rem] text-slate-500 hover:underline">準備画面 →</Link>
       </div>
       <p className="mt-1 text-sm font-medium text-slate-800">{live.name}</p>
-      <p className="text-[11px] text-slate-500">
+      <p className="text-[0.72rem] text-slate-500">
         {livePeriodLabel(live)} · {live.performances.length} 公演
       </p>
       <LiveMetaForm id={live.id} name={live.name} note={live.note} entity={live.entity} />

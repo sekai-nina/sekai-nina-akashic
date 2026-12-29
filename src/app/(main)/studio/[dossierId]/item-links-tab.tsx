@@ -69,12 +69,12 @@ export function ItemLinksTab({
 
   return (
     <div className="space-y-4">
-      {error && <p className="text-[11px] text-red-700">{error}</p>}
-      {insert.error && <p className="text-[11px] text-red-700">{insert.error}</p>}
+      {error && <p className="text-[0.72rem] text-red-700">{error}</p>}
+      {insert.error && <p className="text-[0.72rem] text-red-700">{insert.error}</p>}
 
       <section>
         <h3 className="mb-1 text-xs font-semibold text-slate-600">画像</h3>
-        <p className="mb-2 text-[11px] text-slate-500">
+        <p className="mb-2 text-[0.72rem] text-slate-500">
           ★ の画像が記事のサムネ (冒頭の画像・物の一覧) になります。記事を作るときに使います
         </p>
         {images.length === 0 ? (
@@ -91,7 +91,7 @@ export function ItemLinksTab({
                   disabled={!editable || pending || img.id === thumbId}
                   aria-pressed={img.id === thumbId}
                   className={
-                    "mt-1 inline-flex w-full items-center justify-center gap-0.5 rounded px-1 py-0.5 text-[11px] " +
+                    "mt-1 inline-flex w-full items-center justify-center gap-0.5 rounded-full px-2 py-0.5 text-[0.72rem] " +
                     (img.id === thumbId ? "bg-amber-50 text-amber-800" : "border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-50")
                   }
                 >
@@ -111,7 +111,7 @@ export function ItemLinksTab({
 
       <section className="border-t border-slate-100 pt-3">
         <h3 className="mb-1 text-xs font-semibold text-slate-600">購入リンク</h3>
-        <p className="mb-2 text-[11px] text-slate-500">
+        <p className="mb-2 text-[0.72rem] text-slate-500">
           記事を作るときに「購入リンク」の章のカードになります。記事があれば、ここから章に入れられます
         </p>
         {links.length === 0 ? (
@@ -134,7 +134,7 @@ export function ItemLinksTab({
                   </a>
                   <div className="mt-1 flex justify-end">
                     {inBody ? (
-                      <span className="inline-flex items-center gap-0.5 text-[11px] text-emerald-700">
+                      <span className="inline-flex items-center gap-0.5 text-[0.72rem] text-emerald-700">
                         <Check size={11} /> 本文にあります
                       </span>
                     ) : articleId ? (
@@ -151,7 +151,7 @@ export function ItemLinksTab({
                           }
                           insert.insertPlain({ heading: LINKS_HEADING, before: ["## 関連メディア"] }, card);
                         }}
-                        className="inline-flex items-center gap-0.5 rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
+                        className="inline-flex items-center gap-0.5 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[0.72rem] text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
                       >
                         {insert.pendingKey === key ? <Loader2 size={10} className="animate-spin" /> : <Plus size={10} />}
                         購入リンクの章に入れる

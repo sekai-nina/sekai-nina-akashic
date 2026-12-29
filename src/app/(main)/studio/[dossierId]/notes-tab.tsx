@@ -70,19 +70,19 @@ export function NotesTab({
                 document.querySelector('[aria-label="AI に頼む"]')?.scrollIntoView({ block: "start", behavior: "smooth" })
               );
             }}
-            className="ml-auto inline-flex h-8 items-center gap-1 rounded bg-indigo-600 px-2.5 text-[12px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+            className="ml-auto inline-flex h-8 items-center gap-1 rounded-full bg-indigo-600 px-2.5 text-[12px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
           >
             <Sparkles size={12} /> {canAsk ? "選んだメモで、ふぃたんに頼む" : "選んだメモを「AI に頼む」に渡す"}{chosen.size ? `（${chosen.size}）` : ""}
           </button>
         )}
       </div>
       {canWrite && chosen.size > 0 && (
-        <p className="text-[11px] text-indigo-700">{canAsk ? "選んだメモは、ふぃたんの入力欄の上に並びます。" : "選んだメモは本文の上の「AI に頼む」に並んでいます。"}メモの時刻の前後 15 秒の字幕もあわせて渡ります</p>
+        <p className="text-[0.72rem] text-indigo-700">{canAsk ? "選んだメモは、ふぃたんの入力欄の上に並びます。" : "選んだメモは本文の上の「AI に頼む」に並んでいます。"}メモの時刻の前後 15 秒の字幕もあわせて渡ります</p>
       )}
-      {insert.error && <p className="text-[11px] text-red-700">{insert.error}</p>}
-      {notes.error && <p className="text-[11px] text-red-700">{notes.error}</p>}
+      {insert.error && <p className="text-[0.72rem] text-red-700">{insert.error}</p>}
+      {notes.error && <p className="text-[0.72rem] text-red-700">{notes.error}</p>}
       {notes.groups === null ? (
-        <p className="flex items-center gap-1 text-[11px] text-slate-400">
+        <p className="flex items-center gap-1 text-[0.72rem] text-slate-400">
           <Loader2 size={12} className="animate-spin" /> 読み込み中…
         </p>
       ) : notes.groups.length === 0 ? (
@@ -92,7 +92,7 @@ export function NotesTab({
       ) : (
         notes.groups.map((g) => (
           <section key={g.assetId} className="space-y-1.5">
-            <h3 className="text-[11px] font-medium text-slate-700 line-clamp-2 break-all">
+            <h3 className="text-[0.72rem] font-medium text-slate-700 line-clamp-2 break-all">
               {g.title} <span className="font-normal text-slate-400">{g.notes.length} 件</span>
             </h3>
             <ul className="space-y-1.5">
@@ -108,7 +108,7 @@ export function NotesTab({
                         type="button"
                         disabled={!insert.canInsert}
                         onClick={() => put(n, false)}
-                        className="inline-flex h-7 items-center gap-0.5 rounded border border-slate-300 px-1.5 text-[11px] text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                        className="inline-flex h-7 items-center gap-0.5 rounded-full border border-slate-300 px-2 text-[0.72rem] text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                       >
                         {insert.pendingKey === `n:${n.id}:f` && <Loader2 size={10} className="animate-spin" />}
                         本文に脚注 [n] だけ入れる
@@ -118,12 +118,12 @@ export function NotesTab({
                         disabled={!insert.canInsert || !n.line}
                         title={n.line ? undefined : "この時刻の字幕がありません"}
                         onClick={() => put(n, true)}
-                        className="inline-flex h-7 items-center gap-0.5 rounded border border-slate-300 px-1.5 text-[11px] text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                        className="inline-flex h-7 items-center gap-0.5 rounded-full border border-slate-300 px-2 text-[0.72rem] text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                       >
                         {insert.pendingKey === `n:${n.id}:q` ? <Loader2 size={10} className="animate-spin" /> : <Quote size={10} />}
                         字幕の文を引用で入れる
                       </button>
-                      <label className="ml-auto inline-flex h-7 cursor-pointer items-center gap-1 rounded px-1 text-[11px] text-indigo-700 hover:bg-indigo-50">
+                      <label className="ml-auto inline-flex h-7 cursor-pointer items-center gap-1 rounded px-1 text-[0.72rem] text-indigo-700 hover:bg-indigo-50">
                         <input type="checkbox" checked={chosen.has(n.id)} onChange={() => toggle(n, g.title)} className="accent-indigo-600" />
                         AI に渡す
                       </label>

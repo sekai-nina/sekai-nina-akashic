@@ -28,7 +28,7 @@ import type { DossierItemBody } from "@/lib/domain/dossier-view";
 import { DeleteConfirm } from "./delete-confirm";
 
 /** アイコンだけのボタン。スマホでは指で押せる大きさ (32px) にする */
-const ICON_BUTTON = "inline-flex items-center justify-center h-8 w-8 sm:h-auto sm:w-auto rounded-md";
+const ICON_BUTTON = "inline-flex items-center justify-center h-8 w-8 sm:h-auto sm:w-auto rounded-full";
 
 type Item = {
   id: string;
@@ -90,7 +90,7 @@ function LinkList({ urls }: { urls: string[] }) {
           href={url}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex items-center gap-1 text-[11px] text-indigo-600 hover:underline break-all"
+          className="flex items-center gap-1 text-[0.72rem] text-indigo-600 hover:underline break-all"
         >
           <ExternalLink className="h-3 w-3 shrink-0" /> {url}
         </a>
@@ -99,7 +99,7 @@ function LinkList({ urls }: { urls: string[] }) {
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-600"
+          className="inline-flex items-center gap-1 text-[0.72rem] text-slate-400 hover:text-slate-600"
         >
           {expanded ? (
             <>
@@ -221,7 +221,7 @@ export function DossierItemRow({ dossierId, item, body, talk = false, editable, 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Link
               href={`/assets/${item.asset.id}`}
-              className="inline-flex items-center gap-1 text-[11px] text-indigo-600 hover:underline"
+              className="inline-flex items-center gap-1 text-[0.72rem] text-indigo-600 hover:underline"
             >
               <KindIcon kind={item.asset.kind} />
               ソース: {item.asset.title || item.asset.id}
@@ -236,7 +236,7 @@ export function DossierItemRow({ dossierId, item, body, talk = false, editable, 
                 href={driveUrl(item.asset)!}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-[11px] text-emerald-600 hover:underline"
+                className="inline-flex items-center gap-1 text-[0.72rem] text-emerald-600 hover:underline"
               >
                 <HardDrive className="h-3 w-3" /> Drive で開く
               </a>
@@ -259,7 +259,7 @@ export function DossierItemRow({ dossierId, item, body, talk = false, editable, 
         {/* Excerpt (for text-bearing assets) */}
         {(item.excerpt || (editable && item.kind === "asset_ref" && item.asset && (item.asset.kind === "text" || item.asset.kind === "document"))) && (
           <div className="rounded border-l-2 border-slate-300 bg-slate-50/60 px-2 py-1.5">
-            <div className="flex items-center gap-1 mb-1 text-[10px] text-slate-400">
+            <div className="flex items-center gap-1 mb-1 text-[0.72rem] text-slate-400">
               <Quote className="h-2.5 w-2.5" /> 抜粋{item.excerptType ? ` · ${item.excerptType}` : ""}
             </div>
             {editable ? (
@@ -362,7 +362,7 @@ function PlaceholderBlock({ label, icon }: { label: string; icon?: React.ReactNo
   return (
     <div className="w-full h-24 sm:h-32 bg-slate-100 rounded flex flex-col items-center justify-center text-slate-400">
       {icon}
-      <span className="text-[10px] mt-1">{label}</span>
+      <span className="text-[0.72rem] mt-1">{label}</span>
     </div>
   );
 }

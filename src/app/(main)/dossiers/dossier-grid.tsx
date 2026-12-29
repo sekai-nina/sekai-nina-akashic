@@ -146,7 +146,7 @@ export function DossierGrid({
               type="button"
               onClick={() => setFilter(key)}
               className={`px-3 py-1 rounded-full text-sm transition-colors ${
-                filter === key ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                filter === key ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:text-teal-600 hover:ring-teal-500"
               }`}
             >
               {L[key]} {key === "pending" && !pending ? "…" : counts[key]}
@@ -191,19 +191,19 @@ export function DossierGrid({
                   {d.title || "(無題)"}
                 </h2>
                 <span
-                  className={`shrink-0 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] ${CLASSIFICATION_BADGE[d.classification] ?? "bg-slate-100 text-slate-600"}`}
+                  className={`shrink-0 inline-flex items-center px-1.5 py-0.5 rounded text-[0.72rem] ${CLASSIFICATION_BADGE[d.classification] ?? "bg-slate-100 text-slate-600"}`}
                 >
                   {CLASSIFICATION_LABEL[d.classification] ?? d.classification}
                 </span>
               </div>
               {d.articleCount > 0 && (
                 <div className="flex flex-wrap items-center gap-1 mb-2">
-                  <p className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">
+                  <p className="inline-flex items-center gap-1 text-[0.72rem] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">
                     <FileText className="h-3 w-3" />
                     記事{d.articleCount > 1 ? ` ${d.articleCount} 本` : ""}
                   </p>
                   {d.pendingCount > 0 && (
-                    <p className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800">
+                    <p className="inline-flex items-center gap-1 text-[0.72rem] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800">
                       <Inbox className="h-3 w-3" />
                       {L.pendingBadge(d.pendingCount)}
                       {d.pendingAt ? ` · ${L.addedOn(formatDate(d.pendingAt))}` : ""}
@@ -214,7 +214,7 @@ export function DossierGrid({
               {d.summary && (
                 <p className="text-xs text-slate-500 line-clamp-2 mb-3">{d.summary}</p>
               )}
-              <div className="flex items-center justify-between text-[11px] text-slate-500">
+              <div className="flex items-center justify-between text-[0.72rem] text-slate-500">
                 <div className="flex items-center gap-2">
                   <span>{d.itemCount} 件</span>
                   {d.placeCount > 0 && <span>· 場所 {d.placeCount}</span>}
@@ -227,7 +227,7 @@ export function DossierGrid({
                   )}
                 </div>
               </div>
-              <div className="mt-2 flex items-center justify-between text-[10px] text-slate-400">
+              <div className="mt-2 flex items-center justify-between text-[0.72rem] text-slate-400">
                 <span>作成 {formatDate(d.createdAt)}</span>
                 <span className="inline-flex items-center gap-0.5 text-indigo-700">
                   {L.openStudio} <ArrowRight className="h-3 w-3" />

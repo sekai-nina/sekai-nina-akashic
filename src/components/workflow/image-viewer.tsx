@@ -170,7 +170,7 @@ export function ImageViewer({
             onClick={() => onToggle(img.id)}
             aria-pressed={on}
             className={
-              "inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-3 " +
+              "inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-3 " +
               (on ? "bg-blue-600 font-semibold text-white" : "border border-white/40 text-white hover:bg-white/10")
             }
           >
@@ -183,7 +183,7 @@ export function ImageViewer({
           type="button"
           onClick={onClose}
           aria-label="閉じる"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-white/90 text-slate-800 hover:bg-white"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-slate-800 hover:bg-white"
         >
           <X size={16} aria-hidden />
         </button>
@@ -228,7 +228,7 @@ export function ImageViewer({
           </>
         )}
       </div>
-      <p className="shrink-0 px-3 pb-3 pt-1 text-center text-[11px] text-white/60">
+      <p className="shrink-0 px-3 pb-3 pt-1 text-center text-[0.72rem] text-white/60">
         左右にスワイプ・← → で前後の写真。2 本指・ダブルタップ・ホイールで拡大
       </p>
     </div>
