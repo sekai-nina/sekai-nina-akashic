@@ -2167,7 +2167,7 @@ X レポ・スケッチはミーグリと同じ仕組み（#150）。記事生�
 
 ### POST /lives/:id/sketch
 
-`POST /meetgreets/:id/sketch` と同じ本文・制限（参照 15 枚まで、`internal` 以下のみ、ライブ自体が `internal` を超えていると 400）。違いはプロンプトに「ステージ衣装。衣装が複数あれば補助スケッチに別の衣装」の指示が足されることと、生成物の置き場が `live/<id>/sketch/…` になること。参考画像のアップロードは画面だけ（`POST /api/lives/:id/sketch-refs`）。
+`POST /meetgreets/:id/sketch` と同じ本文・制限（参照 15 枚まで、`internal` 以下のみ、ライブ自体が `internal` を超えていると 400）。違いは、文面がライブ用 (`LIVE_SKETCH_PROMPT`。1 枚に 1 着・1 体・全身で、服の形に合う軽い動きを 1 つ。`/admin/sketch` で編集した本体は使わない) なこと、縦長 `1024x1536` のままで白を足さないこと、生成物の置き場が `live/<id>/sketch/…` になること。**1 回に渡す参照は 1 着分だけにする**（別の衣装を混ぜない）。参考画像のアップロードは画面だけ（`POST /api/lives/:id/sketch-refs`）。
 
 ### POST /lives/:id/sketch/crops
 

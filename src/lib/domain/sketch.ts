@@ -27,7 +27,7 @@ import {
   type GeneratedSketch,
 } from "@/lib/meetgreet/sketch";
 import { cropsFromJson, withCrops, type CropMap, type CropRect } from "@/lib/meetgreet/crop";
-import { FRAME_SKETCH_ADDENDUM, sketchAddendumFor } from "@/lib/meetgreet/sketch-prompt";
+import { FRAME_SKETCH_ADDENDUM, sketchBaseFor } from "@/lib/meetgreet/sketch-prompt";
 import { deleteFromR2 } from "@/lib/r2";
 import {
   isRefKeyOf,
@@ -215,16 +215,17 @@ export async function generateSketch(
     : undefined;
 
   // プロンプトと画風の見本は画面から直せる (#136)。未設定なら組み込みの既定。
-  // ライブは「ステージ衣装である」旨を追加指示の先頭に足す (本体は私服向けに書かれている)
+  // ライブは 1 着 1 体の縦長で、本体の文面も別 (LIVE_SKETCH_PROMPT)
   const setting = await getSketchSetting();
-  const extraPrompt = [sketchAddendumFor(store.kind), frames.length > 0 ? FRAME_SKETCH_ADDENDUM : "", owner.extraSketchPrompt].filter((s) => s.trim()).join("\n");
+  const extraPrompt = [frames.length > 0 ? FRAME_SKETCH_ADDENDUM : "", owner.extraSketchPrompt].filter((s) => s.trim()).join("\n");
   const candidates = await generateSketches({
     keyPrefix: sketchKeyPrefix(store.kind, owner.id),
     photos,
     extraPrompt,
     revisionOf,
     revisionNote: options.revisionNote,
-    basePrompt: setting.prompt,
+    basePrompt: sketchBaseFor(store.kind, setting.prompt),
+    layout: store.kind === "live" ? "portrait" : "card",
     styleReferenceKey: setting.styleReferenceKey,
   });
 

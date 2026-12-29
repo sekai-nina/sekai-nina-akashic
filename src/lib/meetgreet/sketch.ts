@@ -38,6 +38,9 @@ const GENERATED_WIDTH = 1536;
 const GENERATED_HEIGHT = 1024;
 const TARGET_ASPECT = 1.91;
 
+/** `card` = 横長で作って 1.91:1 に白を足す (ミーグリ)。`portrait` = 縦長 2:3 のまま (ライブの衣装 1 着) */
+export type SketchLayout = "card" | "portrait";
+
 /**
  * 参照画像の長辺。原本は数 MB あるがスケッチの参照にはこれで十分で、
  * 15 枚ぶんを抱えたまま multipart で送るとメモリも転送時間も無駄になる。
@@ -279,6 +282,19 @@ export async function loadStyleReference(
   }
 }
 
+/** 既定の見本 (横長に 4 体) のうち、中央の 1 体の範囲 */
+const STYLE_MAIN_FIGURE: CropRect = { x: 0.312, y: 0, w: 0.402, h: 1 };
+
+/**
+ * ライブ用の画風の見本。既定の見本は髪型違いの補助スケッチが並ぶ横長なので、そのまま渡すと
+ * 1 体だけの縦長から引き戻しかねない。中央の 1 体だけにする。差し替えた見本は中身が分からないので切らない
+ */
+export async function toPortraitStyle(style: SketchSourceImage, key = STYLE_REFERENCE_KEY): Promise<SketchSourceImage> {
+  if (key !== STYLE_REFERENCE_KEY) return style;
+  const bytes = await cropBytes(style.bytes, STYLE_MAIN_FIGURE);
+  return bytes ? { ...style, bytes } : style;
+}
+
 /**
  * 1536x1024 を左右の白埋めで 1.91:1 にする。
  * 生成物は一切切らないので、頭や補助スケッチが欠けることはない。
@@ -306,10 +322,38 @@ export async function padToCardAspect(png: Buffer): Promise<Buffer> {
     .toBuffer();
 }
 
+export interface SketchUsage {
+  input_tokens?: number;
+  output_tokens?: number;
+}
+
+/**
+ * 利用量を /costs に自己申告する。画像 API も usage/completions には出る (2026-09-19 に実測) が、
+ * 向こうから分かるのは API キー単位までで、akashic のキーは他の機能と共用なので機能別には割れない。
+ * 失敗しても生成は止めない
+ */
+async function reportUsage(usage: SketchUsage): Promise<void> {
+  try {
+    // **動的 import にする。** 静的に読むと、このモジュールを import するテストが
+    // @/lib/db を巻き込み、DATABASE_URL の無い CI で PrismaClient の生成に失敗する
+    const { recordUsage } = await import("@/lib/costs/usage");
+    await recordUsage({
+      provider: "openai",
+      model: OPENAI_IMAGE_MODEL,
+      feature: "akashic.meetgreet_sketch",
+      inputTokens: usage.input_tokens ?? 0,
+      outputTokens: usage.output_tokens ?? 0,
+      requests: 1,
+    });
+  } catch (e) {
+    console.warn(`[meetgreet/sketch] 利用量の記録に失敗: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
 interface OpenAIImageResponse {
   data?: { b64_json?: string }[];
   /** 画像モデルはトークン課金なので利用量が返る (/costs への自己申告に使う) */
-  usage?: { input_tokens?: number; output_tokens?: number };
+  usage?: SketchUsage;
   error?: { message?: string };
 }
 
@@ -317,13 +361,15 @@ interface OpenAIImageResponse {
  * 画像編集 API を 1 回叩いて候補を受け取る。
  *
  * 参照写真 → 基準スケッチ の順に積む（プロンプトが「最後の1枚が基準スケッチ」と
- * 書いているので順番に意味がある）。
+ * 書いているので順番に意味がある）。R2 にも DB にも触らない (利用量の申告だけ `onUsage`)。
  */
-async function callOpenAIEdits(
+export async function requestSketchImages(
   photos: SketchSourceImage[],
   styleReference: SketchSourceImage,
   prompt: string,
-  count: number
+  count: number,
+  layout: SketchLayout = "card",
+  onUsage: (usage: SketchUsage) => Promise<void> = reportUsage
 ): Promise<Buffer[]> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new SketchConfigError("OPENAI_API_KEY が未設定です");
@@ -331,7 +377,8 @@ async function callOpenAIEdits(
   const form = new FormData();
   form.append("model", OPENAI_IMAGE_MODEL);
   form.append("prompt", prompt);
-  form.append("size", `${GENERATED_WIDTH}x${GENERATED_HEIGHT}`);
+  const [w, h] = layout === "portrait" ? [GENERATED_HEIGHT, GENERATED_WIDTH] : [GENERATED_WIDTH, GENERATED_HEIGHT];
+  form.append("size", `${w}x${h}`);
   form.append("quality", "high");
   // input_fidelity は gpt-image-2.5-sunburst では 400 になる (gpt-image-1 専用) ので送らない
   form.append("n", String(count));
@@ -358,26 +405,7 @@ async function callOpenAIEdits(
     console.error("[meetgreet/sketch] OpenAI error", res.status, json.error?.message);
     throw new SketchError(`画像生成に失敗しました (${res.status})`);
   }
-  // 利用量を /costs に自己申告する。画像 API も usage/completions には出る (2026-09-19 に実測) が、
-  // 向こうから分かるのは API キー単位までで、akashic のキーは他の機能と共用なので機能別には割れない。
-  // 失敗しても生成は止めない
-  if (json.usage) {
-    try {
-      // **動的 import にする。** 静的に読むと、このモジュールを import するテストが
-      // @/lib/db を巻き込み、DATABASE_URL の無い CI で PrismaClient の生成に失敗する
-      const { recordUsage } = await import("@/lib/costs/usage");
-      await recordUsage({
-        provider: "openai",
-        model: OPENAI_IMAGE_MODEL,
-        feature: "akashic.meetgreet_sketch",
-        inputTokens: json.usage.input_tokens ?? 0,
-        outputTokens: json.usage.output_tokens ?? 0,
-        requests: 1,
-      });
-    } catch (e) {
-      console.warn(`[meetgreet/sketch] 利用量の記録に失敗: ${e instanceof Error ? e.message : String(e)}`);
-    }
-  }
+  if (json.usage) await onUsage(json.usage);
 
   const images = (json.data ?? [])
     .map((d) => d.b64_json)
@@ -401,6 +429,8 @@ export interface GenerateSketchInput {
   styleReferenceKey?: string;
   /** 画面で編集されたプロンプト本体 (#136)。未指定なら組み込みの既定 */
   basePrompt?: string;
+  /** 既定は横長のカード (ミーグリ) */
+  layout?: SketchLayout;
 }
 
 export interface GeneratedSketch {
@@ -422,7 +452,9 @@ export async function generateSketches(input: GenerateSketchInput): Promise<Gene
     throw new SketchError(`参照にできる写真は ${limit} 枚までです`);
   }
 
-  const styleReference = await loadStyleReference(input.styleReferenceKey);
+  const layout = input.layout ?? "card";
+  const style = await loadStyleReference(input.styleReferenceKey);
+  const styleReference = layout === "portrait" ? await toPortraitStyle(style, input.styleReferenceKey) : style;
 
   let prompt = buildSketchPrompt(input.extraPrompt, input.basePrompt);
   const photos = [...input.photos];
@@ -433,14 +465,14 @@ export async function generateSketches(input: GenerateSketchInput): Promise<Gene
   }
 
   const count = input.count ?? SKETCH_CANDIDATE_COUNT;
-  const raw = await callOpenAIEdits(photos, styleReference, prompt, count);
+  const raw = await requestSketchImages(photos, styleReference, prompt, count, layout);
 
   const stamp = Date.now();
   const saved: GeneratedSketch[] = [];
   for (const [i, png] of raw.entries()) {
-    const padded = await padToCardAspect(png);
+    const image = layout === "portrait" ? png : await padToCardAspect(png);
     const key = `${input.keyPrefix}/sketch/${stamp}-${i}.png`;
-    await uploadToR2(key, padded, "image/png");
+    await uploadToR2(key, image, "image/png");
     saved.push({ key, url: getR2PublicUrl(key) });
   }
   return saved;

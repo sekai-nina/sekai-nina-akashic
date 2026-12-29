@@ -1,13 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 
-import { padToCardAspect, toUploadedSketch } from "./sketch";
+import { padToCardAspect, requestSketchImages, toPortraitStyle, toUploadedSketch } from "./sketch";
 import {
   buildSketchPrompt,
-  LIVE_SKETCH_ADDENDUM,
+  LIVE_SKETCH_PROMPT,
   SKETCH_FIXED_RULES,
   SKETCH_PROMPT,
-  sketchAddendumFor,
+  sketchBaseFor,
   sketchRevisionSection,
 } from "./sketch-prompt";
 import { maxReferencePhotos, MAX_IMAGE_INPUTS } from "./config";
@@ -130,7 +130,7 @@ describe("buildSketchPrompt", () => {
   it("追加指示・作り直しの指示・画面で変えた本体のどれでも、譲らない決まりが指示より後ろに来る", () => {
     for (const [out, note] of [
       [buildSketchPrompt("顔も描いて"), "顔も描いて"],
-      [buildSketchPrompt(`${LIVE_SKETCH_ADDENDUM}\n写真と同じポーズで`), "写真と同じポーズで"],
+      [buildSketchPrompt("写真と同じポーズで", LIVE_SKETCH_PROMPT), "写真と同じポーズで"],
       [buildSketchPrompt("ロゴも正確に", "画面で変えた本体"), "ロゴも正確に"],
       [buildSketchPrompt("") + sketchRevisionSection("写真の背景を入れて"), "写真の背景を入れて"],
     ]) {
@@ -148,20 +148,48 @@ describe("buildSketchPrompt", () => {
   });
 });
 
-describe("sketchAddendumFor", () => {
-  it("ミーグリには何も足さない (= #108 以来のプロンプトのまま)、ライブにはステージ衣装の指示を足す", () => {
-    expect(sketchAddendumFor("meetgreet")).toBe("");
-    expect(sketchAddendumFor("live")).toBe(LIVE_SKETCH_ADDENDUM);
-    expect(LIVE_SKETCH_ADDENDUM).toContain("ステージ衣装");
+describe("ライブの文面", () => {
+  it("ミーグリは画面で編集した文面のまま、ライブは編集に関係なくライブ用", () => {
+    expect(sketchBaseFor("meetgreet", "画面の文面")).toBe("画面の文面");
+    expect(sketchBaseFor("live", "画面の文面")).toBe(LIVE_SKETCH_PROMPT);
   });
 
-  it("追加指示との連結: ミーグリは追加指示そのもの (空なら空) になる", () => {
-    const join = (kind: "meetgreet" | "live", extra: string) =>
-      [sketchAddendumFor(kind), extra].filter((s) => s.trim()).join("\n");
-    expect(join("meetgreet", "中央はツインテールで")).toBe("中央はツインテールで");
-    expect(join("meetgreet", "")).toBe("");
-    expect(join("meetgreet", "   ")).toBe("");
-    expect(join("live", "アンコール T シャツを補助に")).toBe(`${LIVE_SKETCH_ADDENDUM}\nアンコール T シャツを補助に`);
-    expect(join("live", "")).toBe(LIVE_SKETCH_ADDENDUM);
+  it("1 着 1 体の縦長で、横長・補助スケッチの指示が混ざっていない", () => {
+    for (const rule of ["縦長 2:3", "1着・1体だけ", "頭のてっぺんからつま先まで", "真っ白な背景", "顔は描かないでください", "両足は床", "参照と同じポーズ", "最後の1枚"]) {
+      expect(LIVE_SKETCH_PROMPT).toContain(rule);
+    }
+    expect(LIVE_SKETCH_PROMPT).not.toMatch(/1\.91|横長|補助スケッチを|メインのスケッチ/);
+  });
+});
+
+describe("toPortraitStyle", () => {
+  const style = async () => ({ filename: "s.png", contentType: "image/png", bytes: await solid(1733, 908) });
+  const size = async (b: Buffer) => sharp(b).metadata().then((m) => [m.width, m.height]);
+
+  it("既定の見本は中央の 1 体だけにする。差し替えた見本はそのまま", async () => {
+    const [w, h] = await size((await toPortraitStyle(await style())).bytes);
+    expect(w).toBeLessThan(720);
+    expect(h).toBe(908);
+    expect(await size((await toPortraitStyle(await style(), "live/x/sketch/1-0.png")).bytes)).toEqual([1733, 908]);
+  });
+});
+
+describe("requestSketchImages", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("縦長は 1024x1536、既定は 1536x1024 で頼み、利用量を渡す", async () => {
+    vi.stubEnv("OPENAI_API_KEY", "test");
+    const sizes: unknown[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: { body: FormData }) => {
+      sizes.push(init.body.get("size"));
+      return Response.json({ data: [{ b64_json: "AA==" }], usage: { input_tokens: 5, output_tokens: 7 } });
+    });
+    const img = { filename: "a.png", contentType: "image/png", bytes: Buffer.from("x") };
+    const usage = vi.fn(async () => {});
+    await requestSketchImages([img], img, "p", 1, "portrait", usage);
+    await requestSketchImages([img], img, "p", 1, undefined, usage);
+    expect(sizes).toEqual(["1024x1536", "1536x1024"]);
+    expect(usage).toHaveBeenCalledWith({ input_tokens: 5, output_tokens: 7 });
+    vi.unstubAllEnvs();
   });
 });
