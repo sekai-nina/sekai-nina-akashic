@@ -438,7 +438,7 @@ export function StudioDraft({
     >
       <div className="studio-body min-w-0 space-y-3">
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
-          <p className="min-w-0 flex-1 text-xs text-amber-900">
+          <p className="min-w-0 flex-1 basis-60 text-xs text-amber-900">
             <span className="font-semibold">まだ保存していません。</span>
             「保存」すると、この本文で記事（非公開）ができます。サイトに出すのは保存のあと「公開する」で
             {!template && <span className="block font-semibold">保存は、上で種類を選ぶとできます</span>}

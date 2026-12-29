@@ -286,7 +286,7 @@ export function ClipsBoard({ clips, dossiers, currentUserId, canEdit }: ClipsBoa
       {canEdit && selected.size > 0 && (
         // スマホでは右下の＋ (QuickCreateModal の FAB, bottom-4) と重ならない高さに置く
         <div className="sticky bottom-20 md:bottom-3 mt-4 z-30">
-          <div className="mx-auto max-w-2xl bg-slate-900 text-white rounded-xl shadow-lg px-4 py-2.5 flex items-center gap-3 flex-wrap">
+          <div className="mx-auto max-w-2xl bg-slate-950 text-white rounded-xl shadow-lg px-4 py-2.5 flex items-center gap-3 flex-wrap">
             <span className="text-sm font-medium">{selected.size} 件選択</span>
             <button
               type="button"

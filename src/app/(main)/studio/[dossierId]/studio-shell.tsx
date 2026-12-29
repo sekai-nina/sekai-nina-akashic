@@ -127,7 +127,7 @@ export function StudioShell({
           <div className="@container min-w-0">{children}</div>
         </div>
         {toast && (
-          <div role="status" className="md:hidden fixed inset-x-4 bottom-16 z-40 rounded-lg bg-slate-900 px-3 py-2 text-center text-sm text-white shadow-lg">
+          <div role="status" className="md:hidden fixed inset-x-4 bottom-16 z-40 rounded-lg bg-slate-950 px-3 py-2 text-center text-sm text-white shadow-lg">
             {toast}
           </div>
         )}

@@ -266,16 +266,20 @@ async function SearchResults({
   }
 
   // 企画・クリップのバッジ。失敗しても結果は出す
-  const memberships = await listDossierMembershipForAssets(user, [...new Set(results.items.map((i) => i.assetId))])
-    .catch((e: unknown) => {
+  const [memberships, childThumbs] = await Promise.all([
+    listDossierMembershipForAssets(user, [...new Set(results.items.map((i) => i.assetId))]).catch((e: unknown) => {
       console.error("企画・クリップの件数の取得に失敗:", e);
       return new Map<string, AssetDossierMembership>();
-    });
-
-  // ブログなど文の素材は、添えられた写真を先頭から少しだけ見せる
-  const childThumbs = isGallery
-    ? new Map<string, string[]>()
-    : await listChildThumbnails(results.items.filter((i) => i.assetKind === "text").map((i) => i.assetId), clearance);
+    }),
+    // ブログなど文の素材は、添えられた写真を先頭から少しだけ見せる
+    listChildThumbnails(
+      isGallery ? [] : results.items.filter((i) => i.assetKind === "text").map((i) => i.assetId),
+      clearance,
+    ).catch((e: unknown) => {
+      console.error("添えられた写真の取得に失敗:", e);
+      return new Map<string, string[]>();
+    }),
+  ]);
 
   // 件数が正確になったので、最終ページで「次へ」が空振りしないよう total で判定する
   const hasNextPage = page * results.perPage < results.total;
@@ -333,7 +337,7 @@ async function SearchResults({
                     サムネイルが無ければ kind ラベルのプレースホルダを出す */}
                 <div className="relative">
                   {item.thumbnailUrl ? (
-                    <img src={item.thumbnailUrl} alt={item.assetTitle} className="aspect-[4/5] w-full object-cover" />
+                    <img loading="lazy" src={item.thumbnailUrl} alt={item.assetTitle} className="aspect-[4/5] w-full object-cover" />
                   ) : (
                     <div className="meta flex aspect-[4/5] w-full items-center justify-center bg-slate-100">
                       {ASSET_KIND_LABELS[item.assetKind] ?? item.assetKind}
@@ -373,7 +377,7 @@ async function SearchResults({
                 <div className="flex items-start gap-4">
                   {item.thumbnailUrl && (
                     <Link href={`/assets/${item.assetId}`} tabIndex={-1} aria-hidden className="shrink-0">
-                      <img src={item.thumbnailUrl} alt="" className="h-24 w-24 rounded-md object-cover" />
+                      <img loading="lazy" src={item.thumbnailUrl} alt="" className="h-24 w-24 rounded-md object-cover" />
                     </Link>
                   )}
                   <div className="min-w-0 flex-1">
@@ -390,7 +394,7 @@ async function SearchResults({
                     {thumbs.length > 0 && (
                       <Link href={`/assets/${item.assetId}`} tabIndex={-1} aria-hidden className="mt-3 flex gap-2">
                         {thumbs.map((src) => (
-                          <img key={src} src={src} alt="" className="h-20 w-20 min-w-0 rounded-md object-cover object-[50%_25%] sm:h-24 sm:w-24" />
+                          <img key={src} src={src} alt="" loading="lazy" className="h-20 w-20 min-w-0 rounded-md object-cover object-[50%_25%] sm:h-24 sm:w-24" />
                         ))}
                       </Link>
                     )}

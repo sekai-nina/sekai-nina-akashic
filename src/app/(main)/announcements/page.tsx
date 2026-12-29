@@ -39,7 +39,7 @@ export default async function AnnouncementsPage() {
 
   return (
     <div className="max-w-4xl mx-auto">
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
             <Megaphone className="h-6 w-6 text-green-600" />
@@ -52,7 +52,7 @@ export default async function AnnouncementsPage() {
         {canEdit && (
           <Link
             href="/announcements/new"
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-white bg-green-600 hover:bg-green-700 rounded-lg transition-colors"
+            className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-white bg-green-600 hover:bg-green-700 rounded-lg transition-colors"
           >
             <Plus className="h-4 w-4" />
             新規作成

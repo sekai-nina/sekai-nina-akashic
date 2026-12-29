@@ -6,7 +6,7 @@ import type { MapMarker } from "./leaflet-map";
 const LeafletMap = dynamic(() => import("./leaflet-map").then((m) => m.LeafletMap), {
   ssr: false,
   loading: () => (
-    <div className="h-[400px] w-full rounded-lg bg-gray-100 animate-pulse flex items-center justify-center text-gray-400">
+    <div className="h-[400px] w-full rounded-lg bg-slate-100 animate-pulse flex items-center justify-center text-slate-400">
       地図を読み込み中...
     </div>
   ),

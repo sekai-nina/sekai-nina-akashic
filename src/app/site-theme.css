@@ -20,6 +20,11 @@
   --color-slate-900: #2d4a52;
   --color-slate-950: #2d4a52;
 
+  /* 塗りのボタン・選んだ札は teal に寄せる (字の色は紺のまま)。写真の下地・知らせの帯の紺は bg-slate-950 を使う */
+  --background-color-slate-700: #3d7a73;
+  --background-color-slate-800: #336861;
+  --background-color-slate-900: #3d7a73;
+
   /* 操作・リンク・済んだ印は teal の 1 色 */
   --color-teal-50: #eef4f2;
   --color-teal-100: #deebe8;
@@ -74,6 +79,7 @@
   --color-green-50: var(--color-teal-50);
   --color-green-100: var(--color-teal-100);
   --color-green-200: var(--color-teal-200);
+  --color-green-300: var(--color-teal-300);
   --color-green-500: var(--color-teal-500);
   --color-green-600: var(--color-teal-600);
   --color-green-700: var(--color-teal-700);
@@ -94,11 +100,16 @@
   --color-yellow-100: var(--color-amber-100);
   --color-yellow-200: #f5dcbc;
   --color-yellow-300: var(--color-amber-200);
+  --color-yellow-600: var(--color-amber-600);
   --color-yellow-800: var(--color-amber-800);
   --color-yellow-900: #2d4a52;
+  --color-orange-50: var(--color-amber-50);
   --color-orange-100: var(--color-amber-100);
+  --color-orange-200: var(--color-amber-200);
   --color-orange-600: var(--color-amber-600);
   --color-orange-700: var(--color-amber-700);
+  --color-orange-800: var(--color-amber-800);
+  --color-amber-950: #4d300b;
   --color-red-50: #fbf0ec;
   --color-red-100: #f6ded6;
   --color-red-200: #edc3b5;
@@ -108,13 +119,17 @@
   --color-red-600: #ad4e2f;
   --color-red-700: #9c3b26;
   --color-red-800: #86321f;
+  --color-red-900: #6d2818;
   --color-rose-50: var(--color-red-50);
   --color-rose-100: var(--color-red-100);
   --color-rose-200: var(--color-red-200);
+  --color-rose-300: var(--color-red-300);
+  --color-rose-400: var(--color-red-400);
   --color-rose-500: var(--color-red-500);
   --color-rose-600: var(--color-red-600);
   --color-rose-700: var(--color-red-700);
   --color-rose-800: var(--color-red-800);
+  --color-rose-900: var(--color-red-900);
   --color-purple-50: #f6f0f8;
   --color-purple-100: #eee2f2;
   --color-purple-200: #dcc6e4;
@@ -129,6 +144,7 @@
   --color-violet-600: var(--color-purple-600);
   --color-violet-700: var(--color-purple-700);
   --color-violet-800: var(--color-purple-800);
+  --color-violet-900: #55286a;
 
   /* 字の段 (DESIGN.md B2)。太さは 400 / 600 / 700 だけ */
   --text-xs: 0.78rem;
@@ -177,8 +193,8 @@
   --fs-h1: clamp(1.55rem, 2.4vw, 2rem);
   --measure-prose: 680px;
   --measure-page: 900px;
-  /* 上のメニューの高さ (PC)。画面の高さから引く計算で使う */
-  --site-header: 0px;
+  /* 上のメニューの高さ。画面の高さから引く計算で使う */
+  --site-header: calc(3.5rem + 1px + env(safe-area-inset-top));
 }
 @media (min-width: 768px) {
   :root {
@@ -772,4 +788,10 @@
   font-size: var(--fs-meta);
   font-weight: 700;
 }
+}
+
+/* 入力欄に入ったときの枠。各画面の outline-none より強くするため、層の外に置く */
+:is(input, select, textarea):not(.search-box input):focus-visible {
+  outline: 2px solid var(--brand-teal);
+  outline-offset: 1px;
 }

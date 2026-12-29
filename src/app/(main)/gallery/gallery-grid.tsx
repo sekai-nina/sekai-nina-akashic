@@ -370,7 +370,7 @@ export function GalleryGrid({
           role="status"
           className="fixed inset-x-0 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-[60] flex justify-center px-4 pointer-events-none"
         >
-          <div className="pointer-events-auto flex items-center gap-3 rounded-full bg-slate-900/95 text-white text-sm pl-5 pr-2 py-2 shadow-lg ring-1 ring-white/10">
+          <div className="pointer-events-auto flex items-center gap-3 rounded-full bg-slate-950/95 text-white text-sm pl-5 pr-2 py-2 shadow-lg ring-1 ring-white/10">
             <span>{notice.text}</span>
             {notice.undo && (
               <button

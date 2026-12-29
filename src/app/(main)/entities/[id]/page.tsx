@@ -28,7 +28,7 @@ const typeColors: Record<string, string> = {
   person: "bg-purple-100 text-purple-800",
   place: "bg-green-100 text-green-800",
   source: "bg-orange-100 text-orange-800",
-  event: "bg-blue-100 text-blue-800",
+  event: "bg-white text-slate-700 ring-1 ring-inset ring-slate-300",
   tag: "bg-slate-100 text-slate-700",
 };
 

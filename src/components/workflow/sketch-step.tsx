@@ -323,7 +323,7 @@ export function SketchStep({
                 />
               </a>
               {isUploadedSketchKey(c.key) && (
-                <span className="absolute left-1 top-1 rounded bg-slate-700/80 px-1.5 py-0.5 text-[10px] text-white">手元の絵</span>
+                <span className="absolute left-1 top-1 rounded bg-slate-950/80 px-1.5 py-0.5 text-[10px] text-white">手元の絵</span>
               )}
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap px-2 py-1.5 border-t border-slate-100">
                 {isSelected ? (

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { MaterialPreview, TweetPreview } from "@/lib/material/preview";
+import { moveTab } from "@/lib/tab-keys";
 import { cn } from "@/lib/utils";
 import { useStudio } from "../studio-context";
 import { DossierMaterials } from "./dossier-materials";
@@ -142,7 +143,7 @@ export function MaterialsPane({
 
   return (
     <div className="space-y-3 pb-4">
-      <div className="tab-row tab-row--fit" role="tablist" aria-label="素材の欄">
+      <div className="tab-row tab-row--fit" role="tablist" aria-label="素材の欄" onKeyDown={moveTab}>
         {tabs.map((t) => (
           <button
             key={t.key}

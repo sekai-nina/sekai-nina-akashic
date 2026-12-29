@@ -604,7 +604,7 @@ function ExcerptFloater({
       ref={floaterRef}
       data-excerpt-floater
       style={{ position: "fixed", top, left, zIndex: 60 }}
-      className="bg-slate-900 text-white rounded-lg shadow-lg px-2 py-1 flex items-center gap-2"
+      className="bg-slate-950 text-white rounded-lg shadow-lg px-2 py-1 flex items-center gap-2"
     >
       <Quote className="h-3 w-3" />
       <span className="text-[11px]">この箇所を引用</span>

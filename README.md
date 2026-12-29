@@ -92,7 +92,7 @@ pnpm typecheck    # 型チェック
 src/
 ├── app/              # Next.js App Router
 │   ├── (auth)/       # ログインページ
-│   ├── (main)/       # 認証済みページ（サイドバー付き）
+│   ├── (main)/       # 認証済みページ（上のメニュー付き）
 │   └── api/          # API routes
 ├── components/       # 共通コンポーネント
 ├── cli/              # tsx 実行スクリプト

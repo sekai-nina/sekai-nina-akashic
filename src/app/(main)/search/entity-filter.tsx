@@ -67,9 +67,9 @@ export function EntityFilter({
                 key={id}
                 type="button"
                 onClick={() => onToggle(id)}
-                className="chip" aria-pressed="true"
+                className="chip max-w-full" aria-pressed="true"
               >
-                {ent.canonicalName}
+                <span className="truncate">{ent.canonicalName}</span>
                 <span aria-hidden>&times;</span>
               </button>
             );

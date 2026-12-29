@@ -203,10 +203,10 @@ export function WatchTab({
 
       {/* 広いとき (素材の欄を広げたとき) は 動画・メモ | 字幕 を横に並べ、左を上に留める。狭いときは動画だけを上に留める */}
       <div className="grid grid-cols-1 items-start gap-2 @[40rem]:grid-cols-[minmax(0,1fr)_minmax(260px,38%)] @[40rem]:gap-3">
-        <div className="contents @[40rem]:sticky @[40rem]:top-0 @[40rem]:flex @[40rem]:max-h-[calc(100dvh-4rem)] @[40rem]:flex-col @[40rem]:gap-2">
+        <div className="contents @[40rem]:sticky @[40rem]:top-0 @[40rem]:flex @[40rem]:max-h-[calc(100dvh-4rem-var(--site-header))] @[40rem]:flex-col @[40rem]:gap-2">
           <div className="sticky top-0 z-10 space-y-1.5 bg-slate-50 pb-1 @[40rem]:static @[40rem]:pb-0">
             {!info && !error && (
-              <div className="flex aspect-video items-center justify-center rounded-lg bg-slate-900 text-xs text-slate-300">
+              <div className="flex aspect-video items-center justify-center rounded-lg bg-slate-950 text-xs text-slate-300">
                 <Loader2 size={16} className="animate-spin" />
               </div>
             )}
@@ -219,7 +219,7 @@ export function WatchTab({
                 src={`https://drive.google.com/file/d/${encodeURIComponent(info.driveFileId)}/preview`}
                 title={info.title}
                 allow="autoplay; fullscreen"
-                className="aspect-video w-full rounded-lg bg-slate-900"
+                className="aspect-video w-full rounded-lg bg-slate-950"
               />
             ) : null}
             {info && (
@@ -495,7 +495,7 @@ function Captions({
           </button>
         )}
       </div>
-      <ul ref={list} className="relative max-h-[40vh] overflow-y-auto @[40rem]:max-h-[calc(100dvh-16rem)] rounded-lg border border-slate-200 bg-white text-xs">
+      <ul ref={list} className="relative max-h-[40vh] overflow-y-auto @[40rem]:max-h-[calc(100dvh-16rem-var(--site-header))] rounded-lg border border-slate-200 bg-white text-xs">
         {shown.map((i) => {
           const row = rows[i];
           const on = i === current;

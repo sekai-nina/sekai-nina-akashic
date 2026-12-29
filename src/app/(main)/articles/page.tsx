@@ -166,7 +166,7 @@ export default async function ArticlesPage({
                 <span className="text-xs px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">限定公開</span>
               )}
               {a.dirty && (
-                <span className="text-xs px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">未 push</span>
+                <span className="text-xs px-1.5 py-0.5 rounded bg-white text-slate-700 ring-1 ring-inset ring-slate-300">未 push</span>
               )}
             </div>
             <div className="text-xs text-slate-400 mt-1">

@@ -74,14 +74,19 @@ export function Sidebar({ user, clipCount = 0, fitan = false }: SidebarProps) {
   const groups = navGroupsFor(user.role).filter((g) => g.label);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLElement>(null);
+  const openerRef = useRef<HTMLButtonElement>(null);
   const canCreate = user.role !== "viewer";
   const isAdmin = user.role === "admin";
 
   useEffect(() => setOpen(false), [pathname]);
-  // Esc・外を押すと閉じる (サイトの I3)
+  // Esc・外を押すと閉じる (サイトの I3)。Esc のときは、開いたボタンにフォーカスを戻す
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      openerRef.current?.focus();
+    };
     const onDown = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
     window.addEventListener("keydown", onKey);
     window.addEventListener("pointerdown", onDown);
@@ -128,6 +133,7 @@ export function Sidebar({ user, clipCount = 0, fitan = false }: SidebarProps) {
             </li>
           </ul>
           <button
+            ref={openerRef}
             type="button"
             aria-expanded={open}
             aria-current={!inBar ? "true" : undefined}

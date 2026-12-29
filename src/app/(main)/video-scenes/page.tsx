@@ -14,7 +14,7 @@ import {
 const STATUS_STYLE: Record<string, string> = {
   ready: "bg-emerald-500/90 text-white",
   processing: "bg-amber-400/95 text-amber-950",
-  queued: "bg-sky-500/90 text-white",
+  queued: "bg-white/95 text-slate-700 ring-1 ring-inset ring-slate-300",
   failed: "bg-rose-500/90 text-white",
 };
 
@@ -38,7 +38,7 @@ export default async function VideoScenesPage({ searchParams }: { searchParams: 
   const videos = await listSceneVideos(session.user.clearance, page, q);
   const back = sceneVideoListHref(q, page).split("?")[1];
   return <div className="mx-auto max-w-6xl">
-    <header className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-sky-600 via-sky-500 to-cyan-400 p-6 text-white shadow-sm sm:p-8">
+    <header className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-sky-800 to-sky-600 p-6 text-white shadow-sm sm:p-8">
       <Clapperboard aria-hidden className="absolute -right-6 -top-6 h-40 w-40 rotate-12 text-white/10" />
       <p className="text-xs font-semibold tracking-widest text-white/80">VIDEO SCENES</p>
       <h1 className="mt-1 text-2xl font-bold sm:text-3xl">{L.title}</h1>
@@ -65,7 +65,7 @@ export default async function VideoScenesPage({ searchParams }: { searchParams: 
           <span className="absolute inset-0 flex items-center justify-center bg-black/0 transition group-hover:bg-black/25">
             <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/90 text-sky-700 opacity-0 shadow transition group-hover:opacity-100"><Play size={20} className="ml-0.5" /></span>
           </span>
-          <span className={`absolute left-2 top-2 rounded-full px-2.5 py-0.5 text-xs font-medium shadow ${status ? STATUS_STYLE[status] ?? "bg-slate-700/90 text-white" : "bg-white/85 text-slate-700"}`}>{status ? L[status as keyof typeof L] ?? status : L.none}</span>
+          <span className={`absolute left-2 top-2 rounded-full px-2.5 py-0.5 text-xs font-medium shadow ${status ? STATUS_STYLE[status] ?? "bg-slate-950/90 text-white" : "bg-white/85 text-slate-700"}`}>{status ? L[status as keyof typeof L] ?? status : L.none}</span>
           <span className="absolute bottom-2 right-2 rounded bg-black/75 px-1.5 py-0.5 text-xs font-medium tabular-nums text-white">{formatVideoDuration(v.durationSec) ?? "長さ不明"}</span>
         </div>
         <div className="p-3">

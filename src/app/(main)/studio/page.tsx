@@ -22,10 +22,10 @@ export default async function StudioListPage({ searchParams }: { searchParams: P
   const [dossiers, published] = await Promise.all([listDossiers(session.user), listPublishedDossierIds()]);
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-6">
+    <div className="max-w-5xl mx-auto">
       <StudioListTabs />
-      <div className="mb-6 flex items-center justify-between gap-3">
-        <div>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0 basis-md grow">
           <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
             <Hammer className="h-6 w-6 text-indigo-600" />
             作業台

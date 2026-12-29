@@ -122,7 +122,7 @@ export function VideoSceneBoard({ initial, editable, initialTime = 0, backHref =
     ? Math.round(data.asset.fileSize / duration * (end - start)) : null;
 
   return <div className="space-y-6">
-    <div className="relative flex flex-wrap items-end justify-between gap-4 overflow-hidden rounded-2xl bg-gradient-to-br from-sky-600 via-sky-500 to-cyan-400 p-5 text-white shadow-sm sm:p-6">
+    <div className="relative flex flex-wrap items-end justify-between gap-4 overflow-hidden rounded-2xl bg-gradient-to-br from-sky-800 to-sky-600 p-5 text-white shadow-sm sm:p-6">
       <Clapperboard aria-hidden className="pointer-events-none absolute -right-4 -top-6 h-32 w-32 rotate-12 text-white/10" />
       <div className="relative min-w-0"><Link href={backHref} className="text-xs font-semibold tracking-wide text-white/80 hover:text-white">← {L.title}</Link><h1 className="mt-1 text-xl font-bold sm:text-2xl">{data.asset.title || "動画"}</h1>
         <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-white/85">{data.scenes.length > 0 && <span>場面 {data.scenes.length} 件</span>}{duration != null && <span>長さ {sceneTime(duration)}</span>}<span>元動画 {mediaSize(data.asset.fileSize)}</span><Link href={`/assets/${data.asset.id}`} className="underline hover:text-white">元アセットの詳細</Link></p></div>

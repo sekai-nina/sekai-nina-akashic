@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { moveTab } from "@/lib/tab-keys"
 import { cn } from "@/lib/utils"
 
 interface TabsContextValue {
@@ -50,6 +51,7 @@ const TabsList = React.forwardRef<
   <div
     ref={ref}
     role="tablist"
+    onKeyDown={moveTab}
     className={cn(
       "tab-row",
       className

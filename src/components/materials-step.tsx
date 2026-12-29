@@ -456,13 +456,13 @@ function MediaTile({
             type="button"
             onClick={onZoom}
             aria-label={`${asset.title} を拡大`}
-            className="absolute bottom-1.5 left-1.5 flex h-8 w-8 items-center justify-center rounded bg-slate-900/70 text-white hover:bg-slate-900"
+            className="absolute bottom-1.5 left-1.5 flex h-8 w-8 items-center justify-center rounded bg-slate-950/70 text-white hover:bg-slate-950"
           >
             <Maximize2 size={14} aria-hidden />
           </button>
         )}
         {asset.kind === "video" && (
-          <span className="pointer-events-none absolute right-1.5 top-1.5 rounded bg-slate-900/70 p-1 leading-none text-white">
+          <span className="pointer-events-none absolute right-1.5 top-1.5 rounded bg-slate-950/70 p-1 leading-none text-white">
             <Video size={12} aria-hidden />
             <span className="sr-only">動画</span>
           </span>

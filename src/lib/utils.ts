@@ -224,7 +224,7 @@ export const ENTITY_TYPE_BADGE: Record<string, string> = {
   person: "bg-purple-100 text-purple-800 border-purple-200",
   place: "bg-green-100 text-green-800 border-green-200",
   source: "bg-orange-100 text-orange-800 border-orange-200",
-  event: "bg-blue-100 text-blue-800 border-blue-200",
+  event: "bg-white text-slate-700 ring-1 ring-inset ring-slate-300",
   tag: "bg-slate-100 text-slate-700 border-slate-200",
 };
 
@@ -381,7 +381,7 @@ export const ARTICLE_TWEET_STATUS_LABELS: Record<ArticleTweetStatus, string> = {
 };
 
 export const ARTICLE_TWEET_STATUS_BADGE: Record<ArticleTweetStatus, string> = {
-  queued: "bg-blue-100 text-blue-700",
+  queued: "bg-white text-slate-700 ring-1 ring-inset ring-slate-300",
   posting: "bg-amber-100 text-amber-700",
   posted: "bg-green-100 text-green-700",
   failed: "bg-red-100 text-red-700",

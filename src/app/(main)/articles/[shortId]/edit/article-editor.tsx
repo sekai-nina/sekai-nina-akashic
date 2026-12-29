@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Loader2, Save } from "lucide-react";
 import type { ArticleSourceStatus, ArticleTemplate } from "@prisma/client";
 import { flushSync } from "react-dom";
+import { moveTab } from "@/lib/tab-keys";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ArticleEditFormValues } from "@/lib/articles/edit";
 import {
@@ -1180,7 +1181,7 @@ function StudioSideTabs({ value, onChange }: { value: "article" | "ai"; onChange
     { key: "ai" as const, label: "AI・準備" },
   ];
   return (
-    <div className="tab-row" role="tablist" aria-label="右の欄">
+    <div className="tab-row" role="tablist" aria-label="右の欄" onKeyDown={moveTab}>
       {tabs.map((t) => (
         <button
           key={t.key}

@@ -21,9 +21,9 @@ export default async function PlacesPage({ searchParams }: { searchParams: Promi
 
   // 地図を画面いっぱいに広げるため、レイアウトの余白を打ち消す (スマホは上の 48px がヘッダー)
   return (
-    <div className="-mx-4 -mt-2 -mb-24 md:-m-6 h-[calc(100dvh-3rem-env(safe-area-inset-top))] md:h-dvh flex flex-col">
-      <div className="flex items-center gap-3 px-4 py-2 border-b border-slate-200 bg-white">
-        <h1 className="text-base font-bold text-slate-900 flex items-center gap-1.5">
+    <div className="-mx-4 -mt-6 -mb-28 md:-mx-6 md:-mt-9 md:-mb-16 h-[calc(100dvh-var(--site-header))] flex flex-col">
+      <div className="flex items-center gap-3 px-4 py-2 border-b border-slate-200">
+        <h1 className="shrink-0 text-base font-bold text-slate-900 flex items-center gap-1.5">
           <MapPin className="h-5 w-5 text-green-600" />
           聖地マップ
         </h1>
@@ -37,14 +37,14 @@ export default async function PlacesPage({ searchParams }: { searchParams: Promi
         </p>
         <Link
           href="/places/new"
-          className="ml-auto inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-green-600 hover:bg-green-700 rounded-lg transition-colors"
+          className="ml-auto shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium text-white bg-green-600 hover:bg-green-700 rounded-lg transition-colors"
         >
           <Plus className="h-4 w-4" />
           新規登録
         </Link>
       </div>
       {canEdit && (
-        <div className="border-b border-slate-200 bg-white px-4 py-1.5">
+        <div className="border-b border-slate-200 px-4 py-1.5">
           <SavedRebuildPanel saved={null} what="サイトに載っている聖地の住所・位置・種類などの直し" />
         </div>
       )}

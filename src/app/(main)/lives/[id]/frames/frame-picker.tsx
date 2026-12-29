@@ -230,9 +230,9 @@ function ZoomDialog({ frame, strip, on, pending, canSplit, onMove, onClose, onTo
       onClose={onClose}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       onKeyDown={(e) => { if (e.key === "ArrowLeft") move(-1); if (e.key === "ArrowRight") move(1); }}
-      className="m-auto w-[960px] max-w-[96vw] max-h-[92dvh] overflow-y-auto rounded-xl bg-white p-0 text-slate-900 backdrop:bg-slate-900/60"
+      className="m-auto w-[960px] max-w-[96vw] max-h-[92dvh] overflow-y-auto rounded-xl bg-white p-0 text-slate-900 backdrop:bg-slate-950/60"
     >
-      <div className="relative overflow-hidden bg-slate-900">
+      <div className="relative overflow-hidden bg-slate-950">
         {frame.fullUrl && (
           // eslint-disable-next-line @next/next/no-img-element
           <img key={frame.id} src={frame.fullUrl} alt={label(frame)} className="block aspect-video w-full object-contain" />
