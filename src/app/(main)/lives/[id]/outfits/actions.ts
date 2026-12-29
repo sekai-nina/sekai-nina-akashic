@@ -49,9 +49,9 @@ export async function addOutfitAction(liveId: string) {
   return run(liveId, async (user) => ({ outfitId: await addOutfit(user, liveId) }));
 }
 
-export async function updateOutfitAction(liveId: string, outfitId: string, input: { name?: string; note?: string; extraSketchPrompt?: string }) {
+export async function updateOutfitAction(liveId: string, outfitId: string, input: { name?: string; note?: string; hidePicture?: boolean; scene?: string; extraSketchPrompt?: string }) {
   return run(liveId, (user) =>
-    updateOutfit(user, liveId, id.parse(outfitId), z.object({ name: z.string().max(200), note: z.string().max(500), extraSketchPrompt: z.string().max(10_000) }).partial().strict().parse(input))
+    updateOutfit(user, liveId, id.parse(outfitId), z.object({ name: z.string().max(200), note: z.string().max(500), hidePicture: z.boolean(), scene: z.string().max(200), extraSketchPrompt: z.string().max(10_000) }).partial().strict().parse(input))
   );
 }
 

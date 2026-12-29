@@ -135,6 +135,16 @@ describe.skipIf(!ADMIN_URL)("ライブの衣装ごとの絵と曲 (ローカル 
     const article = await f.db.article.findFirstOrThrow();
     expect(article.frontmatterExtra).toMatchObject({ live: { outfits: [{ id, order: 1 }] } });
     expect((await previewArticle(OWNER as never, await target())).empty).toBe(true);
+
+    // 絵を出さない衣装。決めた絵と「確かめた」は残り、記事には印と見出しだけが渡る
+    await o.updateOutfit(me, "live", id, { hidePicture: true, scene: " アンコール " });
+    expect((await list()).outfits[0]).toMatchObject({ hidePicture: true, scene: "アンコール", sketchKey: "live/live/sketch/a.png", songsChecked: true });
+    const q = await previewArticle(OWNER as never, await target());
+    expect(q.empty).toBe(false);
+    await saveArticle(OWNER as never, await target(), q.digest);
+    const { live } = (await f.db.article.findFirstOrThrow()).frontmatterExtra as { live: { outfits: Record<string, unknown>[] } };
+    expect(live.outfits[0]).toMatchObject({ id, picture: false, scene: "アンコール" });
+    expect(live.outfits[0]).not.toHaveProperty("image");
   });
 
   it("セトリの保存し直しと、曲マスタの統合で切れない", async () => {
