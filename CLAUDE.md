@@ -93,6 +93,7 @@ ARTICLES_DIR=<sekai-nina-public のパス> pnpm test              # 実記事 33
 - **タグが空のスナップ (`type: attribute`) は、新しくサイトに出せない** (2026-12-29 オーナー確定。「それでも出す」は無い)。止めるのは `pushDirtyArticles` の 1 か所で、判定は `findUntaggedSnaps` (`src/lib/domain/article-tag-stop.ts`)。公開中のスナップの更新と隠すのは止めない → `docs/article-studio-design.md` の「タグが空のスナップは公開しない」
 - **スナップの「ひとこと」(`Article.hitokoto`) は、確認済みで古くないものだけが frontmatter の `hitokoto` に載る** (2026-12-29 オーナー確定)。`null` = まだ書いていない / `""` = なし。確認したときの題と本文の指紋 (`hitokotoBodyHash`) が今と違えば「古いかもしれない」で出さない。規則は `src/lib/articles/hitokoto.ts` だけに置き、書く経路は `planHitokoto` を通す (`dirty` は送る中身が変わるときだけ立てる)。まとめて書くのは `pnpm cli:snap-hitokoto` → `docs/article-studio-design.md` の「スナップのひとこと」
 - **Server Action や書き込む API を足したら `src/lib/ops/coverage.ts` に分け方を書く** (ふぃたんに頼める操作か・渡さない理由)。無いと `coverage.test.ts` が落ちる。外に出る・戻せない操作は `risk: "confirm"` にする (AI は確認カードを出すだけで、実行は人が押した `/api/fitan/confirm` だけ) → `docs/fitan-pane-design.md`
+- **辞典・記念日・ミーグリ・聖地は、保存しただけではサイトに出ない。** 直す画面と一覧に `RebuildPanel` (`src/app/(main)/discoveries/rebuild-panel.tsx`) を置く。1 件の画面では、いまサイトに出ているものにだけ出す。限定・極秘や、公開中の記事に載っていない聖地には出さない (聖地の名前と記事の地図のカードは push で変わる)
 - **`Article.githubSha` は取り込みが埋める git blob SHA。** push の衝突検出に使う。`pnpm cli:import-articles --apply` は checkout が origin/main と一致しないと止まる（pull し忘れで DB が巻き戻るのを防ぐ）
 - GitHub への書き込みは `ARTICLES_GITHUB_TOKEN`（fine-grained PAT）。`src/lib/github/` は素の `fetch`。1 push = 1 コミット
 - **素材の無い URL だけの出典は `addWebSourceToArticle` で足す** (ふぃたんがネットで見つけたページ。`note` の印が無いと、消されたアセットの出典とみなして反映を断る)

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { ClearanceLevel } from "@prisma/client";
 import { requireRole } from "@/lib/auth/require-role";
+import { isOnSiteLevel, siteChangeBetween, type SiteChange } from "@/lib/site/change";
 import { invalidateAnniversaries } from "@/lib/cache";
 import {
   createAnniversary,
@@ -40,6 +41,10 @@ function revalidate(id?: string) {
   if (id) revalidatePath(`/anniversaries/${id}`);
 }
 
+/** 移った先で再ビルドの案内を出す印 (`SavedRebuildPanel` が読む) */
+const withSite = (path: string, change: SiteChange | null) => (change ? `${path}?site=${change}` : path);
+const onSiteAfter = (input: AnniversaryInput) => isOnSiteLevel(input.classification ?? "internal");
+
 /** 登録。成功したら詳細へ。失敗はフォームに戻して表示する (useActionState) */
 export async function createAnniversaryAction(
   _prev: AnniversaryFormState,
@@ -56,11 +61,13 @@ export async function createAnniversaryAction(
     return { error: errorMessage(e) };
   }
   revalidate(id);
-  redirect(`/anniversaries/${id}`);
+  redirect(withSite(`/anniversaries/${id}`, siteChangeBetween(false, onSiteAfter(input))));
 }
 
+/** `wasOnSite` は保存前にサイトに出る公開範囲だったか (案内の文だけに使う) */
 export async function updateAnniversaryAction(
   id: string,
+  wasOnSite: boolean,
   _prev: AnniversaryFormState,
   formData: FormData
 ): Promise<AnniversaryFormState> {
@@ -72,12 +79,12 @@ export async function updateAnniversaryAction(
     return { error: errorMessage(e) };
   }
   revalidate(id);
-  redirect(`/anniversaries/${id}`);
+  redirect(withSite(`/anniversaries/${id}`, siteChangeBetween(wasOnSite, onSiteAfter(input))));
 }
 
-export async function deleteAnniversaryAction(id: string) {
+export async function deleteAnniversaryAction(id: string, wasOnSite: boolean) {
   const user = await requireMember();
   await deleteAnniversary(id, user.clearance, user.id);
   revalidate(id);
-  redirect("/anniversaries");
+  redirect(withSite("/anniversaries", siteChangeBetween(wasOnSite, false)));
 }

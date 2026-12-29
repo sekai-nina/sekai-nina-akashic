@@ -7,7 +7,7 @@ import { rebuildSiteAction } from "./actions";
 /** 続けて押して同じビルドを何本も走らせないよう、頼んだあとしばらく押せなくする */
 const COOLDOWN_MS = 60_000;
 
-/** 公開サイトのビルドを頼む。確定した発見・分類・アイコンと、辞典の項目は、サイトのビルドで出る。`onRequested` は頼めたときに呼ぶ */
+/** 公開サイトのビルドを頼む。確定した発見・分類・アイコンと、辞典・記念日・ミーグリ・聖地の直しは、サイトのビルドで出る。`onRequested` は頼めたときに呼ぶ */
 export function RebuildSiteButton({ onRequested }: { onRequested?: () => void } = {}) {
   const [pending, startTransition] = useTransition();
   const [cooling, setCooling] = useState(false);

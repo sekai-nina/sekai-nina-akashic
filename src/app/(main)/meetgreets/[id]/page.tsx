@@ -11,9 +11,8 @@ import { cropsFromJson } from "@/lib/meetgreet/crop";
 import { refsFromJson } from "@/lib/meetgreet/sketch-refs";
 import { getR2PublicUrl } from "@/lib/r2";
 import { MATERIAL_WINDOW_DAYS, REPORT_WINDOW_DAYS, TALK_SUGGEST_DAYS } from "@/lib/meetgreet/config";
-import { ARTICLE_WORKFLOW_LABELS as L, formatDate, todayJst } from "@/lib/utils";
-import { MetaForm } from "./meta-form";
-import { PreviewForm } from "./preview-form";
+import { ARTICLE_WORKFLOW_LABELS as L, formatDate } from "@/lib/utils";
+import { MeetGreetFields } from "./meetgreet-fields";
 import { FeaturedReports } from "./featured-reports";
 import { ReportCollectionLink } from "./report-collection-link";
 import { ReportSearchForm } from "./report-search-form";
@@ -38,8 +37,8 @@ import { SketchStep } from "@/components/workflow/sketch-step";
 
 interface Props {
   params: Promise<{ id: string }>;
-  /** `?reused=1` は「同じ回が既にあったので開き直した」(#112) */
-  searchParams: Promise<{ reused?: string }>;
+  /** `?reused=1` は「同じ回が既にあったので開き直した」(#112)。`?site=show` は作った直後の印 (再ビルドの案内を出す) */
+  searchParams: Promise<{ reused?: string; site?: string }>;
 }
 
 /** X レポの収集は最大 90 秒ほどかかる (画像を 1 枚ずつ R2 に載せるため) */
@@ -51,7 +50,7 @@ export const maxDuration = 300;
  */
 export default async function MeetGreetDetailPage({ params, searchParams }: Props) {
   const { id } = await params;
-  const { reused } = await searchParams;
+  const { reused, site } = await searchParams;
   const session = await auth();
   if (!session?.user) notFound();
 
@@ -102,21 +101,7 @@ export default async function MeetGreetDetailPage({ params, searchParams }: Prop
         <p className="text-xs text-slate-500 mt-1">
           作成 {formatDate(mg.createdAt)} · {mg.createdBy.name}
         </p>
-        <MetaForm
-          id={mg.id}
-          single={mg.single}
-          label={mg.label}
-          venue={mg.venue}
-          edition={mg.edition}
-          pairMember={mg.pairMember}
-          isReal={mg.format === "real"}
-        />
-        <PreviewForm
-          id={mg.id}
-          outfit={mg.previewOutfit}
-          sources={previewSources}
-          upcoming={mg.date >= todayJst()}
-        />
+        <MeetGreetFields mg={mg} sources={previewSources} role={session.user.role} created={site === "show"} />
       </div>
 
       {/* 1. 素材 */}

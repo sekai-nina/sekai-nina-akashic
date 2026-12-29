@@ -10,15 +10,17 @@ import {
   monthDayOf,
 } from "@/lib/domain/anniversaries";
 import { ASSET_KIND_LABELS, todayJst } from "@/lib/utils";
+import { siteChangeOf } from "@/lib/site/change";
+import { SavedRebuildPanel } from "../discoveries/rebuild-panel";
 import { DayGrid } from "./day-grid";
 
 export const dynamic = "force-dynamic";
 
-export default async function AnniversariesPage() {
+export default async function AnniversariesPage({ searchParams }: { searchParams: Promise<{ site?: string }> }) {
   const session = await auth();
   if (!session?.user) notFound();
 
-  const rows = await listAnniversaries(session.user.clearance);
+  const [rows, { site }] = await Promise.all([listAnniversaries(session.user.clearance), searchParams]);
   const filled = countFilledDays(rows);
   const months = groupByMonth(rows);
   const today = monthDayOf(todayJst());
@@ -47,6 +49,12 @@ export default async function AnniversariesPage() {
           </Link>
         )}
       </div>
+
+      {canEdit && (
+        <div className="mb-6">
+          <SavedRebuildPanel saved={siteChangeOf(site)} what="公開範囲が「一般」の記念日の登録と直し" />
+        </div>
+      )}
 
       <div className="mb-8">
         <DayGrid filled={rows.map((r) => monthDayOf(r.date))} today={today} />

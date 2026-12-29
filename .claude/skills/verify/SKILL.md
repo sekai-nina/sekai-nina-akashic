@@ -75,6 +75,7 @@ try {
 | ライブの X レポ | `/lives/mihonlive` の「X レポ」 | 集める条件が手直しされている知らせ。「組み直す」にチェックを入れてタグを保存すると、「集めるもの: …」に変わる。上限の欄と「件数だけ数える」(X は呼べないので、押すとエラー) |
 | 作業台のほかの一覧 | `/studio/kikaku_meetgreet` の「候補」「感想」「レポ」、`/studio/kikaku_sozai` の「検索」「クリップ」 | 題名だけの行が無いか。候補は開催日から 10 日のトーク 4 件、レポは 2 件 |
 | 企画の素材の整理 | `/studio/kikaku_outing/materials` | 素材 3 つと場所の候補。企画を新しく作るのは `/dossiers/new` |
+| サイトの再ビルドの案内 | `/anniversaries/kinenbi1` `/meetgreets/mihonmg2` `/places/cafe` と、それぞれの一覧 | 「サイトを再ビルド」と説明。保存すると黄色の案内が見える所に出る。`/places/himitsu` (限定)・`/meetgreets/mihonmg` (過ぎた回・記事なし)・viewer には出ない |
 | 記事 | `/articles` `/articles/kiji` | 非公開・未 push の印、出典の番号 |
 | 記事の関連メディア | `/articles/kanren` (下のほう)、`/articles/kanren/edit` の「プレビュー」 | 行の頭に種類の印 (画像・動画・音声・テキスト)。印の行に点が出ない。長い題名が印の下に回り込まない。【ブログ】【SHOWROOM】は文字のまま |
 | 公開サイトに合わせた変換 | `/articles/site`、`/articles/site/edit` の「プレビュー」 | 番号のリンクを押すと出典の吹き出し。表の下に注記。中央寄せ。Google マップの枠 (外への通信を止めているので、中の地図は出ない) |

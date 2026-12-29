@@ -10,16 +10,7 @@ import { deleteMeetGreetAction, updateMeetGreetAction } from "../actions";
 const inputCls =
   "px-2 py-1 rounded-md border border-slate-200 bg-white text-sm text-slate-900 outline-none focus:border-slate-400";
 
-/** シングル名・呼び分け・会場 / 盤・ペアの編集と、行の削除 (ドシエ / 収集は残る) */
-export function MetaForm({
-  id,
-  single,
-  label,
-  venue,
-  edition,
-  pairMember,
-  isReal,
-}: {
+export interface MetaFormProps {
   id: string;
   single: string;
   label: string;
@@ -29,7 +20,24 @@ export function MetaForm({
   pairMember: string;
   /** リアルミーグリのときだけ会場名を出す (記事タイトルに使うのはリアルだけ) */
   isReal: boolean;
-}) {
+  /** 公開サイトに出ている回か (`SiteFields`)。過ぎた回はシングル名を直してもサイトは変わらない */
+  onSite: "upcoming" | "past" | null;
+  /** サイトに出る欄を直して保存したとき */
+  onSaved: () => void;
+}
+
+/** シングル名・呼び分け・会場 / 盤・ペアの編集と、行の削除 (ドシエ / 収集は残る) */
+export function MetaForm({
+  id,
+  single,
+  label,
+  venue,
+  edition,
+  pairMember,
+  isReal,
+  onSite,
+  onSaved,
+}: MetaFormProps) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -71,6 +79,9 @@ export function MetaForm({
         setMsg(`エラー: ${res.error}`);
         return;
       }
+      // サイトに出る欄だけを見る。シングルは出ず、呼び分けはリアルで会場が空のときだけ会場の代わりに出る
+      const changed = isReal ? v !== (venue ?? "") || (!v && l !== label) : (ed || null) !== edition || pm !== pairMember;
+      if (onSite && changed) onSaved();
       setEditing(false);
     });
   }
@@ -83,7 +94,7 @@ export function MetaForm({
         setMsg(`エラー: ${res.error}`);
         return;
       }
-      router.push("/meetgreets");
+      router.push(onSite ? "/meetgreets?site=hide" : "/meetgreets");
     });
   }
 
