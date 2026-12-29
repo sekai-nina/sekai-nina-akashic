@@ -1475,18 +1475,22 @@ body は省略可（`subject` を省くと既定のコミットメッセージ�
 | `after` | string | - | 前のページの `next` |
 | `limit` | number | 1000 | 1〜1000 |
 | `updatedAfter` | ISO8601 | - | 付けると**差分**を返す（#420）。下を参照 |
+| `manifest` | `1` | - | 付けると全件の**一覧**（id と版の印だけ。特徴量なし）を返す。`limit` は 1〜20000（既定 20000）。下を参照 |
+| `ids` | string | - | カンマ区切りの id（200 件まで）。その手本だけを返す。`manifest`・`ids`・`updatedAfter` は 1 つだけ付ける |
 
 ```json
 {
   "items": [
-    { "id": "cm...", "assetId": "cm...", "entityId": "cm...", "negativeEntityId": null, "modelVersion": "buffalo_l@3", "embedding": "<base64>", "reviewedAt": "2026-11-10T03:00:00.000Z", "updatedAt": "2026-11-10T03:00:00.000Z" },
-    { "id": "cm...", "assetId": "cm...", "entityId": null, "negativeEntityId": "cm...", "modelVersion": "buffalo_l@3", "embedding": "<base64>", "reviewedAt": "2026-11-14T03:00:00.000Z", "updatedAt": "2026-11-14T03:00:00.000Z" }
+    { "id": "cm...", "assetId": "cm...", "entityId": "cm...", "negativeEntityId": null, "modelVersion": "buffalo_l@3", "embedding": "<base64>", "reviewedAt": "2026-11-10T03:00:00.000Z", "updatedAt": "2026-11-10T03:00:00.000Z", "rev": "Zk3v0aQ_1x" },
+    { "id": "cm...", "assetId": "cm...", "entityId": null, "negativeEntityId": "cm...", "modelVersion": "buffalo_l@3", "embedding": "<base64>", "reviewedAt": "2026-11-14T03:00:00.000Z", "updatedAt": "2026-11-14T03:00:00.000Z", "rev": "b7Yt-2LmPq" }
   ],
   "next": null
 }
 ```
 
-**差分（`updatedAfter`）**: その時刻より後に変わった、人が見た顔（確定・却下）を `(updatedAt, id)` の昇順で返す。`next` は `"<updatedAt>|<id>"` の形で、そのまま `after` に渡す。手本にならない顔（メンバー以外。判断し直して手本から外れた顔を含む）は `entityId: null`・`negativeEntityId: null`・`embedding: null` で返すので、呼ぶ側は手本から外す。人が判断を変えたときと、推論し直しで判断を引き継いだとき（#386。特徴量の差し替え）に `updatedAt` が進む。アセットごと消えた顔は差分に出ないので、ワーカーは 1 日 1 回全部を取り直す
+**差分（`updatedAfter`）**: その時刻より後に変わった、人が見た顔（確定・却下）を `(updatedAt, id)` の昇順で返す。`next` は `"<updatedAt>|<id>"` の形で、そのまま `after` に渡す。手本にならない顔（メンバー以外。判断し直して手本から外れた顔を含む）は `entityId: null`・`negativeEntityId: null`・`embedding: null` で返すので、呼ぶ側は手本から外す。人が判断を変えたときと、推論し直しで判断を引き継いだとき（#386。特徴量の差し替え）に `updatedAt` が進む。アセットごと消えた顔・機密が変わって見えなくなった（見えるようになった）顔は差分に出ないので、ワーカーは 1 日 1 回、下の一覧と突き合わせる
+
+**一覧（`manifest=1`）と指定（`ids`）**: 全件（約 46 MB）を取り直さずに、手元の手本が最新かを確かめるため。一覧は `{ "manifest": [["<id>", "<rev>"], …], "next": null }`（id の昇順。約 1 万 7 千件で約 0.7 MB）。`rev` は手本 1 件の版の印で、メンバー・モデルの版・`updatedAt` のどれかが変われば変わる（全件・差分・指定の各項目にも同じ値が付く）。呼ぶ側は一覧に無い顔を手元から外し、`rev` が違う・手元に無い顔だけを `ids` で取る。`ids` で返らなかった顔は、手本でなくなったか見えない顔。何も変わっていなければ特徴量は 1 件も送らない
 
 ### GET /faces/appearances
 

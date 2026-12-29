@@ -1,6 +1,14 @@
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/api-auth";
-import { listFaceReferenceChanges, listFaceReferences, REFERENCES_MAX_LIMIT } from "@/lib/domain/faces";
+import {
+  listFaceReferenceChanges,
+  listFaceReferenceManifest,
+  listFaceReferences,
+  listFaceReferencesByIds,
+  REFERENCE_IDS_MAX,
+  REFERENCE_MANIFEST_MAX_LIMIT,
+  REFERENCES_MAX_LIMIT,
+} from "@/lib/domain/faces";
 import { FACE_WORKER_PERMISSION } from "@/lib/faces/policy";
 
 /**
@@ -9,6 +17,8 @@ import { FACE_WORKER_PERMISSION } from "@/lib/faces/policy";
  * - 全部: GET /api/v1/faces/references?after=<id>&limit=1000 — id の昇順。`next` が null になるまで続きを取る
  * - 差分 (#420): GET /api/v1/faces/references?updatedAfter=<ISO8601>&after=<next>&limit=1000 —
  *   その時刻より後に変わった、人が見た顔を `(updatedAt, id)` の昇順で。`embedding: null` は手本から外す顔
+ * - 一覧: GET /api/v1/faces/references?manifest=1&after=<id> — 全件の `[id, rev]` だけ (特徴量なし)。消えた顔・変わった顔を見つける
+ * - 指定: GET /api/v1/faces/references?ids=<id>,<id>… — 一覧と印が違った顔だけを取る
  */
 export const dynamic = "force-dynamic";
 
@@ -18,9 +28,27 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const after = searchParams.get("after") || undefined;
-  const limit = Number(searchParams.get("limit") ?? REFERENCES_MAX_LIMIT);
-  if (!Number.isInteger(limit) || limit < 1 || limit > REFERENCES_MAX_LIMIT) {
-    return NextResponse.json({ error: `limit は 1..${REFERENCES_MAX_LIMIT}` }, { status: 400 });
+  const manifest = searchParams.get("manifest") === "1";
+  const maxLimit = manifest ? REFERENCE_MANIFEST_MAX_LIMIT : REFERENCES_MAX_LIMIT;
+  const limit = Number(searchParams.get("limit") ?? maxLimit);
+  if (!Number.isInteger(limit) || limit < 1 || limit > maxLimit) {
+    return NextResponse.json({ error: `limit は 1..${maxLimit}` }, { status: 400 });
+  }
+
+  if (manifest) {
+    const entries = await listFaceReferenceManifest(auth.clearance, after, limit);
+    const next = entries.length === limit ? entries[entries.length - 1][0] : null;
+    return NextResponse.json({ manifest: entries, next }, { headers: { "Cache-Control": "no-store" } });
+  }
+
+  const idsRaw = searchParams.get("ids");
+  if (idsRaw !== null) {
+    const ids = [...new Set(idsRaw.split(",").filter(Boolean))];
+    if (ids.length === 0 || ids.length > REFERENCE_IDS_MAX) {
+      return NextResponse.json({ error: `ids は 1..${REFERENCE_IDS_MAX} 件` }, { status: 400 });
+    }
+    const items = await listFaceReferencesByIds(auth.clearance, ids);
+    return NextResponse.json({ items, next: null }, { headers: { "Cache-Control": "no-store" } });
   }
 
   const updatedAfterRaw = searchParams.get("updatedAfter");
