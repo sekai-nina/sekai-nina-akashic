@@ -7,6 +7,7 @@ import { readSenses, senseMark } from "@/lib/dictionary/senses";
 import { DICTIONARY_KIND_LABELS, toJstDateOnly } from "@/lib/utils";
 import { assertNoCopy } from "./copy";
 import { assertSeen, CardStale, defineOp, ID, NeedsConfirm, OpError, type CardDraft, type CardResult, type OpContext } from "./define";
+import { SITE_GONE } from "./site";
 
 /**
  * 坂井新奈辞典 (docs/nina-dictionary-design.md)。
@@ -262,8 +263,8 @@ export function changeRows(before: EntryInput, after: EntryInput) {
   ];
 }
 
-const SITE_NOTE = "サイトには、次にサイトが作り直されたときに出ます。すぐ出すなら「今日の発見」の画面の「サイトを更新」を押してください。";
-const SITE_LINK = [{ label: "「サイトを更新」の画面へ", href: "/discoveries" }];
+const SITE_NOTE = "サイトには、次にサイトが作り直されたときに出ます。すぐ出すなら辞典の画面の「サイトを再ビルド」を押してください (約 6 分。何語か直してから最後に 1 回でよい)。";
+const SITE_LINK = [{ label: "「サイトを再ビルド」の画面へ", href: "/dictionary?tab=entries" }];
 
 /** サイトに出ている項目を直す。AI の道具は `dictionary.edit` で、出ていると分かったときにここへ切り替わる */
 export const editPublishedWordOp = defineOp({
@@ -410,7 +411,7 @@ export const publishWordOp = defineOp({
     return {
       title: i.publish ? "サイトに出す印を付けました" : "サイトから下げる印を付けました",
       rows: draft.rows.filter((r) => r.label === "言葉"),
-      note: i.publish ? SITE_NOTE : SITE_NOTE.replace("出ます。すぐ出すなら", "消えます。すぐ消すなら"),
+      note: i.publish ? SITE_NOTE : SITE_GONE,
       links: SITE_LINK,
       href: href(i.id),
     };
@@ -451,7 +452,7 @@ export const deleteWordOp = defineOp({
     return {
       title: "辞典から消しました",
       rows: draft.rows.filter((r) => r.label === "言葉"),
-      ...(wasPublished ? { note: SITE_NOTE.replace("出ます。すぐ出すなら", "消えます。すぐ消すなら"), links: SITE_LINK } : {}),
+      ...(wasPublished ? { note: SITE_GONE, links: SITE_LINK } : {}),
       href: "/dictionary",
     };
   },
