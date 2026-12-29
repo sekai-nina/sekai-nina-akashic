@@ -1487,6 +1487,8 @@ model Live {
   songs        LiveSong[]
   setlistItems LiveSetlistItem[]
   frames       LiveFrame[]
+  outfits      LiveOutfit[]
+  outfitSongs  LiveOutfitSong[]
 
   @@index([classification])
   @@index([entityId])
@@ -1511,6 +1513,9 @@ model LiveFrame {
 
   /// 衣装の番号 (1 から)。「上とまとめる」「この曲から別の衣装にする」で振り直す
   outfit    Int
+  /// 絵と曲を持つ衣装 (LiveOutfit)。番号は振り直されるので、結び付きはこちらが正。まだ分けていないライブは null
+  outfitId  String?
+  outfitRow LiveOutfit? @relation(fields: [outfitId], references: [id], onDelete: SetNull)
   /// 衣装の中の並び。先頭の 2 枚が、最初に選ばれた状態で出る
   sortOrder Int     @default(0)
   /// 本人か自信がない (閉じた欄に分けて出す)
@@ -1530,6 +1535,67 @@ model LiveFrame {
   updatedAt DateTime @updatedAt
 
   @@unique([liveId, date, atMs])
+  @@index([outfitId])
+}
+
+/// ライブで着た衣装 1 着 (docs/live-outfits.md)。衣装ごとのスケッチを持つ。
+/// 記事の先頭の画像は、これとは別に `Live.sketchKey` が持つ。RLS は親 Live の機密レベルで判定する
+model LiveOutfit {
+  id     String @id @default(cuid())
+  liveId String
+  live   Live   @relation(fields: [liveId], references: [id], onDelete: Cascade)
+
+  /// 着た順 (0 始まり)。画面では +1 して「衣装 1」と出す
+  sortOrder Int
+  /// 呼び名 (「チェックのワンピース」等)。空でよい
+  name      String @default("")
+  /// 短い注記 (「足元は未確認」等)。公開サイトにも出る
+  note      String @default("")
+
+  /// スケッチ候補の R2 key の配列 (`live/<ライブ>/sketch/…`)
+  sketchCandidates  Json      @default("[]")
+  /// 確定したスケッチの R2 key
+  sketchKey         String?
+  /// この衣装だけの追加指示 (動きなど)
+  extraSketchPrompt String    @default("")
+  /// 着ていた曲を人が確かめた時刻。null なら下書きのままで、記事には出さない
+  songsCheckedAt    DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  frames LiveFrame[]
+  songs  LiveOutfitSong[]
+
+  @@index([liveId])
+}
+
+/// どの曲でどの衣装だったか。1 日の中の 1 曲 1 行を、披露した順に持つ (docs/live-outfits.md)。
+/// 同じ衣装に戻る・片方の日だけの曲は行を分けて表す。**outfitId が null なら衣装が分からない曲。**
+/// 公演とセトリの行は保存のたびに作り直されうるので、公演の id ではなく日付と呼び分けで持つ
+model LiveOutfitSong {
+  id     String @id @default(cuid())
+  liveId String
+  live   Live   @relation(fields: [liveId], references: [id], onDelete: Cascade)
+
+  outfitId String?
+  outfit   LiveOutfit? @relation(fields: [outfitId], references: [id], onDelete: SetNull)
+
+  /// 公演日 (JST "YYYY-MM-DD") と、同じ日の呼び分け (「昼公演」など。1 日 1 公演なら空)
+  date     String
+  label    String  @default("")
+  /// その公演の中の順番 (0 始まり)
+  position Int
+  /// 曲マスタの曲。あれば名前はこちらを出す。無い曲・消した曲は title を出す
+  songId   String?
+  song     Song?   @relation(fields: [songId], references: [id], onDelete: SetNull)
+  title    String
+  /// 衣装に自信がない
+  unsure   Boolean @default(false)
+
+  @@index([liveId])
+  @@index([outfitId])
+  @@index([songId])
 }
 
 /// 公演 1 回分。ツアーなら日付 × 会場ごとに 1 行 (昼 / 夜は label で分ける)
@@ -1582,6 +1648,7 @@ model Song {
 
   liveSongs    LiveSong[]
   setlistItems LiveSetlistItem[]
+  outfitSongs  LiveOutfitSong[]
   tracks       ReleaseTrack[]
 }
 

@@ -469,7 +469,7 @@ export async function previewArticle(
 
   const article = await prisma.article.findUnique({
     where: { id: resolved.articleId },
-    select: { shortId: true, body: true },
+    select: { shortId: true, body: true, frontmatterExtra: true },
   });
   if (!article) throw resolved.inputError("紐づいている記事が見つかりません");
   const existingSources = await loadArticleSources(user, resolved.articleId);
@@ -501,7 +501,8 @@ export async function previewArticle(
     // 一覧は外すつもりのものも含めて出す (チェックを戻せるように)
     additions: base.additions,
     excluded: describeExclusions(stored, planArgs),
-    empty: plan.empty,
+    // 本文が増えなくても、機械が持つ設定欄 (ライブの `live:` の衣装など) が変わっていれば保存できる
+    empty: plan.empty && !machineExtraChanged(resolved.template, rendered.frontmatterExtra, article.frontmatterExtra),
     shortId: article.shortId,
     ai: null,
     aiDraft: null,
@@ -716,6 +717,12 @@ function refreshedExtra(template: ArticleTemplateDef, extra: Record<string, unkn
   const out: Record<string, unknown> = { dossier: extra.dossier };
   for (const key of template.refreshExtraOnAppend ?? []) if (key in extra) out[key] = extra[key];
   return out;
+}
+
+/** 追記のたびに作り直すキーが、いまの記事と違うか */
+function machineExtraChanged(template: ArticleTemplateDef, extra: Record<string, unknown>, saved: unknown): boolean {
+  const now = saved && typeof saved === "object" && !Array.isArray(saved) ? (saved as Record<string, unknown>) : {};
+  return (template.refreshExtraOnAppend ?? []).some((key) => key in extra && stableJson(extra[key]) !== stableJson(now[key]));
 }
 
 /**

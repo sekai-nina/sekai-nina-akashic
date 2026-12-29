@@ -2198,6 +2198,8 @@ X レポ・スケッチはミーグリと同じ仕組み（#150）。記事生�
         center_songs: []
         note: ""
     outfit_image: https://r2.sekai-nina.com/...   # 確定したスケッチ、無ければドシエの「サムネ」。どちらも無ければ出ない
+    outfits: [...]           # 衣装ごとの絵と曲。絵を確定し、曲を確かめた衣装だけ。無ければ出ない → docs/live-outfits.md
+    outfit_unknown_songs: [...]
   ```
 
 - `live:` ブロックも公演の表と同じく機械のもので、**追記のたびに作り直す**（`meetgreet:` / `locations` は新規作成時のまま）

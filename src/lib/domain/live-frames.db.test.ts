@@ -63,7 +63,7 @@ describe.skipIf(!ADMIN_URL)("ライブ映像の衣装のコマ (ローカル DB)
 
   it("見えるのは admin / member だけ。viewer にはあることも出ない", async () => {
     expect(await frames.listLiveFrames(VIEWER as never, "live")).toEqual([]);
-    expect(await frames.listFrameRefs(VIEWER as never, "live")).toEqual({ registered: false, total: 0, outfits: 0, refs: [] });
+    expect(await frames.listFrameRefs(VIEWER as never, "live")).toEqual({ registered: false, total: 0, outfits: 0, refs: [], byOutfit: {}, loose: false });
     expect(await frames.listLiveFrames(MEMBER as never, "himitsu")).toEqual([]);
     const list = await frames.listLiveFrames(MEMBER as never, "live");
     expect([list.length, list[0].thumbUrl]).toEqual([17, "https://signed.example.com/live-frames/live/0-thumb.webp"]);

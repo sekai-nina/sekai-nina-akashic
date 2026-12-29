@@ -14,11 +14,11 @@ const textBtn = "min-h-9 px-1 text-xs text-indigo-700 hover:underline disabled:o
 const boxBtn = "inline-flex min-h-11 items-center justify-center gap-1 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-800 hover:bg-slate-50 disabled:opacity-50";
 
 /** 衣装ごとの候補を並べ、使うものを選んで「参照に入れる」。選ぶ・外すは押すまで保存しない (分け方と「違う人」はすぐ保存する) */
-export function FramePicker({ liveId, frames, max, next }: { liveId: string; frames: LiveFrameView[]; max: number; next: string }) {
+export function FramePicker({ liveId, outfitId, groupOnly, frames, max, next }: { liveId: string; /** 衣装 1 着の分だけを選ぶとき */ outfitId?: string; /** 分け方だけを直す (参照は衣装ごとに選ぶ) */ groupOnly?: boolean; frames: LiveFrameView[]; max: number; next: string }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [picked, setPicked] = useState<Set<string>>(() => new Set(initialPick(frames, max)));
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(groupOnly ? [] : initialPick(frames, max)));
   const [zoomed, setZoomed] = useState<string | null>(null);
 
   const usable = useMemo(() => frames.filter((f) => !f.rejected), [frames]);
@@ -60,7 +60,7 @@ export function FramePicker({ liveId, frames, max, next }: { liveId: string; fra
 
   const cells = (list: LiveFrameView[]) => (
     <ul className="grid grid-cols-3 gap-2 @[30rem]:grid-cols-5">
-      {list.map((f) => <Cell key={f.id} frame={f} on={picked.has(f.id)} onToggle={() => toggle(f.id)} onZoom={() => setZoomed(f.id)} />)}
+      {list.map((f) => <Cell key={f.id} frame={f} on={picked.has(f.id)} onToggle={groupOnly ? null : () => toggle(f.id)} onZoom={() => setZoomed(f.id)} />)}
     </ul>
   );
   const zoomedFrame = usable.find((f) => f.id === zoomed);
@@ -86,7 +86,7 @@ export function FramePicker({ liveId, frames, max, next }: { liveId: string; fra
                       上とまとめる
                     </button>
                   )}
-                  {o.sure.length > 0 && (
+                  {!groupOnly && o.sure.length > 0 && (
                     <button
                       type="button"
                       onClick={() =>
@@ -134,16 +134,18 @@ export function FramePicker({ liveId, frames, max, next }: { liveId: string; fra
         {error && <p role="alert" className="mb-1 text-xs text-red-700">{error}</p>}
         <div className="flex items-center justify-between gap-3">
           <p role="status" className={cn("text-sm tabular-nums", over > 0 ? "font-semibold text-red-700" : "text-slate-700")}>
-            <span className="font-semibold">選択中 {chosen.length} / {max} 枚</span>・{new Set(chosen.map((f) => f.outfit)).size} 着{over > 0 && `（${over} 枚外してください）`}
+            {groupOnly ? <span className="font-semibold">衣装 {outfits.length} 着</span> : <><span className="font-semibold">選択中 {chosen.length} / {max} 枚</span>・{new Set(chosen.map((f) => f.outfit)).size} 着</>}{over > 0 && `（${over} 枚外してください）`}
           </p>
-          <button
+          {groupOnly ? (
+            <a href={next} className="inline-flex min-h-11 shrink-0 items-center rounded-md bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800">スケッチへ戻る</a>
+          ) : <button
             type="button"
             disabled={pending || over > 0 || (chosen.length === 0 && !hadRefs)}
-            onClick={() => run(() => setFrameRefsAction(liveId, chosen.map((f) => f.id)), () => router.push(next))}
+            onClick={() => run(() => setFrameRefsAction(liveId, chosen.map((f) => f.id), outfitId), () => router.push(next))}
             className="min-h-11 shrink-0 rounded-md bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
           >
             {pending ? "保存中…" : chosen.length === 0 && hadRefs ? "参照から全部外す" : "参照に入れる"}
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -156,7 +158,7 @@ export function FramePicker({ liveId, frames, max, next }: { liveId: string; fra
           canSplit={!zoomedFrame.unsure && splitFromSong(frames, zoomedFrame.id) !== null}
           onMove={setZoomed}
           onClose={() => setZoomed(null)}
-          onToggle={() => { toggle(zoomedFrame.id); setZoomed(null); }}
+          onToggle={groupOnly ? null : () => { toggle(zoomedFrame.id); setZoomed(null); }}
           onReject={() => reject(zoomedFrame.id, true)}
           onSplit={() => { setZoomed(null); run(() => splitOutfitAction(liveId, zoomedFrame.id)); }}
         />
@@ -176,12 +178,16 @@ function FrameImage({ frame, className, decorative }: { frame: LiveFrameView; cl
   );
 }
 
-function Cell({ frame, on, onToggle, onZoom }: { frame: LiveFrameView; on: boolean; onToggle: () => void; onZoom: () => void }) {
+function Cell({ frame, on, onToggle, onZoom }: { frame: LiveFrameView; on: boolean; onToggle: (() => void) | null; onZoom: () => void }) {
   return (
     <li className="relative min-w-0">
-      <PickImage on={on} onToggle={onToggle} label={`${label(frame)} を選ぶ`} large>
-        <FrameImage frame={frame} decorative />
-      </PickImage>
+      {onToggle ? (
+        <PickImage on={on} onToggle={onToggle} label={`${label(frame)} を選ぶ`} large>
+          <FrameImage frame={frame} decorative />
+        </PickImage>
+      ) : (
+        <FrameImage frame={frame} decorative className="rounded-md" />
+      )}
       <button type="button" onClick={onZoom} aria-label={`${label(frame)} を大きく見る`} className="absolute right-1.5 top-1.5 inline-flex h-9 w-9 items-center justify-center rounded-md bg-white/90 text-slate-700 shadow-sm hover:bg-white">
         <Maximize2 size={14} aria-hidden />
       </button>
@@ -201,7 +207,7 @@ function ZoomDialog({ frame, strip, on, pending, canSplit, onMove, onClose, onTo
   canSplit: boolean;
   onMove: (id: string) => void;
   onClose: () => void;
-  onToggle: () => void;
+  onToggle: (() => void) | null;
   onReject: () => void;
   onSplit: () => void;
 }) {
@@ -246,7 +252,7 @@ function ZoomDialog({ frame, strip, on, pending, canSplit, onMove, onClose, onTo
           </div>
           <div className="flex gap-2">
             <button type="button" disabled={pending} onClick={onReject} className={boxBtn}>違う人・使えない</button>
-            <button type="button" onClick={onToggle} className={cn(boxBtn, "border-slate-900 bg-slate-900 font-semibold text-white hover:bg-slate-800")}>{on ? "外す" : "選ぶ"}</button>
+            {onToggle && <button type="button" onClick={onToggle} className={cn(boxBtn, "border-slate-900 bg-slate-900 font-semibold text-white hover:bg-slate-800")}>{on ? "外す" : "選ぶ"}</button>}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-4">
