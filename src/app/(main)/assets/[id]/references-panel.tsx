@@ -60,7 +60,7 @@ export function AssetReferencesPanel({ assetId, references, dossiers, clips, can
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <Link
                     href={`/articles/${r.article.shortId}`}
-                    className="font-medium text-indigo-700 hover:underline break-words"
+                    className="tap font-medium text-indigo-700 hover:underline break-words"
                   >
                     {r.article.title || r.article.path}
                   </Link>
@@ -102,7 +102,7 @@ export function AssetReferencesPanel({ assetId, references, dossiers, clips, can
             <FolderSearch className="h-3.5 w-3.5" />
             含まれている企画 ({dossiers.length})
           </h2>
-          <ul className="space-y-1">
+          <ul className="space-y-1 max-md:space-y-0">
             {dossiers.map((d) => (
               <DossierRow key={d.id} dossier={d} assetId={assetId} />
             ))}
@@ -117,7 +117,7 @@ export function AssetReferencesPanel({ assetId, references, dossiers, clips, can
               <Scissors className="h-3.5 w-3.5 text-sky-600" />
               クリップ ({clips.length})
             </span>
-            <Link href="/clips" className="text-[11px] font-normal normal-case tracking-normal text-indigo-600 hover:underline">
+            <Link href="/clips" className="tap text-[11px] font-normal normal-case tracking-normal text-indigo-600 hover:underline">
               一覧へ →
             </Link>
           </h2>
@@ -152,7 +152,7 @@ function DossierRow({ dossier, assetId }: { dossier: DossierView; assetId: strin
   return (
     <li className="text-sm">
       <div className="flex items-center justify-between gap-2">
-        <Link href={`/studio/${dossier.id}`} className="text-indigo-700 hover:underline truncate">
+        <Link href={`/studio/${dossier.id}`} className="text-indigo-700 hover:underline truncate max-md:flex-1 max-md:py-3">
           {dossier.title || "(無題)"}
         </Link>
         <span className="flex items-center gap-1.5 shrink-0">
@@ -165,9 +165,9 @@ function DossierRow({ dossier, assetId }: { dossier: DossierView; assetId: strin
               onClick={remove}
               disabled={isPending}
               title="この企画から外す"
-              className="inline-flex items-center text-slate-400 hover:text-red-600 disabled:opacity-50"
+              className="max-md:-mr-3 inline-flex items-center justify-center text-slate-400 hover:text-red-600 disabled:opacity-50"
             >
-              {isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <X className="h-3 w-3" />}
+              {isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <X className="h-3 w-3 max-md:h-4 max-md:w-4" />}
             </button>
           )}
         </span>
@@ -233,7 +233,7 @@ function ClipRow({ clip, canEdit }: { clip: ClipView; canEdit: boolean }) {
             onClick={remove}
             disabled={isPending}
             title="削除"
-            className="inline-flex items-center gap-0.5 text-slate-400 hover:text-red-600 disabled:opacity-50"
+            className="max-md:-mr-2 inline-flex items-center justify-center gap-0.5 text-slate-400 hover:text-red-600 disabled:opacity-50"
           >
             {isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
           </button>

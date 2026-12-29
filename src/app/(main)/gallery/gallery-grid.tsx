@@ -288,7 +288,7 @@ export function GalleryGrid({
   return (
     <>
       {/* Filter chips */}
-      <div className="mb-3 -mx-4 px-4 flex gap-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] md:mx-0 md:px-0 md:flex-wrap">
+      <div className="tap-scope mb-3 -mx-4 px-4 flex gap-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none] md:mx-0 md:px-0 md:flex-wrap">
         <button
           type="button"
           onClick={openSlideshow}

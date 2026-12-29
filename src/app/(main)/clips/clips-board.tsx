@@ -204,7 +204,7 @@ export function ClipsBoard({ clips, dossiers, currentUserId, canEdit }: ClipsBoa
             <option value="clipped">クリップした順</option>
             <option value="assetDate">アセットの日付順</option>
           </select>
-          <label className="inline-flex shrink-0 items-center gap-1.5 px-2 py-2 border border-slate-200 rounded-lg bg-white cursor-pointer">
+          <label className="tap inline-flex shrink-0 items-center gap-1.5 px-2 py-2 border border-slate-200 rounded-lg bg-white cursor-pointer">
             <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} />
             自分のだけ
           </label>
@@ -383,7 +383,7 @@ function ClipCardView({
       }`}
     >
       {canEdit && (
-        <label className="pt-0.5 shrink-0 cursor-pointer">
+        <label className="tap max-md:-m-3 max-md:justify-center pt-0.5 max-md:pt-0 shrink-0 self-start cursor-pointer">
           <input
             type="checkbox"
             checked={selected}
@@ -493,7 +493,7 @@ function ClipCardView({
           )}
           <div className="min-w-0 flex-1 text-xs">
             {clip.asset ? (
-              <Link href={`/assets/${clip.asset.id}`} className="text-indigo-700 hover:underline break-words">
+              <Link href={`/assets/${clip.asset.id}`} className="tap text-indigo-700 hover:underline break-words">
                 {clip.asset.title}
               </Link>
             ) : (
@@ -512,7 +512,7 @@ function ClipCardView({
                     type="button"
                     onClick={() => onEntityClick(e.id)}
                     title={`「${e.name}」で絞り込む`}
-                    className={`px-1.5 py-0.5 rounded-full text-[10px] border ${ENTITY_TYPE_BADGE[e.type] ?? ENTITY_TYPE_BADGE.tag} hover:brightness-95`}
+                    className={`tap-out max-md:my-2.5 px-1.5 py-0.5 rounded-full text-[10px] border ${ENTITY_TYPE_BADGE[e.type] ?? ENTITY_TYPE_BADGE.tag} hover:brightness-95`}
                   >
                     {e.name}
                   </button>

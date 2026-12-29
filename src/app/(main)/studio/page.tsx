@@ -22,11 +22,11 @@ export default async function StudioListPage({ searchParams }: { searchParams: P
   const [dossiers, published] = await Promise.all([listDossiers(session.user), listPublishedDossierIds()]);
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-6">
+    <div className="tap-scope max-w-5xl mx-auto px-4 py-6">
       <StudioListTabs />
       <div className="mb-6 flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+          <h1 className="max-md:sr-only text-2xl font-bold text-slate-900 flex items-center gap-2">
             <Hammer className="h-6 w-6 text-indigo-600" />
             作業台
           </h1>
@@ -36,7 +36,7 @@ export default async function StudioListPage({ searchParams }: { searchParams: P
         </div>
         <Link
           href="/dossiers/new"
-          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors"
+          className="tap shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors"
         >
           <Plus className="h-4 w-4" />
           新しい企画

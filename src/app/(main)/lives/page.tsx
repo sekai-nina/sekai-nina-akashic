@@ -19,7 +19,7 @@ export default async function LivesPage() {
     <div className="max-w-4xl mx-auto">
       <div className="flex items-start justify-between mb-6 gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">ライブ</h1>
+          <h1 className="max-md:sr-only text-2xl font-bold text-slate-900">ライブ</h1>
           <p className="text-slate-500 text-sm mt-1">
             ライブ名と公演から素材の企画と X レポ収集を自動で作り、衣装・披露曲・本人の感想をまとめた記事まで持っていく
           </p>

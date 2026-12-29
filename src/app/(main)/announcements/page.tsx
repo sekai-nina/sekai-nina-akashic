@@ -41,7 +41,7 @@ export default async function AnnouncementsPage() {
     <div className="max-w-4xl mx-auto">
       <div className="mb-6 flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+          <h1 className="max-md:sr-only text-2xl font-bold text-slate-900 flex items-center gap-2">
             <Megaphone className="h-6 w-6 text-green-600" />
             お知らせ
           </h1>

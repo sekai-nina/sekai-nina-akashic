@@ -15,7 +15,7 @@ function ArticleRow({ item, note }: { item: PushPlanItem; note?: React.ReactNode
   const a = item.article;
   return (
     <div className="px-4 py-2.5 flex items-baseline gap-2 flex-wrap">
-      <Link href={`/articles/${a.shortId}`} className="font-medium text-slate-900 hover:underline">
+      <Link href={`/articles/${a.shortId}`} className="tap font-medium text-slate-900 hover:underline">
         {a.title || a.path}
       </Link>
       <span className="text-xs text-slate-400">{a.path}</span>
@@ -90,9 +90,9 @@ export default async function ArticlePushPage() {
     : 0;
 
   return (
-    <div className="max-w-5xl mx-auto">
+    <div className="tap-scope max-w-5xl mx-auto">
       <div className="mb-6">
-        <Link href="/articles" className="text-sm text-slate-500 hover:underline">
+        <Link href="/articles" className="tap text-sm text-slate-500 hover:underline">
           ← 記事一覧
         </Link>
         <h1 className="text-2xl font-bold text-slate-900 mt-2">GitHub へ push</h1>

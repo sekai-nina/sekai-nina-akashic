@@ -234,13 +234,13 @@ export function FaceReviewBoard({
         </div>
 
         {canEdit ? (
-          <div className="sticky bottom-0 mt-4 flex flex-wrap items-center gap-3 border-t border-slate-200 bg-white/95 py-3">
+          <div className="sticky bottom-0 max-md:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] mt-4 flex flex-wrap items-center gap-3 border-t border-slate-200 bg-white/95 py-3">
             <Button onClick={submit} disabled={saving}>
               {saving
                 ? "保存中…"
                 : mode === "pending"
-                  ? `保存 (Enter): 本人 ${counts.confirm} 顔・その他 ${counts.other} 顔`
-                  : `保存 (Enter): 確定 ${counts.confirm} 顔・外す ${counts.other} 顔`}
+                  ? <>保存<span className="max-lg:hidden"> (Enter)</span>: 本人 {counts.confirm} 顔・その他 {counts.other} 顔</>
+                  : <>保存<span className="max-lg:hidden"> (Enter)</span>: 確定 {counts.confirm} 顔・外す {counts.other} 顔</>}
             </Button>
             {message && <span className="text-sm text-slate-700">{message}</span>}
           </div>

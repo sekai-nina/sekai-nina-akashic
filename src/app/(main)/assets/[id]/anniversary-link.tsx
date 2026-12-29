@@ -14,7 +14,7 @@ export function AnniversaryLink({
   existing: { id: string; date: string; title: string }[];
 }) {
   const cls =
-    "inline-flex items-center gap-1 border border-slate-300 text-slate-700 px-3 py-1.5 rounded text-sm hover:bg-slate-50 transition-colors";
+    "tap inline-flex items-center gap-1 border border-slate-300 text-slate-700 px-3 py-1.5 rounded text-sm hover:bg-slate-50 transition-colors";
   if (existing.length > 0) {
     const first = existing[0];
     return (

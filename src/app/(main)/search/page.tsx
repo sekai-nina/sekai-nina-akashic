@@ -116,8 +116,8 @@ function Pagination({ page, hasNextPage, buildUrl, className }: {
   className?: string;
 }) {
   if (page <= 1 && !hasNextPage) return null;
-  const linkClass = "border border-slate-300 text-slate-700 px-3 py-1.5 rounded text-sm hover:bg-slate-50";
-  const disabledClass = "border border-slate-200 text-slate-300 px-3 py-1.5 rounded text-sm cursor-default";
+  const linkClass = "tap border border-slate-300 text-slate-700 px-3 py-1.5 rounded text-sm hover:bg-slate-50";
+  const disabledClass = "tap border border-slate-200 text-slate-300 px-3 py-1.5 rounded text-sm cursor-default";
   // 押すたびにボタンの位置がずれないよう、押せない側も枠だけ残す
   return (
     <div className={`flex items-center justify-between ${className ?? ""}`}>
@@ -294,8 +294,8 @@ async function SearchResults({
 
   return (
     <>
-      <div className="flex items-center justify-between mb-3">
-        <span className="text-sm text-slate-500">
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <span className="min-w-0 text-sm text-slate-500">
           {results.total} 件
           {q && (() => {
             const totalMatches = results.items.reduce((sum, item) => sum + item.matchCount, 0);
@@ -303,13 +303,13 @@ async function SearchResults({
           })()}
           {isGallery && <span className="ml-2 text-xs text-slate-400">ギャラリーには画像と動画だけを表示します</span>}
         </span>
-        <div className="flex gap-1">
+        <div className="flex shrink-0 gap-1 whitespace-nowrap">
           <Link scroll={false} href={buildUrl({ view: "list", page: "1" })}
-            className={`px-3 py-1 rounded text-sm border transition-colors ${effectiveView === "list" ? "bg-slate-700 text-white border-slate-700" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}>
+            className={`tap px-3 py-1 rounded text-sm border transition-colors ${effectiveView === "list" ? "bg-slate-700 text-white border-slate-700" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}>
             <LinkPending>リスト</LinkPending>
           </Link>
           <Link scroll={false} href={buildUrl({ view: "gallery", page: "1" })}
-            className={`px-3 py-1 rounded text-sm border transition-colors ${effectiveView === "gallery" ? "bg-slate-700 text-white border-slate-700" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}>
+            className={`tap px-3 py-1 rounded text-sm border transition-colors ${effectiveView === "gallery" ? "bg-slate-700 text-white border-slate-700" : "border-slate-300 text-slate-600 hover:bg-slate-50"}`}>
             <LinkPending>ギャラリー</LinkPending>
           </Link>
         </div>
@@ -363,7 +363,7 @@ async function SearchResults({
               <FitanPick id={item.assetId} title={item.assetTitle} className="absolute left-0 top-0" />
               {editableDossiers.length > 0 && (
                 // ホバーで出すのはマウスのある端末だけ。スマホはホバーが無いので常に出す
-                <div className="absolute top-1.5 right-1.5 flex items-center gap-1 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100">
+                <div className="absolute top-1.5 right-1.5 max-md:top-0 max-md:right-0 flex items-center gap-1 max-md:gap-0 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100">
                   <SendToStudio assetId={item.assetId} caption={item.assetTitle} />
                   <AddToDossier
                     assetId={item.assetId}
@@ -423,10 +423,10 @@ async function SearchResults({
                   </div>
                 </div>
               </Link>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2 shrink-0 max-md:-mr-3 max-md:flex-col max-md:gap-0">
                 {item.storageUrl && (
                   <a href={item.storageUrl} target="_blank" rel="noopener noreferrer"
-                    className="text-slate-400 hover:text-blue-500 transition-colors p-1" title="Google Drive で開く">
+                    className="text-slate-400 hover:text-blue-500 transition-colors p-1 tap justify-center" title="Google Drive で開く">
                     <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M7.71 3.5L1.15 15l4.58 7.5h13.54l4.58-7.5L17.29 3.5H7.71zm.58 1h8.42l5.83 10.5h-5.07l-4.5-7.78-4.5 7.78H3.4L8.29 4.5zm3.68 3.72L8.2 15h7.56l-3.79-6.78zM2.27 16h4.86l2.29 3.75H4.56L2.27 16zm12.31 0h4.86l-2.29 3.75h-4.86l2.29-3.75z"/></svg>
                   </a>
                 )}
@@ -482,9 +482,9 @@ export default async function SearchPage({
   const hasQuery = !!(q.trim() || selectedKinds.length > 0 || params.dateFrom || params.dateTo || selectedEntityIds.length > 0 || selectedAuthorIds.length > 0 || selectedAppearingIds.length > 0 || isNinaAppearance(params.nina));
 
   return (
-    <div className="max-w-4xl mx-auto">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">検索</h1>
+    <div className="tap-scope max-w-4xl mx-auto">
+      <div className="mb-6 max-md:mb-0">
+        <h1 className="max-md:sr-only text-2xl font-bold text-slate-900">検索</h1>
       </div>
 
       <Suspense>

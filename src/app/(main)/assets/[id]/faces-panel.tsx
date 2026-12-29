@@ -109,7 +109,7 @@ export function FacesPanel({
         ))}
       </ul>
       {error && <p className="mt-2 text-xs text-rose-600">{error}</p>}
-      <Link href="/faces" className="mt-3 inline-block text-xs text-sky-700 hover:underline">
+      <Link href="/faces" className="tap mt-3 max-md:mt-0 inline-block text-xs text-sky-700 hover:underline">
         顔の確認へ →
       </Link>
     </div>

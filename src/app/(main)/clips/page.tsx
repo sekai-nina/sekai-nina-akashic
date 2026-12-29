@@ -52,9 +52,9 @@ export default async function ClipsPage() {
   }));
 
   return (
-    <div className="max-w-5xl mx-auto">
+    <div className="tap-scope max-w-5xl mx-auto">
       <div className="mb-5">
-        <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+        <h1 className="max-md:sr-only text-2xl font-bold text-slate-900 flex items-center gap-2">
           <Scissors className="h-6 w-6 text-sky-600" />
           クリップ
         </h1>

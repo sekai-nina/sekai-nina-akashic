@@ -75,7 +75,7 @@ export default async function StatusPage() {
   return (
     <div className="max-w-5xl mx-auto">
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">ステータス</h1>
+        <h1 className="max-md:sr-only text-2xl font-bold text-slate-900">ステータス</h1>
         <p className="text-slate-500 text-sm mt-1">
           収集・加工・記事の同期・外部ワーカーが最新まで動いているかを 15 分ごとに評価します。
           注意・異常への変化と復旧は Discord に通知されます。
