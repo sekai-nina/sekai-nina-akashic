@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { FileText, FolderSearch, Lock, Eye, Pencil, Search, ArrowRight, Inbox } from "lucide-react";
+import { useReturnState } from "@/components/use-return-state";
 import { DOSSIER_LIST_LABELS as L, formatDate } from "@/lib/utils";
 
 /**
@@ -71,8 +72,10 @@ export function DossierGrid({
   /** `?filter=` (記事画面の「反映待ちの一覧へ」が `pending` で戻ってくる) */
   initialFilter?: string;
 }) {
-  const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>(
+  const [query, setQuery] = useReturnState("/studio", "query", "");
+  const [filter, setFilter] = useReturnState<Filter>(
+    "/studio",
+    "filter",
     FILTERS.find((f) => f === initialFilter) ?? "draft"
   );
   const [pending, setPending] = useState<PendingByDossier | null>(null);

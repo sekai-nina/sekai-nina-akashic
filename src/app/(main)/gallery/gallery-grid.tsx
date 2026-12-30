@@ -4,6 +4,7 @@ import { memo, useState, useRef, useCallback, useEffect } from "react";
 import { Loader2, MonitorPlay, Play, ScanFace } from "lucide-react";
 import { markGalleryNinaAbsent, setGalleryClipNinaAbsent, undoGalleryNinaAbsent } from "./actions";
 import type { NinaAbsentUndo } from "@/lib/domain/nina-appearance";
+import { useReturnState } from "@/components/use-return-state";
 import { GalleryViewer } from "./gallery-viewer";
 import { GallerySlideshow } from "./gallery-slideshow";
 import { unlockSlideshowMedia } from "./slideshow-media";
@@ -58,15 +59,16 @@ export function GalleryGrid({
   /** 「坂井新奈は写っていない」を付けられる (admin / member。アセット詳細の「出ていない」と同じ) */
   canEdit?: boolean;
 }) {
-  const [items, setItems] = useState(initialItems);
+  // 素材の詳細などから戻ったら、続きを読んだ一覧と絞り込みをそのまま使う (読み直さない)
+  const [items, setItems] = useReturnState("/gallery", "items", initialItems);
   const itemsRef = useRef(items);
   itemsRef.current = items;
-  const [cursor, setCursor] = useState(initialCursor);
+  const [cursor, setCursor] = useReturnState("/gallery", "cursor", initialCursor);
   const [loading, setLoading] = useState(false);
   const [lightbox, setLightbox] = useState<number | null>(null);
-  const [filter, setFilter] = useState<FilterKey>("all");
+  const [filter, setFilter] = useReturnState<FilterKey>("/gallery", "filter", "all");
   // 顔認識で判定した顔があるものだけ。既定でオン (ページの初回の一覧も同じ条件で読んでいる)
-  const [faceOnly, setFaceOnly] = useState(true);
+  const [faceOnly, setFaceOnly] = useReturnState("/gallery", "faceOnly", true);
   const observerRef = useRef<HTMLDivElement>(null);
 
   const buildParams = useCallback(
@@ -106,11 +108,12 @@ export function GalleryGrid({
     }
   }, [buildParams, cursor, loading]);
 
-  // Re-fetch from scratch when filter changes (skip on initial mount)
-  const isFirstFilterRun = useRef(true);
+  /** いまの一覧を読んだときの条件 */
+  const [loadedFor, setLoadedFor] = useReturnState("/gallery", "loadedFor", buildParams().toString());
+  // Re-fetch from scratch when filter changes (開いたとき・戻ったときの一覧は、もう読んである)
   useEffect(() => {
-    if (isFirstFilterRun.current) {
-      isFirstFilterRun.current = false;
+    if (loadedFor === buildParams().toString()) {
+      setLoading(false);
       return;
     }
     let cancelled = false;
@@ -121,6 +124,7 @@ export function GalleryGrid({
         const res = await fetch(`/api/gallery?${params}`);
         const data = await res.json();
         if (cancelled) return;
+        setLoadedFor(params.toString());
         setItems(data.items);
         setCursor(data.nextCursor);
       } catch {
@@ -412,6 +416,7 @@ const MonthGrid = memo(function MonthGrid({
                   key={item.id}
                   type="button"
                   data-gallery-tile
+                  data-scroll-key={item.id}
                   onClick={() => onOpen(idx)}
                   aria-label={item.title || "写真を開く"}
                   className="aspect-square overflow-hidden md:rounded bg-slate-200 relative transition-[opacity,transform] duration-150 active:opacity-70 [@media(hover:hover)]:hover:opacity-85 [-webkit-touch-callout:none]"
