@@ -280,7 +280,9 @@ function sendVideo(q, r) {
   const all = songBytes;
   const m = /^bytes=(\d+)-(\d*)$/.exec(q.headers.range ?? "");
   const [a, z] = m ? [Number(m[1]), Math.min(m[2] ? Number(m[2]) : Infinity, all.length - 1)] : [0, all.length - 1];
-  r.writeHead(m ? 206 : 200, { "content-type": "video/mp4", "accept-ranges": "bytes", "content-length": z - a + 1, ...(m && { "content-range": `bytes ${a}-${z}/${all.length}` }), ...CORS });
+  // 保存用の URL は、R2 と同じように、頼まれた Content-Disposition を付けて返す
+  const save = new URL(q.url, "http://x").searchParams.get("response-content-disposition");
+  r.writeHead(m ? 206 : 200, { ...(save && { "content-disposition": save }), "content-type": "video/mp4", "accept-ranges": "bytes", "content-length": z - a + 1, ...(m && { "content-range": `bytes ${a}-${z}/${all.length}` }), ...CORS });
   r.end(all.subarray(a, z + 1));
 }
 
@@ -297,7 +299,7 @@ async function r2(path, q, r) {
   // 見本のライブ映像のコマ (seed.ts)。名前の「<番号>-crop / -full」から絵を作る
   const frame = path.match(/\/live-frames\/mihon\/(\d+)-(crop|thumb|full)\.webp$/);
   if (frame) return r.writeHead(200, { "content-type": "image/svg+xml", ...CORS }).end(frameSvg(Number(frame[1]), frame[2] === "full"));
-  if (/\/live-songs\/mihon\/\d+\.mp4$/.test(path)) return sendVideo(q, r);
+  if (/\/live-songs\/mihon\/\d+\.mp4$/.test(path)) return q.method === "HEAD" ? r.writeHead(200, { "content-length": 900_000 }).end() : sendVideo(q, r);
   const o = objects.get(path);
   return o ? r.writeHead(200, { "content-type": o.type, ...CORS }).end(o.bytes) : r.writeHead(404).end();
 }

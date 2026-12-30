@@ -21,6 +21,7 @@ export interface LiveSongClipView {
   /** 頭か終わりを人がまだ確かめていない */
   needsCheck: boolean;
   url: string | null;
+  sizeBytes: number;
 }
 
 /** 曲の頭より前が、これより長ければ「曲の前から」を出す */
@@ -93,6 +94,14 @@ export function manifestProblems(m: SongClipManifest, performances: SetlistPlace
 /** 非公開バケットでの置き場所。中身 (SHA-256) が変わると名前も変わるので、切り直しても古いものがブラウザに残らない */
 export const songClipKey = (liveId: string, c: Pick<ManifestClip, "date" | "position">, sha256: string) =>
   `live-songs/${liveId}/${c.date}-${String(c.position + 1).padStart(2, "0")}-${sha256.slice(0, 16)}.mp4`;
+
+/** 端末に保存するときのファイル名。並べたときに公演・曲順の順になる */
+export function songClipFileName(c: { live: string; date: string; label: string; position: number; title: string }): string {
+  const name = [c.date, c.live, c.label, String(c.position + 1).padStart(2, "0"), c.title].filter(Boolean).join(" ");
+  // Windows・iPhone の「ファイル」で使えない字は全角にする。長すぎる名前は保存に失敗する (日本語は 1 字 3 バイト・上限 255)
+  const safe = name.replace(/[\\/:*?"<>|]/g, (x) => String.fromCharCode(x.charCodeAt(0) + 0xfee0)).replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim();
+  return `${[...safe].slice(0, 80).join("").trim()}.mp4`;
+}
 
 /** 目録の時刻 (全編の頭から) を、ファイルの頭からのミリ秒にする。ファイルの外には出さない */
 export function clipTimes(c: Pick<ManifestClip, "startSec" | "headSec" | "endSec">, durationMs: number) {

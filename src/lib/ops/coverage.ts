@@ -183,8 +183,8 @@ export const COVERAGE: Record<string, FileCoverage> = {
   "app/(main)/lives/[id]/outfits/actions.ts": {
     never: "startOutfitsAction addOutfitAction updateOutfitAction moveOutfitAction deleteOutfitAction saveOutfitSongsAction uncheckOutfitSongsAction generateOutfitSketchAction selectOutfitSketchAction",
   },
-  // 曲の頭と終わりは、聞いて決める (docs/live-songs.md)
-  "app/(main)/lives/[id]/watch/actions.ts": { never: "saveSongClipRangeAction" },
+  // 曲の頭と終わりは、聞いて決める。動画の保存は、押した端末に入るもの (docs/live-songs.md)
+  "app/(main)/lives/[id]/watch/actions.ts": { never: "saveSongClipRangeAction songClipDownloadAction" },
   "app/api/lives/[id]/sketch-refs/route.ts": { never: "POST DELETE" },
   "app/api/meetgreets/[id]/sketch-refs/route.ts": { never: "POST DELETE" },
   // 手元のファイルを選ぶ操作なので、画面でする

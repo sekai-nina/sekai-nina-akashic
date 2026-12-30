@@ -12,6 +12,7 @@ import { cn, formatJpDateRange } from "@/lib/utils";
 import { requestPlay, takePlayRequest } from "../../play-request";
 import css from "./live-watch.module.css";
 import { RangeEditor } from "./range-editor";
+import { SaveVideo } from "./save-video";
 import { SeekBar } from "./seek-bar";
 
 /** 同じ曲を披露した、ほかのライブの動画 */
@@ -389,6 +390,7 @@ export function LiveWatch({ live, worn, clips, elsewhere, canEdit }: Props) {
                     曲の前から
                   </button>
                 )}
+                <SaveVideo key={take.clip.id} clip={take.clip} />
                 {take.clip.videoAssetId && (
                   <button
                     type="button"
