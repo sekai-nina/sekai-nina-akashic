@@ -7,6 +7,8 @@ import { pushArticlesAction } from "./actions";
 import type { PushRunState } from "@/lib/domain/article-push-run";
 import type { TalkStop } from "@/lib/domain/article-talk-stop";
 import { TalkStopChoices } from "@/components/talk-stop";
+import { ImageCheckList, imagesReady } from "@/components/image-check";
+import type { ImageAnswers, ImageStop } from "@/lib/domain/article-image-stop";
 import type { PushedArticleItem } from "@/lib/domain/articles";
 import { ARTICLE_REVIEW_LABELS, ARTICLE_TAG_STOP_LABELS, articleTagsHref } from "@/lib/utils";
 
@@ -70,6 +72,9 @@ const titleOf = (a: PushableArticle) => a.title || a.path;
  * 選んだ記事にトークと同じ文があると、サーバーは 1 本も送らずに `stops` を返す。同じ文を見せ、その記事だけを
  * 外して送るか (初め)、「それでも出す」を選んで一緒に送るかを決めてから、もう一度押してもらう。
  *
+ * 本文に、まだ確かめていない端末の写真があるときも `imageStops` が返る。その記事だけを外して送るか (初め)、
+ * 写真ごとに「自分で撮った」「引用」を選んで一緒に送る。入れられない素材の画像がある記事は、外すしかない
+ *
  * 非公開の記事 (`drafts`) は別の欄に並べ、初めはチェックを外しておく。チェックを入れた記事は
  * 公開にしてから一緒に push する。「すべて選ぶ」は公開中の記事だけを選ぶ (非公開は 1 本ずつ選ばせる)
  */
@@ -91,6 +96,8 @@ export function PushForm({
   const [state, setState] = useState<PushRunState | null>(null);
   const [stops, setStops] = useState<TalkStop[]>([]);
   const [allowed, setAllowed] = useState<string[]>([]);
+  const [imageStops, setImageStops] = useState<ImageStop[]>([]);
+  const [answers, setAnswers] = useState<ImageAnswers>({});
   /** 前の push で「直す」にして外した記事の題 */
   const [leftOut, setLeftOut] = useState<string[]>([]);
   const [isPending, startTransition] = useTransition();
@@ -104,7 +111,11 @@ export function PushForm({
   const allChecked = selectable.length > 0 && chosen.length === selectable.length;
 
   // 止まった記事のうち「直す」のままのもの。外して送る
-  const left = stops.filter((s) => !allowed.includes(s.shortId));
+  const left = [
+    ...stops.filter((s) => !allowed.includes(s.shortId)),
+    ...imageStops.filter((s) => !imagesReady(s.images, answers) && !stops.some((t) => t.shortId === s.shortId && !allowed.includes(t.shortId))),
+  ];
+  const stopped = stops.length + imageStops.length > 0;
   const sendCount = count - left.length;
 
   const effectOf = (a: PushableArticle, draft: boolean): PlannedEffect => (draft ? "publish" : a.isNew ? "first" : "update");
@@ -124,12 +135,14 @@ export function PushForm({
     });
     setStops([]);
     setAllowed([]);
+    setImageStops([]);
+    setAnswers({});
   };
   const toggle = (id: string) => select((next) => void (next.delete(id) || next.add(id)));
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (nothingToDo || isPending || (stops.length > 0 && sendCount === 0)) return;
+    if (nothingToDo || isPending || (stopped && sendCount === 0)) return;
     const send = (list: PushableArticle[]) => list.map((a) => a.shortId).filter((id) => !left.some((s) => s.shortId === id));
     startTransition(async () => {
       const r = await pushArticlesAction(
@@ -137,7 +150,14 @@ export function PushForm({
         [...send(chosen), ...unchangedShortIds],
         send(chosenDrafts),
         Object.fromEntries(stops.filter((s) => allowed.includes(s.shortId)).map((s) => [s.shortId, s.mark])),
+        answers,
       );
+      if (!r.ok && r.imageStops) {
+        const again = r.imageStops;
+        setImageStops([...imageStops.filter((s) => !again.some((n) => n.shortId === s.shortId)), ...again]);
+        setState(null);
+        return;
+      }
       if (!r.ok && r.stops) {
         // 外した記事はそのまま残し、新しく止まった記事 (見せたあとで本文が変わった記事も) を足して、もう一度選んでもらう
         const again = r.stops;
@@ -254,16 +274,28 @@ export function PushForm({
           </div>
         )}
 
+        {imageStops.length > 0 && (
+          <div role="alert" className="mb-3 space-y-2">
+            <p className="text-sm font-semibold text-amber-900">まだ送っていません。画像を確かめると一緒に送れます。確かめない記事は外して送ります</p>
+            {imageStops.map((s) => (
+              <div key={s.shortId} className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2">
+                <p className="break-words text-sm font-bold">{s.title}</p>
+                <ImageCheckList shortId={s.shortId} images={s.images} answers={answers} onChange={setAnswers} disabled={isPending} />
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className="flex items-center gap-3 flex-wrap">
           <button
             type="submit"
-            disabled={nothingToDo || isPending || (stops.length > 0 && sendCount === 0)}
+            disabled={nothingToDo || isPending || (stopped && sendCount === 0)}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 disabled:opacity-50"
           >
             {isPending ? <Loader2 size={14} className="animate-spin" /> : <UploadCloud size={14} />}
             {isPending
               ? "push 中…"
-              : stops.length > 0
+              : stopped
                 ? sendCount === 0
                   ? "送る記事がありません"
                   : left.length > 0
@@ -313,7 +345,7 @@ export function PushForm({
                     ))}
                   </ul>
                 )}
-                {leftOut.length > 0 && <p className="mt-1">トークと同じ文があるので送っていない: {leftOut.join("、")}（直してから、もう一度 push してください）</p>}
+                {leftOut.length > 0 && <p className="mt-1">直してから送る記事: {leftOut.join("、")}（まだ送っていません）</p>}
                 {state.result.blocked > 0 && <p className="mt-1">公開以外の出典があり除外 {state.result.blocked} 本</p>}
                 {state.result.conflicts > 0 && <p className="mt-1">衝突で除外 {state.result.conflicts} 本</p>}
                 {state.result.dbError && (

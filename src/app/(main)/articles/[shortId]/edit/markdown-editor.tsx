@@ -14,7 +14,7 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, undo } from "@codemirror/commands";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import {
@@ -32,6 +32,8 @@ import {
   type WikiLinkCandidate,
 } from "@/lib/articles/wiki-link-complete";
 import { ARTICLE_FLAG_LABELS, ARTICLE_TYPE_LABELS, cn } from "@/lib/utils";
+import { addImages, firstCursor, imageCards, lostImage, sendingImages, type ImageJob } from "./image-cards";
+import { imageFilesOf, imageJobOf } from "./image-upload";
 import { footnoteNoAt, footnoteSafeInsertPos } from "@/lib/articles/footnotes";
 
 /** 親から本文を操作する口 (記事パネルの「挿入」など) */
@@ -49,6 +51,8 @@ export interface MarkdownEditorHandle {
   /** 選んでいる所 (無ければカーソルの行) を、見出し・引用・太字にする。もうなっていれば外す */
   format: (kind: FormatKind) => void;
   focus: () => void;
+  /** カーソルの所に、画像を順に入れる。上げている間は、そこに途中の様子を出す */
+  addImages: (jobs: ImageJob[]) => void;
   /** 行に印と短い名前を出す (ふぃたんの案の場所)。前の印は消す */
   setMarks: (marks: EditorMark[]) => void;
 }
@@ -68,7 +72,8 @@ export interface EditorMark {
  *
  * - 値は Markdown の文字列のまま。送信は親の hidden input が持つ (ここは name を持たない)
  * - 色付けは見出し・強調・リンクに加えて、記事独自の `[[記事]]` と脚注 `^[n]`
- * - `[[` を打つと記事タイトルを補完する。記号を隠す Live Preview 風の表示はしない
+ * - `[[` を打つと記事タイトルを補完する。記号を隠す Live Preview 風の表示は、画像 (`image-cards.ts`) だけ
+ * - 画像の貼り付けとドラッグも受ける
  */
 export function MarkdownEditor({
   value,
@@ -82,6 +87,7 @@ export function MarkdownEditor({
   footer,
   beforeFirstH2,
   placeholder = "本文 (Markdown)。[[ で記事へのリンク",
+  onSendingImages,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -105,6 +111,8 @@ export function MarkdownEditor({
   beforeFirstH2?: ReactNode;
   /** 本文が空のときの薄い字 (最初の描画のものを使う) */
   placeholder?: string;
+  /** 上げている途中の画像の数が変わった。0 になるまで保存させない (本文にまだ入っていない) */
+  onSendingImages?: (count: number) => void;
 }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -113,6 +121,10 @@ export function MarkdownEditor({
   // 拡張は 1 回しか作らないので、最新の値は ref 越しに読む
   const onChangeRef = useRef(onChange);
   const onCursorFootnoteRef = useRef(onCursorFootnote);
+  const onSendingRef = useRef(onSendingImages);
+  /** 画像を消した直後か (次に本文を触るまで「元に戻す」を出す) */
+  const [removed, setRemoved] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const lastFootnote = useRef<number | null>(null);
   const candidatesRef = useRef(candidates);
   /** 直近に onChange で親へ渡した値。親から戻ってきた古い値で上書きしないために持つ */
@@ -128,6 +140,7 @@ export function MarkdownEditor({
   useEffect(() => {
     onChangeRef.current = onChange;
     onCursorFootnoteRef.current = onCursorFootnote;
+    onSendingRef.current = onSendingImages;
     candidatesRef.current = candidates;
   });
 
@@ -138,7 +151,18 @@ export function MarkdownEditor({
       parent: hostRef.current,
       state: EditorState.create({
         doc: value,
+        selection: { anchor: firstCursor(value) },
         extensions: [
+          imageCards,
+          EditorView.domEventHandlers({
+            paste(e, view) {
+              // 文も入っているもの (表計算ソフトからの写しなど) は、文を貼る
+              const files = e.clipboardData?.getData("text/plain") ? [] : imageFilesOf(e.clipboardData);
+              if (!files.length || !view.state.facet(EditorView.editable)) return false;
+              addImages(view, files.map(imageJobOf));
+              return true;
+            },
+          }),
           history(),
           keymap.of([...completionKeymap, ...defaultKeymap, ...historyKeymap]),
           // `^…^` の上付き文字・`~…~` の下付き文字は公開サイト (remark) に無い記法。残すと
@@ -167,7 +191,10 @@ export function MarkdownEditor({
                 onCursorFootnoteRef.current(no);
               }
             }
+            const sending = sendingImages(u.state);
+            if (sending !== sendingImages(u.startState)) onSendingRef.current?.(sending);
             if (!u.docChanged) return;
+            setRemoved(u.transactions.some(lostImage));
             lastSent.current = u.state.doc.toString();
             onChangeRef.current(lastSent.current);
           }),
@@ -205,6 +232,11 @@ export function MarkdownEditor({
 
   useImperativeHandle(ref, () => ({
     focus: () => viewRef.current?.focus(),
+    addImages(jobs: ImageJob[]) {
+      const view = viewRef.current;
+      // 一度も触っていなければ、末尾に入れる (`insertAtCursor` と同じ)
+      if (view) addImages(view, jobs, touched.current ? undefined : view.state.doc.length);
+    },
     format(kind: FormatKind) {
       const view = viewRef.current;
       if (!view) return;
@@ -278,6 +310,25 @@ export function MarkdownEditor({
   return (
     <div
       data-editor-box
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        // 受けないときも止める。止めないと、落とした画像をブラウザーが開いて、書きかけの画面が消える
+        e.preventDefault();
+        if (!disabled) setDragging(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+      }}
+      onDropCapture={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setDragging(false);
+        const view = viewRef.current;
+        const files = imageFilesOf(e.dataTransfer);
+        if (!view || disabled || !files.length) return;
+        addImages(view, files.map(imageJobOf), dropSpot(view, e.clientY));
+      }}
       onMouseDown={(e) => {
         // 案内の下の空いた所を押しても、書き始められるようにする
         const view = viewRef.current;
@@ -291,14 +342,39 @@ export function MarkdownEditor({
         "min-h-[60vh] rounded-lg border border-slate-200 bg-white focus-within:border-teal-500",
         footer && "[--editor-min:3rem]",
         disabled && "bg-slate-50",
+        dragging && "outline-3 -outline-offset-4 outline-dashed outline-teal-600",
         className,
       )}
     >
       <div ref={hostRef} />
       {slot && createPortal(beforeFirstH2, slot)}
       {footer}
+      {removed && !disabled && (
+        <div className="pointer-events-none sticky bottom-20 z-10 flex justify-center md:bottom-4">
+          <p role="status" className="pointer-events-auto flex items-center gap-2 rounded-full bg-[#2d4a52] py-1 pl-5 pr-2 text-sm text-white shadow-lg">
+            画像を消しました
+            <button
+              type="button"
+              className="min-h-11 rounded-full px-3 font-bold underline"
+              onClick={() => {
+                if (viewRef.current) undo(viewRef.current);
+                setRemoved(false);
+              }}
+            >
+              元に戻す
+            </button>
+          </p>
+        </div>
+      )}
     </div>
   );
+}
+
+/** 落とした高さにいちばん近い、行の切れ目 */
+function dropSpot(view: EditorView, y: number): number {
+  const at = y - view.documentTop;
+  const block = view.lineBlockAtHeight(at);
+  return at < block.top + block.height / 2 ? block.from : block.to;
 }
 
 function wikiLinkSource(ctx: CompletionContext, candidates: WikiLinkCandidate[]): CompletionResult | null {

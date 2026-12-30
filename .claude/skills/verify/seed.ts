@@ -104,6 +104,18 @@ async function main() {
   // スケッチの参照を選ぶ一覧 (小さい写真が 2 段に並ぶ)
   await db.dossierItem.createMany({ data: [2, 3, 4, 5, 6].map((n) => ({ dossierId: "kikaku_meetgreet", assetId: `mihonphoto${n}`, sortOrder: n + 1 })) });
   await seedMaterials(db);
+  // 本文に入れる画像を選ぶ企画: 入れられる写真 2・トークの画像・上の機密
+  await db.asset.createMany({
+    data: [
+      { id: "gazou1", title: "見本のブログの写真 (1/2)", classification: "public" as const, n: 41 },
+      { id: "gazou2", title: "見本の会場の写真", classification: "internal" as const, n: 42 },
+      { id: "gazoutalk", title: "坂井新奈トーク 2026.11.20 9:00", classification: "internal" as const, n: 43 },
+      { id: "gazousecret", title: "見本の限定の写真", classification: "confidential" as const, n: 44 },
+    ].map(({ n, ...a }) => ({ ...a, kind: "image" as const, thumbnailUrl: img(n).replace(".svg", ".png"), status: "organized" as const, canonicalDate: day(20), createdById: "admin", updatedById: "admin" })),
+  });
+  await db.sourceRecord.create({ data: { assetId: "gazou1", sourceKind: "url", title: "見本のブログ", url: `${BLOG}3`, publisher: "坂井新奈", publishedAt: day(20) } });
+  await db.dossier.create({ data: { id: "kikaku_gazou", ownerId: "admin", title: "見本の企画 (画像)", articleTemplate: "column" } });
+  await db.dossierItem.createMany({ data: ["gazou1", "gazou2", "gazoutalk", "gazousecret"].map((assetId, sortOrder) => ({ dossierId: "kikaku_gazou", assetId, sortOrder })) });
 
   // クリップ: 1 件ずつ 2 つと、2 件をまとめたもの 1 つ
   const clip = { dossierId: "clips", createdById: "admin" };

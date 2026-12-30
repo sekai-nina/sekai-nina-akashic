@@ -15,7 +15,7 @@ const SENDABLE = ["image/png", "image/jpeg", "image/webp"];
 const CANNOT_OPEN = "この画像を開けませんでした。PNG・JPEG・WebP で保存し直してから選んでください";
 
 /** 送れる大きさと形式にする。できなければ、理由を書いた Error を投げる */
-async function toSendable(file: File): Promise<Blob> {
+export async function toSendable(file: File): Promise<Blob> {
   if (file.type && !file.type.startsWith("image/")) {
     throw new Error("画像ではないファイルです。PNG・JPEG・WebP の画像を選んでください");
   }

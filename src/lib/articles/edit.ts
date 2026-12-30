@@ -1,3 +1,4 @@
+import { spaceFigures } from "./body-images";
 import type { ArticleType } from "@prisma/client";
 
 import { ARTICLE_DATE_MODE_LABELS } from "@/lib/utils";
@@ -72,9 +73,10 @@ export const BODY_MAX_LENGTH = 200_000;
  *   残すと DB の本文がファイルと永久に食い違う
  * - 末尾は触らない: 実ファイルは末尾改行なし 40 本 / 2 個以上 120 本で揃っておらず、
  *   ここで揃えると触っていない記事に差分が出る
+ * - 記事用に置いた画像の前後には空行を置く (`spaceFigures`)。続けて書いた文が、図を壊さないように
  */
 export function normalizeBody(raw: string): string {
-  return raw.replace(/\r\n?/g, "\n").replace(/^\n+/, "");
+  return spaceFigures(raw.replace(/\r\n?/g, "\n").replace(/^\n+/, ""));
 }
 
 const str = (v: string | null | undefined): string | null => {

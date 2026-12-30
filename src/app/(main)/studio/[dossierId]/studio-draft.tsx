@@ -8,6 +8,7 @@ import { dropEmptyParts, emptyParts, type GuideFacts } from "@/lib/article-workf
 import { autoPlaceCards } from "@/lib/article-workflow/place-cards";
 import type { AiDraft } from "@/lib/article-workflow/templates/types";
 import { MAX_ARTICLE_CLEARANCE } from "@/lib/meetgreet/config";
+import { ImageButton } from "@/app/(main)/articles/[shortId]/edit/image-button";
 import { MarkdownEditor, type MarkdownEditorHandle } from "@/app/(main)/articles/[shortId]/edit/markdown-editor";
 import { previewDossierDraftAction, saveDossierArticleAction } from "@/app/(main)/dossiers/[id]/article/actions";
 import {
@@ -16,6 +17,7 @@ import {
   type ExtraSourceInput,
 } from "@/lib/article-workflow/extra-sources";
 import { formatFootnoteTime, footnoteTimesInBody } from "@/lib/articles/footnotes";
+import { spaceFigures } from "@/lib/articles/body-images";
 import { cn } from "@/lib/utils";
 import { TalkBlockedDraft } from "@/components/talk-copy";
 import type { TalkCopy } from "@/lib/article-workflow/talk-copy";
@@ -118,6 +120,8 @@ export function StudioDraft({
   const [asking, setAsking] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const editorRef = useRef<MarkdownEditorHandle>(null);
+  /** 上げている途中の画像の数。本文に入るまで保存を待つ */
+  const [sending, setSending] = useState(0);
   /** 端末の本文を戻した / 出典を読んだ (控えるのはこの後だけ) */
   const [ready, setReady] = useState(false);
 
@@ -311,7 +315,7 @@ export function StudioDraft({
       setMsg("出典を読み込んでから保存してください（「もう一度読み込む」）");
       return;
     }
-    const text = s.body.trim();
+    const text = spaceFigures(s.body.trim());
     if (!text) {
       setMsg("本文が空です");
       return;
@@ -421,7 +425,7 @@ export function StudioDraft({
     <button
       type="button"
       onClick={() => create()}
-      disabled={pending || !template || !saved || saved.sourcesLoaded === false || !body.trim()}
+      disabled={pending || !template || !saved || saved.sourcesLoaded === false || !body.trim() || sending > 0}
       className="btn"
     >
       {pending ? <Loader2 size={13} className="animate-spin" /> : <FilePlus2 size={13} />} 保存（記事を作る）
@@ -564,8 +568,17 @@ export function StudioDraft({
               </button>
             )}
 
+            <div className="flex flex-wrap items-center gap-2">
+              <ImageButton editor={editorRef} dossierId={dossierId} disabled={pending} />
+              {sending > 0 && (
+                <span role="status" className="text-xs text-slate-600">
+                  画像を入れ終わると保存できます
+                </span>
+              )}
+            </div>
             <MarkdownEditor
               ref={editorRef}
+              onSendingImages={setSending}
               value={body}
               onChange={(next) => setSaved((s) => (s ? { ...s, body: next, ...removedCards(s, next) } : s))}
               disabled={pending}

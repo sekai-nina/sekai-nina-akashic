@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
-import { setSiteVisibilityAction, type SiteVisibilityState } from "../actions";
+import { reviewArticleImagesAction, setSiteVisibilityAction, type SiteVisibilityState } from "../actions";
 import { TalkStopChoices } from "@/components/talk-stop";
+import { ImageCheckList, imagesReady } from "@/components/image-check";
+import type { CheckedImage, ImageAnswers } from "@/lib/domain/article-image-stop";
 import { useStudio } from "@/app/(main)/studio/studio-context";
 import { ARTICLE_REVIEW_LABELS, ARTICLE_TAG_STOP_LABELS, ARTICLE_VISIBILITY_LABELS, articleTagsHref } from "@/lib/utils";
 
@@ -50,12 +52,41 @@ export function SiteVisibility({
   const blocked = unreviewed || untagged;
   const studio = useStudio();
 
+  /** 本文の画像。null は読み込み中 */
+  const [images, setImages] = useState<CheckedImage[] | "failed" | null>(null);
+  const [answers, setAnswers] = useState<ImageAnswers>({});
+  const asking = confirming && !hide && !blocked;
+  useEffect(() => {
+    if (!asking) return;
+    let alive = true;
+    setImages(null);
+    reviewArticleImagesAction(shortId).then(
+      (r) => alive && setImages(r),
+      (e: unknown) => {
+        console.error("[site-visibility]", e);
+        if (alive) setImages("failed");
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [asking, shortId]);
+  const ready = hide || (Array.isArray(images) && imagesReady(images, answers));
+
   // トークと同じ文があって止まっている。「それでも出す」を選ぶまで送れない
   const stops = (state && !state.ok && state.stops) || [];
 
   const run = () =>
     startTransition(async () => {
-      const r = await setSiteVisibilityAction(shortId, hide, Object.fromEntries(stops.filter((s) => allowed.includes(s.shortId)).map((s) => [s.shortId, s.mark])));
+      const r = await setSiteVisibilityAction(shortId, hide, Object.fromEntries(stops.filter((s) => allowed.includes(s.shortId)).map((s) => [s.shortId, s.mark])), answers);
+      // 見せたあとで画像が変わった。確認を開き直して、もう一度選んでもらう
+      if (r && !r.ok && r.imageStops) {
+        setState({ ok: false, error: "画像を確かめてから、もう一度押してください" });
+        setImages(null);
+        setConfirming(true);
+        setImages(await reviewArticleImagesAction(shortId).catch(() => "failed" as const));
+        return;
+      }
       setState(r);
       setAllowed([]);
       setConfirming(false);
@@ -113,11 +144,23 @@ export function SiteVisibility({
             {dirty && " 未 push の編集も一緒に push されます。"}
             この記事 1 本だけをすぐ push します。
           </p>
+          {!hide && images === null && <p className="text-xs text-slate-600">本文の画像を確かめています…</p>}
+          {images === "failed" && (
+            <p role="alert" className="text-xs text-red-700">
+              本文の画像を確かめられませんでした。「やめる」を押して、もう一度開いてください
+            </p>
+          )}
+          {Array.isArray(images) && images.length > 0 && (
+            <div>
+              <p className="text-sm font-semibold">画像 {images.length} 枚</p>
+              <ImageCheckList shortId={shortId} images={images} answers={answers} onChange={setAnswers} disabled={isPending} />
+            </div>
+          )}
           <div className="flex gap-2">
             <button
               type="button"
               onClick={run}
-              disabled={isPending}
+              disabled={isPending || !ready}
               className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
             >
               {isPending && <Loader2 size={12} className="animate-spin" />}

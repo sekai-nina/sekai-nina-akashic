@@ -317,6 +317,7 @@ pending の `ArticleSource` を作る経路は 3 つ: 画面の「記事に追�
 - DB の更新は commit の **後** にまとめる。commit が失敗したら DB は何も変わらない。commit 成功後に DB 更新が失敗した場合は例外にせず `dbError` で返し、画面はコミット URL と一緒に見せる。次回は `githubSha`（古い）≠ tree で衝突扱いになり二重には書かない（再取り込みで解消）
 - 表示用の計画（`previewArticlePush`）は実行時に使い回さず、`pushDirtyArticles` が commit 直前に組み立て直す
 - トーク（有料）と同じ文がある記事は、`pushDirtyArticles` が commit 直前に止める（`TalkStopError`。何も送らない）。通すのは、人が見て「それでも出す」を選んだ記事と本文の印（`allowed`）があるときだけ → `docs/article-studio-design.md`
+- 本文の画像は、置く前（`imageRefusal`）と `pushDirtyArticles` の commit 直前（`assertImagesReady` → `ImageStopError`）の両方で確かめる。限定・極秘・トークの画像は出せない。端末の写真は人が「自分で撮った / 引用」を選ぶまで出さない。**公開用の R2 の `articles/` は、置いた時点で URL を知っていれば誰でも見られる**ので、置く口（`POST /api/articles/images`・`placeAssetImageAction`）は member 以上に限り、写真の位置情報などは作り直して落とす → `docs/article-studio-design.md` の「本文の画像」
 - push は `AuditLog` に `article.push` として残す（コミット SHA と件数）
 
 ### 取り込み側のガード（`pnpm cli:import-articles`）

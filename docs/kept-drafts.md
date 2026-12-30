@@ -23,3 +23,5 @@
 白紙から書く記事 (`/studio/new`) は `akashic:draft:article-new`。これから作る企画の ID も一緒に控えるので、戻して保存しても企画は 2 つできない。
 
 記事がまだ無い企画の本文は `studio-draft.tsx` が控える (`studio-draft:<企画 ID>`。`docs/article-studio-design.md`)。
+
+本文の画像は、置き終わったものだけが本文に入るので、控えと一緒に戻る。上げている途中のものは控えられない (その間は保存もできない)。

@@ -6,6 +6,7 @@ import { Loader2, Save } from "lucide-react";
 import type { ArticleTemplate } from "@prisma/client";
 import { previewArticleAction } from "@/app/(main)/articles/[shortId]/edit/actions";
 import { MarkdownEditor, type MarkdownEditorHandle } from "@/app/(main)/articles/[shortId]/edit/markdown-editor";
+import { ImageButton } from "@/app/(main)/articles/[shortId]/edit/image-button";
 import { FormatBar, WritingKind, WritingTitle, WRITING_PLACEHOLDER } from "@/app/(main)/articles/[shortId]/edit/writing-fields";
 import { DraftOffer, unsavedLabel } from "@/components/kept-draft/draft-offer";
 import { useKeptDraft } from "@/components/kept-draft/use-kept-draft";
@@ -40,6 +41,8 @@ export function WriteNew({ templates, canPublish }: { templates: { key: ArticleT
   /** 保存できて、作業台へ移っている間 */
   const [leaving, setLeaving] = useState(false);
   const busy = pending || leaving;
+  /** 上げている途中の画像の数。本文に入るまで保存を待つ */
+  const [sending, setSending] = useState(0);
 
   const written = !!(doc.title.trim() || doc.body.trim());
   const draft = useKeptDraft<NewArticle>({ storageKey: "akashic:draft:article-new", base: "new", patch: written ? doc : null, isSaved: () => false });
@@ -117,25 +120,25 @@ export function WriteNew({ templates, canPublish }: { templates: { key: ArticleT
       <WritingTitle ref={titleRef} value={doc.title} onChange={(title) => set({ title })} onEnter={() => editorRef.current?.focus()} disabled={busy} />
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => save()} disabled={busy || !written} className="btn">
+        <button type="button" onClick={() => save()} disabled={busy || !written || sending > 0} className="btn">
           {busy ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} {busy ? "保存中…" : "保存"}
         </button>
         {canPublish && (
-          <button type="button" onClick={() => save("publish")} disabled={busy || !written} className="btn-secondary">
+          <button type="button" onClick={() => save("publish")} disabled={busy || !written || sending > 0} className="btn-secondary">
             公開する
           </button>
         )}
         <div className="flex gap-2 sm:ml-auto">
-          <button type="button" onClick={() => save("materials")} disabled={busy || !written} title="保存して素材を開く" className="chip disabled:opacity-50">
+          <button type="button" onClick={() => save("materials")} disabled={busy || !written || sending > 0} title="保存して素材を開く" className="chip disabled:opacity-50">
             素材
           </button>
-          <button type="button" onClick={() => save("side")} disabled={busy || !written} title="保存して設定を開く" className="chip disabled:opacity-50">
+          <button type="button" onClick={() => save("side")} disabled={busy || !written || sending > 0} title="保存して設定を開く" className="chip disabled:opacity-50">
             設定
           </button>
         </div>
       </div>
       <p role="status" className="mt-1.5 min-h-5 text-xs text-slate-600">
-        {written && !leaving ? unsavedLabel(draft.kept) : ""}
+        {sending > 0 ? "画像を入れ終わると保存できます" : written && !leaving ? unsavedLabel(draft.kept) : ""}
       </p>
       {error && (
         <p role="alert" className="mt-1 text-sm text-red-700">
@@ -155,7 +158,9 @@ export function WriteNew({ templates, canPublish }: { templates: { key: ArticleT
           </TabsList>
         </Tabs>
       </div>
-      <FormatBar editor={editorRef} disabled={busy} className={cn(tab === "preview" && "hidden")} />
+      <FormatBar editor={editorRef} disabled={busy} className={cn(tab === "preview" && "hidden")}>
+        <ImageButton editor={editorRef} disabled={busy} />
+      </FormatBar>
       <MarkdownEditor
         ref={editorRef}
         value={doc.body}
@@ -164,6 +169,7 @@ export function WriteNew({ templates, canPublish }: { templates: { key: ArticleT
         candidates={[]}
         knownSourceNos={[]}
         placeholder={WRITING_PLACEHOLDER}
+        onSendingImages={setSending}
         className={cn(tab === "preview" && "hidden")}
       />
       {tab === "preview" &&
