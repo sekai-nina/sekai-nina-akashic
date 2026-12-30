@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, useTransition } from "react";
 import type { DictionaryKind } from "@prisma/client";
 import { lookupWords, mergeSenses, placeOf, senseMark, SUPPLEMENT, type Sense } from "@/lib/dictionary/senses";
-import { DICTIONARY_SOURCE_LABELS, type DictionarySource } from "@/lib/dictionary/text";
+import { DICTIONARY_SOURCE_LABELS, escapeRegExp, type DictionarySource } from "@/lib/dictionary/text";
 import type { ChosenExample, EntryStats } from "@/lib/domain/dictionary";
 import type { SiteChange } from "@/lib/site/change";
 import { DraftOffer } from "@/components/kept-draft/draft-offer";
@@ -147,7 +147,8 @@ export function EntryEditor({
       headword: form.headword.trim(),
       reading: form.reading.trim(),
       meaning: form.meaning.trim(),
-      patterns: toLines(form.patterns).join("\n"),
+      // 空なら、保存する側と同じく見出し語を数える
+      patterns: toLines(form.patterns).join("\n") || escapeRegExp(form.headword.trim()),
       partOfSpeech: form.partOfSpeech.trim(),
       moreSenses: form.moreSenses.map((s) => ({ ...s, text: s.text.trim() })).filter((s) => s.text),
       supplement: form.supplement.trim(),

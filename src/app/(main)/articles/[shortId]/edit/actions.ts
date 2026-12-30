@@ -42,6 +42,8 @@ export type UpdateArticleState =
       error: string;
       fieldErrors?: Partial<Record<ArticleEditField, string>>;
       saved?: undefined;
+      /** 途中まで保存できたときの版。もう一度の保存が、自分の保存とぶつからないように返す */
+      updatedAt?: string;
     }
   /** 作業台 (`/studio`) から保存したとき。redirect せずに返す */
   | { error?: undefined; fieldErrors?: undefined; saved: true; renamedFrom: string | null }
@@ -148,6 +150,7 @@ export async function updateArticleAction(
       const why = saved.reason === "conflict" ? "別の保存か取り込みが先に入りました" : "記事が見つかりません";
       return {
         error: `関連記事を保存できませんでした (${why})。${result.changed.length ? "本文などは保存済みです。" : ""}再読み込みしてください`,
+        updatedAt: updatedAt.toISOString(),
       };
     }
     updatedAt = saved.updatedAt;
@@ -170,6 +173,7 @@ export async function updateArticleAction(
               : "記事が見つかりません";
       return {
         error: `出典を保存できませんでした (${why})。${result.changed.length || relatedChanged ? "本文などは保存済みです。" : ""}再読み込みしてください`,
+        updatedAt: updatedAt.toISOString(),
       };
     }
     updatedAt = saved.updatedAt;
@@ -193,7 +197,7 @@ export async function updateArticleAction(
               : saved.reason === "asset_missing"
                 ? "元のアセットが削除されています"
                 : "出典が見つからないか、もう反映済みです";
-      return { error: `出典に番号を付けられませんでした (${why})。本文などは保存済みです。再読み込みしてください` };
+      return { error: `出典に番号を付けられませんでした (${why})。本文などは保存済みです。再読み込みしてください`, updatedAt: updatedAt.toISOString() };
     }
     updatedAt = saved.updatedAt;
   }
@@ -204,7 +208,7 @@ export async function updateArticleAction(
   const failReview = (what: string, reason: string) => {
     revalidatePath("/articles", "layout");
     const why = reason === "conflict" ? "別の保存か取り込みが先に入りました" : reason === "not_found" ? "記事が見つかりません" : "スナップではありません";
-    return { error: `${what} (${why})。本文などは保存済みです。再読み込みしてください` };
+    return { error: `${what} (${why})。本文などは保存済みです。再読み込みしてください`, updatedAt: updatedAt.toISOString() };
   };
   if (hitokoto) {
     // 手で書いた言葉は、書いた人が確かめたもの。AI の案のままなら「確認済みにする」を待つ
@@ -246,6 +250,7 @@ export async function updateArticleAction(
             : "記事が見つかりません";
       return {
         error: `聖地を保存できませんでした (${why})。${result.changed.length || relatedChanged || sourcesChanged || numberedChanged || reviewedChanged ? "本文などは保存済みです。" : ""}再読み込みしてください`,
+        updatedAt: updatedAt.toISOString(),
       };
     }
     placesChanged = saved.changed;

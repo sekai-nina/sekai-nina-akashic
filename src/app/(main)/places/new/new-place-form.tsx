@@ -50,6 +50,7 @@ export function NewPlaceForm({
         </label>
         <div className="space-y-2">
           <PlaceLookup
+            urlName="googleMapsUrl"
             googleMapsUrl={googleMapsUrl}
             onGoogleMapsUrlChange={setGoogleMapsUrl}
             hasCoordinates={latitude !== ""}
@@ -116,8 +117,6 @@ export function NewPlaceForm({
           />
         </div>
       </div>
-
-      <input type="hidden" name="googleMapsUrl" value={googleMapsUrl} />
 
       <div>
         <label className="block text-sm font-medium text-slate-700 mb-1">住所</label>

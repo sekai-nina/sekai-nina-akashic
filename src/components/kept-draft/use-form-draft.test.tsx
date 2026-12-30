@@ -79,9 +79,30 @@ it("保存に失敗しても書いた文が残り、保存できたら控えを�
   await show();
   await write("書いた文");
   await press("保存");
+  expect(drafts()).toHaveLength(1); // 欄が戻るあいだも、控えは消えない
+  await wait();
   await wait();
   expect([body().value, drafts().length]).toEqual(["書いた文", 1]);
   await press("保存");
   await wait();
   expect(drafts()).toEqual([]);
+});
+
+it("送っているあいだに書き足した分も、失敗・成功のどちらでも残る", async () => {
+  let answer: (r: unknown) => void = () => {};
+  action.mockImplementation(() => new Promise((r) => (answer = r)));
+  await show();
+  await write("送った文");
+  await press("保存");
+  await write("送った文と続き");
+  await act(async () => answer({ error: "だめ" }));
+  await wait();
+  expect(body().value).toBe("送った文と続き");
+  await press("保存");
+  await write("送った文と続きの続き");
+  await act(async () => answer(null));
+  await wait();
+  await wait();
+  expect(body().value).toBe("送った文と続きの続き");
+  expect(drafts().map((d) => d.patch)).toEqual([{ body: "送った文と続きの続き" }]);
 });

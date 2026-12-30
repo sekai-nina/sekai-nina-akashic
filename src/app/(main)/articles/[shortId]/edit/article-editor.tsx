@@ -132,7 +132,7 @@ export function ArticleEditor({
 }) {
   // 開いたときの保存済みの中身。画面の裏で読み直されても (ふぃたんの操作など) 動かさない。
   // updatedAt だけ新しくなると、そのあいだに入った別の保存を、古い本文で黙って上書きしてしまう
-  const [{ updatedAt, initial, initialPlaces, initialRelated, initialHitokoto }] = useState(loaded);
+  const [{ updatedAt: openedAt, initial, initialPlaces, initialRelated, initialHitokoto }] = useState(loaded);
   const studioCtx = useStudio();
   const activeNo = studio ? (studioCtx?.activeNo ?? null) : null;
   const [values, setValues] = useState(initial);
@@ -148,6 +148,12 @@ export function ArticleEditor({
       }),
     null,
   );
+
+  /** 途中まで保存できたら、その版から続ける (2 回目の保存が、自分の保存とぶつからない) */
+  const [savedAt, setSavedAt] = useState(openedAt);
+  const partAt = state && !state.saved ? state.updatedAt : undefined;
+  if (partAt && partAt > savedAt) setSavedAt(partAt);
+  const updatedAt = savedAt;
 
   /** AI の組み込みを差し込み中 (作業台)。保存は saveMergeAction になる */
   const [merge, setMerge] = useState<(StudioMergeInput & { before: string }) | null>(null);
@@ -260,7 +266,8 @@ export function ArticleEditor({
     setValues({ ...initial, ...p.values });
     setPlaces(p.places ?? initialPlaces);
     setRelated(p.related ?? initialRelated);
-    setHitokoto(p.hitokoto ?? { value: initialHitokoto.hitokoto, by: null });
+    // 別の保存が入った中身は、まだ見比べていないので、ひとことも確認を待つ
+    setHitokoto(p.hitokoto ? { ...p.hitokoto, by: stale ? null : p.hitokoto.by } : { value: initialHitokoto.hitokoto, by: null });
     // 本文の ^[n] が宛先を失わないよう、付けた番号と予約も戻す (その間に番号が埋まったものは戻さない)
     setReservedSources((p.reserved ?? []).filter((r) => !taken.has(r.sourceNo)));
     setNumberedSources((p.numbered ?? []).filter((n) => !taken.has(n.sourceNo) && sources.some((x) => x.id === n.id && x.sourceNo == null)));

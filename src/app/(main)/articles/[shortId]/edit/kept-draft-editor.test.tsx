@@ -164,6 +164,15 @@ describe("企画の無い記事の書きかけ", () => {
     expect([title().value, patches().length, asks()]).toEqual(["書きかけ", 1, true]);
   });
 
+  it("途中まで保存できたら、その版から保存し直せる", async () => {
+    mocks.update.mockResolvedValue({ error: "聖地を保存できませんでした", updatedAt: "v2" });
+    await show();
+    await type("書きかけ");
+    await submit();
+    expect(host.querySelector<HTMLInputElement>("input[name=updatedAt]")!.value).toBe("v2");
+    expect(patches()).toHaveLength(1);
+  });
+
   it("控えられないときは「控えています」と出さず、画面の中の移動でも確認する", async () => {
     await show();
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {

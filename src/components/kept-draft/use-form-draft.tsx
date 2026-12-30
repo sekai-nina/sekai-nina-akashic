@@ -9,7 +9,7 @@ type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 export type FormValues = Record<string, string>;
 
 const SKIP = new Set(["hidden", "file", "submit", "button", "password"]);
-const fieldsOf = (form: HTMLFormElement) => ([...form.elements] as Field[]).filter((e) => e.name && "value" in e && !SKIP.has(e.type));
+const fieldsOf = (form: HTMLFormElement) => ([...form.elements] as Field[]).filter((e) => e.name && "value" in e && (!SKIP.has(e.type) || "draft" in e.dataset));
 const isCheck = (e: Field): e is HTMLInputElement => e.type === "checkbox";
 const valuesOf = (form: HTMLFormElement): FormValues => Object.fromEntries(fieldsOf(form).map((e) => [e.name, isCheck(e) ? (e.checked ? "on" : "") : e.value]));
 const clean = (s: string | undefined) => (s ?? "").replace(/\r\n/g, "\n").trim();
@@ -30,40 +30,52 @@ function fill(form: HTMLFormElement, values: FormValues) {
   }
 }
 
-/** ふつうの `<form action>` の書きかけを控える。欄は名前で見分ける */
-export function useFormDraft(name: string, version: string) {
+/**
+ * ふつうの `<form action>` の書きかけを控える。欄は名前で見分ける。
+ * 画面の状態を映すだけの hidden は、`data-draft` を付けると控え、戻すのは `onTake` に任せる
+ */
+export function useFormDraft(name: string, version: string, onTake?: (values: FormValues) => void) {
   const ref = useRef<HTMLFormElement>(null);
   const first = useRef<FormValues | null>(null);
   const [patch, setPatch] = useState<FormValues | null>(null);
-  /** 送って失敗した中身。React は失敗でも欄を空に戻すので、入れ直す */
-  const failed = useRef<FormValues | null>(null);
+  /** 送った中身と、できたか。React は送り終えると、失敗でも欄を元に戻す */
+  const sent = useRef<{ values: FormValues; ok: boolean } | null>(null);
 
   /** 開いたとき (か、保存して欄が新しくなったとき) の版 */
   const [base, setBase] = useState(version);
   const versionNow = useRef(version);
   versionNow.current = version;
 
+  /** React が欄を戻してから、書いた分を入れ直すまで。空の欄を控えない */
+  const resetting = useRef(false);
   const read = useCallback(() => {
-    if (!ref.current || !first.current) return;
+    if (!ref.current || !first.current || resetting.current) return;
     const from = first.current;
     const changed = Object.entries(valuesOf(ref.current)).filter(([k, v]) => v !== (from[k] ?? ""));
-    setPatch(changed.length ? Object.fromEntries(changed) : null);
+    const next = changed.length ? Object.fromEntries(changed) : null;
+    setPatch((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
   }, []);
   useEffect(() => {
     const form = ref.current;
     if (!form) return;
     first.current ??= valuesOf(form);
-    const onReset = () =>
+    const onReset = () => {
+      // このイベントのあとで欄が戻る。送っているあいだに書き足した分も、ここで拾う
+      const typed = valuesOf(form);
+      const last = sent.current;
+      sent.current = null;
+      resetting.current = true;
       window.setTimeout(() => {
-        const back = failed.current;
-        failed.current = null;
-        if (back) fill(form, back);
+        if (last && !last.ok) fill(form, typed);
         else {
           first.current = valuesOf(form);
           setBase(versionNow.current);
+          if (last) fill(form, Object.fromEntries(Object.entries(typed).filter(([k, v]) => v !== last.values[k])));
         }
+        resetting.current = false;
         read();
       });
+    };
     form.addEventListener("input", read);
     form.addEventListener("change", read);
     form.addEventListener("reset", onReset);
@@ -73,6 +85,8 @@ export function useFormDraft(name: string, version: string) {
       form.removeEventListener("reset", onReset);
     };
   }, [read]);
+  // 店の検索のように、打たずに欄が埋まったとき
+  useEffect(read);
 
   const draft = useKeptDraft<FormValues>({
     storageKey: `akashic:draft:${name}`,
@@ -84,13 +98,9 @@ export function useFormDraft(name: string, version: string) {
     ref,
     /** Server Action を包む。エラーを返したら、書いた中身を欄に戻す */
     save: <R,>(run: () => Promise<R>) => {
-      const sent = ref.current && valuesOf(ref.current);
-      failed.current = sent;
-      return draft.save(run, (r) => {
-        const ok = !(r as { error?: unknown } | null | undefined)?.error;
-        if (ok) failed.current = null;
-        return ok;
-      });
+      const mine = { values: ref.current ? valuesOf(ref.current) : {}, ok: false };
+      sent.current = mine;
+      return draft.save(run, (r) => (mine.ok = !(r as { error?: unknown } | null | undefined)?.error));
     },
     offer: (
       <DraftOffer
@@ -100,6 +110,7 @@ export function useFormDraft(name: string, version: string) {
           draft.take((p) => {
             // チェックで開く欄があるので、先に入れてから、開いた欄にもう一度入れる
             const all = { ...first.current, ...p };
+            onTake?.(all);
             if (ref.current) fill(ref.current, all);
             window.setTimeout(() => {
               if (ref.current) fill(ref.current, all);

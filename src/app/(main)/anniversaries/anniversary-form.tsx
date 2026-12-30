@@ -50,9 +50,9 @@ const fieldClass =
 
 /** 登録 / 編集で共通のフォーム。エラーは Server Action の戻り値で出す (画面遷移しない) */
 export function AnniversaryForm({ action, articles, asset, initial, draftName, version, submitLabel, pendingLabel }: Props) {
-  const draft = useFormDraft(draftName, version);
-  const [state, formAction] = useActionState((prev: AnniversaryFormState, fd: FormData) => draft.save(() => action(prev, fd)), null as AnniversaryFormState);
   const [linkedAsset, setLinkedAsset] = useState(asset);
+  const draft = useFormDraft(draftName, version, (v) => setLinkedAsset(v.assetId ? asset : null));
+  const [state, formAction] = useActionState((prev: AnniversaryFormState, fd: FormData) => draft.save(() => action(prev, fd)), null as AnniversaryFormState);
 
   return (
     <form ref={draft.ref} action={formAction} className="bg-white border border-slate-200 rounded-lg p-6 space-y-4">
@@ -101,7 +101,7 @@ export function AnniversaryForm({ action, articles, asset, initial, draftName, v
         <label className="block text-sm font-medium text-slate-700 mb-1">出典アセット</label>
         {linkedAsset ? (
           <div className="flex items-center gap-2 border border-slate-200 rounded-lg px-3 py-2 text-sm">
-            <input type="hidden" name="assetId" value={linkedAsset.id} />
+            <input type="hidden" name="assetId" data-draft value={linkedAsset.id} />
             <Link href={`/assets/${linkedAsset.id}`} className="min-w-0 truncate text-green-700 hover:underline">
               {linkedAsset.title || "(無題)"}
             </Link>
@@ -117,7 +117,7 @@ export function AnniversaryForm({ action, articles, asset, initial, draftName, v
           </div>
         ) : (
           <>
-            <input type="hidden" name="assetId" value="" />
+            <input type="hidden" name="assetId" data-draft value="" />
             <p className="text-xs text-slate-400">
               アセットページの「記念日に登録」から来ると、そのアセットが出典として付く
             </p>
