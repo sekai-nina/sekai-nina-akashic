@@ -188,3 +188,13 @@ it("中で別にスクロールする枠のリンクは目印にしない (下�
   await goBack();
   expect(main().scrollTop).toBe(1000);
 });
+
+it("画面が残ったまま条件だけ変わっても、新しい条件の側に絞り込みを控える", async () => {
+  await show("/articles?type=quote");
+  await click("button");
+  await show("/articles");
+  await click('a[href="/articles/12"]');
+  await show("/articles/12", true);
+  await goBack();
+  expect(host.querySelector("button")!.textContent).toBe("image");
+});

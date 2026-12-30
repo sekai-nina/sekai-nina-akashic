@@ -13,7 +13,7 @@ const item = (id: string) => ({ id, assetId: id, kind: "image", title: id, thumb
 let host: HTMLDivElement;
 let root: Root;
 let reachEnd: () => void;
-let calls: { url: string; answer: (ids: string[], next: string | null) => Promise<void> }[];
+let calls: { url: string; answer: (ids: string[], next: string | null) => Promise<void>; fail: () => Promise<void> }[];
 
 const mount = () => act(async () => {
   host = document.body.appendChild(document.createElement("div"));
@@ -39,8 +39,8 @@ beforeEach(async () => {
     unobserve() {}
     disconnect() {}
   });
-  vi.stubGlobal("fetch", (url: string) => new Promise((resolve) => {
-    calls.push({ url, answer: (list, next) => act(async () => resolve({ json: async () => ({ items: list.map(item), nextCursor: next }) })) });
+  vi.stubGlobal("fetch", (url: string) => new Promise((resolve, reject) => {
+    calls.push({ url, answer: (list, next) => act(async () => resolve({ json: async () => ({ items: list.map(item), nextCursor: next }) })), fail: () => act(async () => reject(new Error("offline"))) });
   }));
   await mount();
 });
@@ -83,4 +83,16 @@ it("開き直したときは、最初の一覧から始める", async () => {
   await mount();
   expect(ids()).toEqual(["a1"]);
   expect(calls).toHaveLength(1);
+});
+
+it("絞り込みの読み込みに失敗しても、下まで送ると初めから読み直す", async () => {
+  await press("画像");
+  await act(async () => reachEnd());
+  expect(calls).toHaveLength(1); // 読み込み中は重ねない
+  await calls[0].fail();
+  await act(async () => reachEnd());
+  expect(calls).toHaveLength(2);
+  expect(calls[1].url).not.toContain("cursor=");
+  await calls[1].answer(["b1"], null);
+  expect(ids()).toEqual(["b1"]);
 });

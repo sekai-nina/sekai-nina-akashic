@@ -96,9 +96,17 @@ export function GalleryGrid({
   const [loadedFor, setLoadedFor] = useReturnState("/gallery", "loadedFor", buildParams().toString());
   /** 条件を変えるたびに進む。前の条件で頼んだ続きが、あとから届いて混ざらないように */
   const generation = useRef(0);
+  const reloading = useRef(false);
+  const [retry, setRetry] = useState(0);
 
   const loadMore = useCallback(async () => {
-    if (loading || !cursor || loadedFor !== buildParams().toString()) return;
+    if (loading) return;
+    if (loadedFor !== buildParams().toString()) {
+      // 条件を変えたときの読み込みに失敗している。続きではなく、初めから読み直す
+      if (!reloading.current) setRetry((n) => n + 1);
+      return;
+    }
+    if (!cursor) return;
     const mine = generation.current;
     setLoading(true);
     try {
@@ -123,6 +131,7 @@ export function GalleryGrid({
       return;
     }
     let cancelled = false;
+    reloading.current = true;
     setLoading(true);
     (async () => {
       const params = buildParams();
@@ -136,13 +145,17 @@ export function GalleryGrid({
       } catch {
         // Ignore
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          reloading.current = false;
+          setLoading(false);
+        }
       }
     })();
     return () => {
       cancelled = true;
+      reloading.current = false;
     };
-  }, [buildParams]);
+  }, [buildParams, retry]);
 
   // Infinite scroll
   useEffect(() => {

@@ -2,7 +2,8 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState, Suspense } from "react";
+import { useEffect, useState, Suspense } from "react";
+import { forgetAll } from "@/lib/scroll-memory";
 
 const ERROR_MESSAGES: Record<string, string> = {
   no_invite: "アカウントが見つかりません。招待リンクからアカウントを作成してください。",
@@ -22,6 +23,9 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // セッション切れなどログアウトのボタンを通らずに来ても、前の人が見ていた一覧を次の人に出さない
+  useEffect(forgetAll, []);
 
   const registered = searchParams.get("registered");
   const errorParam = searchParams.get("error");
