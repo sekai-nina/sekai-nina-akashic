@@ -316,12 +316,13 @@ export function ArticleEditor({
     if (!studio || !setStudioEditor) return;
     setStudioEditor({
       body: values.body,
-      changed,
+      changed: changed || sending > 0,
+      sending: sending > 0,
       saving,
       merging: !!merge,
       numbered: Object.fromEntries(numberedSources.map((n) => [n.id, n.sourceNo])),
     });
-  }, [studio, setStudioEditor, values.body, changed, saving, merge, numberedSources]);
+  }, [studio, setStudioEditor, values.body, changed, sending, saving, merge, numberedSources]);
   useEffect(() => {
     if (!studio || !studioCtx) return;
     const ctx = studioCtx;

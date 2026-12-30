@@ -33,13 +33,14 @@ import { logAudit } from "./audit";
 export type PushRunState = { ok: true; result: PushArticlesResult } | { ok: false; error: string; stops?: TalkStop[]; untagged?: UntaggedSnap[]; imageStops?: ImageStop[] };
 
 /** 「引用」を選んだ写真の説明に引用元を書いてから `run` する。送らずに止まったら、開いている編集画面とぶつからないように元へ戻す */
-async function withSources<T>(shortIds: string[], images: ImageAnswers, run: () => Promise<T>): Promise<T> {
-  if (!Object.values(images).some((a) => a.kind === "quote")) return run();
+async function withSources<T>(shortIds: string[], images: ImageAnswers, run: () => Promise<T>, sent: (r: T) => boolean): Promise<T> {
+  const quoted = Object.entries(images).flatMap(([url, a]) => (a.kind === "quote" ? [url.replace(/^.*\/|\.webp$/g, "")] : []));
+  if (!quoted.length) return run();
   const rows = await prisma.article.findMany({
-    where: { shortId: { in: shortIds } },
+    where: { shortId: { in: shortIds }, OR: quoted.map((name) => ({ body: { contains: name } })) },
     select: { id: true, title: true, body: true, hitokotoBodyHash: true, dirty: true, editedAt: true, updatedAt: true },
   });
-  const written: { before: (typeof rows)[number]; at: Date }[] = [];
+  const written: { before: (typeof rows)[number]; body: string; at: Date }[] = [];
   for (const before of rows) {
     const body = writeSources(before.body, images);
     if (body === before.body) continue;
@@ -50,15 +51,22 @@ async function withSources<T>(shortIds: string[], images: ImageAnswers, run: () 
       data: { body, dirty: true, editedAt: new Date(), ...(confirmed ? { hitokotoBodyHash: hitokotoFingerprint(before.title, body) } : {}) },
       select: { updatedAt: true },
     });
-    if (row) written.push({ before, at: row.updatedAt });
+    if (row) written.push({ before, body, at: row.updatedAt });
   }
-  try {
-    return await run();
-  } catch (e) {
-    for (const { before, at } of written) {
+  const undo = async () => {
+    for (const { before, body, at } of written) {
       const { id, title: _, ...data } = before;
-      await prisma.article.updateMany({ where: { id, updatedAt: at }, data });
+      const { count } = await prisma.article.updateMany({ where: { id, updatedAt: at }, data });
+      // 公開の取り消しなどで行が動いていたら、足した引用元だけを戻す
+      if (!count) await prisma.article.updateMany({ where: { id, body }, data: { body: before.body, hitokotoBodyHash: before.hitokotoBodyHash } });
     }
+  };
+  try {
+    const r = await run();
+    if (!sent(r)) await undo();
+    return r;
+  } catch (e) {
+    await undo();
     throw e;
   }
 }
@@ -75,7 +83,7 @@ export async function runPush(actor: ArticleActor, subject: string | null, ids: 
     };
   }
   try {
-    const result = await withSources(all, images, () => pushArticlesPublishing(subject, all, publishIds, actor, expect, allowed, images));
+    const result = await withSources(all, images, () => pushArticlesPublishing(subject, all, publishIds, actor, expect, allowed, images), (r) => !!r.commit);
     if (result.commit) {
       await logAudit({
         actorId: actor.id,
@@ -117,7 +125,7 @@ export async function runPush(actor: ArticleActor, subject: string | null, ids: 
 /** 記事 1 本をサイトに公開する・サイトから隠す。その 1 本だけをすぐ送る */
 export async function runSiteVisibility(actor: ArticleActor, shortId: string, hidden: boolean, expect?: ExpectedPush, allowed?: TalkAllowed, images: ImageAnswers = {}): Promise<PushRunState> {
   try {
-    const r = await withSources([shortId], images, () => setArticleSiteVisibility(shortId, hidden, actor, expect, allowed, images));
+    const r = await withSources([shortId], images, () => setArticleSiteVisibility(shortId, hidden, actor, expect, allowed, images), (r) => r.ok && !!r.push.commit);
     if (!r.ok) {
       return {
         ok: false,

@@ -32,7 +32,8 @@ import {
   type WikiLinkCandidate,
 } from "@/lib/articles/wiki-link-complete";
 import { ARTICLE_FLAG_LABELS, ARTICLE_TYPE_LABELS, cn } from "@/lib/utils";
-import { addImages, firstCursor, imageCards, lostImage, sendingImages, type ImageJob } from "./image-cards";
+import { useLeaveConfirm } from "@/components/kept-draft/use-kept-draft";
+import { addImages, firstCursor, imageCards, imageLines, lostImage, sendingImages, type ImageJob } from "./image-cards";
 import { imageFilesOf, imageJobOf } from "./image-upload";
 import { footnoteNoAt, footnoteSafeInsertPos } from "@/lib/articles/footnotes";
 
@@ -125,6 +126,15 @@ export function MarkdownEditor({
   /** 画像を消した直後か (次に本文を触るまで「元に戻す」を出す) */
   const [removed, setRemoved] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [sending, setSending] = useState(0);
+  // 上げている途中の画像は、本文にも控えにもまだ無い
+  useLeaveConfirm(sending ? "画像を送っている途中です。離れると、その画像は入りません。離れますか？" : null);
+  useEffect(() => {
+    if (!sending) return;
+    const stop = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", stop);
+    return () => window.removeEventListener("beforeunload", stop);
+  }, [sending]);
   const lastFootnote = useRef<number | null>(null);
   const candidatesRef = useRef(candidates);
   /** 直近に onChange で親へ渡した値。親から戻ってきた古い値で上書きしないために持つ */
@@ -192,7 +202,10 @@ export function MarkdownEditor({
               }
             }
             const sending = sendingImages(u.state);
-            if (sending !== sendingImages(u.startState)) onSendingRef.current?.(sending);
+            if (sending !== sendingImages(u.startState)) {
+              setSending(sending);
+              onSendingRef.current?.(sending);
+            }
             if (!u.docChanged) return;
             setRemoved(u.transactions.some(lostImage));
             lastSent.current = u.state.doc.toString();
@@ -444,8 +457,10 @@ export function formatChange(state: EditorState, kind: FormatKind): TransactionS
     if (from === to) return { changes: { from, insert: "****" }, selection: { anchor: from + 2 }, userEvent: "input" };
     // 行ごとに囲む (段落をまたぐ太字は無い)。行の頭の記号と、両端のかぎかっこ・句読点は外に置く:
     // `あ**「い」**う` は、記号の隣がかっこなので、サイトで太字にならない
+    const images = imageLines(state);
     const parts: { from: number; to: number }[] = [];
     for (let n = state.doc.lineAt(from).number; n <= state.doc.lineAt(to).number; n++) {
+      if (images.has(n)) continue;
       const line = state.doc.line(n);
       const mark = /^(?:\s|>|#{1,6}\s|[-*+]\s|\d+\.\s)*/.exec(line.text)![0].length;
       const a = Math.max(from, line.from + mark);
@@ -461,8 +476,11 @@ export function formatChange(state: EditorState, kind: FormatKind): TransactionS
     return { changes, selection: { anchor: changes.mapPos(parts[0].from, 1), head: changes.mapPos(parts[parts.length - 1].to, -1) }, userEvent: "input" };
   }
   const prefix = kind === "heading" ? "## " : "> ";
+  // 画像と説明の行には付けない (図が壊れる)
+  const images = imageLines(state);
   const lines = [];
-  for (let n = state.doc.lineAt(from).number; n <= state.doc.lineAt(to).number; n++) lines.push(state.doc.line(n));
+  for (let n = state.doc.lineAt(from).number; n <= state.doc.lineAt(to).number; n++) if (!images.has(n)) lines.push(state.doc.line(n));
+  if (!lines.length) return {};
   const on = lines.every((l) => l.text.startsWith(prefix));
   const changes = state.changes(lines.map((l) => (on ? { from: l.from, to: l.from + prefix.length } : { from: l.from, insert: prefix })));
   return { changes, selection: { anchor: changes.mapPos(from, 1), head: changes.mapPos(to, 1) }, userEvent: "input" };

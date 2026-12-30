@@ -100,7 +100,10 @@ describe("spaceFigures", () => {
   it("置いた画像のすぐ前後に書いた文を、図から離す。もう空いていれば同じ", () => {
     const F = `![](${U})\n*犬*`;
     expect(spaceFigures(`一\n${F}\n二`)).toBe(`一\n\n${F}\n\n二`);
-    for (const b of [`一\n\n${F}\n\n二`, F, `${F}\n`, `${F}\n\n`, `一\n![](${OLD})\n二`, "文だけ"]) expect(spaceFigures(b)).toBe(b);
+    for (const b of [`一\n\n${F}\n\n二`, F, `一\n![](${OLD})\n二`, "文だけ"]) expect(spaceFigures(b)).toBe(b);
+    // 画像の下にカーソルを置くと付く空行は残さない。前からの画像は触らない
+    expect(spaceFigures(`${F}\n\n`)).toBe(F);
+    expect(spaceFigures(`![](${OLD})\n`)).toBe(`![](${OLD})\n`);
     expect(spaceFigures(`${F}\n${F}`)).toBe(`${F}\n\n${F}`);
   });
 });

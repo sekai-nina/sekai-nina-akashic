@@ -20,6 +20,8 @@ export interface StudioEditorState {
   /** 未保存の変更がある */
   changed: boolean;
   saving: boolean;
+  /** 本文に入れる画像を送っている途中 */
+  sending?: boolean;
   /** AI の組み込みを差し込み中 */
   merging: boolean;
   /** 未反映の出典に付けた番号 (保存前)。sourceId → 番号 */

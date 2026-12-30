@@ -10,7 +10,8 @@ export function imageFilesOf(data: DataTransfer | null): File[] {
 
 /** 端末の画像を縮めて送り、記事用の置き場に置く */
 export function imageJobOf(file: File): ImageJob {
-  return { name: file.name || "画像", preview: URL.createObjectURL(file), run: (onProgress) => send(file, onProgress) };
+  const preview = URL.createObjectURL(file);
+  return { name: file.name || "画像", preview, run: (onProgress) => send(file, onProgress), done: () => URL.revokeObjectURL(preview) };
 }
 
 async function send(file: File, onProgress: (rate: number) => void): Promise<ImageResult> {
@@ -22,6 +23,15 @@ async function send(file: File, onProgress: (rate: number) => void): Promise<Ima
   }
   const body = new FormData();
   body.set("file", blob, "image");
+  // 途中で切れただけなら、1 回だけ自分で送り直す (iPhone の Safari は、しばらく使わなかったあとの最初の通信が切れることがある)
+  const first = await post(body, onProgress);
+  if (first !== "lost") return first;
+  await new Promise((r) => setTimeout(r, 1000));
+  const again = await post(body, onProgress);
+  return again === "lost" ? { ok: false, error: "通信に失敗しました" } : again;
+}
+
+function post(body: FormData, onProgress: (rate: number) => void): Promise<ImageResult | "lost"> {
   // fetch では送った量が分からないので、XMLHttpRequest を使う
   return new Promise((resolve) => {
     const xhr = new XMLHttpRequest();
@@ -33,7 +43,8 @@ async function send(file: File, onProgress: (rate: number) => void): Promise<Ima
       const json = xhr.response as { url?: string; error?: string } | null;
       resolve(xhr.status === 200 && json?.url ? { ok: true, url: json.url } : { ok: false, error: json?.error ?? "置けませんでした。少し待って、もう一度押してください" });
     };
-    xhr.onerror = xhr.ontimeout = () => resolve({ ok: false, error: "通信に失敗しました" });
+    xhr.onerror = () => resolve("lost");
+    xhr.ontimeout = () => resolve({ ok: false, error: "時間がかかりすぎました。電波のよい所で、もう一度押してください" });
     xhr.send(body);
   });
 }

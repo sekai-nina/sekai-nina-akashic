@@ -133,6 +133,36 @@ describe.skipIf(!ADMIN_URL)("本文の画像を確かめるまで送らない (�
     expect(await runs.runPush(OWNER, null, ["hon1"], [])).toMatchObject({ ok: false, imageStops: [{ images: [{ state: "refused" }] }] });
   });
 
+  it.each([
+    "HTTPS://R2.EXAMPLE.COM/articles/a/secret1/0f.webp",
+    "http://r2.example.com/articles/a/secret1/0f-s.webp?x=1",
+    "//r2.example.com/./x/../articles//a/secret1/0f.webp",
+    "https://r2.example.com/%61rticles/a/secret1/0f%2Ewebp",
+    "https:\\\\r2.example.com\\articles\\a\\secret1\\0f.webp",
+    "https&#58;//r2.example.com&#x2f;articles/a/secret1/0f.webp",
+    "https://r2.example.com/thumbnails/secret1/gallery.webp",
+  ])("URL の書き方を変えても見落とさない: %s", async (url) => {
+    await write(`文 <img src="${url}">`);
+    expect(await runs.runPush(OWNER, null, ["hon1"], [])).toMatchObject({ ok: false, imageStops: [{ images: [{ state: "refused" }] }] });
+  });
+
+  it("画像だけの行に無い写真は、そう知らせる。自分で撮ったなら出せて、記録に残る", async () => {
+    await write(`> ![](${PHOTO})`, { draft: true });
+    expect(await runs.runSiteVisibility(OWNER, "hon1", false)).toMatchObject({ imageStops: [{ images: [{ state: "ask", inline: true }] }] });
+    expect(await runs.runSiteVisibility(OWNER, "hon1", false, undefined, undefined, { [PHOTO]: { kind: "own" } })).toMatchObject({ ok: true });
+    expect(await db.auditLog.findFirst({ where: { action: "article.visibility" } })).toMatchObject({ metadata: { images: { [PHOTO]: { kind: "own" } } } });
+  });
+
+  it("GitHub の側が変わっていて送れなかったら、足した引用元を戻す", async () => {
+    await write(figureMarkdown(PHOTO, "説明"), { draft: true });
+    repo.files.set("item/hon1.md", "ほかの人が書いた");
+    const before = (await row()).body;
+    await runs.runSiteVisibility(OWNER, "hon1", false, undefined, undefined, { [PHOTO]: { kind: "quote", source: "架空のページ" } });
+    expect(repo.commits).toBe(0);
+    expect((await row()).body).toBe(before);
+    expect((await row()).draft).toBe(true);
+  });
+
   it("入れたあとで限定にした素材は、公開中の記事の次の push で止まる", async () => {
     await write(figureMarkdown(ofAsset("ok1"), ""));
     expect(await runs.runPush(OWNER, null, ["hon1"], [])).toMatchObject({ ok: true });

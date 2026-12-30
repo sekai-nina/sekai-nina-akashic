@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition, type RefObject } from "react";
-import { Check, ImagePlus, Loader2, X } from "lucide-react";
+import { ImagePlus, Loader2, X } from "lucide-react";
+import { PickFrame, PickMark } from "@/components/pick-image";
 import { cn } from "@/lib/utils";
 import type { ImageChoice } from "@/lib/domain/article-images";
 import { imageChoicesAction, placeAssetImageAction } from "./image-actions";
@@ -178,7 +179,7 @@ function FromAssets({ dossierId, onPick }: { dossierId: string | null; onPick: (
                   aria-pressed={on !== -1}
                   disabled={!!item.refusal}
                   onClick={() => toggle(item)}
-                  className={cn("relative block w-full rounded-lg text-left", on !== -1 ? "bg-teal-50 outline-4 outline-teal-700" : "disabled:cursor-default")}
+                  className={"relative block w-full rounded-lg text-left outline-offset-2 outline-orange-600 focus-visible:outline-2 focus-visible:outline-dashed disabled:cursor-default"}
                 >
                   {item.thumbnailUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element -- R2 / Drive のサムネイル。最適化の中継を通さない
@@ -186,11 +187,8 @@ function FromAssets({ dossierId, onPick }: { dossierId: string | null; onPick: (
                   ) : (
                     <span className="grid aspect-[3/2] w-full place-items-center rounded-lg bg-slate-100 text-xs text-slate-500">絵がありません</span>
                   )}
-                  {on !== -1 && (
-                    <span className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-teal-700 text-white ring-2 ring-white">
-                      <Check size={14} aria-hidden />
-                    </span>
-                  )}
+                  {!item.refusal && <PickMark on={on !== -1} onPhoto className="absolute left-1 top-1" />}
+                  {on !== -1 && <PickFrame />}
                   <span className="line-clamp-2 break-all px-1 pt-1 text-xs font-semibold">{item.title || "(無題)"}</span>
                   <span className={cn("block px-1 pb-1 text-xs", item.refusal ? "text-red-700" : "text-slate-600")}>{item.refusal ?? item.date ?? ""}</span>
                 </button>

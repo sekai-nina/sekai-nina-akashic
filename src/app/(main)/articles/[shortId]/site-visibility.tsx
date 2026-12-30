@@ -55,6 +55,8 @@ export function SiteVisibility({
   /** 本文の画像。null は読み込み中 */
   const [images, setImages] = useState<CheckedImage[] | "failed" | null>(null);
   const [answers, setAnswers] = useState<ImageAnswers>({});
+  /** 確認を開き直した回数 (画像を読み直す) */
+  const [round, setRound] = useState(0);
   const asking = confirming && !hide && !blocked;
   useEffect(() => {
     if (!asking) return;
@@ -70,8 +72,8 @@ export function SiteVisibility({
     return () => {
       alive = false;
     };
-  }, [asking, shortId]);
-  const ready = hide || (Array.isArray(images) && imagesReady(images, answers));
+  }, [asking, round, shortId]);
+  const ready = hide || !studio?.editor?.sending && (Array.isArray(images) && imagesReady(images, answers));
 
   // トークと同じ文があって止まっている。「それでも出す」を選ぶまで送れない
   const stops = (state && !state.ok && state.stops) || [];
@@ -82,9 +84,8 @@ export function SiteVisibility({
       // 見せたあとで画像が変わった。確認を開き直して、もう一度選んでもらう
       if (r && !r.ok && r.imageStops) {
         setState({ ok: false, error: "画像を確かめてから、もう一度押してください" });
-        setImages(null);
         setConfirming(true);
-        setImages(await reviewArticleImagesAction(shortId).catch(() => "failed" as const));
+        setRound((n) => n + 1);
         return;
       }
       setState(r);
@@ -144,6 +145,7 @@ export function SiteVisibility({
             {dirty && " 未 push の編集も一緒に push されます。"}
             この記事 1 本だけをすぐ push します。
           </p>
+          {!hide && studio?.editor?.sending && <p className="text-xs text-amber-800">画像を送っています。終わるまで待ってください</p>}
           {!hide && images === null && <p className="text-xs text-slate-600">本文の画像を確かめています…</p>}
           {images === "failed" && (
             <p role="alert" className="text-xs text-red-700">

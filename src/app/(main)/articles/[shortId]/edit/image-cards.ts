@@ -224,6 +224,15 @@ const guard = EditorState.transactionFilter.of((tr): TransactionSpec | readonly 
   if (!before.length && !(tr.docChanged && figuresOf(tr.newDoc).length)) return tr;
   const start = tr.startState.selection.main;
 
+  // 行を上下に動かすキー (Alt+↑↓) は、画像と説明の間に行を割り込ませるので、画像にかかるときは動かさない
+  if (tr.docChanged && tr.isUserEvent("move.line")) {
+    let hit = false;
+    tr.changes.iterChangedRanges((fromA, toA) => {
+      hit ||= before.some((f) => fromA <= f.to && toA >= f.from);
+    });
+    if (hit) return [];
+  }
+
   // 画像のすぐ隣の改行を消そうとしたら、まず画像を選ぶ。もう一度消すと、画像が消える
   if (tr.docChanged && start.empty && tr.isUserEvent("delete") && !tr.annotation(byCard)) {
     let hit: BodyFigure | undefined;
@@ -282,6 +291,8 @@ export interface ImageJob {
   preview: string | null;
   /** 画像を置いて、URL を返す。`onProgress` は 0〜1 */
   run(onProgress: (rate: number) => void): Promise<ImageResult>;
+  /** 入れ終わった・消した・画面を閉じた */
+  done?(): void;
 }
 
 interface Waiting {
@@ -394,6 +405,7 @@ class Uploads {
   constructor(readonly view: EditorView) {}
   destroy() {
     this.gone = true;
+    for (const s of this.view.state.field(waitingImages).list) s.at.job.done?.();
   }
   private spot(id: number) {
     return this.view.state.field(waitingImages).list.find((s) => s.at.id === id);
@@ -417,6 +429,7 @@ class Uploads {
   }
   drop(id: number) {
     this.queue = this.queue.filter((q) => q !== id);
+    this.spot(id)?.at.job.done?.();
     this.view.dispatch({ effects: dropWaiting.of(id) });
   }
   private async run() {
@@ -450,13 +463,17 @@ class Uploads {
     const text = doc.toString();
     // 上げている間に、そこが表や図になっていてもよいように、切れ目を取り直す
     const { change, cursor } = insertBlock(text, imageSpot(text, spot.side === -1 ? doc.lineAt(spot.pos).from : spot.pos), figureMarkdown(url, caption));
+    // カーソルが、置き換わる空行の中にいるときも、画像の下へ移す (そのままだと、前の段落の終わりに飛ぶ)
+    const { head } = this.view.state.selection.main;
+    const inside = change.from < head && head < change.to;
     this.view.dispatch({
       changes: change,
-      ...(spot.touched ? {} : { selection: { anchor: cursor } }),
+      ...(spot.touched && !inside ? {} : { selection: { anchor: cursor } }),
       effects: dropWaiting.of(id),
       annotations: [byCard.of(true), isolateHistory.of("full")],
       userEvent: "input.image",
     });
+    spot.at.job.done?.();
   }
 }
 const uploads = ViewPlugin.fromClass(Uploads);
@@ -477,6 +494,11 @@ export function firstCursor(body: string): number {
     at = Math.min(f.to + 1, body.length);
   }
   return at;
+}
+
+/** 画像と説明の行の番号 */
+export function imageLines({ doc }: EditorState): Set<number> {
+  return new Set(figuresOf(doc).flatMap((f) => [doc.lineAt(f.from).number, doc.lineAt(f.to).number]));
 }
 
 /** 消えた画像があるか (「元に戻す」を出す) */

@@ -306,7 +306,7 @@ export function StudioDraft({
   /** 最初の保存: この本文で記事 (非公開) を作る */
   function create(checkEmpty = true) {
     const s = savedRef.current;
-    if (!s) return;
+    if (!s || sending) return;
     if (!template) {
       setMsg("上で記事の種類を選んでから保存してください");
       return;

@@ -2,7 +2,8 @@
 import { afterEach, expect, it } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { deleteCharBackward, history, undo } from "@codemirror/commands";
+import { deleteCharBackward, history, moveLineDown, moveLineUp, undo } from "@codemirror/commands";
+import { formatChange } from "./markdown-editor";
 import { addImages, firstCursor, imageCards, sendingImages, type ImageResult } from "./image-cards";
 
 // jsdom には、文字の大きさを測る機能が無い
@@ -115,4 +116,36 @@ it("白紙に入れると、カーソルは画像の下へ移る", async () => {
   addImages(view, [{ name: "a", preview: null, run: async () => ({ ok: true, url: U, caption: "犬" }) }]);
   await new Promise((r) => setTimeout(r));
   expect([text(), head()]).toEqual([`${F}\n\n`, F.length + 2]);
+});
+
+it("行を動かすキーで、画像と説明の間に行を割り込ませない", () => {
+  const doc = `一\n${F}\n二`;
+  open(doc, 0);
+  moveLineDown(view);
+  view.dispatch({ selection: { anchor: doc.length } });
+  moveLineUp(view);
+  expect(text()).toBe(doc);
+});
+
+it("画像をまたいで見出し・引用・太字にしても、画像の行には付けない", () => {
+  open(`一\n\n${F}\n\n二`);
+  for (const [kind, a, b] of [["heading", "## 一", "## 二"], ["quote", "> 一", "> 二"], ["bold", "**一**", "**二**"]] as const) {
+    const s = EditorState.create({ doc: text(), selection: { anchor: 0, head: text().length } });
+    const out = s.update(formatChange(s, kind)).state.doc.toString();
+    expect(out).toContain(F);
+    expect(out.startsWith(a) && out.endsWith(b)).toBe(true);
+  }
+});
+
+it("送っている間に、入る場所の空行へカーソルを移していたら、画像の下へ移す。手元の絵は片付ける", async () => {
+  open("一\n\n二", 1);
+  let finish!: (r: ImageResult) => void;
+  let done = 0;
+  addImages(view, [{ name: "a", preview: null, run: () => new Promise((r) => (finish = r)), done: () => done++ }]);
+  view.dispatch({ selection: { anchor: 2 } });
+  finish({ ok: true, url: U });
+  await new Promise((r) => setTimeout(r));
+  expect(text()).toBe(`一\n\n![](${U})\n\n二`);
+  expect(head()).toBeGreaterThan(text().indexOf(U));
+  expect(done).toBe(1);
 });

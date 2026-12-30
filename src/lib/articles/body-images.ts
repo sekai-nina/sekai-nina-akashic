@@ -175,6 +175,8 @@ export function spaceFigures(body: string): string {
   let out = body;
   for (const f of findFigures(body).reverse()) {
     if (!placedImageOf(f.url)) continue;
+    // 画像で終わる本文の、下の空行。カーソルを置くために付くだけなので、残さない
+    if (!body.slice(f.to).trim()) out = out.slice(0, f.to);
     const after = out.slice(f.to);
     const before = out.slice(0, f.from);
     out = (before && !before.endsWith("\n\n") ? `${before.replace(/\n$/, "")}\n\n` : before) + out.slice(f.from, f.to) + (after && !/^\n(\n|$)/.test(after) ? `\n\n${after.replace(/^\n/, "")}` : after);

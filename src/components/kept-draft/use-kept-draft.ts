@@ -10,6 +10,27 @@ const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).sli
 /** 保存の途中の画面。終わる前に同じ画面を開き直したら、結果を待ってから控えを見る (保存できた控えを「戻す」と出さない) */
 const saving = new Map<string, Promise<unknown>>();
 
+/** 離れると失うものがある間、中のリンクと「戻る」で聞く。null なら聞かない */
+export function useLeaveConfirm(message: string | null) {
+  useEffect(() => {
+    if (!message) return;
+    const off = addLeaveGuard(() => window.confirm(message));
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      if ((a.target && a.target !== "_self") || a.origin !== location.origin || a.pathname === location.pathname) return;
+      if (confirmLeave()) return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    document.addEventListener("click", onClick, true);
+    return () => {
+      off();
+      document.removeEventListener("click", onClick, true);
+    };
+  }, [message]);
+}
+
 /**
  * 書きかけを端末に控え、開き直したときに戻せるようにする。
  *
@@ -100,24 +121,7 @@ export function useKeptDraft<T extends object>({
     return () => window.removeEventListener("beforeunload", stop);
   }, [unsaved]);
 
-  const lost = unsaved && kept === "failed";
-  useEffect(() => {
-    if (!lost) return;
-    const off = addLeaveGuard(() => window.confirm("未保存の変更があります。この端末に控えられなかったので、離れると消えます。離れますか？"));
-    const onClick = (e: MouseEvent) => {
-      const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
-      if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      if ((a.target && a.target !== "_self") || a.origin !== location.origin || a.pathname === location.pathname) return;
-      if (confirmLeave()) return;
-      e.preventDefault();
-      e.stopPropagation();
-    };
-    document.addEventListener("click", onClick, true);
-    return () => {
-      off();
-      document.removeEventListener("click", onClick, true);
-    };
-  }, [lost]);
+  useLeaveConfirm(unsaved && kept === "failed" ? "未保存の変更があります。この端末に控えられなかったので、離れると消えます。離れますか？" : null);
 
   /** 保存を包む。`ok` なら控えを消す。`redirect()` で終わる保存は、できたとみなす */
   const save = useCallback(

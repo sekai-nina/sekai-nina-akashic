@@ -28,6 +28,8 @@ export interface CheckedImage {
   state: "refused" | "ask" | "ok";
   /** 送れない理由・素材の題・今の説明 */
   note: string;
+  /** 画像だけの行に無い (表・引用の中など)。引用元を書き足す説明の欄が無いので、「引用」は選べない */
+  inline?: true;
 }
 
 export interface ImageStop {
@@ -59,18 +61,59 @@ export function parseImageAnswers(v: unknown): ImageAnswers {
   );
 }
 
-/** 本文が指している、公開用の R2 の画像。書き方 (Markdown・HTML・リンク) によらず URL で拾う */
-function imageUrlsOf(body: string): { url: string; assetId: string | null }[] {
+/** 公開用の R2 の画像の URL を、書き方の違いをならして読む。ほかの置き場なら null */
+function r2ImageOf(raw: string): { url: string; assetId: string | null } | "unreadable" | null {
   const base = getR2PublicUrl("");
-  if (base === "/") return [];
-  const re = new RegExp(`${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:articles/a/([\\w-]+)/[\\w-]+\\.webp|articles/u/[\\w-]+\\.webp|thumbnails/([\\w-]+)/[\\w-]+\\.webp)`, "g");
-  const found = new Map([...body.matchAll(re)].map((m) => [m[0].replace(/-s\.webp$/, ".webp"), m[1] ?? m[2] ?? null]));
-  return [...found].map(([url, assetId]) => ({ url, assetId }));
+  if (base === "/") return null;
+  const home = new URL(base);
+  let path: string;
+  try {
+    const u = new URL(raw, home);
+    if (u.hostname.replace(/\.$/, "") !== home.hostname) return null;
+    path = u.pathname;
+  } catch {
+    return null;
+  }
+  try {
+    path = new URL(decodeURIComponent(path).replace(/\/{2,}/g, "/"), home).pathname;
+  } catch {
+    return "unreadable";
+  }
+  if (!path.startsWith(home.pathname)) return null;
+  const m = /^(?:(articles)\/(?:a\/([^/]+)|u)\/([^/]+?)|thumbnails\/([^/]+)\/([^/]+?))(?:-s)?\.webp$/.exec(path.slice(home.pathname.length));
+  if (!m) return null;
+  const key = m[1] ? (m[2] ? `articles/a/${m[2]}/${m[3]}.webp` : `articles/u/${m[3]}.webp`) : `thumbnails/${m[4]}/${m[5]}.webp`;
+  return { url: getR2PublicUrl(key), assetId: m[2] ?? m[4] ?? null };
 }
+
+/** 本文が指している、公開用の R2 の画像。書き方 (Markdown・HTML・リンク・文字の置き換え) によらず URL で拾う */
+function imageUrlsOf(body: string): { url: string; assetId: string | null; unreadable?: boolean }[] {
+  const plain = body
+    .replace(/&#(?:x([0-9a-f]{1,6})|(\d{1,7}));?/gi, (all, hex, dec) => {
+      const n = hex ? parseInt(hex, 16) : Number(dec);
+      return n <= 0x10ffff ? String.fromCodePoint(n) : all;
+    })
+    .replace(/&(colon|sol|period|percnt|hyphen|amp);/gi, (_, name: string) => ({ colon: ":", sol: "/", period: ".", percnt: "%", hyphen: "-", amp: "&" })[name.toLowerCase()]!);
+  const found = new Map<string, { url: string; assetId: string | null; unreadable?: boolean }>();
+  // HTML の中の \ はそのまま、Markdown の中の \ は記号のエスケープ。両方の読み方で探す
+  for (const [raw] of `${plain}\n${plain.replace(/\\([!-/:-@[-`{-~])/g, "$1")}`.matchAll(/(?:https?:[\\/]*|[\\/]{2,})[^\s"'<>()[\]]+/gi)) {
+    const image = r2ImageOf(raw);
+    if (image === "unreadable") found.set(raw, { url: raw, assetId: null, unreadable: true });
+    else if (image) found.set(image.url, image);
+  }
+  return [...found.values()];
+}
+
+/** 本文の図のうち、この画像のもの (小さい絵の URL で貼ったものも) */
+const figuresFor = (body: string, url: string) =>
+  findFigures(body).filter((f) => {
+    const image = r2ImageOf(f.url);
+    return image !== null && image !== "unreadable" && image.url === url;
+  });
 
 /** 引用元が、もう説明に書いてあるか */
 const quoted = (body: string, url: string, source: string) => {
-  const figures = findFigures(body).filter((f) => f.url === url);
+  const figures = figuresFor(body, url);
   return figures.length > 0 && figures.every((f) => f.caption.includes(source));
 };
 
@@ -91,16 +134,18 @@ async function check(articles: readonly Body[], answers: ImageAnswers): Promise<
   const assets = new Map((ids.length ? await prismaInternal.asset.findMany({ where: { id: { in: ids } }, select: CHECKED_ASSET_SELECT }) : []).map((x) => [x.id, x]));
   return mapWithConcurrency(targets, 8, async ({ a, urls }) => {
     const site = urls.some((u) => !u.assetId) ? await a.onSite() : null;
-    const images = urls.map(({ url, assetId }): CheckedImage => {
+    const shown = new Set(site ? imageUrlsOf(site).map((u) => u.url) : []);
+    const images = urls.map(({ url, assetId, unreadable }): CheckedImage => {
+      if (unreadable) return { url, state: "refused", note: "画像の URL を読めません" };
       if (assetId) {
         const asset = assets.get(assetId);
         const refused = asset ? imageRefusal(asset) : "素材が消えています";
         return refused ? { url, state: "refused", note: refused } : { url, state: "ok", note: imageCredit(asset!) ? asset!.title : "素材の画像" };
       }
-      const caption = findFigures(a.body).find((f) => f.url === url)?.caption ?? "";
+      const figure = figuresFor(a.body, url)[0];
       const answer = answers[url];
-      const ok = site?.includes(url) || answer?.kind === "own" || (answer?.kind === "quote" && quoted(a.body, url, answer.source));
-      return { url, state: ok ? "ok" : "ask", note: caption };
+      const ok = shown.has(url) || answer?.kind === "own" || (answer?.kind === "quote" && quoted(a.body, url, answer.source));
+      return { url, state: ok ? "ok" : "ask", note: figure?.caption ?? "", ...(figure ? {} : { inline: true as const }) };
     });
     return { shortId: a.shortId, title: a.title, images };
   });
@@ -133,7 +178,8 @@ export async function reviewImages(article: { shortId: string; title: string; bo
 export function writeSources(body: string, answers: ImageAnswers): string {
   let out = body;
   for (const f of findFigures(body).reverse()) {
-    const a = answers[f.url];
+    const image = r2ImageOf(f.url);
+    const a = image && image !== "unreadable" ? answers[image.url] : undefined;
     if (a?.kind !== "quote" || f.caption.includes(a.source)) continue;
     const credit = /^(引用|出典|©)/.test(a.source) ? a.source : `引用：${a.source}`;
     out = out.slice(0, f.from) + withCaption(f, f.caption ? `${f.caption}（${credit}）` : credit) + out.slice(f.to);

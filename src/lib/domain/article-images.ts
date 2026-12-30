@@ -43,7 +43,7 @@ interface CheckedAsset {
   texts: { id: string }[];
 }
 
-/** 記事に入れられない素材なら、その理由。出典が 1 つでもトークなら断る (見分けられないものも、トークとして断る) */
+/** 記事に入れられない素材なら、その理由。出典が 1 つでもトークなら断る。出典の種類が other のものは、ゲームのカードと分かるもの以外トークとして扱う */
 export function imageRefusal(asset: CheckedAsset): string | null {
   if (asset.classification !== "public" && asset.classification !== "internal") return "限定・極秘の素材は入れられません";
   if (asset.kind !== "image") return "画像ではない素材は入れられません";
@@ -52,7 +52,7 @@ export function imageRefusal(asset: CheckedAsset): string | null {
     (asset.sourceRecords.length ? asset.sourceRecords : [null]).some((s) => {
       if (s?.sourceKind === "other" && NOT_TALK_PUBLISHERS.has(s.publisher ?? "") && !asset.title.includes("トーク")) return false;
       const source = s && { kind: s.sourceKind, title: s.title, url: s.url, publishedAt: null };
-      return asset.title.includes("トーク") || isTalk({ title: asset.title, source } as ArticleAssetInput);
+      return asset.title.includes("トーク") || (s && s.sourceKind !== "url" && s.title.includes("トーク")) || isTalk({ title: asset.title, source } as ArticleAssetInput);
     });
   return talk ? "トークの画像は入れられません" : null;
 }

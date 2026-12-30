@@ -1487,12 +1487,13 @@ export async function setArticleSiteVisibility(
     await revert();
     return { ok: true, push };
   }
-  if (flipped || push.talkAllowed.length) {
+  const answered = !hidden && !!images && Object.keys(images).length > 0;
+  if (flipped || push.talkAllowed.length || answered) {
     await auditArticle(actor, {
       action: "article.visibility",
       targetType: "Article",
       targetId: shortId,
-      metadata: { hidden, commit: push.commit?.commitSha ?? null, talkAllowed: push.talkAllowed },
+      metadata: { hidden, commit: push.commit?.commitSha ?? null, talkAllowed: push.talkAllowed, ...(answered ? { images } : {}) },
     });
   }
   return { ok: true, push };

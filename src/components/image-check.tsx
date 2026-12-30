@@ -64,7 +64,9 @@ export function ImageCheckList({
                       ["own", "自分で撮った・作った", { kind: "own" }],
                       ["quote", "引用", { kind: "quote", source: a?.kind === "quote" ? a.source : image.note }],
                     ] as const
-                  ).map(([kind, label, value]) => (
+                  )
+                    .filter(([kind]) => kind === "own" || !image.inline)
+                    .map(([kind, label, value]) => (
                     <label
                       key={kind}
                       className={cn(
@@ -77,7 +79,8 @@ export function ImageCheckList({
                     </label>
                   ))}
                 </div>
-                {a?.kind === "quote" && (
+                {image.inline && <p className="mt-1 text-xs text-slate-600">引用なら、本文でこの画像を 1 行だけにすると選べます</p>}
+                {a?.kind === "quote" && !image.inline && (
                   <input
                     type="text"
                     value={a.source}
