@@ -20,7 +20,7 @@ describe("findFigures", () => {
   });
 
   it("文の中の画像・引用の中・コードの囲み・埋め込みは図にしない", () => {
-    for (const body of [`犬 ![](${U})`, `> ![](${U})`, "```\n![](" + U + ")\n```", "![](https://x.com/a/status/1)", "![](https://www.youtube.com/watch?v=a)", "![[a.png]]"]) {
+    for (const body of [`犬 ![](${U})`, `> ![](${U})`, "```\n![](" + U + ")\n```", "![](https://x.com/a/status/1)", "![](https://sekai-nina.github.io/meetrail-site/)", "![](https://www.youtube.com/watch?v=a)", "![[a.png]]"]) {
       expect(findFigures(body)).toEqual([]);
     }
   });

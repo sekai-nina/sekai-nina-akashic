@@ -112,3 +112,45 @@ describe("renderArticleBody: X の投稿", () => {
     expect(await shape(`- 行\n  ${X}\n  続き`)).toBe("<ul><li>行■続き</li></ul>");
   });
 });
+
+describe("アプリ「ミトレル」の紹介カード", () => {
+  const URL = "https://sekai-nina.github.io/meetrail-site/";
+  const CARD = `![](${URL})`;
+  const count = (html: string) => html.split('class="meetrail-card"').length - 1;
+
+  it("1 行だけ書くとカードになり、サニタイズを通っても、画像・リンク・大きさが欠けない", async () => {
+    for (const md of [CARD, `![](${URL.slice(0, -1)})`]) {
+      const html = await renderArticleBody(md);
+      expect(count(html)).toBe(1);
+      expect([...html.matchAll(/<img ([^>]*)>/g)].map((m) => m[1])).toEqual([
+        'class="meetrail-icon" src="/meetrail-icon.webp" alt="" width="52" height="52" loading="lazy"',
+        ...["plan", "soldout", "report", "record"].map((n) => expect.stringMatching(new RegExp(`^src="/meetrail/${n}\\.webp" alt="[^"]+" width="450" height="978" loading="lazy"$`))),
+        'src="/app-store-badge-ja.svg" alt="App Store でダウンロード" width="109" height="40" loading="lazy"',
+        'src="/google-play-badge-ja.png" alt="Google Play で手に入れよう" width="136" height="40" loading="lazy"',
+      ]);
+      expect([...html.matchAll(/<a class="meetrail-link" href="([^"]+)" target="_blank" rel="noopener noreferrer">/g)].map((m) => m[1])).toEqual([
+        "https://apps.apple.com/jp/app/id6763825934",
+        "https://play.google.com/store/apps/details?id=com.sekainina.meetgreet",
+        URL,
+      ]);
+    }
+  });
+
+  it("続けて書いた前後の文は、それぞれの段落になる", async () => {
+    const html = await renderArticleBody(`まえ\n${CARD}\nあと\n続き`);
+    expect(html).toMatch(/^<p>まえ<\/p>\s*<div class="meetrail-card">[\s\S]*<\/div>\s*<p>あと<br>\s*続き<\/p>$/);
+  });
+
+  it("リンク・文の途中・下のページは、カードにしない", async () => {
+    for (const md of [`[ミトレル](${URL})`, URL, `文 ${CARD}`, `![](${URL}sellout-table.html)`]) expect(count(await renderArticleBody(md))).toBe(0);
+  });
+
+  it("公式サイトが出典にあっても、カードのリンクは出典の印にしない", async () => {
+    const html = await renderArticleBody(`${CARD}\n\n[公式](${URL})`, { sourceUrls: [URL] });
+    expect(html.match(/source-ref-link/g)).toHaveLength(1);
+  });
+
+  it("お知らせではカードにしない (/news には CSS も画像の場所も無い)", async () => {
+    expect(count(await renderArticleBody(CARD, { announcement: true }))).toBe(0);
+  });
+});

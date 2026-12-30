@@ -48,7 +48,7 @@ export function findSideways() {
     const r = e.getBoundingClientRect();
     if (css.visibility === "hidden" || css.display === "contents" || !r.width || !r.height) continue;
     // 縦に送る入れ物は、横を決めていないと一緒に横にも動く
-    if (["auto", "scroll"].includes(css.overflowX) && e.scrollWidth > e.clientWidth + 1 && !e.matches("[class*=overflow-x-auto], .table-wrapper, pre, textarea"))
+    if (["auto", "scroll"].includes(css.overflowX) && e.scrollWidth > e.clientWidth + 1 && !e.matches("[class*=overflow-x-auto], .table-wrapper, .meetrail-shots, pre, textarea"))
       out.push(`入れ物が横に ${e.scrollWidth - e.clientWidth}px 動く: ${e === main ? "main (画面の中身)" : name(e)}`);
     // 端を決めているのは、画面か、いちばん近い「隠す」入れ物。横に送れる入れ物の中は、はみ出していてよい
     let left = 0, right = vw, ok = false, cut = null;

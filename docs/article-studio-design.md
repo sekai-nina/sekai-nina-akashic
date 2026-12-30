@@ -185,6 +185,7 @@ PC (md 以上)                                    スマホ (md 未満)
 - 上げている途中と失敗は、入る場所に出す。本文には、置き終わるまで何も書かない。失敗しても文は残り、「もう一度」で入れ直せる。上げている間は保存できない
 - 画像のすぐ下に続けて書いた文は、プレビューと保存のときに空行を足して離す (`spaceFigures`)。くっつくと、公開サイトで図にならない
 - 本文の表示は、白紙の画面と記事の編集画面のプレビューも、記事の詳細ページも `ArticleHtml` (`src/components/article-html.tsx`) で出す。X の投稿 (`![](https://x.com/…/status/…)`) をブラウザーの中で埋め込みにし、描けないとき・投稿が消えているときは「X の投稿を見る」のリンクが残る。上下の間は公開サイトと同じ 20px で、空行を入れずに続けて書いても同じ (`remarkTweets` が前後の文を段落に分ける)。続けて並ぶ投稿は、公開サイトの PC では 2 列だが、Akashic では縦に並ぶ。TikTok は、Akashic ではまだ出ない (公開サイトでは出る)
+- **アプリ「ミトレル」の紹介カード**: 本文の 1 行に `![](https://sekai-nina.github.io/meetrail-site/)` だけを書くと、アイコン・画面 4 枚・ストアのバッジのカードになる (末尾の `/` は無くてもよい)。文の途中・リンク・下のページ (`sellout-table.html` など) は変わらない。カードの中身は `src/lib/articles/remark/meetrail-card.ts` (公開サイトの `src/utils/remark-meetrail-card.ts` と同じファイル)、画像は `public/meetrail/`。お知らせ (`/news`) ではカードにしない
 - ふぃたん・AI の案の差し込みは本文の文字を扱うので、これまでどおり
 
 ### 公開する前に確かめる (`src/lib/domain/article-image-stop.ts`)

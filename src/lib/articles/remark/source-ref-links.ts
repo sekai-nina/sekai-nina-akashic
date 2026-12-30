@@ -18,7 +18,7 @@ export function rehypeSourceRefLinks(sourceUrls: ReadonlySet<string>) {
       const cls = a.properties.className;
       // hast は className を配列に正規化している
       const list = Array.isArray(cls) ? cls.map(String) : [];
-      if (list.includes("footnote-link") || list.includes("internal-link")) return;
+      if (list.includes("footnote-link") || list.includes("internal-link") || list.includes("meetrail-link")) return;
       a.properties.className = [...list, "source-ref-link"];
     });
   };

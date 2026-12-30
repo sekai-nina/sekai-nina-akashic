@@ -286,6 +286,107 @@
   margin: 0 !important;
 }
 
+/* アプリ「ミトレル」の紹介カード (remark-meetrail-card)。上下は X の投稿と同じ 1.25rem */
+.article-content .meetrail-card {
+  margin: 1.25rem 0;
+  padding: 1rem;
+  overflow: hidden;
+  line-height: 1.6;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.article-content > .meetrail-card:first-child {
+  margin-top: 0;
+}
+
+/* 本文の画像の余白・角丸・幅の上限を、アイコンとバッジに効かせない */
+.article-content .meetrail-card img {
+  display: block;
+  flex: none;
+  max-width: none;
+  margin: 0;
+  border-radius: 0;
+}
+
+.article-content .meetrail-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.article-content .meetrail-card .meetrail-icon {
+  width: 52px;
+  height: 52px;
+  border: 1px solid var(--border);
+  /* design-law: allow A5 ── アプリアイコンは iOS と同じ角丸 (ミーグリのページと同じ) */
+  border-radius: 22%;
+}
+
+.article-content .meetrail-name {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.article-content .meetrail-lead {
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+
+.article-content .meetrail-nobr {
+  display: inline-block;
+}
+
+.article-content .meetrail-shots {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.article-content .meetrail-shots img {
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-sm);
+}
+
+/* ストアの配布バッジは改変しない。高さ 40px が Apple の下限 */
+.article-content .meetrail-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.article-content .meetrail-links img {
+  width: auto;
+  height: 40px;
+}
+
+.article-content .meetrail-link {
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  line-height: 40px;
+  white-space: nowrap;
+}
+
+/* 画像の列だけを横に送る。カードの端まで広げ、ページは動かさない */
+@media (max-width: 640px) {
+  .article-content .meetrail-shots {
+    display: flex;
+    margin: 1rem -1rem;
+    padding: 0 1rem;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+
+  .article-content .meetrail-shots img {
+    width: 150px;
+  }
+}
+
 /* TikTok 埋め込み（縦長プレイヤー）は折り返しグリッドで並べる。 */
 .article-content .tiktok-embeds {
   display: flex;
