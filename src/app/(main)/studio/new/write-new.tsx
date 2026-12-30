@@ -8,6 +8,7 @@ import { previewArticleAction } from "@/app/(main)/articles/[shortId]/edit/actio
 import { MarkdownEditor, type MarkdownEditorHandle } from "@/app/(main)/articles/[shortId]/edit/markdown-editor";
 import { ImageButton } from "@/app/(main)/articles/[shortId]/edit/image-button";
 import { FormatBar, WritingKind, WritingTitle, WRITING_PLACEHOLDER } from "@/app/(main)/articles/[shortId]/edit/writing-fields";
+import { ArticleHtml } from "@/components/article-html";
 import { DraftOffer, unsavedLabel } from "@/components/kept-draft/draft-offer";
 import { useKeptDraft } from "@/components/kept-draft/use-kept-draft";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -179,7 +180,7 @@ export function WriteNew({ templates, canPublish }: { templates: { key: ArticleT
           <p className="text-sm text-slate-500">描画中…</p>
         ) : (
           // 記事の詳細と同じ変換 (危ない HTML はサーバーで落としてある)
-          <div className="article-content min-h-[60vh] pt-4" dangerouslySetInnerHTML={{ __html: html }} />
+          <ArticleHtml html={html} className="article-content min-h-[60vh] pt-4" />
         ))}
     </div>
   );

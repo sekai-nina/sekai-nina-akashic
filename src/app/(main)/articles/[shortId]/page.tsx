@@ -26,6 +26,7 @@ import { UnpushedBadge } from "./unpushed-badge";
 import { SiteVisibility } from "./site-visibility";
 import { ArticleDossier } from "./article-dossier";
 import { renderArticleBody } from "@/lib/articles/render";
+import { ArticleHtml } from "@/components/article-html";
 import { isUntaggedSnap } from "@/lib/articles/push";
 import { isListArticle } from "@/lib/articles/list-article";
 import { PageBackLink } from "@/components/page-back-link";
@@ -89,7 +90,6 @@ export default async function ArticleDetailPage({
   });
   /** ライブの記事のセットリストと衣装 (本文に無く、サイトが並べる) */
   const live = readArticleLive(article.frontmatterExtra);
-  const hasTweets = bodyHtml.includes('class="twitter-tweet"');
   // 本文の時刻つきの脚注 (^[n@27:39])。出典の行の下に時刻を並べる
   const timesByNo = footnoteTimesInBody(article.body);
   const popoverSources = article.sources.flatMap((s) =>
@@ -316,18 +316,11 @@ export default async function ArticleDetailPage({
             {(live ? splitAtFirstH2(bodyHtml) : [bodyHtml]).map((html, i) => (
               <Fragment key={i}>
                 {i === 1 && live && <ArticleSetlist live={live} dossierId={canEdit && dossier ? dossier.id : null} className="my-6" />}
-                <div className="article-content" data-list-article={isListArticle(article.title) ? "" : undefined} dangerouslySetInnerHTML={{ __html: html }} />
+                <ArticleHtml html={html} className="article-content" data-list-article={isListArticle(article.title) ? "" : undefined} />
               </Fragment>
             ))}
           </FootnotePopover>
         </div>
-        {/* X の埋め込みは remarkTweets が blockquote.twitter-tweet を出しておき、
-            widgets.js がそれを見つけて描画する。クライアント部品を挟まないのは、
-            dangerouslySetInnerHTML の div がハイドレーション対象にならず
-            useEffect が走らなかったため。 */}
-        {hasTweets && (
-          <script async src="https://platform.twitter.com/widgets.js" charSet="utf-8" />
-        )}
       </section>
 
       {extraKeys.length > 0 && (

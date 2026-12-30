@@ -19,6 +19,7 @@ import {
   todayJst,
 } from "@/lib/utils";
 import { hasHitokotoField, hitokotoFingerprint, hitokotoState, type StoredHitokoto } from "@/lib/articles/hitokoto";
+import { ArticleHtml } from "@/components/article-html";
 import { HitokotoField } from "@/components/hitokoto-field";
 import { previewArticleAction, suggestHitokotoAction, updateArticleAction, type ArticlePreview, type UpdateArticleState } from "./actions";
 import { FootnoteAuditWarnings } from "../footnote-audit-warnings";
@@ -49,15 +50,6 @@ import { articleDraftKey, articlePatch, isArticlePatchSaved, moveOldArticleDraft
 import { isNextSignal } from "@/lib/kept-draft";
 import { DraftOffer, unsavedLabel } from "@/components/kept-draft/draft-offer";
 import { useKeptDraft } from "@/components/kept-draft/use-kept-draft";
-
-declare global {
-  interface Window {
-    /** X の widgets.js が生やす。埋め込みを後から差し込んだときに描画し直すのに使う */
-    twttr?: { widgets: { load: (el?: HTMLElement) => void } };
-  }
-}
-
-const TWITTER_WIDGETS_SRC = "https://platform.twitter.com/widgets.js";
 
 interface SourceRef {
   id: string;
@@ -439,7 +431,6 @@ export function ArticleEditor({
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [isPreviewing, startPreview] = useTransition();
   const previewedBody = useRef<string | null>(null);
-  const previewRef = useRef<HTMLDivElement>(null);
 
   /** 直近に投げたプレビューの本文。古い応答が後から来ても採用しない */
   const requestedBody = useRef<string | null>(null);
@@ -468,30 +459,6 @@ export function ArticleEditor({
       }
     });
   }
-
-  // X の埋め込み。詳細ページは <script async> を素で置くが、ここは HTML が後から入るので
-  // widgets.js を読み込んだうえで load() を呼び直す。
-  // `setPreview` は await の後なので transition の外で commit され、isPreviewing が false に
-  // なる commit とは別になる。描画先の div が付くのは後者なので、deps に isPreviewing も入れる
-  const hasTweets = preview?.html.includes('class="twitter-tweet"') ?? false;
-  useEffect(() => {
-    if (tab !== "preview" || isPreviewing || !hasTweets || !previewRef.current) return;
-    const el = previewRef.current;
-    if (window.twttr) {
-      window.twttr.widgets.load(el);
-      return;
-    }
-    // 読み込み中にもう一度来ても script を重ねない
-    const existing = document.querySelector<HTMLScriptElement>(`script[src="${TWITTER_WIDGETS_SRC}"]`);
-    const script = existing ?? document.createElement("script");
-    script.addEventListener("load", () => window.twttr?.widgets.load(el), { once: true });
-    if (!existing) {
-      script.src = TWITTER_WIDGETS_SRC;
-      script.async = true;
-      script.charset = "utf-8";
-      document.body.appendChild(script);
-    }
-  }, [tab, isPreviewing, hasTweets, preview]);
 
   // コラムの設定の欄は、上の「設定」で出し入れする。ペーンを開いて狭いときは欄がタブの裏にあるので、タブも合わせる
   const asideRef = useRef<HTMLElement>(null);
@@ -744,7 +711,7 @@ export function ArticleEditor({
                 sourceAnchor={false}
               >
               {preview && !isPreviewing ? (
-                <div ref={previewRef}>
+                <>
                   {/* 詳細ページと同じ。自リポジトリの記事 Markdown なので入力は信頼できる */}
                   {(live ? splitAtFirstH2(preview.html) : [preview.html]).map((html, i) => (
                     <Fragment key={i}>
@@ -753,10 +720,10 @@ export function ArticleEditor({
                           <ArticleSetlist live={live} dossierId={studio?.dossierId} />
                         </div>
                       )}
-                      <div className="article-content" data-list-article={isListArticle(values.title) ? "" : undefined} dangerouslySetInnerHTML={{ __html: html }} />
+                      <ArticleHtml html={html} className="article-content" data-list-article={isListArticle(values.title) ? "" : undefined} />
                     </Fragment>
                   ))}
-                </div>
+                </>
               ) : (
                 <p className="text-sm text-slate-400">描画中…</p>
               )}
