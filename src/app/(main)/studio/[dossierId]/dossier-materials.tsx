@@ -187,7 +187,7 @@ export function DossierMaterials({
         <p className="text-xs text-slate-500">記事を作ると、ここから本文に ^[n] を入れられます</p>
       )}
       {articleId && editor?.merging && (
-        <p className="text-xs text-indigo-700">AI の差し込み中は挿入できません（保存か取り消しの後で）</p>
+        <p className="text-xs text-indigo-700">素材を本文に入れる途中は挿入できません（保存か取り消しの後で）</p>
       )}
       {onSearch && items.length <= 2 && (
         // トップダウン (先に企画を立て、あとで「あの動画で言ってた」を探す) の入口。クリップが無くても始められる

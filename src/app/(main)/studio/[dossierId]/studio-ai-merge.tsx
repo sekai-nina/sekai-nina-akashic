@@ -50,7 +50,7 @@ export function StudioAiMerge({ dossierId, articleId }: { dossierId: string; art
           : res.proposal.mechanicalOnly
             ? "画像・トークの行を機械で足しました（AI は使っていません）。差し込んで確かめてください"
             : res.proposal.changedLines.length === 0
-              ? "AI は本文に足すことが無いと判断しました。差し込んで手で書き足すか、そのまま保存すると素材は今後足さないになります"
+              ? "AI は本文に足すことが無いと判断しました。差し込んで手で書き足すか、そのまま保存すると素材は「入れない」になります"
               : `AI が ${res.proposal.changedLines.length} 行を足しました。差し込んで、素材と見比べて直してから保存してください`
       );
     });
@@ -67,7 +67,7 @@ export function StudioAiMerge({ dossierId, articleId }: { dossierId: string; art
       setMsg("本文に保存していない変更があります。先に保存してから差し込んでください");
       return;
     }
-    setMsg("エディタに差し込みました。直してから「AI の組み込みを保存」を押してください");
+    setMsg("エディタに差し込みました。直してから「この内容で保存」を押してください");
     studio?.showPane("body");
   }
 
@@ -172,14 +172,14 @@ export function StudioAiMerge({ dossierId, articleId }: { dossierId: string; art
             <p className="text-[0.72rem] text-amber-700">本文に保存していない変更があります。先に保存してください</p>
           )}
           <p className="text-[0.72rem] text-slate-400">
-            保存すると、本文で ^[n] を使った新しい出典だけが記事に入り、使わなかったものは今後足さないになります
+            保存すると、本文で ^[n] を使った新しい出典だけが記事に入り、使わなかったものは「入れない」になります
           </p>
         </div>
       )}
 
       {excluded.length > 0 && (
         <details className="rounded-md border border-slate-200 p-2">
-          <summary className="cursor-pointer text-[0.72rem] text-slate-600">今後足さないもの {excluded.length} 件</summary>
+          <summary className="cursor-pointer text-[0.72rem] text-slate-600">入れないことにしたもの {excluded.length} 件</summary>
           <ul className="mt-1 divide-y divide-slate-100">
             {excluded.map((e) => (
               <li key={e.key} className="flex items-start gap-2 py-1.5">

@@ -194,11 +194,12 @@ export type SiteVisibilityState = { ok: true; message: string } | { ok: false; e
  * 記事をサイトから隠す / サイトに公開する (#327)。その 1 本だけをすぐ push する。
  * **admin のみ** (push と同じ。公開リポジトリへの書き込み)。
  * トークと同じ文があれば何もせずに `stops` を返す。`talkAllowed` は「それでも出す」を選んだ印。
- * 確かめていない画像があれば何もせずに `imageStops` を返す。`images` は画面で選んだもの
+ * 確かめていない画像があれば何もせずに `imageStops` を返す。`images` は画面で選んだもの。
+ * `updateOnly` は「サイトに出す」(公開中の記事の直し)。今サイトに出ていない記事なら何もしない
  */
-export async function setSiteVisibilityAction(shortId: string, hidden: boolean, talkAllowed: TalkAllowed = {}, images: ImageAnswers = {}): Promise<SiteVisibilityState> {
+export async function setSiteVisibilityAction(shortId: string, hidden: boolean, talkAllowed: TalkAllowed = {}, images: ImageAnswers = {}, updateOnly = false): Promise<SiteVisibilityState> {
   const user = await requireRole(["admin"]);
-  const r = await runSiteVisibility({ id: user.id }, shortId, hidden, undefined, parseTalkAllowed(talkAllowed), parseImageAnswers(images));
+  const r = await runSiteVisibility({ id: user.id }, shortId, hidden, undefined, parseTalkAllowed(talkAllowed), parseImageAnswers(images), updateOnly === true);
   if (!r.ok && (r.stops || r.imageStops)) return r;
   revalidatePath("/articles", "layout");
   revalidatePath("/studio", "layout");
