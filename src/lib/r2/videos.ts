@@ -81,6 +81,21 @@ export async function signPlaybackUrl(key: string | null | undefined): Promise<s
   );
 }
 
+/**
+ * 端末に保存するための署名付き URL。開くと再生ではなくダウンロードになる (R2 が付ける `Content-Disposition`。CORS の設定は要らない)。
+ * 押したときに作り、すぐ使うものなので短くする。始まったダウンロードは、期限が過ぎても続く
+ */
+export async function signDownloadUrl(key: string, fileName: string): Promise<string | null> {
+  if (!isVideoPlaybackConfigured()) return null;
+  // filename は古いブラウザ向け。`encodeURIComponent` が残す ' ( ) * は RFC 5987 では使えない
+  const encoded = encodeURIComponent(fileName).replace(/['()*]/g, (x) => `%${x.charCodeAt(0).toString(16).toUpperCase()}`);
+  return getSignedUrl(
+    getClient(),
+    new GetObjectCommand({ Bucket: R2_VIDEO_BUCKET_NAME, Key: key, ResponseContentDisposition: `attachment; filename="live.mp4"; filename*=UTF-8''${encoded}` }),
+    { expiresIn: 60 * 60 }
+  );
+}
+
 /** 置いてある画像を読む (スケッチの参照にするライブ映像のコマ。1 枚 100 KB ほど)。無ければ null */
 export async function readPlaybackImage(key: string): Promise<Buffer | null> {
   try {

@@ -6,8 +6,8 @@
  * 動画は非公開バケットから**ブラウザが直接取る** (Vercel の関数で中継しない)。`withClearance` で読めた admin / member にだけ期限つきの URL を付ける。
  */
 import { withClearance } from "@/lib/db";
-import { rangeProblem, type LiveSongClipView } from "@/lib/live/song-clips";
-import { signPlaybackUrl } from "@/lib/r2/videos";
+import { rangeProblem, songClipFileName, type LiveSongClipView } from "@/lib/live/song-clips";
+import { headPlaybackObject, signDownloadUrl, signPlaybackUrl } from "@/lib/r2/videos";
 import { logAudit } from "./audit";
 import { LiveInputError, type ActingUser } from "./lives";
 
@@ -39,6 +39,7 @@ export async function listSongClips(user: ActingUser, liveId: string): Promise<L
       endSec: r.endMs / 1000,
       needsCheck: r.unsure && r.checkedAt === null,
       url: await signPlaybackUrl(r.key),
+      sizeBytes: r.sizeBytes,
     }))
   );
 }
@@ -50,6 +51,18 @@ export async function listSongClipPlaces(user: ActingUser): Promise<{ liveId: st
     tx.liveSongClip.findMany({ select: { liveId: true, date: true, label: true, position: true, title: true, song: { select: { title: true } } } })
   );
   return rows.map(({ song, ...r }) => ({ ...r, title: song?.title ?? r.title }));
+}
+
+/** 端末に保存するための期限つきの URL。押したときに 1 曲ずつ作る。動画は R2 からブラウザが直接取る */
+export async function songClipDownloadUrl(user: ActingUser, clipId: string): Promise<string> {
+  if (!canSee(user)) throw new LiveInputError("保存できるのは編集できる人だけです");
+  const clip = await withClearance(user.clearance, (tx) =>
+    tx.liveSongClip.findUnique({ where: { id: clipId }, include: { song: { select: { title: true } }, live: { select: { name: true } } } })
+  );
+  // 無い動画の URL を開くと、画面が R2 のエラーに替わってしまうので、先に確かめる
+  const url = clip && (await headPlaybackObject(clip.key)) ? await signDownloadUrl(clip.key, songClipFileName({ ...clip, live: clip.live.name, title: clip.song?.title ?? clip.title })) : null;
+  if (!url) throw new LiveInputError("動画が見つかりません。画面を読み込み直してください");
+  return url;
 }
 
 /** 画面で直した頭と終わりを保存し、「要確認」を消す。変わるのは時刻だけで、動画は切り直さない。返すのはライブの id */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clipsForSetlist, clipTimes, manifestProblems, rangeProblem, songClipKey, SongClipManifestSchema } from "./song-clips";
+import { clipsForSetlist, clipTimes, manifestProblems, rangeProblem, songClipFileName, songClipKey, SongClipManifestSchema } from "./song-clips";
 
 const clip = (over: object = {}) => ({ date: "2026-11-03", label: "", position: 0, title: "曲A", video: "v", file: "a.mp4", startSec: 100, headSec: 130, endSec: 300, unsure: false, ...over });
 const shows = [{ date: "2026-11-03", label: "", setlist: [{ position: 0, songId: "s1", title: "曲A" }, { position: 1, songId: "s2", title: "Dash&Rush" }] }];
@@ -23,6 +23,13 @@ describe("ライブの曲ごとの動画の計算", () => {
 
   it("置き場所は中身で変わる", () => {
     expect(songClipKey("live", clip(), "ab".repeat(32))).toBe("live-songs/live/2026-11-03-01-abababababababab.mp4");
+  });
+
+  it("保存するファイル名: 公演・曲順の順に並び、使えない字は全角、長すぎる名前は切る", () => {
+    const c = { live: "日向坂46 五期生 LIVE", date: "2026-07-15", label: "", position: 8, title: "ママのドレス" };
+    expect(songClipFileName(c)).toBe("2026-07-15 日向坂46 五期生 LIVE 09 ママのドレス.mp4");
+    expect(songClipFileName({ ...c, live: 'A/B: "C"', label: "昼公演", title: "どこまで?" })).toBe("2026-07-15 A／B： ＂C＂ 昼公演 09 どこまで？.mp4");
+    expect(Buffer.byteLength(songClipFileName({ ...c, live: "あ".repeat(200) }))).toBeLessThanOrEqual(255);
   });
 
   it("画面で直した頭と終わりを確かめる", () => {

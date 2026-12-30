@@ -7,7 +7,7 @@ import { MEMBER, openFitanDb, OWNER, type FitanDb } from "@/test/fitan-db";
 
 const VIEWER = { id: "viewer", role: "viewer", clearance: "restricted" };
 vi.mock("next/cache", () => ({ unstable_cache: (f: unknown) => f, revalidateTag: () => {}, revalidatePath: () => {}, updateTag: () => {} }));
-vi.mock("@/lib/r2/videos", async (original) => ({ ...(await original<object>()), signPlaybackUrl: async (key: string) => `https://signed.example.com/${key}` }));
+vi.mock("@/lib/r2/videos", async (original) => ({ ...(await original<object>()), signPlaybackUrl: async (key: string) => `https://signed.example.com/${key}`, signDownloadUrl: async (key: string, name: string) => `https://signed.example.com/${key}?name=${name}`, headPlaybackObject: async (key: string) => (key.endsWith("-1.mp4") ? null : 1000) }));
 
 const ADMIN_URL = process.env.FITAN_TEST_DATABASE_URL;
 
@@ -57,6 +57,13 @@ describe.skipIf(!ADMIN_URL)("ライブの曲ごとの動画 (ローカル DB)", 
     expect(list[0]).not.toHaveProperty("key");
     expect(list[0].url).toMatch(/^https:\/\/signed\.example\.com\//);
     expect((await clips.listSongClipPlaces(MEMBER as never)).map((c) => c.liveId)).toEqual(["live", "live"]);
+  });
+
+  it("保存用の URL も admin / member だけ。見えないライブと、R2 に無い動画は断る", async () => {
+    expect(await clips.songClipDownloadUrl(MEMBER as never, "live-0")).toMatch(/\?name=2026-11-03 見本 live 01 曲0\.mp4$/);
+    await expect(clips.songClipDownloadUrl(VIEWER as never, "live-0")).rejects.toThrow("編集できる人");
+    await expect(clips.songClipDownloadUrl(MEMBER as never, "himitsu-0")).rejects.toThrow("見つかりません");
+    await expect(clips.songClipDownloadUrl(MEMBER as never, "live-1")).rejects.toThrow("見つかりません");
   });
 
   it("頭と終わりを直すと「要確認」が消え、前の値が記録に残る。おかしい範囲・見えないライブ・viewer は断る", async () => {
