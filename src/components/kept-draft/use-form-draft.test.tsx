@@ -27,7 +27,7 @@ afterEach(async () => {
 });
 
 const action = vi.fn();
-function Form({ version }: { version: string }) {
+function Form({ version, addr = "" }: { version: string; addr?: string }) {
   const draft = useFormDraft("t:1", version);
   const [, formAction] = useActionState((_: unknown, fd: FormData) => draft.save<{ error: string } | null>(() => action(fd)), null);
   const [on, setOn] = useState(false);
@@ -36,13 +36,14 @@ function Form({ version }: { version: string }) {
       {draft.offer}
       <input type="hidden" name="id" value="1" />
       <textarea name="body" defaultValue="元" />
+      <input name="addr" defaultValue={addr} />
       <select name="kind" defaultValue="a"><option value="a">a</option><option value="b">b</option></select>
       <input type="checkbox" name="on" checked={on} onChange={(e) => setOn(e.target.checked)} />
       <button type="submit">保存</button>
     </form>
   );
 }
-const show = (version = "v1") => act(async () => root.render(<Form version={version} />));
+const show = (version = "v1", addr?: string) => act(async () => root.render(<Form version={version} addr={addr} />));
 const body = () => host.querySelector("textarea")!;
 const write = (v: string) =>
   act(async () => {
@@ -105,4 +106,32 @@ it("送っているあいだに書き足した分も、失敗・成功のどち�
   await wait();
   expect(body().value).toBe("送った文と続きの続き");
   expect(drafts().map((d) => d.patch)).toEqual([{ body: "送った文と続きの続き" }]);
+});
+
+it("送っているあいだに書き足して控えたあと保存できても、書き足した分の控えは残る", async () => {
+  let answer: (r: unknown) => void = () => {};
+  action.mockImplementation(() => new Promise((r) => (answer = r)));
+  await show();
+  await write("送った文");
+  await press("保存");
+  await write("送った文と続き");
+  await wait(); // 書き足した分も、いったん控えられる
+  await act(async () => answer(null));
+  expect(drafts().map((d) => d.patch)).toEqual([{ body: "送った文と続き" }]);
+  await wait();
+  await wait();
+  expect(body().value).toBe("送った文と続き");
+  expect(drafts().map((d) => d.patch)).toEqual([{ body: "送った文と続き" }]);
+});
+
+it("画面の裏で別の保存が入っても、触っていない欄を書きかけとして控えない", async () => {
+  await show();
+  await act(async () => host.querySelector<HTMLInputElement>("[type=checkbox]")!.click());
+  await show("v2", "ふぃたんが直した住所");
+  expect(host.querySelector<HTMLInputElement>("[name=addr]")!.value).toBe("ふぃたんが直した住所");
+  await wait();
+  expect(drafts().map((d) => d.patch)).toEqual([{ on: "on" }]);
+  await act(async () => host.querySelector<HTMLInputElement>("[type=checkbox]")!.click());
+  await wait();
+  expect(drafts()).toEqual([]);
 });

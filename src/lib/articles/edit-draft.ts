@@ -26,7 +26,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 export function articlePatch(
   now: { values: ArticleEditFormValues; places: PlaceVisit[]; related: string[]; hitokoto: ArticlePatch["hitokoto"] | null; reserved: ReservedSource[]; numbered: NumberedSource[]; reviewed: boolean },
-  saved: { values: ArticleEditFormValues; places: PlaceVisit[]; related: string[] },
+  saved: { values: ArticleEditFormValues; places: PlaceVisit[]; related: string[] | null },
 ): ArticlePatch {
   const values = Object.fromEntries(Object.entries(now.values).filter(([k, v]) => !same(v, saved.values[k as keyof ArticleEditFormValues])));
   return {
