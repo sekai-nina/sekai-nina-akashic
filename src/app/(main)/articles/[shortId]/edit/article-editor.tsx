@@ -26,6 +26,7 @@ import { TagInput } from "./tag-input";
 import { PlacePicker, type PlaceOption, type PlaceVisit } from "./place-picker";
 import { SourceViewer } from "./source-viewer";
 import { NumberControl } from "./number-control";
+import { ImageButton } from "./image-button";
 import { MarkdownEditor, type MarkdownEditorHandle } from "./markdown-editor";
 import { FormatBar, WritingKind, WritingTitle, WRITING_PLACEHOLDER } from "./writing-fields";
 import { ArticlePanel } from "./article-panel";
@@ -179,6 +180,8 @@ export function ArticleEditor({
   const [mergeError, setMergeError] = useState<string | null>(null);
   const [isMergeSaving, startMergeSave] = useTransition();
   const saving = isSaving || isMergeSaving;
+  /** 上げている途中の画像の数。本文に入るまで保存を待つ */
+  const [sending, setSending] = useState(0);
   /** 本文以外の欄を触れない (保存中か、AI の差し込み中) */
   const locked = saving || !!merge;
 
@@ -313,12 +316,13 @@ export function ArticleEditor({
     if (!studio || !setStudioEditor) return;
     setStudioEditor({
       body: values.body,
-      changed,
+      changed: changed || sending > 0,
+      sending: sending > 0,
       saving,
       merging: !!merge,
       numbered: Object.fromEntries(numberedSources.map((n) => [n.id, n.sourceNo])),
     });
-  }, [studio, setStudioEditor, values.body, changed, saving, merge, numberedSources]);
+  }, [studio, setStudioEditor, values.body, changed, sending, saving, merge, numberedSources]);
   useEffect(() => {
     if (!studio || !studioCtx) return;
     const ctx = studioCtx;
@@ -403,6 +407,7 @@ export function ArticleEditor({
 
   /** 差し込み中の保存は saveMergeAction (本文と出典だけを書く)。成功すると作業台が描き直される */
   function onSubmit(e: FormEvent<HTMLFormElement>) {
+    if (sending > 0) return e.preventDefault();
     if (!studio) return;
     const ask = !emptyChecked.current && emptyParts(values.body).some(isNewEmpty);
     setAskingEmpty(ask);
@@ -604,6 +609,7 @@ export function ArticleEditor({
             changed={changed}
             kept={draft.kept}
             saving={saving}
+            sending={sending > 0}
             merging={!!merge}
             error={mergeError ?? state?.error ?? null}
             saved={!!state?.saved && !changed}
@@ -663,7 +669,15 @@ export function ArticleEditor({
         {/* 送信はこの hidden input が持つ (エディタはタブに依らずマウントしたまま) */}
         <input type="hidden" name="body" value={values.body} />
         {!writing && studio?.aboveBody && <div className={cn("studio-text", tab === "preview" && "hidden")}>{studio.aboveBody}</div>}
-        {writing && <FormatBar editor={editorRef} disabled={saving} className={cn("studio-text", tab === "preview" && "hidden")} />}
+        {writing ? (
+          <FormatBar editor={editorRef} disabled={saving} className={cn("studio-text", tab === "preview" && "hidden")}>
+            <ImageButton editor={editorRef} dossierId={studio?.dossierId} disabled={saving} />
+          </FormatBar>
+        ) : (
+          <div className={cn("studio-text mb-2", tab === "preview" && "hidden")}>
+            <ImageButton editor={editorRef} dossierId={studio?.dossierId} disabled={saving} />
+          </div>
+        )}
         <MarkdownEditor
           value={values.body}
           onChange={(v) => set("body", v)}
@@ -678,6 +692,7 @@ export function ArticleEditor({
           className={cn("studio-text", tab === "preview" && "hidden")}
           ref={editorRef}
           placeholder={writing ? WRITING_PLACEHOLDER : undefined}
+          onSendingImages={setSending}
           onCursorFootnote={studio ? (no) => studioCtx?.setActiveNo(no) : undefined}
           beforeFirstH2={
             live && (
@@ -1168,7 +1183,7 @@ export function ArticleEditor({
           <div className="flex items-center gap-2">
             <button
               type="submit"
-              disabled={saving || !changed}
+              disabled={saving || !changed || sending > 0}
               className="btn"
             >
               {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
@@ -1199,6 +1214,7 @@ function StudioSaveBar({
   changed,
   kept,
   saving,
+  sending,
   merging,
   error,
   saved,
@@ -1207,6 +1223,8 @@ function StudioSaveBar({
   changed: boolean;
   kept: "none" | "kept" | "failed";
   saving: boolean;
+  /** 画像を上げている途中。本文に入るまで保存を待つ */
+  sending: boolean;
   merging: boolean;
   error: string | null;
   saved: boolean;
@@ -1233,14 +1251,14 @@ function StudioSaveBar({
       <div className="flex items-center gap-2">
         <button
           type="submit"
-          disabled={saving || !changed}
+          disabled={saving || !changed || sending}
           className="btn shrink-0"
         >
           {saving ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
           {saving ? "保存中…" : merging ? "AI の組み込みを保存" : "保存"}
         </button>
         <span className="text-xs text-slate-500" role="status">
-          {changed ? unsavedLabel(kept) : saved ? "保存しました" : "保存済み"}
+          {sending ? "画像を入れ終わると保存できます" : changed ? unsavedLabel(kept) : saved ? "保存しました" : "保存済み"}
         </span>
       </div>
     </div>

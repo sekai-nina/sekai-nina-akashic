@@ -37,6 +37,7 @@ import { buildCommitMessage, isUntaggedSnap, planPush, type PushPlan, type Rende
 import { gitBlobSha } from "@/lib/github/blob";
 import { todayJst } from "@/lib/utils";
 import { enqueueArticleTweets } from "@/lib/domain/article-tweets";
+import { assertImagesReady, ImageStopError, type ImageAnswers } from "@/lib/domain/article-image-stop";
 import { assertNoTalkStops, TalkStopError, type TalkAllowed } from "@/lib/domain/article-talk-stop";
 import { findUntaggedSnaps, UntaggedSnapError } from "@/lib/domain/article-tag-stop";
 import {
@@ -1456,6 +1457,7 @@ export async function setArticleSiteVisibility(
   actor: ArticleActor,
   expect?: ExpectedPush,
   allowed?: TalkAllowed,
+  images?: ImageAnswers,
 ): Promise<SetSiteVisibilityResult> {
   const article = await prisma.article.findUnique({
     where: { shortId },
@@ -1476,7 +1478,7 @@ export async function setArticleSiteVisibility(
   const subject = `${hidden ? "サイトから隠す" : "サイトに公開"}: ${article.title || shortId}`;
   let push: PushArticlesResult;
   try {
-    push = await pushDirtyArticles(subject, { shortId }, { includeDrafts: true, expect, allowed });
+    push = await pushDirtyArticles(subject, { shortId }, { includeDrafts: true, expect, allowed, images });
   } catch (e) {
     if (!(isStop(e) && after && (await undoFlip(article, after.updatedAt)))) await revert();
     throw e;
@@ -1485,12 +1487,13 @@ export async function setArticleSiteVisibility(
     await revert();
     return { ok: true, push };
   }
-  if (flipped || push.talkAllowed.length) {
+  const answered = !hidden && !!images && Object.keys(images).length > 0;
+  if (flipped || push.talkAllowed.length || answered) {
     await auditArticle(actor, {
       action: "article.visibility",
       targetType: "Article",
       targetId: shortId,
-      metadata: { hidden, commit: push.commit?.commitSha ?? null, talkAllowed: push.talkAllowed },
+      metadata: { hidden, commit: push.commit?.commitSha ?? null, talkAllowed: push.talkAllowed, ...(answered ? { images } : {}) },
     });
   }
   return { ok: true, push };
@@ -2087,8 +2090,8 @@ export async function planArticlesAs(draftAs: ReadonlyMap<string, boolean>): Pro
 
 const FLIP_SELECT = { id: true, draft: true, dirty: true, editedAt: true, updatedAt: true } as const;
 
-/** 人が直してから押し直す止まり方 (トークと同じ文・タグが空のスナップ)。何も送っていない */
-const isStop = (e: unknown) => e instanceof TalkStopError || e instanceof UntaggedSnapError;
+/** 人が直してから押し直す止まり方 (トークと同じ文・タグが空のスナップ・確かめていない画像)。何も送っていない */
+const isStop = (e: unknown) => e instanceof TalkStopError || e instanceof UntaggedSnapError || e instanceof ImageStopError;
 
 /**
  * 直してもらうために止まったとき (`isStop`)、公開にしかけた記事を、更新日時まで元のとおりに戻す。
@@ -2226,6 +2229,7 @@ export async function pushArticlesPublishing(
   actor: ArticleActor,
   expect?: ExpectedPush,
   allowed?: TalkAllowed,
+  images?: ImageAnswers,
 ): Promise<PushArticlesResult> {
   const targets = publishShortIds.length
     ? await prisma.article.findMany({
@@ -2247,6 +2251,7 @@ export async function pushArticlesPublishing(
     push = await pushDirtyArticles(subject, { shortIds: [...new Set([...shortIds, ...targets.map((t) => t.shortId)])] }, {
       expect,
       allowed,
+      images,
       onPlan: (plan) => {
         const sent = new Set([...plan.ok, ...plan.unchanged].map((i) => i.article.id));
         publishedIds = ids.filter((id) => sent.has(id));
@@ -2300,9 +2305,12 @@ export async function pushDirtyArticles(
    * `expect`: 送る中身がこれと違えば、何も送らずに PushChangedError。
    * `allowed`: トークと同じ文があっても送ってよいと人が選んだ記事。印の無い記事があれば、何も送らずに TalkStopError。
    *
-   * タグが空のスナップが新しくサイトに出るときは、何も送らずに UntaggedSnapError (`allowed` では通らない)
+   * `images`: 端末から入れた写真について、人が選んだもの (自分で撮った・引用)。
+   *
+   * タグが空のスナップが新しくサイトに出るときは、何も送らずに UntaggedSnapError (`allowed` では通らない)。
+   * 本文に、入れられない素材の画像や、まだ選んでいない写真があれば、何も送らずに ImageStopError
    */
-  options: { includeDrafts?: boolean; onPlan?: (plan: PushPlan) => void; expect?: ExpectedPush; allowed?: TalkAllowed } = {},
+  options: { includeDrafts?: boolean; onPlan?: (plan: PushPlan) => void; expect?: ExpectedPush; allowed?: TalkAllowed; images?: ImageAnswers } = {},
 ): Promise<PushArticlesResult> {
   if (!isGithubConfigured()) throw new Error("ARTICLES_GITHUB_TOKEN が設定されていません");
 
@@ -2322,6 +2330,7 @@ export async function pushDirtyArticles(
   const showing = plan.ok.filter((i) => !i.article.draft);
   const untagged = await findUntaggedSnaps(showing);
   if (untagged.length) throw new UntaggedSnapError(untagged);
+  await assertImagesReady(showing, options.images);
   const passed = await assertNoTalkStops(showing.map((i) => i.article), options.allowed);
   options.onPlan?.(plan);
   const result: PushArticlesResult = {

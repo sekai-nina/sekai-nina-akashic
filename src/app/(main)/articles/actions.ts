@@ -14,7 +14,9 @@ import {
 } from "@/lib/domain/articles";
 import { runSiteVisibility } from "@/lib/domain/article-push-run";
 import { parseTalkAllowed, type TalkAllowed, type TalkStop } from "@/lib/domain/article-talk-stop";
+import { parseImageAnswers, reviewImages, type CheckedImage, type ImageAnswers, type ImageStop } from "@/lib/domain/article-image-stop";
 import { invalidateDossiers } from "@/lib/cache";
+import { prisma } from "@/lib/db";
 import { toTextType } from "@/lib/utils";
 
 /**
@@ -186,19 +188,27 @@ export async function ensureArticleDossierAction(
   }
 }
 
-export type SiteVisibilityState = { ok: true; message: string } | { ok: false; error: string; stops?: TalkStop[] } | null;
+export type SiteVisibilityState = { ok: true; message: string } | { ok: false; error: string; stops?: TalkStop[]; imageStops?: ImageStop[] } | null;
 
 /**
  * 記事をサイトから隠す / サイトに公開する (#327)。その 1 本だけをすぐ push する。
  * **admin のみ** (push と同じ。公開リポジトリへの書き込み)。
- * トークと同じ文があれば何もせずに `stops` を返す。`talkAllowed` は「それでも出す」を選んだ印
+ * トークと同じ文があれば何もせずに `stops` を返す。`talkAllowed` は「それでも出す」を選んだ印。
+ * 確かめていない画像があれば何もせずに `imageStops` を返す。`images` は画面で選んだもの
  */
-export async function setSiteVisibilityAction(shortId: string, hidden: boolean, talkAllowed: TalkAllowed = {}): Promise<SiteVisibilityState> {
+export async function setSiteVisibilityAction(shortId: string, hidden: boolean, talkAllowed: TalkAllowed = {}, images: ImageAnswers = {}): Promise<SiteVisibilityState> {
   const user = await requireRole(["admin"]);
-  const r = await runSiteVisibility({ id: user.id }, shortId, hidden, undefined, parseTalkAllowed(talkAllowed));
-  if (!r.ok && r.stops) return r;
+  const r = await runSiteVisibility({ id: user.id }, shortId, hidden, undefined, parseTalkAllowed(talkAllowed), parseImageAnswers(images));
+  if (!r.ok && (r.stops || r.imageStops)) return r;
   revalidatePath("/articles", "layout");
   revalidatePath("/studio", "layout");
   if (!r.ok) return r;
   return { ok: true, message: hidden ? "サイトから隠しました（数分でサイトに反映されます）" : "サイトに公開しました（数分でサイトに反映されます）" };
+}
+
+/** 「公開する」を押したときに、本文の画像を 1 枚ずつ見せる。送る直前にもう一度確かめる */
+export async function reviewArticleImagesAction(shortId: string): Promise<CheckedImage[]> {
+  await requireRole(["admin"]);
+  const article = await prisma.article.findUnique({ where: { shortId }, select: { shortId: true, title: true, body: true, githubSha: true, path: true } });
+  return article ? reviewImages(article) : [];
 }

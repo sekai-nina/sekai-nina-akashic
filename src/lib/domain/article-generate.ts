@@ -883,7 +883,7 @@ export async function saveArticle(
     if (!created.ok) {
       const message =
         created.reason === "path_exists"
-          ? `「${rendered.title}」と同じ名前の記事が既にあります (${created.existingTitle})。その記事に紐づけてから追記するか、企画のタイトルを変えてください`
+          ? `「${rendered.title}」と同じ名前の記事が既にあります (${created.existingTitle})。題名（企画のタイトル）を変えるか、その記事に紐づけてから追記してください`
           : created.reason === "path_exists_upstream"
             ? `公開リポジトリに同じ名前のファイルがあります (${created.path})。先に取り込んでください`
             : created.reason === "invalid_path"

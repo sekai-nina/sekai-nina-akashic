@@ -10,6 +10,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { crc32, deflateSync } from "node:zlib";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const b64 = (o) => Buffer.from(typeof o === "string" ? o : JSON.stringify(o)).toString("base64url");
@@ -259,6 +260,20 @@ async function claude(m, r, json) {
 
 const svg = (n) => `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="${n % 3 ? 800 : 400}"><rect width="100%" height="100%" fill="hsl(${(n * 47) % 360} 60% 75%)"/><text x="50%" y="50%" font-size="90" text-anchor="middle" font-family="sans-serif">見本 ${n}</text></svg>`;
 
+/** 見本の写真 (写真として読める PNG。上から下へ色が変わる)。記事に入れる画像の写しを作る所で使う */
+const png = (n) => {
+  const [w, h] = [900, 600];
+  const rows = Buffer.concat(Array.from({ length: h }, (_, y) => Buffer.concat([Buffer.from([0]), Buffer.alloc(w * 3, Buffer.from([(n * 83) % 256, (y * 255) / h, 200]))])));
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]), out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length), body.copy(out, 4), out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(w), head.writeUInt32BE(h, 4), head.set([8, 2], 8);
+  return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", head), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
+};
+
 /** 見本のコマ。服の色だけが衣装ごとに違う人形 */
 const frameSvg = (n, full) => {
   const doll = `<circle cx="100" cy="45" r="22" fill="#f3d3bd"/><path d="M60 80h80l25 130H35z" fill="hsl(${Math.floor(n / 10) * 67} 55% 60%)"/><path d="M75 210v70M125 210v70" stroke="#f3d3bd" stroke-width="14"/><text x="100" y="150" font-size="26" text-anchor="middle" font-family="sans-serif">${n}</text>`;
@@ -319,6 +334,8 @@ http.createServer(async (q, r) => {
     if (path === "/v1/messages") return await claude(body, r, json);
     const img = path.match(/^\/img\/(\d+)\.svg$/);
     if (img) { r.writeHead(200, { "content-type": "image/svg+xml", ...CORS }); return r.end(svg(Number(img[1]))); }
+    const photo = path.match(/^\/img\/(\d+)\.png$/);
+    if (photo) { r.writeHead(200, { "content-type": "image/png", ...CORS }); return r.end(png(Number(photo[1]))); }
     json(404, {});
   } catch (e) {
     console.error(e);

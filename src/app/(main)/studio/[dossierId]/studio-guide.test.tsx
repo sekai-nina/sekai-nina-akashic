@@ -14,6 +14,7 @@ import { GUIDE_ROWS, NO_FACTS, type GuideFacts } from "@/lib/article-workflow/sh
  */
 
 const mocks = vi.hoisted(() => ({ previewBody: vi.fn(), update: vi.fn() }));
+vi.mock("@/app/(main)/articles/[shortId]/edit/image-actions", () => ({}));
 vi.mock("@/app/(main)/dossiers/[id]/article/actions", () => ({ previewDossierDraftAction: vi.fn(), saveDossierArticleAction: vi.fn(), saveMergeAction: vi.fn(), setTemplateAction: vi.fn() }));
 vi.mock("@/app/(main)/articles/actions", () => ({ addAssetToArticleAction: vi.fn(), addWebSourceToArticleAction: vi.fn() }));
 vi.mock("@/app/(main)/articles/[shortId]/edit/actions", () => ({ previewArticleAction: mocks.previewBody, updateArticleAction: mocks.update }));

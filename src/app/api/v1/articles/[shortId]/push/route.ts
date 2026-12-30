@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/domain/audit";
 import { TalkCheckFailedError, TalkStopError } from "@/lib/domain/article-talk-stop";
 import { UntaggedSnapError } from "@/lib/domain/article-tag-stop";
+import { ImageStopError } from "@/lib/domain/article-image-stop";
 import { pushDirtyArticles } from "@/lib/domain/articles";
 import { GithubApiError, isGithubConfigured } from "@/lib/github/client";
 import { formatZodError } from "@/lib/zod-error";
@@ -104,6 +105,7 @@ export async function POST(request: Request, { params }: Params) {
       );
     }
     if (e instanceof UntaggedSnapError) return NextResponse.json({ error: e.message, reason: "no_tags" }, { status: 409 });
+    if (e instanceof ImageStopError) return NextResponse.json({ error: e.message, reason: "images_unchecked" }, { status: 409 });
     if (e instanceof TalkCheckFailedError) return NextResponse.json({ error: e.message, reason: "talk_check_failed" }, { status: 503 });
     if (e instanceof GithubApiError) {
       if (e.status === 422) {

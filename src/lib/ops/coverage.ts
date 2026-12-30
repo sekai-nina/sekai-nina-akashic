@@ -110,6 +110,7 @@ export const COVERAGE: Record<string, FileCoverage> = {
       removeArticleSourceAction: "article.removeSources",
       removeUnreferencedSourcesAction: "article.removeSources",
     },
+    read: "reviewArticleImagesAction",
     undo: "addWebSourceToArticleAction ensureArticleDossierAction",
     // 反映済みにする = サイトに出すと決める操作。本文を見ながら人がする
     never: "applyArticleSourceAction",
@@ -121,6 +122,9 @@ export const COVERAGE: Record<string, FileCoverage> = {
     op: { suggestHitokotoAction: "article.setHitokoto" },
     never: "updateArticleAction",
   },
+  // 誰でも見られる所に画像を置く。何をサイトに出すかは、人が選んで入れる
+  "app/(main)/articles/[shortId]/edit/image-actions.ts": { read: "imageChoicesAction", never: "placeAssetImageAction" },
+  "app/api/articles/images/route.ts": { never: "POST" },
   "app/(main)/articles/push/actions.ts": { op: { pushArticlesAction: "article.push" } },
   "app/(main)/articles/tweets/actions.ts": { op: { updateTweetTextAction: "tweet.change", cancelTweetAction: "tweet.change", requeueTweetAction: "tweet.change" } },
 

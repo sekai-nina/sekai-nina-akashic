@@ -1246,6 +1246,7 @@ body は省略可（`subject` を省くと既定のコミットメッセージ�
 - 記事が無ければ 404。`expectedUpdatedAt` と食い違えば 409（`reason: "conflict"`）
 - スナップ（`type: attribute`）の「ひとこと」は、この API では読み書きできない。題か本文を変えると確認が外れ、次の push で frontmatter の `hitokoto` が消えることがある（人が編集画面で「確認済みにする」を付けると戻る。`docs/article-studio-design.md`）
 - 本文かひとことに、出典か企画にあるトークと同じ文があれば送らず 409（`{"error", "reason": "talk_copies", "copies": <か所の数>}`）。「それでも出す」は人が `/articles/push` か記事の画面でだけ選べる（API に印を渡す口は無い）。確かめられなければ 503（`reason: "talk_check_failed"`）
+- 本文に、入れられない素材の画像か、まだ「自分で撮った / 引用」を選んでいない写真があれば送らず 409（`{"error", "reason": "images_unchecked"}`）。人が記事の「公開する」か `/articles/push` で選ぶ
 - タグが空のスナップ（`type: "attribute"`）が新しくサイトに出るときは、送らず 409（`{"error", "reason": "no_tags"}`）。`tags` を 1 つ以上付けてから押し直す。公開中のスナップの更新は止めない
 - GitHub の 422（読んでから commit するまでにブランチが進んだ）は 409（`reason: "branch_moved"`）。少し待って再送する。それ以外の GitHub の失敗は 502
 - `ARTICLES_GITHUB_TOKEN` が未設定なら 503

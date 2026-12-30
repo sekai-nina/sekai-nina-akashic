@@ -1,5 +1,6 @@
 "use server";
 
+import { spaceFigures } from "@/lib/articles/body-images";
 import { invalidateDossiers } from "@/lib/cache";
 import { requireDossierArticleWorkflow, type DossierArticleWorkflow } from "@/lib/domain/dossier-article-workflow";
 import { revalidatePath } from "next/cache";
@@ -215,7 +216,7 @@ export async function saveMergeAction(dossierId: string, articleId: string | nul
   if (!parsed.success) return { ok: false as const, error: formatZodError(parsed.error) };
   try {
     const workflow = await requireDossierArticleWorkflow(user, dossierId, articleId);
-    const result = await saveMerge(user, workflow.target, digest, parsed.data);
+    const result = await saveMerge(user, workflow.target, digest, spaceFigures(parsed.data));
     if (result.ok) revalidateWorkflow(workflow, result.shortId);
     return result;
   } catch (e) {

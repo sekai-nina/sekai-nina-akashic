@@ -10,6 +10,8 @@ import {
   type PushArticlesResult,
 } from "./articles";
 import { TalkStopError, type TalkAllowed, type TalkStop } from "./article-talk-stop";
+import { ImageStopError, writeSources, type ImageAnswers, type ImageStop } from "./article-image-stop";
+import { hitokotoFingerprint } from "@/lib/articles/hitokoto";
 import { UntaggedSnapError, type UntaggedSnap } from "./article-tag-stop";
 import { logAudit } from "./audit";
 
@@ -24,11 +26,53 @@ import { logAudit } from "./audit";
  *
  * タグが空のスナップが新しくサイトに出るときも、1 本も送らずに `untagged` を返す (`allowed` では通らない)。
  * 画面と確認カードは先に選べなくしているので、ここに来るのは見せたあとでタグが消えたときなど。
+ *
+ * 本文に入れられない素材の画像や、まだ選んでいない端末の写真があれば、1 本も送らずに `imageStops` を返す。
+ * `images` は画面で選んだもの。「引用」の引用元は、送る前に本文の説明へ書き足す。
  */
-export type PushRunState = { ok: true; result: PushArticlesResult } | { ok: false; error: string; stops?: TalkStop[]; untagged?: UntaggedSnap[] };
+export type PushRunState = { ok: true; result: PushArticlesResult } | { ok: false; error: string; stops?: TalkStop[]; untagged?: UntaggedSnap[]; imageStops?: ImageStop[] };
+
+/** 「引用」を選んだ写真の説明に引用元を書いてから `run` する。送らずに止まったら、開いている編集画面とぶつからないように元へ戻す */
+async function withSources<T>(shortIds: string[], images: ImageAnswers, run: () => Promise<T>, sent: (r: T) => boolean): Promise<T> {
+  const quoted = Object.entries(images).flatMap(([url, a]) => (a.kind === "quote" ? [url.replace(/^.*\/|\.webp$/g, "")] : []));
+  if (!quoted.length) return run();
+  const rows = await prisma.article.findMany({
+    where: { shortId: { in: shortIds }, OR: quoted.map((name) => ({ body: { contains: name } })) },
+    select: { id: true, title: true, body: true, hitokotoBodyHash: true, dirty: true, editedAt: true, updatedAt: true },
+  });
+  const written: { before: (typeof rows)[number]; body: string; at: Date }[] = [];
+  for (const before of rows) {
+    const body = writeSources(before.body, images);
+    if (body === before.body) continue;
+    // 引用元を足しただけなので、確認済みのひとことは確認済みのまま
+    const confirmed = before.hitokotoBodyHash !== null && before.hitokotoBodyHash === hitokotoFingerprint(before.title, before.body);
+    const [row] = await prisma.article.updateManyAndReturn({
+      where: { id: before.id, updatedAt: before.updatedAt },
+      data: { body, dirty: true, editedAt: new Date(), ...(confirmed ? { hitokotoBodyHash: hitokotoFingerprint(before.title, body) } : {}) },
+      select: { updatedAt: true },
+    });
+    if (row) written.push({ before, body, at: row.updatedAt });
+  }
+  const undo = async () => {
+    for (const { before, body, at } of written) {
+      const { id, title: _, ...data } = before;
+      const { count } = await prisma.article.updateMany({ where: { id, updatedAt: at }, data });
+      // 公開の取り消しなどで行が動いていたら、足した引用元だけを戻す
+      if (!count) await prisma.article.updateMany({ where: { id, body }, data: { body: before.body, hitokotoBodyHash: before.hitokotoBodyHash } });
+    }
+  };
+  try {
+    const r = await run();
+    if (!sent(r)) await undo();
+    return r;
+  } catch (e) {
+    await undo();
+    throw e;
+  }
+}
 
 /** 選んだ記事を 1 コミットで送る。`publishIds` の非公開の記事は公開にしてから一緒に送る */
-export async function runPush(actor: ArticleActor, subject: string | null, ids: string[], publishIds: string[], expect?: ExpectedPush, allowed?: TalkAllowed): Promise<PushRunState> {
+export async function runPush(actor: ArticleActor, subject: string | null, ids: string[], publishIds: string[], expect?: ExpectedPush, allowed?: TalkAllowed, images: ImageAnswers = {}): Promise<PushRunState> {
   const all = [...new Set([...ids, ...publishIds])];
   // 「AI 書きたて (未確認)」は push させない (#327。画面でも選べない)
   const unreviewed = await prisma.article.count({ where: { shortId: { in: all }, needsReview: true } });
@@ -39,7 +83,7 @@ export async function runPush(actor: ArticleActor, subject: string | null, ids: 
     };
   }
   try {
-    const result = await pushArticlesPublishing(subject, all, publishIds, actor, expect, allowed);
+    const result = await withSources(all, images, () => pushArticlesPublishing(subject, all, publishIds, actor, expect, allowed, images), (r) => !!r.commit);
     if (result.commit) {
       await logAudit({
         actorId: actor.id,
@@ -55,6 +99,7 @@ export async function runPush(actor: ArticleActor, subject: string | null, ids: 
           published: result.published ?? 0,
           dbError: result.dbError,
           talkAllowed: result.talkAllowed,
+          ...(Object.keys(images).length ? { images } : {}),
         },
       });
     }
@@ -63,6 +108,7 @@ export async function runPush(actor: ArticleActor, subject: string | null, ids: 
     if (e instanceof PushChangedError) throw e;
     if (e instanceof TalkStopError) return { ok: false, error: e.message, stops: e.stops };
     if (e instanceof UntaggedSnapError) return { ok: false, error: e.message, untagged: e.untagged };
+    if (e instanceof ImageStopError) return { ok: false, error: e.message, imageStops: e.imageStops };
     if (e instanceof GithubApiError) {
       const hint =
         e.status === 422
@@ -77,9 +123,9 @@ export async function runPush(actor: ArticleActor, subject: string | null, ids: 
 }
 
 /** 記事 1 本をサイトに公開する・サイトから隠す。その 1 本だけをすぐ送る */
-export async function runSiteVisibility(actor: ArticleActor, shortId: string, hidden: boolean, expect?: ExpectedPush, allowed?: TalkAllowed): Promise<PushRunState> {
+export async function runSiteVisibility(actor: ArticleActor, shortId: string, hidden: boolean, expect?: ExpectedPush, allowed?: TalkAllowed, images: ImageAnswers = {}): Promise<PushRunState> {
   try {
-    const r = await setArticleSiteVisibility(shortId, hidden, actor, expect, allowed);
+    const r = await withSources([shortId], images, () => setArticleSiteVisibility(shortId, hidden, actor, expect, allowed, images), (r) => r.ok && !!r.push.commit);
     if (!r.ok) {
       return {
         ok: false,
@@ -98,6 +144,7 @@ export async function runSiteVisibility(actor: ArticleActor, shortId: string, hi
     if (e instanceof PushChangedError) throw e;
     if (e instanceof TalkStopError) return { ok: false, error: e.message, stops: e.stops };
     if (e instanceof UntaggedSnapError) return { ok: false, error: e.message, untagged: e.untagged };
+    if (e instanceof ImageStopError) return { ok: false, error: e.message, imageStops: e.imageStops };
     if (e instanceof GithubApiError) return { ok: false, error: `push に失敗しました（設定は元に戻しました）: ${e.message}` };
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }

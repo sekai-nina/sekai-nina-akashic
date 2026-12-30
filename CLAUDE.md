@@ -91,6 +91,7 @@ ARTICLES_DIR=<sekai-nina-public のパス> pnpm test              # 実記事 33
 - **非公開 (`draft: true`) の記事は公開リポジトリに送らない** (2026-12-22 オーナー確定)。まとめて送る push・記事 1 本の push API とも飛ばし (`PUSHABLE_WHERE`)、送るのは「公開する」/「隠す」(`setArticleSiteVisibility`) を押したときと、push 画面の「非公開」の欄でチェックを入れたとき (公開にしてから一緒に送る。`pushArticlesPublishing`) だけ。作業台から作る記事は非公開で作る。前から公開リポジトリに載っていた非公開の記事 17 本は、2026-12-22 にファイルだけ消した (DB の記事は非公開で残す)
 - **記事の文を AI に書かせる経路は `generateWithoutTalkCopies` (`src/lib/article-workflow/talk-guard.ts`) を通し、写しが残った案は入れさせない。** トーク (有料) の文は引用しない決まり。検査は `findTalkCopies` (`src/lib/domain/talk-copy.ts`)。ふぃたんのペーンの提案は `src/lib/fitan/studio.ts` が同じ検査を通す。人が書いた本文の保存は止めないが、**トークと同じ文がある記事の push・公開は `pushDirtyArticles` が一度止め**、「直す / それでも出す」を選ばせる (`src/lib/domain/article-talk-stop.ts`。push の経路を足しても、印 `allowed` を勝手に作って渡さない) → `docs/article-studio-design.md` の「トークの文を写さない」
 - **タグが空のスナップ (`type: attribute`) は、新しくサイトに出せない** (2026-12-29 オーナー確定。「それでも出す」は無い)。止めるのは `pushDirtyArticles` の 1 か所で、判定は `findUntaggedSnaps` (`src/lib/domain/article-tag-stop.ts`)。公開中のスナップの更新と隠すのは止めない → `docs/article-studio-design.md` の「タグが空のスナップは公開しない」
+- **本文の画像 (`articles/` の写し) は、置く前と公開の直前にサーバーで確かめる** (2026-12-30 オーナー確定)。限定・極秘・トークは入れられず、端末の写真は「自分で撮った・作った / 引用」を選ぶまで公開できない。止めるのは `pushDirtyArticles` の 1 か所 (`src/lib/domain/article-image-stop.ts`)。画像を置く経路を足すときも `src/lib/domain/article-images.ts` を通す (公開用の R2 なので、置いた時点で URL を知っていれば見られる) → `docs/article-studio-design.md` の「本文の画像」
 - **スナップの「ひとこと」(`Article.hitokoto`) は、確認済みで古くないものだけが frontmatter の `hitokoto` に載る** (2026-12-29 オーナー確定)。`null` = まだ書いていない / `""` = なし。確認したときの題と本文の指紋 (`hitokotoBodyHash`) が今と違えば「古いかもしれない」で出さない。規則は `src/lib/articles/hitokoto.ts` だけに置き、書く経路は `planHitokoto` を通す (`dirty` は送る中身が変わるときだけ立てる)。まとめて書くのは `pnpm cli:snap-hitokoto` → `docs/article-studio-design.md` の「スナップのひとこと」
 - **Server Action や書き込む API を足したら `src/lib/ops/coverage.ts` に分け方を書く** (ふぃたんに頼める操作か・渡さない理由)。無いと `coverage.test.ts` が落ちる。外に出る・戻せない操作は `risk: "confirm"` にする (AI は確認カードを出すだけで、実行は人が押した `/api/fitan/confirm` だけ) → `docs/fitan-pane-design.md`
 - **辞典・記念日・ミーグリ・聖地は、保存しただけではサイトに出ない。** 直す画面と一覧に `RebuildPanel` (`src/app/(main)/discoveries/rebuild-panel.tsx`) を置く。1 件の画面では、いまサイトに出ているものにだけ出す。限定・極秘や、公開中の記事に載っていない聖地には出さない (聖地の名前と記事の地図のカードは push で変わる)
@@ -215,7 +216,7 @@ src/
 | サービス | 用途 | 備考 |
 |---|---|---|
 | Supabase | Auth + Postgres | `src/lib/supabase/{client,server,admin}.ts` |
-| Cloudflare R2 | サムネイル等 (公開バケット)・動画の再生用コピー (非公開バケット `R2_VIDEO_BUCKET_NAME`、署名付き URL) | S3 互換。`isR2Configured()` / `isVideoPlaybackConfigured()` で任意化 → `docs/video-playback-design.md` |
+| Cloudflare R2 | サムネイル・記事の本文の画像 (公開バケット)・動画の再生用コピー (非公開バケット `R2_VIDEO_BUCKET_NAME`、署名付き URL) | S3 互換。`isR2Configured()` / `isVideoPlaybackConfigured()` で任意化 → `docs/video-playback-design.md` |
 | Google Drive | 画像ソース | OAuth2（個人）/ サービスアカウント（共有ドライブ）の 2 方式 |
 | X (Twitter) | レポ収集は full-archive search (`/2/tweets/search/all`・全期間)、言及監視は recent search (直近 7 日) | 従量課金。取得したポスト数で課金 (同じ日の重複は 1 件) |
 | OpenAI | 口コミ抽出（Structured Outputs）・ミーグリのスケッチ・今日の発見の食べ物アイコン（画像 API）・音声・動画の文字起こし（gpt-transcribe。`internal` 以下だけ送る） | 利用量は `/costs` に自己申告する（文字起こしは課金秒数） |
