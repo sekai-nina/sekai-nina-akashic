@@ -220,4 +220,20 @@ describe.skipIf(!ADMIN_URL)("ライブの衣装ごとの絵と曲 (ローカル 
     expect(out.outfit_unknown_songs?.map((s) => s.title)).toEqual(["コマなし"]);
     expect(JSON.stringify(out)).not.toMatch(/live-frames|signed\.example/);
   });
+
+  it("曲や衣装を直すと、記事に入れ直すまで「まだ入れていない」になる", async () => {
+    const [{ buildLiveArticle, isArticleLiveStale }, { getLive }] = await Promise.all([import("./live-article"), import("./lives")]);
+    await o.startOutfits(me, "live");
+    const now = async () => (await getLive(me, "live"))!;
+    const build = async () => JSON.parse(JSON.stringify((await buildLiveArticle(me, await now())).frontmatterExtra));
+    const saved = await build();
+    expect(await isArticleLiveStale(me, await now(), saved)).toBe(false);
+    // 先頭の画像だけの違いと、設定欄の無い記事では出さない
+    expect(await isArticleLiveStale(me, await now(), { ...saved, live: { ...saved.live, outfit_image: "https://example.com/x.png" } })).toBe(false);
+    expect(await isArticleLiveStale(me, await now(), {})).toBe(false);
+
+    await f.db.liveSetlistItem.updateMany({ where: { liveId: "live", songId: "s-曲2" }, data: { center: true } });
+    expect(await isArticleLiveStale(me, await now(), saved)).toBe(true);
+    expect(await isArticleLiveStale(me, await now(), await build())).toBe(false);
+  });
 });

@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { Fragment, useState, useTransition } from "react";
 import { FileText } from "lucide-react";
+import { ArticleSetlist } from "@/components/live/article-setlist";
 import { TalkBlockedDraft } from "@/components/talk-copy";
 import { MAX_ARTICLE_CLEARANCE } from "@/lib/meetgreet/config";
 import type { ArticlePreview } from "@/lib/meetgreet/types";
 import type { AiDraft } from "@/lib/article-workflow/templates/types";
+import { cn } from "@/lib/utils";
 
 type ActionError = { ok: false; error: string };
 
@@ -30,6 +32,7 @@ export function ArticleStep({
   onPreview,
   onSave,
   onRestore,
+  dossierId,
 }: {
   hasArticle: boolean;
   hasDossier: boolean;
@@ -46,6 +49,8 @@ export function ArticleStep({
   ) => Promise<SaveArticleActionResult>;
   /** 「今後足さない」を取り消す */
   onRestore: (keys: string[]) => Promise<RestoreExclusionsResult>;
+  /** ライブのセットリストの「直す」の行き先 */
+  dossierId?: string;
 }) {
   const [pending, startTransition] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
@@ -158,6 +163,10 @@ export function ArticleStep({
   }
 
   const added = new Set(preview?.addedLines ?? []);
+  const lines = preview?.body.split("\n") ?? [];
+  /** ライブのセットリストが入る行 (サイトと同じく、最初の `## ` の手前。無ければ最後) */
+  const setlistAt = preview?.live ? [...lines, "## "].findIndex((l) => l.startsWith("## ")) : -1;
+  const setlist = preview?.live && <ArticleSetlist live={preview.live} dossierId={dossierId} className="m-3 font-sans text-base leading-normal" />;
   /** チェックを外しているのに、いま見せている本文にはまだ入っているもの */
   const unchecked = (preview?.additions ?? []).filter((a) => !keep.has(a.key)).map((a) => a.key);
   const stale =
@@ -326,11 +335,12 @@ export function ArticleStep({
             role="region"
             aria-label="生成した本文のプレビュー"
             tabIndex={0}
-            className="max-h-64 sm:max-h-96 overflow-auto rounded-md border border-slate-200 bg-white font-mono text-[0.72rem] leading-relaxed"
+            className={cn(preview.live ? "max-h-[70vh]" : "max-h-64 sm:max-h-96", "overflow-auto rounded-md border border-slate-200 bg-white font-mono text-[0.72rem] leading-relaxed")}
           >
-            {preview.body.split("\n").map((line, i) => (
+            {lines.map((line, i) => (
+              <Fragment key={i}>
+              {i === setlistAt && setlist}
               <div
-                key={i}
                 className={
                   "px-3 whitespace-pre-wrap break-all " +
                   (added.has(i) ? "bg-emerald-50 text-emerald-900" : "text-slate-700")
@@ -339,7 +349,9 @@ export function ArticleStep({
                 {added.has(i) ? "+ " : "  "}
                 {line}
               </div>
+              </Fragment>
             ))}
+            {setlistAt === lines.length && setlist}
           </div>
           {preview.newSources.length > 0 && (
             <ul className="mt-2 text-[0.72rem] text-slate-500 space-y-0.5">

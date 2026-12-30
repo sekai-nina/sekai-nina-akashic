@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useImperativeHandle, useRef, type ReactNode, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
+import { createPortal } from "react-dom";
 import { Compartment, EditorState, RangeSet, StateEffect, StateField, Transaction } from "@codemirror/state";
 import {
   Decoration,
   EditorView,
   MatchDecorator,
   ViewPlugin,
+  WidgetType,
   keymap,
   placeholder as placeholderExt,
   type DecorationSet,
@@ -73,6 +75,7 @@ export function MarkdownEditor({
   ref,
   onCursorFootnote,
   footer,
+  beforeFirstH2,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -89,7 +92,13 @@ export function MarkdownEditor({
    * あるときは本文の高さを中身に合わせて縮め、すぐ下に続ける
    */
   footer?: ReactNode;
+  /**
+   * 最初の `## ` の行の手前に挟んで見せるもの (ライブのセットリスト。サイトが同じ所に入れる)。
+   * 本文の文字ではないので、保存にもコピーにも入らない。最初の描画のときに渡っていたかで決まる
+   */
+  beforeFirstH2?: ReactNode;
 }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const editable = useRef(new Compartment());
@@ -116,6 +125,7 @@ export function MarkdownEditor({
 
   useEffect(() => {
     if (!hostRef.current) return;
+    const inserted = beforeFirstH2 ? document.createElement("div") : null;
     const view = new EditorView({
       parent: hostRef.current,
       state: EditorState.create({
@@ -129,6 +139,7 @@ export function MarkdownEditor({
           syntaxHighlighting(highlightStyle),
           articleMarks(() => knownRef.current),
           proposalMarks,
+          inserted ? slotBeforeFirstH2(inserted) : [],
           autocompletion({
             override: [(ctx) => wikiLinkSource(ctx, candidatesRef.current)],
             icons: false,
@@ -157,7 +168,12 @@ export function MarkdownEditor({
       }),
     });
     viewRef.current = view;
+    setSlot(inserted);
+    // 中身が入って高さが変わったら、カーソルの位置を数え直させる
+    const resized = inserted && new ResizeObserver(() => view.requestMeasure());
+    resized?.observe(inserted!);
     return () => {
+      resized?.disconnect();
       view.destroy();
       viewRef.current = null;
     };
@@ -263,6 +279,7 @@ export function MarkdownEditor({
       )}
     >
       <div ref={hostRef} />
+      {slot && createPortal(beforeFirstH2, slot)}
       {footer}
     </div>
   );
@@ -292,6 +309,35 @@ function wikiLinkSource(ctx: CompletionContext, candidates: WikiLinkCandidate[])
     // 並べ替えは自前でしているので CodeMirror のあいまい一致は使わない
     filter: false,
   };
+}
+
+/** 最初の `## ` の行の手前 (無ければ本文の最後) に、`dom` を挟む */
+function slotBeforeFirstH2(dom: HTMLElement) {
+  class Slot extends WidgetType {
+    toDOM() {
+      return dom;
+    }
+    eq() {
+      return true;
+    }
+    // 中のボタンを押しても、カーソルを動かさない
+    ignoreEvent() {
+      return true;
+    }
+  }
+  const widget = new Slot();
+  const at = ({ doc }: EditorState) => {
+    for (let n = 1; n <= doc.lines; n++) {
+      const line = doc.line(n);
+      if (line.text.startsWith("## ")) return Decoration.set(Decoration.widget({ widget, block: true, side: -1 }).range(line.from));
+    }
+    return Decoration.set(Decoration.widget({ widget, block: true, side: 1 }).range(doc.length));
+  };
+  return StateField.define<DecorationSet>({
+    create: at,
+    update: (deco, tr) => (tr.docChanged ? at(tr.state) : deco),
+    provide: (f) => EditorView.decorations.from(f),
+  });
 }
 
 /** 出典の番号が変わったとき、脚注の色を塗り直させる */

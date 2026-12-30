@@ -180,3 +180,21 @@ button.row:hover {
     grid-row: 1;
   }
 }
+/* 記事のセットリストの下見 (components/live/article-setlist.tsx)。作業台の欄は、画面が広くても狭いことがある */
+.fit {
+  container-type: inline-size;
+}
+@container (max-width: 460px) {
+  .fit .pic {
+    grid-template-columns: 104px minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+  .fit .pic .row {
+    grid-template-columns: 1.1rem 0.8rem minmax(0, 1fr);
+    gap: 0 0.25rem;
+  }
+  .fit .pic .when {
+    grid-column: 3;
+    grid-row: 2;
+  }
+}

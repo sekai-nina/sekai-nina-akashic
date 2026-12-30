@@ -110,6 +110,27 @@ function slashDate(iso: string): string {
   return `${y}/${Number(m)}/${Number(d)}`;
 }
 
+/** 記事の `live:` (毎回作り直す) */
+export function liveExtra(input: Pick<LiveRenderInput, "name" | "commonSongs" | "performances" | "outfits" | "thumbnailUrl">): LiveExtra["live"] {
+  const live: LiveExtra["live"] = {
+    name: input.name,
+    common_songs: input.commonSongs,
+    performances: input.performances.map((p) => ({
+      date: p.date,
+      venue: p.venue,
+      label: p.label,
+      songs: p.songs,
+      center_songs: p.centerSongs,
+      note: p.note,
+      ...(p.setlist?.length ? { setlist: p.setlist, ...setlistSource(p.setlistSource) } : {}),
+    })),
+  };
+  if (input.thumbnailUrl) live.outfit_image = input.thumbnailUrl;
+  // 本文には出さない。並べ方は公開サイトが決める
+  Object.assign(live, input.outfits);
+  return live;
+}
+
 /** 初日〜最終日 (日付順の最小と最大。並び順が日付順でなくてもよいように) */
 export function performanceRange(performances: { date: string }[]): { first: string; last: string } | null {
   if (performances.length === 0) return null;
@@ -246,23 +267,6 @@ export function renderLiveArticle(input: LiveRenderInput): RenderedLiveArticle {
   body.push(...renderReportsSection(input.reports, LIVE_REPORTS_LAYOUT));
   body.push(...renderRelatedMediaSection({ talks, blogs, tiktoks: input.tiktoks, talkSourceNo }));
 
-  const live: LiveExtra["live"] = {
-    name: input.name,
-    common_songs: input.commonSongs,
-    performances: input.performances.map((p) => ({
-      date: p.date,
-      venue: p.venue,
-      label: p.label,
-      songs: p.songs,
-      center_songs: p.centerSongs,
-      note: p.note,
-      ...(p.setlist?.length ? { setlist: p.setlist, ...setlistSource(p.setlistSource) } : {}),
-    })),
-  };
-  if (input.thumbnailUrl) live.outfit_image = input.thumbnailUrl;
-  // 本文には出さない。並べ方は公開サイトが決める
-  Object.assign(live, input.outfits);
-
   return {
     title,
     tags,
@@ -283,7 +287,7 @@ export function renderLiveArticle(input: LiveRenderInput): RenderedLiveArticle {
     draft: false,
     frontmatterExtra: {
       dossier: dossierSnapshot(input.dossier, input.today),
-      live,
+      live: liveExtra(input),
     },
   };
 }

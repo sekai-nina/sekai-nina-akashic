@@ -21,6 +21,8 @@
  * classification のガード (公開してよい機密レベルの上限) も効いたままになる。
  */
 
+import { readArticleLive } from "@/lib/live/site-setlist";
+import { stableJson } from "@/lib/stable-json";
 import { saveHitokoto } from "./article-hitokoto";
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
@@ -464,6 +466,7 @@ export async function previewArticle(
       shortId: null,
       ai: rendered.ai ?? null,
       aiDraft: rendered.aiDraft ?? null,
+      live: readArticleLive(rendered.frontmatterExtra),
     };
   }
 
@@ -506,6 +509,7 @@ export async function previewArticle(
     shortId: article.shortId,
     ai: null,
     aiDraft: null,
+    live: readArticleLive(rendered.frontmatterExtra),
   };
 }
 
@@ -698,18 +702,6 @@ function comparableExtra(extra: Record<string, unknown>): string {
 function omit(obj: Record<string, unknown>, key: string): Record<string, unknown> {
   const { [key]: _drop, ...rest } = obj;
   return rest;
-}
-
-/** キー順に依存しない JSON 文字列 */
-function stableJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
-  if (value && typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) =>
-      a < b ? -1 : a > b ? 1 : 0
-    );
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableJson(v)}`).join(",")}}`;
-  }
-  return JSON.stringify(value) ?? "null";
 }
 
 /** 追記で書き直す frontmatterExtra: `dossier` + テンプレートが「機械のもの」と言うキー */

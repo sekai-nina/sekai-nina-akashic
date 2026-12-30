@@ -8,7 +8,8 @@
 import { getR2PublicUrl } from "@/lib/r2";
 import { todayJst } from "@/lib/utils";
 import { MAX_ARTICLE_CLEARANCE } from "@/lib/meetgreet/config";
-import { renderLiveArticle, type RenderedLiveArticle } from "@/lib/article-workflow/templates/live";
+import { liveExtra, renderLiveArticle, type RenderedLiveArticle } from "@/lib/article-workflow/templates/live";
+import { stableJson } from "@/lib/stable-json";
 import { loadContainerMaterials, PUBLISHABLE } from "./dossier-materials";
 import { loadOutfitsForArticle } from "./live-outfits";
 import { LiveInputError, type ActingUser, type LivePerformanceView } from "./lives";
@@ -67,16 +68,7 @@ export async function buildLiveArticle(
     ...renderLiveArticle({
       name: live.name,
       note: live.note,
-      performances: live.performances.map((p, i) => ({
-        date: p.date,
-        venue: p.venue,
-        label: p.label,
-        note: p.note,
-        songs: p.songs,
-        centerSongs: p.centerSongs,
-        setlist: setlists[i],
-        setlistSource: p.setlistSource,
-      })),
+      performances: articlePerformances(live, setlists),
       commonSongs: live.commonSongs,
       outfits,
       assets: loaded.materials.assets,
@@ -88,4 +80,29 @@ export async function buildLiveArticle(
     }),
     droppedByClearance: loaded.materials.droppedByClearance,
   };
+}
+
+const articlePerformances = (live: LiveForArticle, setlists: Awaited<ReturnType<typeof loadOutfitsForArticle>>["setlists"]) =>
+  live.performances.map((p, i) => ({
+    date: p.date,
+    venue: p.venue,
+    label: p.label,
+    note: p.note,
+    songs: p.songs,
+    centerSongs: p.centerSongs,
+    setlist: setlists[i],
+    setlistSource: p.setlistSource,
+  }));
+
+/**
+ * 公演・セトリ・衣装を直したあと、まだ記事に入れていないか (記事の `live:` と、いま組んだものを比べる)。
+ * 先頭の画像は、スケッチが無いと企画の素材から選ばれるので見ない
+ */
+export async function isArticleLiveStale(user: ActingUser, live: LiveForArticle, frontmatterExtra: unknown): Promise<boolean> {
+  const saved = (frontmatterExtra as { live?: Record<string, unknown> } | null)?.live;
+  if (!saved) return false;
+  const { outfits, setlists } = await loadOutfitsForArticle(user, live.id, live.performances);
+  const now = liveExtra({ name: live.name, commonSongs: live.commonSongs, performances: articlePerformances(live, setlists), outfits, thumbnailUrl: null });
+  const { outfit_image: _image, ...rest } = saved;
+  return stableJson(now) !== stableJson(rest);
 }

@@ -35,6 +35,7 @@ export function StudioShell({
   studio,
   fitan = null,
   initialTab = null,
+  notice,
 }: {
   /** 「作業台に送る」の宛先として覚える */
   studio: { dossierId: string; title: string; articleId: string | null };
@@ -47,7 +48,9 @@ export function StudioShell({
   /** ふぃたんの今月の残り。使えないなら null (本文の上に「AI に頼む」を出す) */
   fitan?: BudgetView | null;
   /** 開いたときに出す素材の欄のタブ (`?tab=sketch`。映像の衣装を選んだあとに来る) */
-  initialTab?: "sketch" | null;
+  initialTab?: "sketch" | "setlist" | null;
+  /** 画面の下に留めて出す知らせ (どの欄のどこを見ていても見える) */
+  notice?: ReactNode;
 }) {
   const [pane, setPane] = useState<StudioPane>(initialTab ? "materials" : "body");
   const [editor, setEditor] = useState<StudioEditorState | null>(null);
@@ -126,6 +129,7 @@ export function StudioShell({
           {/* 本文 | 右の欄 は、この枠の幅で並べるか決める (見返して素材の欄を広げたとき、本文を潰さずに右の欄を下へ) */}
           <div className="@container min-w-0">{children}</div>
         </div>
+        {notice}
         {toast && (
           <div role="status" className="md:hidden fixed inset-x-4 bottom-16 z-40 rounded-lg bg-slate-950 px-3 py-2 text-center text-sm text-white shadow-lg">
             {toast}

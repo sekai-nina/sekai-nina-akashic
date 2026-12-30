@@ -175,7 +175,7 @@ export function GenerationPanel({
         </section>
       )}
 
-      <section className={box}>
+      <section className={box} data-generation>
         <h2 className="mb-2 text-xs font-semibold text-slate-600">
           {canAiMerge ? L.aiMerge : target ? L.appendArticle : canDraft ? L.writeDraft : L.makeArticle}
         </h2>
@@ -196,6 +196,7 @@ export function GenerationPanel({
               key={JSON.stringify([dossierId, current, articleId])}
               hasArticle={!!target}
               hasDossier
+              dossierId={dossierId}
               onPreview={previewDossierArticleAction.bind(null, dossierId, articleId)}
               onSave={saveDossierArticleAction.bind(null, dossierId, articleId)}
               onRestore={restoreDossierExclusionsAction.bind(null, dossierId, articleId)}

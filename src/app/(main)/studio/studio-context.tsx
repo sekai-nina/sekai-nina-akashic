@@ -62,6 +62,8 @@ export interface StudioEditorApi {
   setMarks(marks: EditorMark[]): void;
   /** タグの欄を開いて、すぐ打てるようにする */
   focusTags(): void;
+  /** 右の欄の「AI・準備」(追記する差分を見る) を開く */
+  showGeneration(): void;
   /** 番号の無い未反映の出典に番号を付け、本文に ^[n] が無ければカーソル位置に入れる */
   numberSource(sourceId: string): void;
   /** 出典の番号を返す (番号の無い未反映の出典なら次の空き番号を付ける)。本文には入れない */

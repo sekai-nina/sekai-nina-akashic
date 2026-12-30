@@ -1,7 +1,10 @@
+import { cache } from "react";
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 import { getMeetGreet, meetGreetTitle } from "@/lib/domain/meetgreets";
 import { getLive, livePeriodLabel } from "@/lib/domain/lives";
+import { isArticleLiveStale } from "@/lib/domain/live-article";
+import { LiveStaleNotice } from "./live-stale-notice";
 import { listSongKeys, listSongParticipation } from "@/lib/domain/songs";
 import { getSketchSetting } from "@/lib/domain/sketch-setting";
 import { listSketchSources as listMeetGreetSketchSources } from "@/lib/domain/meetgreet-sketch";
@@ -27,10 +30,13 @@ import { PerformanceSetlistForm } from "@/app/(main)/lives/[id]/performance-setl
 
 type User = Parameters<typeof getMeetGreet>[0] & { role: string };
 
+/** 4 つの欄が同じライブを読むので、1 回の描画では 1 度だけ引く */
+const liveOf = cache((user: User, id: string) => getLive(user, id));
+
 /** スケッチ (記事のサムネになる)。費用がかかるので生成の前に確認を挟む */
 export async function StudioSketchPanel({ user, kind, id, outfitId }: { user: User; kind: "meetgreet" | "live"; id: string; outfitId?: string }) {
   if (kind === "live") {
-    const live = await getLive(user, id);
+    const live = await liveOf(user, id);
     if (!live) return <p className="text-xs text-slate-400">スケッチを表示できません</p>;
     return (
       <div className="studio-sketch">
@@ -81,12 +87,12 @@ export async function StudioSketchPanel({ user, kind, id, outfitId }: { user: Us
 
 /** ライブの公演と披露曲 (記事の「公演」の表になる) */
 export async function StudioSetlistPanel({ user, id }: { user: User; id: string }) {
-  const [live, songKeys, participation] = await Promise.all([getLive(user, id), listSongKeys(), listSongParticipation()]);
+  const [live, songKeys, participation] = await Promise.all([liveOf(user, id), listSongKeys(), listSongParticipation()]);
   if (!live) return <p className="text-xs text-slate-400">公演を表示できません</p>;
   return (
     <div className="space-y-4">
       <p className="text-[0.72rem] text-slate-500">
-        記事の「公演」の表になります (保存して記事の差分を保存すると表が組み直されます)。全公演で披露した曲は共通披露曲に、その公演だけの曲は行の追加曲に入れてください。
+        記事の「公演」の表と、サイトのセットリストになります。保存したら、下に出る「記事に入れる」で記事に入れます。全公演で披露した曲は共通披露曲に、その公演だけの曲は行の追加曲に入れてください。
       </p>
       <SetlistForm liveId={live.id} commonSongs={live.commonSongs} performances={live.performances} knownKeys={songKeys} />
       <div>
@@ -99,6 +105,12 @@ export async function StudioSetlistPanel({ user, id }: { user: User; id: string 
       </div>
     </div>
   );
+}
+
+/** セトリや衣装を直したのに、記事にまだ入れていないときの知らせ */
+export async function StudioLiveStale({ user, id, frontmatterExtra }: { user: User; id: string; frontmatterExtra: unknown }) {
+  const live = await liveOf(user, id);
+  return live && (await isArticleLiveStale(user, live, frontmatterExtra)) ? <LiveStaleNotice /> : null;
 }
 
 /** 開催情報 (ミーグリ: シングル・会場・盤・ペア・予告コーデ / ライブ: 名前・補足・イベント)。右の「AI・準備」に出す */
@@ -120,7 +132,7 @@ export async function StudioContainerInfo({ user, kind, id }: { user: User; kind
       </section>
     );
   }
-  const live = await getLive(user, id);
+  const live = await liveOf(user, id);
   if (!live) return null;
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-3">
