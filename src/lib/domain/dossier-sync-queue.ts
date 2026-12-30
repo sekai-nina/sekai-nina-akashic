@@ -30,7 +30,8 @@
  * - 紐づく記事が複数あれば、どれかに載っていれば反映済み
  * - 本文を AI / 人が書くテンプレートでは、載っている出典へのクリップでも、記事に素材を取り込んだあと
  *   (`Article.materialsSyncedAt`) に入れたメモ・抜粋つきのものは未反映 (`isFreshClip`。組み込みの
- *   `loadFreshClips` と同じ)。組み込みを保存すると時刻が進んで消える
+ *   `loadFreshClips` と同じ)。組み込みを保存すると時刻が進んで消える。
+ *   ただし本文に `^[n]` で足した出典の写し (`isAppliedSourceCopy`) は、もう載っているので数えない
  *
  * 2026-10-25 に本番データで、テンプレートが決まっている企画は差分の候補と一致することを確かめた。
  */
@@ -39,7 +40,7 @@ import { withSession, type TransactionClient } from "@/lib/db";
 import { jsonStringArray } from "@/lib/meetgreet/config";
 import { exclusionKey, quoteHead } from "@/lib/meetgreet/append";
 import { isStaffBlog, isTalk, normalizeSourceUrl } from "@/lib/article-workflow/render";
-import { isFreshClip } from "@/lib/article-workflow/merge";
+import { isAppliedSourceCopy, isFreshClip } from "@/lib/article-workflow/merge";
 import { getTemplate } from "@/lib/article-workflow/templates";
 import type { ActingUser } from "./article-workflow";
 import { NOT_CLIP_POOL } from "./dossiers";
@@ -99,6 +100,8 @@ export interface ArticleState {
   /** `normalizeSourceUrl` 済み */
   citedUrls: Set<string>;
   bodies: string[];
+  /** 紐づく記事の出典 (企画のアイテムがその写しかを見る) */
+  sources?: { assetId: string | null; sourceNo: number | null; status: string; note: string; excerpt: string }[];
   /** 紐づく記事が素材を取り込んだ時刻のうち最も新しいもの (無ければ判定しない) */
   materialsSyncedAt?: Date | null;
 }
@@ -147,7 +150,13 @@ export function judgeItem(
 ): Verdict {
   const verdict = judgeCitation(item, template, excluded, article, cores, finishedBlogUrls);
   // 載っている出典へのクリップでも、取り込んだあとのメモ・抜粋は AI に組み込ませる新しい素材
-  if (verdict === "done" && !!template && getTemplate(template as ArticleTemplate)?.needsAi && isFreshClip(item, article.materialsSyncedAt)) {
+  if (
+    verdict === "done" &&
+    !!template &&
+    getTemplate(template as ArticleTemplate)?.needsAi &&
+    isFreshClip(item, article.materialsSyncedAt) &&
+    !isAppliedSourceCopy(item, article.sources ?? [])
+  ) {
     return "pending";
   }
   return verdict;
@@ -295,7 +304,7 @@ async function loadPending(tx: TransactionClient): Promise<PendingDossier[]> {
   // ArticleSource は保護テーブル。withSession の中で引く (素の prisma だと無言で 0 行 = 全部未反映に見える)
   const sources = await tx.articleSource.findMany({
     where: { articleId: { in: articleIds } },
-    select: { articleId: true, assetId: true, url: true },
+    select: { articleId: true, assetId: true, url: true, sourceNo: true, status: true, note: true, excerpt: true },
   });
   const sourcesByArticle = new Map<string, typeof sources>();
   for (const s of sources) sourcesByArticle.set(s.articleId, [...(sourcesByArticle.get(s.articleId) ?? []), s]);
@@ -305,6 +314,7 @@ async function loadPending(tx: TransactionClient): Promise<PendingDossier[]> {
       citedAssets: new Set(mine.flatMap((s) => (s.assetId ? [s.assetId] : []))),
       citedUrls: new Set(mine.flatMap((s) => (s.url ? [normalizeSourceUrl(s.url)] : []))),
       bodies: r.articles.map((a) => bodyById.get(a.id) ?? ""),
+      sources: mine,
       materialsSyncedAt: latest(r.articles.map((a) => a.materialsSyncedAt ?? null)),
     };
   };
