@@ -6,6 +6,7 @@ import { Play, Search } from "lucide-react";
 import { normalizeSongTitle } from "@/lib/songs/normalize";
 import { watchHref } from "@/lib/live/watch";
 import { requestPlay } from "./play-request";
+import { SketchImage } from "@/components/sketch-image";
 
 export interface LiveListRow {
   id: string;
@@ -94,7 +95,7 @@ export function LiveList({ rows, canSeeVideo }: { rows: LiveListRow[]; canSeeVid
                     {l.images.length > 0 && (
                       <span className="flex shrink-0 gap-1">
                         {l.images.map((src) => (
-                          <img key={src} src={src} alt="" loading="lazy" decoding="async" className="h-12 w-8 rounded bg-white object-contain md:h-[60px] md:w-10" />
+                          <SketchImage key={src} src={src} alt="" className="h-12 w-8 rounded bg-white object-contain md:h-[60px] md:w-10" />
                         ))}
                       </span>
                     )}

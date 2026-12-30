@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import sharp from "sharp";
 import { auth } from "@/lib/auth";
-import { isR2Configured, uploadToR2 } from "@/lib/r2";
+import { isR2Configured } from "@/lib/r2";
+import { uploadSketch } from "@/lib/meetgreet/sketch-store";
 import { updateSketchSetting } from "@/lib/domain/sketch-setting";
 
 /**
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
   // **毎回あたらしい key に置く。** R2 は immutable で配るので、同じ key に上書きすると
   // 画面にいつまでも古い画像が出る
   const key = `meetgreet/style-reference/${Date.now()}.png`;
-  await uploadToR2(key, png, "image/png");
+  await uploadSketch(key, png);
   const setting = await updateSketchSetting({ styleReferenceKey: key }, session.user.id);
   return NextResponse.json({ styleReferenceUrl: setting.styleReferenceUrl });
 }

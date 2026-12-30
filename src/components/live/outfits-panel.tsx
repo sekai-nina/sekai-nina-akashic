@@ -21,6 +21,7 @@ import type { CropMap } from "@/lib/meetgreet/crop";
 import type { SketchSourceAsset } from "@/lib/meetgreet/types";
 import { cn } from "@/lib/utils";
 import { OutfitSongs, outfitLabel } from "./outfit-songs";
+import { SketchImage } from "@/components/sketch-image";
 
 export type PanelOutfit = LiveOutfitView & {
   /** 映像のコマ。コマの無い衣装・見られない人は null */
@@ -135,8 +136,7 @@ export function OutfitsPanel({ liveId, outfits, songs, performances, titles, ini
             <li key={o.id} className="min-w-0">
               <PickImage on={o.id === outfit.id} onToggle={() => choose(o.id)} label={outfitLabel(o)} className="border border-slate-200">
                 {url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={url} alt="" loading="lazy" decoding="async" className="aspect-[2/3] w-full bg-white object-contain" />
+                  <SketchImage src={url} alt="" className="aspect-[2/3] w-full bg-white object-contain" />
                 ) : (
                   <span className="flex aspect-[2/3] items-center justify-center bg-slate-50 text-[0.72rem] text-slate-400">絵なし</span>
                 )}

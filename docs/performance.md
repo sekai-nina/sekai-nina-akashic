@@ -78,6 +78,7 @@ Next 16 では、Server Action の中で `revalidatePath()` / `updateTag()` / `r
 - CodeMirror・Leaflet・recharts のような重いライブラリは `next/dynamic` で読み込む (前例: `places-map.tsx`)
 - サイドバーなど全ページで読み込むクライアント部品から、`@prisma/client` などサーバー向けのモジュールを値として import しない (型だけなら `import type`)
 - `<Link prefetch>` を一覧の全リンクに付けない。プリフェッチは 1 本ごとにサーバーで描画が走り、接続プールを食う (`src/components/sidebar.tsx` の `NavLink` の方針)
+- **並べて見せるスケッチは `SketchImage` (`src/components/sketch-image.tsx`) で出す。** 原本の PNG は 1 枚 1〜2.4MB。長辺 960px の WebP (約 60KB。`….png` の隣の `…-s.webp`) を読み、無ければ原本に戻る。スケッチを R2 に置く経路は `uploadSketch` を通す。原本は、作り直しの参照・公開サイト・大きく見る画面で使うので残す
 
 ## 計り方
 

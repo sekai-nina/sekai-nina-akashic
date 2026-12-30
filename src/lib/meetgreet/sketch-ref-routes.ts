@@ -14,6 +14,7 @@ import { withSession } from "@/lib/db";
 import { accessibleClassifications, classificationFilter } from "@/lib/classification";
 import { MAX_EXTERNAL_AI_CLEARANCE } from "@/lib/meetgreet/config";
 import { deleteFromR2, isR2Configured, uploadToR2 } from "@/lib/r2";
+import { deleteSketch, uploadSketch } from "./sketch-store";
 import { addSketchRef, addUploadedSketch, removeSketchRef, type SketchStore } from "@/lib/domain/sketch";
 import { WorkflowInputError, type ActingUser } from "@/lib/domain/article-workflow";
 import { loadAssetImage, MAX_INPUT_PIXELS, SketchError, toUploadedSketch } from "@/lib/meetgreet/sketch";
@@ -131,13 +132,13 @@ export async function uploadOwnSketch(
   }
 
   const key = `${uploadedSketchPrefix(store.kind, owner.placeId ?? owner.id)}${randomUUID()}.png`;
-  await uploadToR2(key, png, "image/png");
+  await uploadSketch(key, png);
   try {
     const { selected } = await addUploadedSketch(store, user, owner, { key, name: file.name });
     return NextResponse.json({ key, selected });
   } catch (e) {
     // 候補に足せなかったら実体も消す (参考画像と同じ理由)
-    await deleteFromR2(key).catch(() => {});
+    await deleteSketch(key).catch(() => {});
     if (e instanceof WorkflowInputError) {
       return NextResponse.json({ error: e.message }, { status: 400 });
     }

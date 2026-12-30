@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import css from "@/app/(main)/lives/[id]/watch/live-watch.module.css";
+import { SketchImage } from "@/components/sketch-image";
 
 /**
  * セットリストの、同じ衣装で続けて歌った 1 まとまりと、曲の行の中身。
@@ -30,7 +31,7 @@ export function SetlistBlock({
         <div className="space-y-2">
           {pictures.map((p) => (
             <button key={p.key} type="button" className="block w-full cursor-zoom-in rounded-lg" aria-label={`衣装 ${p.no}の絵を大きく見る`} onClick={() => onZoom({ src: p.src, alt: p.name || `衣装 ${p.no}` })}>
-              <img src={p.src} alt="" loading="lazy" decoding="async" />
+              <SketchImage src={p.src} alt="" />
             </button>
           ))}
         </div>
