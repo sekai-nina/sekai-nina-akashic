@@ -1,0 +1,12 @@
+-- 顔の手本の差分 (/api/v1/faces/references?updatedAfter=…) を、更新日時の索引で引く。
+--
+-- ワーカーが約 10 分おきに「前回から変わった、人が見た顔」を聞く。索引が無く、ほとんど 0 件なのに毎回 FaceDetection の
+-- 本体 (36 MB) を全部読んでいた。1 回 4〜6 秒かかり、DB のメモリ (224 MB) から検索のデータを追い出す (2026-12-30)。
+-- 本番と同じ 13.9 万件の使い捨て DB で、読むページが 3,769 → 838。大きさは約 8 MB。
+--
+-- 「人が見た顔だけ」の部分索引にはしない。Prisma は status を CAST($1::text AS "FaceStatus") で渡すので、
+-- 計画のときに条件が合うと分からず使われない (使い捨て DB で確かめた)。
+--
+-- 書き込みを止めないよう CONCURRENTLY で張る。トランザクションの中では動かないので、このファイルには 1 文だけを置く。
+-- 途中で失敗すると無効な索引が残るので、そのときは DROP INDEX CONCURRENTLY してからやり直す。GRANT は要らない。
+CREATE INDEX CONCURRENTLY "FaceDetection_updatedAt_id_idx" ON "FaceDetection"("updatedAt", "id");

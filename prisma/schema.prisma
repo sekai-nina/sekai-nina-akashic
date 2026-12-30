@@ -2439,6 +2439,8 @@ model FaceDetection {
   @@index([status])
   @@index([predictedEntityId])
   @@index([confirmedEntityId])
+  // 手本の差分 (listFaceReferenceChanges)。人が見た顔だけの部分索引にすると使われない (20261230500000 のコメント)
+  @@index([updatedAt, id])
   // /faces の一覧用に frameSec IS NULL の部分索引 2 本 (FaceDetection_review_entity_idx / FaceDetection_review_all_idx) を
   // migration で張っている (Prisma では書けない)。20261219030000_face_queue_covering_idx
 }
