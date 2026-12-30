@@ -18,14 +18,16 @@ import { FOOTNOTE_SOURCE, footnoteRe } from "@/lib/articles/footnotes";
 /**
  * 記事に素材を取り込んだ (`Article.materialsSyncedAt`) あとで入れた、メモ・抜粋つきのクリップか。
  * 出典として載っている素材へのクリップは出典が増えないので、これで「新しい素材」と見る。
- * メモも抜粋も無いクリップは足す中身が無いので数えない。取り込んだ時刻が無い記事は判定しない
+ * メモも抜粋も無いクリップは足す中身が無いので数えない。取り込んだ時刻が無い記事は判定しない。
+ * `again` = 「入れない」から戻したもの。取り込んだ時刻に関わらず新しい素材
  */
 export function isFreshClip(
   item: { createdAt: Date; note: string; excerpt: string },
-  syncedAt: Date | null | undefined
+  syncedAt: Date | null | undefined,
+  again = false
 ): boolean {
-  if (!syncedAt) return false;
-  return item.createdAt > syncedAt && (item.note.trim() !== "" || item.excerpt.trim() !== "");
+  if (item.note.trim() === "" && item.excerpt.trim() === "") return false;
+  return again || (!!syncedAt && item.createdAt > syncedAt);
 }
 
 /**

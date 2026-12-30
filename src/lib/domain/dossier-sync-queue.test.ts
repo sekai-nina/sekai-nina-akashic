@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/db", () => ({ withSession: vi.fn() }));
 vi.mock("./dossiers", () => ({ NOT_CLIP_POOL: {} }));
 vi.mock("./dossier-materials", () => ({ PUBLISHABLE: new Set(["public", "internal"]) }));
-import { computePending, type ArticleState, type DossierRow, type ItemRow } from "./dossier-sync-queue";
+import { computePending, computeSkipped, leftoverMarks, nextMarks, type ArticleState, type DossierRow, type ItemRow } from "./dossier-sync-queue";
 import { exclusionKey } from "@/lib/meetgreet/append";
+import { againKey, skippedKey, storedExclusions, withoutSkippedItems } from "./material-skip";
 
 const at = (day: number) => new Date(`2026-10-${String(day).padStart(2, "0")}T00:00:00Z`);
 const BLOG = "https://www.hinatazaka46.com/s/official/diary/detail/1";
@@ -208,5 +209,124 @@ describe("computePending (取り込んだあとに出典済みの素材へ足し
     expect(
       pendingIds(row(items, { articleTemplate: "outing" }), state({ citedAssets: new Set(["x"]) }))
     ).toEqual([]);
+  });
+});
+
+describe("「入れない」にした素材", () => {
+  const excerpt = "今日はレッスンでした";
+  const marksOf = (r: DossierRow) => storedExclusions(r);
+  const withMarks = (r: DossierRow, articleExclusions: string[]): DossierRow =>
+    r.meetGreet ? { ...r, meetGreet: { articleExclusions } } : { ...r, articleExclusions };
+  /** アイテムを「入れない」にする・戻す */
+  function press(r: DossierRow, s: ArticleState, itemId: string, skip: boolean): DossierRow {
+    const clip = (skip ? computePending(r, s)!.clips : computeSkipped(r, s)).find((c) => c.itemId === itemId)!;
+    return withMarks(r, nextMarks(marksOf(r), clip, skip));
+  }
+  const pending = (r: DossierRow, s: ArticleState) => (computePending(r, s)?.clips ?? []).map((c) => c.itemId).sort();
+  const skipped = (r: DossierRow, s: ArticleState) => computeSkipped(r, s).map((c) => c.itemId).sort();
+
+  const mg = { articleTemplate: "meetgreet", meetGreet: { articleExclusions: [] } };
+  const cases: [string, DossierRow, ArticleState][] = [
+    ["スナップのブログ", row([item("x", { excerpt })], { articleTemplate: "attribute" }), state()],
+    ["ミーグリの画像", row([item("i", { kind: "image", title: "見本 (1/2)" })], mg), state()],
+    ["ミーグリの抜粋", row([item("x", { excerpt })], mg), state()],
+    ["種類が決まっていない企画の抜粋", row([item("x", { excerpt })]), state()],
+    ["記事に載っている素材のメモ", row([item("x", { note: "あとで足したメモ" })], { articleTemplate: "item" }), state({ citedAssets: new Set(["x"]), materialsSyncedAt: at(1) })],
+  ];
+  it.each(cases)("%s: 消えて戻せる側に出て、戻すとまた出る", (_, r, s) => {
+    const [id] = pending(r, s);
+    const off = press(r, s, id, true);
+    expect([pending(off, s), skipped(off, s)]).toEqual([[], [id]]);
+    const on = press(off, s, id, false);
+    expect([pending(on, s), skipped(on, s)]).toEqual([[id], []]);
+  });
+
+  it("同じブログの抜粋は 1 つずつ外れる", () => {
+    const [one, two] = [item("x", { excerpt: "一つ目" }), item("x", { excerpt: "二つ目" })];
+    for (const patch of [{ articleTemplate: "attribute" }, mg]) {
+      const r = press(row([one, two], patch), state(), one.id, true);
+      expect([pending(r, state()), skipped(r, state())]).toEqual([[two.id], [one.id]]);
+    }
+  });
+
+  it("おでかけのブログの画像を全部外しても、本文は黙って消えない", () => {
+    const [text, img] = [item("b"), item("i", { kind: "image", title: "見本 (1/1)" })];
+    const r = press(row([text, img], { articleTemplate: "outing" }), state(), img.id, true);
+    expect([pending(r, state()), skipped(r, state())]).toEqual([[text.id], [img.id]]);
+  });
+
+  it("載っている素材のメモは、取り込んだ時刻が進んでも戻せて、戻すとまた出る", () => {
+    const r = row([item("x", { note: "メモ" })], { articleTemplate: "item" });
+    const id = r.items[0].id;
+    const off = press(r, state({ citedAssets: new Set(["x"]), materialsSyncedAt: at(1) }), id, true);
+    const later = state({ citedAssets: new Set(["x"]), materialsSyncedAt: at(30) });
+    expect([pending(off, later), skipped(off, later)]).toEqual([[], [id]]);
+    const on = press(off, later, id, false);
+    expect([pending(on, later), skipped(on, later)]).toEqual([[id], []]);
+  });
+
+  it("外したあとで本文に入れた素材は戻せる側に出さず、新しく付けたメモには気づける", () => {
+    const old = item("x");
+    const memo = item("x", { note: "あとで足したメモ" });
+    const r = row([old, memo], { articleTemplate: "item", articleExclusions: ["asset:x", skippedKey(old.id)] });
+    const s = state({ citedAssets: new Set(["x"]), materialsSyncedAt: at(1) });
+    expect([pending(r, s), skipped(r, s)]).toEqual([[memo.id], []]);
+  });
+
+  it("前の画面で外したもの (アセットの印) も戻せる", () => {
+    const r = row([talk("t")], { articleTemplate: "item", articleExclusions: ["asset:t"] });
+    const id = r.items[0].id;
+    expect([pending(r, state()), skipped(r, state())]).toEqual([[], [id]]);
+    expect(pending(press(r, state(), id, false), state())).toEqual([id]);
+  });
+});
+
+describe("組み立ての前に外す (withoutSkippedItems)", () => {
+  const i = (id: string, assetId: string) => ({ id, asset: { id: assetId } });
+  it("印のあるアイテムだけ外し、1 件も残らないアセットを返す", () => {
+    const r = withoutSkippedItems([i("1", "x"), i("2", "x"), i("3", "y")], [skippedKey("1"), skippedKey("3"), "asset:x"]);
+    expect([r.items.map((k) => k.id), r.assetIds]).toEqual([["2"], ["y"]]);
+  });
+});
+
+describe("組み込みで使わなかった素材", () => {
+  const base = { readAt: at(28), unusedKeys: [], unusedItemIds: [], readAgain: [], restToo: true };
+  it("1 件ずつ「入れない」になり、案のあとに入れたものは残る", () => {
+    const [used, left, late] = [item("u", { url: null }), item("l", { url: null }), item("n", { url: null, createdAt: at(29) })];
+    const r = row([used, left, late], { articleTemplate: "attribute" });
+    const s = state({ citedAssets: new Set(["u"]) });
+    expect(leftoverMarks(r, s, base).next).toEqual([skippedKey(left.id)]);
+    // 出典を足せなかったときは、やり直せるように残す
+    expect(leftoverMarks(r, s, { ...base, restToo: false }).next).toEqual([]);
+  });
+
+  it("使わなかったメモ・消した行もアイテムの印になり、企画に無いものはキーのまま。使った「戻した」印は消える", () => {
+    const [memo, img] = [item("x", { note: "メモ" }), item("i", { kind: "image", title: "見本 (1/1)" })];
+    const r = row([memo, img], { articleTemplate: "outing", articleExclusions: [againKey(memo.id), againKey("other")] });
+    const s = state({ citedAssets: new Set(["x"]), materialsSyncedAt: at(28) });
+    const { next } = leftoverMarks(r, s, { ...base, restToo: false, unusedKeys: ["asset:i", "link:1"], unusedItemIds: [memo.id], readAgain: [againKey(memo.id)] });
+    expect(next).toEqual([againKey("other"), skippedKey(memo.id), skippedKey(img.id), "link:1"]);
+  });
+
+  it("戻した素材を使って保存したら、「入れない」に戻さない", () => {
+    const memo = item("x", { note: "メモ" });
+    const r = row([memo], { articleTemplate: "outing", articleExclusions: [againKey(memo.id)] });
+    const s = state({ citedAssets: new Set(["x"]), materialsSyncedAt: at(28) });
+    expect(leftoverMarks(r, s, { ...base, readAgain: [againKey(memo.id)] })).toEqual({ next: [], added: [] });
+  });
+});
+
+describe("記事に入れるときに AI を呼ぶか", () => {
+  const ai = (i: ItemRow, articleTemplate: string | null) => computePending(row([i], { articleTemplate }), state())?.clips[0].ai;
+  const image = { kind: "image", title: "見本 (1/2)", note: "メモ" };
+  it("行だけ足す素材と、機械で組む種類・種類の無い企画は呼ばない", () => {
+    expect(ai(item("i", image), "outing")).toBe("no");
+    expect(ai(item("i", image), "meetgreet")).toBe("no");
+    expect(ai(item("i", image), null)).toBe("no");
+  });
+  it("文を書き足す種類は呼ぶ。動画は中身しだい", () => {
+    expect(ai(item("i", image), "attribute")).toBe("yes");
+    expect(ai(item("x"), "item")).toBe("yes");
+    expect(ai(item("v", { kind: "video", title: "番組" }), "item")).toBe("maybe");
   });
 });

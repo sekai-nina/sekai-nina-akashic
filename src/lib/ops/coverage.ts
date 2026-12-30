@@ -94,7 +94,7 @@ export const COVERAGE: Record<string, FileCoverage> = {
     read:
       "studioSearchAction studioClipsAction studioCandidatesAction studioQuotesAction studioReportsAction studioNextBlogAction " +
       "studioWatchAction studioWatchNotesAction",
-    undo: "studioAddExcerptAction studioAddWatchNoteAction studioUpdateWatchNoteAction studioRemoveWatchNoteAction studioImportWatchNotesAction",
+    undo: "studioSkipMaterialAction studioAddExcerptAction studioAddWatchNoteAction studioUpdateWatchNoteAction studioRemoveWatchNoteAction studioImportWatchNotesAction",
     confirm: "studioAssistAction",
   },
   "app/(main)/quotes/actions.ts": { undo: "setQuotePassageAction" },

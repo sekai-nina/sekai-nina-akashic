@@ -12,6 +12,7 @@
 import type { ClearanceLevel, PlaceCertainty, Prisma, TextType } from "@prisma/client";
 import type { PlaceVisitCertainty } from "@/lib/article-workflow/templates/types";
 import { withSession, type TransactionClient } from "@/lib/db";
+import { storedExclusions, withoutSkippedItems } from "./material-skip";
 import { resolveCandidateLocation } from "./place-candidate-location";
 import { getR2PublicUrl } from "@/lib/r2";
 import { NINA_ENTITY_ID } from "@/lib/nina";
@@ -151,10 +152,14 @@ function dossierSelect<A extends Prisma.AssetSelect>(asset: A) {
     title: true,
     updatedAt: true,
     classification: true,
-    _count: { select: { items: true } },
+    articleExclusions: true,
+    meetGreet: { select: { articleExclusions: true } },
+    live: { select: { articleExclusions: true } },
+    _count: { select: { items: true, articles: true } },
     items: {
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
       select: {
+        id: true,
         kind: true,
         caption: true,
         excerpt: true,
@@ -206,6 +211,11 @@ export async function loadDossierForArticle(
      * **保存時も同じにする** (プレビューと出典がずれないように)。本文は `withTexts` のときだけ読む
      */
     withExtraBlogTexts?: boolean;
+    /**
+     * 作業台で「入れない」にしたアイテムを外す (記事を組み立てる・AI に渡すとき)。ブログ本文を足すより先に外すので、
+     * 外した画像のブログ本文も付いてこない。記事がまだ無い企画では外さない (戻す所が画面に無い)
+     */
+    withoutSkipped?: boolean;
   } = {}
 ): Promise<DossierForMaterials | null> {
   // select を条件で組むと Prisma の型推論が崩れるので、2 本に分けて書く
@@ -213,14 +223,20 @@ export async function loadDossierForArticle(
     ? await tx.dossier.findUnique({ where: { id: dossierId }, select: dossierSelect(ASSET_SELECT_WITH_TEXTS) })
     : await tx.dossier.findUnique({ where: { id: dossierId }, select: dossierSelect(ASSET_SELECT) });
   if (!dossier) return null;
-  const { _count, ...rest } = dossier;
+  const { _count, articleExclusions, meetGreet, live, items: allItems, ...head } = dossier;
+  const skipping = options.withoutSkipped && _count.articles > 0;
+  const { items, assetIds: skippedAssets } = withoutSkippedItems(
+    allItems,
+    skipping ? storedExclusions({ articleExclusions, meetGreet, live }) : []
+  );
+  const rest = { ...head, items };
   if (!options.withExtraBlogTexts) return { ...rest, itemCount: _count.items };
 
   // 画像しか入っていないブログの本文を同じ URL の text アセットから引く。RLS 下なので見えない分は
   // 落ち、機密の上限は where にも入れる (読めても外に出せないものをメモリに載せない)
   const urlsWithText = new Set<string>();
   const urlsWithoutText = new Set<string>();
-  for (const item of dossier.items) {
+  for (const item of items) {
     const a = item.asset;
     const url = a?.sourceRecords[0]?.url;
     if (!a || !url || !isBlogUrl(url)) continue;
@@ -234,6 +250,8 @@ export async function loadDossierForArticle(
     kind: "text" as const,
     classification: { in: [...EXTERNAL_AI_OK] as ClearanceLevel[] },
     sourceRecords: { some: { url: { in: missing } } },
+    // 画像は残して本文だけ「入れない」にしたブログ
+    ...(skippedAssets.length > 0 ? { id: { notIn: skippedAssets } } : {}),
   };
   const found = options.withTexts
     ? await tx.asset.findMany({ where, select: ASSET_SELECT_WITH_TEXTS, orderBy: { createdAt: "asc" } })
@@ -498,7 +516,7 @@ export async function loadContainerMaterials(
   reports: string[];
 }> {
   const data = await withSession(user, async (tx) => {
-    const dossier = await loadDossierForArticle(tx, input.dossierId);
+    const dossier = await loadDossierForArticle(tx, input.dossierId, { withoutSkipped: true });
     // ドシエが見えないのは権限の話なので、呼び出し側が 400 にできる形で投げる
     if (!dossier) throw inputError("企画が見つかりません (権限がないか削除されています)");
     if (!PUBLISHABLE.has(dossier.classification)) {

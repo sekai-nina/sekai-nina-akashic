@@ -218,6 +218,25 @@ async function main() {
     { ...snap, id: "a_snapfur", shortId: "snapfur", path: "attribute/oden2.md", title: "好きなおでんの具 (本文を直したあと)", hitokoto: "一番は大根", hitokotoBodyHash: hitokotoFingerprint("好きなおでんの具 (本文を直したあと)", "- 一番は大根") },
     { ...snap, id: "a_snapmik", shortId: "snapmik", path: "attribute/oden3.md", title: "好きなおでんの具 (未確認)", hitokoto: "一番は餅巾着", draft: true, needsReview: true, githubSha: null, publishedAt: null },
   ] });
+  // 記事はあるのに、企画に入れただけの素材が残っている 5 本 (一覧の「入れていない素材」)。
+  // mg = 行を足して保存する種類、it = 画像の抜粋とメモは本文に入らない、sn = AI が書き足す種類、no = 種類が決まっていない、li = 直したセトリも一緒に入るライブ
+  const ireru = [["mg", "見本の入れていないミーグリ", "meetgreet", "event"], ["it", "見本の入れていない物", "item", "item"], ["sn", "見本の入れていないスナップ", "attribute", "attribute"], ["no", "見本の種類の無い企画", null, "item"], ["li", "見本の入れていないライブ", "live", "event"]] as const;
+  for (const [k, title, articleTemplate, type] of ireru) {
+    await db.dossier.create({ data: { id: `ireru_${k}`, ownerId: "admin", title, articleTemplate } });
+    await db.article.create({ data: { ...base, id: `a_ireru_${k}`, shortId: `ireru${k}`, path: `${type}/ireru_${k}.md`, title, type, tags: ["見本"], dirty: false, dossierId: `ireru_${k}`, githubSha: blobSha("old"), publishedAt: day(18) } });
+  }
+  await db.meetGreet.create({ data: { id: "ireru_mg", date: "2026-11-08", format: "online", label: "見本", dossierId: "ireru_mg", articleId: "a_ireru_mg", createdById: "admin" } });
+  await db.live.create({ data: { id: "ireru_li", name: "見本の入れていないライブ", dossierId: "ireru_li", articleId: "a_ireru_li", createdById: "admin", performances: { create: [{ date: "2026-11-07", venue: "見本アリーナ" }] } } });
+  await db.dossierItem.createMany({ data: [
+    { dossierId: "ireru_li", assetId: "mihonphoto2" },
+    ...[1, 2, 3, 4].map((n) => ({ dossierId: "ireru_mg", assetId: `mihonphoto${n}`, sortOrder: n })),
+    { dossierId: "ireru_mg", assetId: "mihonblog1", sortOrder: 5, excerpt: quote, excerptType: "body" as const },
+    { dossierId: "ireru_it", assetId: "mihonphoto3", excerpt: "見本の雑誌の抜粋。帽子は赤がいちばん好きです。", note: "12 ページの右下" },
+    // 同じブログの抜粋 2 つ。片方だけ「入れない」にできる
+    { dossierId: "ireru_sn", assetId: "mihonblog2", excerpt: "見本の抜粋の一つ目です。" },
+    { dossierId: "ireru_sn", assetId: "mihonblog2", excerpt: "見本の抜粋の二つ目です。" },
+    { dossierId: "ireru_no", assetId: "mihonphoto2" },
+  ] });
   // 店を聖地にする前に公開した記事。企画の候補を「限定」で聖地にすると、GitHub のファイルから店が消える
   await db.article.create({ data: { id: "a_basho", shortId: "bashomi", path: "event/basho.md", title: "見本の記事 (場所つき)", type: "event", dirty: false, dossierId: "kikaku_basho", githubSha: blobSha(PLACE_FILE), body: PLACE_BODY, frontmatterExtra: { locations: [PLACE_LOCATION] } } });
   await db.article.create({ data: { id: "a_ichiran", shortId: "ichiran", path: "list/ichiran.md", title: "【8年目】日向坂で会いましょう出演一覧", date: day(1), dirty: false, githubSha: blobSha("old"), publishedAt: day(1), body: "| # | 放送日 | タイトル | 言動 | 補足 |\n|---|---|---|---|---|\n| 399 | 2026/11/5 | 前の回 | ○ |  |\n" } });
@@ -241,7 +260,7 @@ async function main() {
   ].join("\n\n");
   await db.article.create({ data: { ...base, id: "a_site", shortId: "site", path: "item/site.md", title: "見本の記事 (サイトの変換)", dirty: false, githubSha: blobSha("old"), publishedAt: day(18), body: `${siteBody}\n` } });
   await db.articleSource.createMany({
-    data: ["a_snapode", "a_snapfur", "a_snapmik", "a_snap", "a_snap2", "a_kanren", "a_site", "a_kiji", "a_kokoa", "a_yuki", "a_mikakunin", "a_utsushi", "a_futsuu"].map((articleId) => ({ articleId, assetId: "mihonblog1", sourceNo: 1, status: "applied" as const, classification: "public" as const, label: "坂井新奈ブログ「見本の帽子」", url: `${BLOG}1`, date: day(16) })),
+    data: ["a_snapode", "a_snapfur", "a_snapmik", "a_snap", "a_snap2", "a_kanren", "a_site", "a_kiji", "a_kokoa", "a_yuki", "a_mikakunin", "a_utsushi", "a_futsuu", "a_ireru_mg", "a_ireru_it", "a_ireru_sn", "a_ireru_no", "a_ireru_li"].map((articleId) => ({ articleId, assetId: "mihonblog1", sourceNo: 1, status: "applied" as const, classification: "public" as const, label: "坂井新奈ブログ「見本の帽子」", url: `${BLOG}1`, date: day(16) })),
   });
   await db.articleSource.create({ data: { articleId: "a_utsushi", assetId: "mihontalk1", status: "pending", classification: "internal", label: "見本のトーク" } });
   await db.articleTweet.createMany({ data: [

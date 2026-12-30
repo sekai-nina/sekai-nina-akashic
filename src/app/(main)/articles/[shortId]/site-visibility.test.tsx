@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const save = vi.hoisted(() => vi.fn());
-vi.mock("../actions", () => ({ setSiteVisibilityAction: save }));
+vi.mock("../actions", () => ({ setSiteVisibilityAction: save, reviewArticleImagesAction: async () => [] }));
 
 import { StudioContext, type StudioContextValue } from "@/app/(main)/studio/studio-context";
 import { SiteVisibility } from "./site-visibility";
@@ -54,5 +54,15 @@ describe("サイトに公開する", () => {
       expect(button().disabled).toBe(false);
       expect(box.textContent).not.toContain("タグ");
     }
+  });
+
+  it("「サイトに出す」は、公開中の記事の直しだけを送るよう頼む (開いたあとで隠した記事を公開し直さない)", async () => {
+    save.mockResolvedValue({ ok: false, error: "今サイトに出ていません" });
+    show({ draft: false, pushed: true, untaggedSnap: false, update: true });
+    await act(async () => button().click());
+    const go = [...box.querySelectorAll("button")].find((b) => b.textContent?.includes("push する"))!;
+    await act(async () => go.click());
+    expect(save).toHaveBeenCalledWith("abc", false, {}, {}, true);
+    expect(box.textContent).toContain("今サイトに出ていません");
   });
 });

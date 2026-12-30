@@ -5,6 +5,7 @@ import { search } from "@/lib/search";
 import { listClips } from "@/lib/domain/clips";
 import { groupClipRows } from "@/lib/clips/group";
 import { getDossierArticleWorkflow } from "@/lib/domain/dossier-article-workflow";
+import { setMaterialSkipped } from "@/lib/domain/dossier-sync-queue";
 import { getMeetGreet, listMaterialCandidates as listMeetGreetCandidates } from "@/lib/domain/meetgreets";
 import { getLive, listMaterialCandidates as listLiveCandidates } from "@/lib/domain/lives";
 import type { CandidateGroup } from "@/lib/meetgreet/candidates";
@@ -464,4 +465,21 @@ export async function studioImportWatchNotesAction(
   marks: { sec: number; text: string }[]
 ): Promise<NoteResult<number>> {
   return noteCall((user) => importWatchNotes(user, dossierId, assetId, Array.isArray(marks) ? marks : []), "端末のメモを移せませんでした");
+}
+
+/** 記事に入れていない素材を「入れない」にする・元に戻す。記事には触らない */
+export async function studioSkipMaterialAction(dossierId: string, itemId: string, skip: boolean): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await requireRole(["admin", "member"]);
+  try {
+    const workflow = await getDossierArticleWorkflow(user, dossierId);
+    if (!workflow?.editable) return { ok: false, error: "この企画を編集する権限がありません" };
+    const done = await setMaterialSkipped(user, dossierId, itemId, skip === true);
+    revalidatePath(`/studio/${dossierId}`, "layout");
+    revalidatePath("/studio");
+    return done ? { ok: true } : { ok: false, error: "ほかの画面で変わっていました。いまの状態を出し直しました" };
+  } catch (e) {
+    if (e instanceof WorkflowInputError) return { ok: false, error: e.message };
+    console.error("[studio-skip-material]", e);
+    return { ok: false, error: "保存できませんでした。少し待って、もう一度押してください" };
+  }
 }

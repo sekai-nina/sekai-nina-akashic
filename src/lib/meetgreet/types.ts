@@ -14,7 +14,7 @@ import type { LiveInfo } from "@/lib/live/site-setlist";
  * 「足さない」と決めたものの種別 (#134)。
  * `append.ts` ではなくここに置く (クライアント部品が使うため。冒頭の注意を参照)
  */
-export type ExclusionKind = "quote" | "report" | "tiktok" | "talk" | "blogImage" | "source" | "link";
+export type ExclusionKind = "quote" | "report" | "tiktok" | "talk" | "blogImage" | "source" | "link" | "item";
 
 /** スケッチの参照に使えるドシエ内の画像 */
 export interface SketchSourceAsset {

@@ -44,7 +44,8 @@ import { canUseFitan, isFitanEnabled } from "@/lib/fitan/config";
 import { readBudget } from "@/lib/fitan/ledger";
 import { SiteVisibility } from "@/app/(main)/articles/[shortId]/site-visibility";
 import { GenerationPanel, StudioHeader } from "./studio-panels";
-import { StudioPendingQueue } from "./pending-queue";
+import { StudioMaterialStrip, StudioPendingQueue, StudioSkippedMaterials } from "./pending-queue";
+import { TemplatePicker } from "@/app/(main)/dossiers/[id]/article/template-picker";
 import { StudioContainerInfo, StudioLiveStale, StudioSetlistPanel, StudioSketchPanel } from "./container-panels";
 import { readArticleLive } from "@/lib/live/site-setlist";
 import { MaterialsPane, type StudioMaterial } from "./materials-pane";
@@ -217,6 +218,9 @@ export default async function StudioPage({ params, searchParams }: Props) {
             </Suspense>
           )}
           <Suspense fallback={null}>
+            <StudioSkippedMaterials user={user} dossierId={dossierId} />
+          </Suspense>
+          <Suspense fallback={null}>
             <StudioPendingQueue user={user} dossierId={dossierId} />
           </Suspense>
           {current === "attribute" && (
@@ -326,6 +330,35 @@ export default async function StudioPage({ params, searchParams }: Props) {
         />
       }
     >
+      {article && article.githubSha != null && !article.draft && (
+        <SiteVisibility
+          update
+          shortId={article.shortId}
+          draft={false}
+          pushed
+          dirty={article.dirty}
+          needsReview={article.needsReview}
+          untaggedSnap={isUntaggedSnap(article)}
+          canPush={user.role === "admin"}
+        />
+      )}
+      {(article || workflow.dossier.articles.length > 0) && (
+        <Suspense fallback={null}>
+          <StudioMaterialStrip
+            user={user}
+            dossierId={dossierId}
+            articleId={articleId}
+            mode={!editing || !supported ? "choose" : canAiMerge ? "merge" : "append"}
+            live={container?.kind === "live"}
+            nina={current === "outing" || current === "item"}
+            chooser={
+              !current && !preparation ? (
+                <TemplatePicker dossierId={dossierId} current={null} suggested={suggestTemplate(workflow.dossier)} options={templates} locked={false} editable />
+              ) : undefined
+            }
+          />
+        </Suspense>
+      )}
       {typeBar && <TypeBar dossierId={dossierId} current={current} options={typeOptions} />}
       {article ? (
         <ArticleEditor

@@ -9,7 +9,10 @@ const BUTTON = "min-h-9 rounded-full px-3 font-semibold";
 export function EmptyPartsBar({ parts, onDrop, onKeep, onCancel }: { parts: EmptyPart[]; onDrop(): void; onKeep(): void; onCancel(): void }) {
   const box = useRef<HTMLDivElement>(null);
   // 本文の下のボタンから保存したときも見えるようにする
-  useEffect(() => box.current?.scrollIntoView({ block: "nearest" }), []);
+  // 新しい Chrome の scrollIntoView は Promise を返す。そのまま返すと React が片付けの関数だと思い、閉じるときに画面が落ちる
+  useEffect(() => {
+    box.current?.scrollIntoView({ block: "nearest" });
+  }, []);
   const names = parts.filter((p) => p.heading).map((p) => `「${p.label}」`);
   const marks = parts.length - names.length;
   return (

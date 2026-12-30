@@ -1440,7 +1440,7 @@ export async function markArticleReviewed(
 
 export type SetSiteVisibilityResult =
   | { ok: true; push: PushArticlesResult }
-  | { ok: false; reason: "not_found" | "needs_review" };
+  | { ok: false; reason: "not_found" | "needs_review" | "not_public" };
 
 /**
  * 記事をサイトから隠す / サイトに公開する (#327)。`draft` を切り替えて、その 1 本だけをすぐ push する。
@@ -1450,6 +1450,7 @@ export type SetSiteVisibilityResult =
  * - 未 push の編集があれば一緒に push される
  * - 公開するときにトークと同じ文があれば、`allowed` に印が無いかぎり止める (隠すときは止めない)
  * - タグが空のスナップを新しくサイトに出そうとしたら止める (隠すときは止めない)
+ * - `updateOnly` は公開中の記事の直しだけを送る。開いたままの画面で、あとから隠した記事を公開し直さない
  */
 export async function setArticleSiteVisibility(
   shortId: string,
@@ -1458,12 +1459,14 @@ export async function setArticleSiteVisibility(
   expect?: ExpectedPush,
   allowed?: TalkAllowed,
   images?: ImageAnswers,
+  updateOnly = false,
 ): Promise<SetSiteVisibilityResult> {
   const article = await prisma.article.findUnique({
     where: { shortId },
-    select: { ...FLIP_SELECT, title: true, needsReview: true },
+    select: { ...FLIP_SELECT, title: true, needsReview: true, githubSha: true },
   });
   if (!article) return { ok: false, reason: "not_found" };
+  if (updateOnly && (hidden || article.draft || !article.githubSha)) return { ok: false, reason: "not_public" };
   if (!hidden && article.needsReview) return { ok: false, reason: "needs_review" };
   const flipped = article.draft !== hidden;
   const after = flipped

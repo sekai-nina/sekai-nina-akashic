@@ -49,12 +49,12 @@ export function TemplatePicker({
   return (
     <div className="flex flex-wrap items-center gap-3">
       <label className="text-xs text-slate-600">
-        テンプレート
+        記事の種類
         <select
           value={value}
           onChange={(e) => setValue(e.target.value as ArticleTemplate | "")}
           disabled={pending || locked || !editable}
-          className="ml-2 h-8 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-800 disabled:opacity-60"
+          className="ml-2 h-11 rounded-md border border-slate-300 bg-white px-2 text-base md:text-sm text-slate-800 disabled:opacity-60"
         >
           <option value="">選んでください</option>
           {options.map((o) => (
@@ -69,19 +69,19 @@ export function TemplatePicker({
           type="button"
           onClick={save}
           disabled={pending}
-          className="h-8 px-3 rounded-full bg-slate-900 text-white text-xs hover:bg-slate-800 disabled:opacity-50"
+          className="btn"
         >
-          {current ? "変更する" : "決める"}
+          {current ? "変更する" : "この種類にする"}
         </button>
       )}
       {locked && (
-        <span className="text-[0.72rem] text-slate-500">記事を作った後はテンプレートを変えられません</span>
+        <span className="text-[0.72rem] text-slate-500">記事を作った後は種類を変えられません</span>
       )}
       {!locked && !editable && (
-        <span className="text-[0.72rem] text-slate-500">この企画の編集権限が無いので、テンプレートの決定と保存はできません</span>
+        <span className="text-[0.72rem] text-slate-500">この企画の編集権限が無いので、種類の決定と保存はできません</span>
       )}
       {!current && suggested && value === suggested && (
-        <span className="text-[0.72rem] text-slate-500">紐づいている記事の型から推しています</span>
+        <span className="text-[0.72rem] text-slate-500">今の記事に合わせて選んであります</span>
       )}
       {msg && (
         <span role="status" className="text-xs text-slate-500">

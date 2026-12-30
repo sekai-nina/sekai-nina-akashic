@@ -125,7 +125,7 @@ export function ArticleStep({
         setMsg(`エラー: ${res.error}`);
         return;
       }
-      const dropped = exclude.length > 0 ? ` / ${exclude.length} 件は今後足しません` : "";
+      const dropped = exclude.length > 0 ? ` / ${exclude.length} 件は「入れない」にしました` : "";
       setMsg(
         res.mode === "create"
           ? `記事を作りました（出典 ${res.sources} 件）。${preview.ai ? "AI 書きたて（未確認）なので、記事の編集画面で手直しして「確認済みにする」を付けて保存してください。公開は push から" : "公開は記事の push から"}`
@@ -261,7 +261,7 @@ export function ArticleStep({
       {preview && preview.additions.length > 0 && (
         <div>
           <div className="text-xs font-medium text-slate-600 mb-1.5">
-            足すもの（外したものは今後この素材からは提示されません）
+            足すもの（外したものは「入れない」になります。あとで戻せます）
           </div>
           <ul className="rounded-md border border-slate-200 divide-y divide-slate-100">
             {preview.additions.map((a) => (
@@ -292,7 +292,7 @@ export function ArticleStep({
       {preview && preview.excluded.length > 0 && (
         <div>
           <div className="text-xs font-medium text-slate-600 mb-1.5">
-            今後足さないもの（{preview.excluded.length} 件）
+            入れないことにしたもの（{preview.excluded.length} 件）
           </div>
           <ul className="rounded-md border border-slate-200 divide-y divide-slate-100">
             {preview.excluded.map((e) => (

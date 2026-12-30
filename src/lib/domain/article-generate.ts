@@ -81,6 +81,8 @@ import {
 import { WorkflowInputError, type ActingUser } from "./article-workflow";
 import { buildMeetGreetArticle } from "./meetgreet-article";
 import { buildLiveArticle, type LiveForArticle } from "./live-article";
+import { skipMergeLeftovers } from "./dossier-sync-queue";
+import { againItemIds, isAgainKey, isItemMark, skippedKey } from "./material-skip";
 import { LiveInputError } from "./lives";
 import {
   assertPlainDossier,
@@ -536,7 +538,8 @@ function describeExclusions(
 ): { key: string; label: string }[] {
   if (stored.length === 0) return [];
   const labels = new Map(planAppend(planArgs).additions.map((a) => [a.key, a.label]));
-  return stored.map((key) => ({ key, label: labels.get(key) ?? staleLabel(key) }));
+  // アイテム 1 件ごとの印は、組み立ての前に効いていて差分には出ない。戻すのは作業台の「入れないことにした素材」
+  return stored.filter((key) => !isItemMark(key)).map((key) => ({ key, label: labels.get(key) ?? staleLabel(key) }));
 }
 
 /**
@@ -1149,7 +1152,14 @@ export interface MergeProposal {
    * 今回足せる出典 (番号は記事での番号) と、その素材の中身 (画面の右側に出す)。
    * `existing` は記事に載っている出典に後から足したメモ・抜粋 (出典は増えない)
    */
-  newSources: { sourceNo: number; label: string; material: string; existing?: boolean }[];
+  newSources: {
+    sourceNo: number;
+    label: string;
+    material: string;
+    existing?: boolean;
+    /** 人・AI が書き足す前の本文にある `^[n]` の数。これより増えていなければ、保存すると「入れない」になる */
+    base: number;
+  }[];
   /** AI を使わずに手で書く (`manual`) ときは null */
   ai: ArticleAiStatus | null;
   /** AI が足した所のうち、言い直してもトークの文とほぼ同じだった所。あれば画面は差し込ませない */
@@ -1163,6 +1173,11 @@ export interface MergeProposal {
 export type MergeProposalResult =
   | { ok: true; proposal: MergeProposal }
   | { ok: false; error: string; excluded?: { key: string; label: string }[] };
+
+/** 本文にある `^[n]` の数 */
+function countFootnote(body: string, sourceNo: number): number {
+  return [...body.matchAll(footnoteRe())].filter((m) => Number(m[1]) === sourceNo).length;
+}
 
 /** 組み込みの下準備: 素材・追記の計画・既存の出典。案と保存で同じものを使う (指紋を揃える) */
 async function prepareMerge(user: ActingUser, target: ArticleTarget, options: { fillTitles?: boolean } = {}) {
@@ -1220,7 +1235,8 @@ async function prepareMerge(user: ActingUser, target: ArticleTarget, options: { 
     rendered,
     input.assets,
     plan,
-    existingSources
+    existingSources,
+    resolved.storedExclusions
   );
   return {
     resolved,
@@ -1258,31 +1274,45 @@ async function loadFreshClips(
   rendered: RenderedArticle,
   assets: ArticleAssetInput[],
   plan: ReturnType<typeof planAppend>,
-  sources: Awaited<ReturnType<typeof loadArticleSources>>
-): Promise<{ fresh: FreshSource[]; /** 出典の番号に結びつかなかったものがある */ stray: boolean }> {
-  if (!syncedAt) return { fresh: [], stray: false };
+  sources: Awaited<ReturnType<typeof loadArticleSources>>,
+  stored: readonly string[]
+): Promise<{ fresh: FreshSource[]; /** 出典の番号に結びつかなかったアイテム */ stray: string[] }> {
+  const again = new Set(againItemIds(stored));
+  if (!syncedAt && again.size === 0) return { fresh: [], stray: [] };
   const items = await withSession(user, (tx) =>
     tx.dossierItem.findMany({
-      where: { dossierId, kind: "asset_ref", createdAt: { gt: syncedAt } },
+      where: {
+        dossierId,
+        kind: "asset_ref",
+        OR: [{ id: { in: [...again] } }, ...(syncedAt ? [{ createdAt: { gt: syncedAt } }] : [])],
+      },
       select: { id: true, assetId: true, note: true, excerpt: true, createdAt: true },
       orderBy: { createdAt: "asc" },
     })
   );
   const candidates = items.flatMap((i) =>
-    i.assetId && isFreshClip(i, syncedAt) && !isAppliedSourceCopy(i, sources) ? [{ ...i, assetId: i.assetId }] : []
+    i.assetId && isFreshClip(i, syncedAt, again.has(i.id)) && !isAppliedSourceCopy(i, sources) && !stored.includes(skippedKey(i.id))
+      ? [{ ...i, assetId: i.assetId }]
+      : []
   );
-  if (candidates.length === 0) return { fresh: [], stray: false };
+  if (candidates.length === 0) return { fresh: [], stray: [] };
   // 新しい出典として足すもの (中身は丸ごと渡る) と、記事に載らない (除外した) ものは外す
   const adding = new Set(plan.newSources.map((s) => s.sourceNo));
   const out: FreshSource[] = [];
+  /** 新しい出典の中身として渡るアイテム */
+  const withNew: string[] = [];
   for (const [renderedNo, m] of groupFreshBySource(assets, candidates)) {
     const sourceNo = plan.renumber.get(renderedNo);
-    if (sourceNo === undefined || adding.has(sourceNo)) continue;
+    if (sourceNo === undefined) continue;
+    if (adding.has(sourceNo)) {
+      withNew.push(...m.itemIds);
+      continue;
+    }
     const label = rendered.sources.find((s) => s.sourceNo === renderedNo)?.label ?? `出典 ${sourceNo}`;
     out.push({ ...m, renderedNo, sourceNo, label });
   }
-  const mapped = new Set(out.flatMap((f) => f.itemIds));
-  return { fresh: out.sort((a, b) => a.sourceNo - b.sourceNo), stray: candidates.some((c) => !mapped.has(c.id)) };
+  const mapped = new Set([...withNew, ...out.flatMap((f) => f.itemIds)]);
+  return { fresh: out.sort((a, b) => a.sourceNo - b.sourceNo), stray: candidates.filter((c) => !mapped.has(c.id)).map((c) => c.id) };
 }
 
 
@@ -1302,7 +1332,7 @@ export async function proposeMerge(
   if (plan.newSources.length === 0 && fresh.length === 0 && plan.changedLines.length === 0) {
     // 反映待ちには出るのに出典の番号に結びつかないメモ (番号の無い古い出典など) だけがある。
     // 本文はそのままの案を返し、保存で取り込み済みにできるようにする (反映待ちに居座らせない)
-    if (strayFresh) {
+    if (strayFresh.length > 0) {
       return {
         ok: true,
         proposal: {
@@ -1355,6 +1385,7 @@ export async function proposeMerge(
     newSources: plan.newSources.map((s) => ({
       sourceNo: s.sourceNo,
       label: s.label,
+      base: 0,
       material:
         materialByNo.get(s.sourceNo) ??
         (newNos.has(s.sourceNo)
@@ -1363,7 +1394,7 @@ export async function proposeMerge(
             ? `^[${s.sourceNo}] ${s.label}\n（記事にもう載っている出典。黄色の行から参照するので番号を振ります）`
             : `^[${s.sourceNo}] ${s.label}\n（画像・動画だけのクリップ。黄色の行として足します）`),
     })).concat(
-      fresh.map((f) => ({ sourceNo: f.sourceNo, label: f.label, material: materialByNo.get(f.sourceNo) ?? "", existing: true }))
+      fresh.map((f) => ({ sourceNo: f.sourceNo, label: f.label, material: materialByNo.get(f.sourceNo) ?? "", existing: true, base: countFootnote(plan.body, f.sourceNo) }))
     ),
     ai,
     talkCopies,
@@ -1424,7 +1455,7 @@ export async function saveMerge(
   const actor: ArticleActor = { id: user.id };
   // 取り込んだ時刻は素材を読む前にする (読んだあとに入れたクリップは次の組み込みで拾う)
   const syncedAt = new Date();
-  const { resolved, rendered, article, articleId, existingSources, plan, fresh } = await prepareMerge(user, target);
+  const { resolved, dossierId, input, rendered, article, articleId, existingSources, plan, fresh, strayFresh } = await prepareMerge(user, target);
   if (mergeDigest(plan, fresh) !== expectedDigest) {
     return { ok: false, error: "案を作ったあとで素材か記事が変わりました。もう一度 AI に組み込ませてください" };
   }
@@ -1451,8 +1482,17 @@ export async function saveMerge(
     )
     .map((a) => a.key);
   const unusedKeys = [
-    ...final.unused.flatMap((s) => (s.assetId ? [exclusionKey("source", s.assetId)] : [])).filter((k) => offered.has(k)),
+    ...final.unused
+      // 画像に合わせて補ったブログ本文は企画のアイテムではない。外すのは画像の側 (本文を外すと、画像を戻しても出てこない)
+      .filter((s) => !input.assets.some((a) => a.id === s.assetId && a.supplement))
+      .flatMap((s) => (s.assetId ? [exclusionKey("source", s.assetId)] : []))
+      .filter((k) => offered.has(k)),
     ...removedLines,
+  ];
+  // 載っている出典へのメモ・抜粋は、その `^[n]` が増えていなければ使わなかったと見る (画面の知らせと同じ)
+  const unusedItemIds = [
+    ...strayFresh,
+    ...fresh.filter((f) => countFootnote(final.body, f.sourceNo) <= countFootnote(plan.body, f.sourceNo)).flatMap((f) => f.itemIds),
   ];
 
   // **出典が先。** 本文を先に書くと ^[n] の最大値の続きから番号が振られてリンク切れになる
@@ -1491,9 +1531,15 @@ export async function saveMerge(
   }
   // ドシエのスナップショット (要反映の判定) を今回の状態にする (`saveArticle` の追記と同じ)
   await saveFrontmatterExtra(articleId, refreshedExtra(resolved.template, rendered.frontmatterExtra));
-  // 使わなかったメモ・抜粋も含めて取り込み済みにする (出典の「今後足さない」と同じ扱い)
   await markMaterialsSynced(articleId, syncedAt);
-  await resolved.addExclusions(unusedKeys);
+  // 使わなかった素材は 1 件ずつ「入れない」にする (取り込み済みになって黙って消えず、あとで戻せる)
+  const skipped = await skipMergeLeftovers(user, dossierId, {
+    readAt: syncedAt,
+    unusedKeys,
+    unusedItemIds,
+    readAgain: resolved.storedExclusions.filter(isAgainKey),
+    restToo: applied.failed.length === 0,
+  });
   await logAudit({
     actorId: user.id,
     action: `${resolved.audit.prefix}.ai_merge_save`,
@@ -1503,9 +1549,9 @@ export async function saveMerge(
       shortId: article.shortId,
       sources: applied.applied,
       failed: applied.failed.length,
-      excluded: unusedKeys,
+      excluded: skipped,
       freshItems: fresh.flatMap((f) => f.itemIds),
     },
   });
-  return { ok: true, shortId: article.shortId, sources: applied.applied, excluded: unusedKeys.length, failed: applied.failed, body: unchanged ? article.body : final.body };
+  return { ok: true, shortId: article.shortId, sources: applied.applied, excluded: skipped.length, failed: applied.failed, body: unchanged ? article.body : final.body };
 }

@@ -13,9 +13,9 @@ export default async function StudioListPage({ searchParams }: { searchParams: P
   const session = await auth();
   if (!session?.user) notFound();
 
-  // 反映待ちは重い (本番 1〜2 秒) ので待たずに渡し、一覧を先に出す
+  // 入れていない素材は重い (本番 1〜2 秒) ので待たずに渡し、一覧を先に出す
   const pending: Promise<PendingByDossier> = listPendingDossiers(session.user).then((ps) =>
-    Object.fromEntries(ps.map((p) => [p.dossierId, { count: p.clips.length, at: p.latestAt.toISOString() }]))
+    Object.fromEntries(ps.map((p) => [p.dossierId, { count: p.clips.length, at: p.latestAt.toISOString(), first: { title: p.clips[0].title, kind: p.clips[0].kind }, needsType: p.needsType }]))
   );
   // 一覧の取得が失敗して返らないときに、未処理の reject にならないように
   pending.catch(() => {});

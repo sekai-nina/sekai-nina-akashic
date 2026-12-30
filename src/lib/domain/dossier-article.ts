@@ -316,7 +316,7 @@ export async function loadRenderInput(
   }
 
   const loaded = await withSession(user, (tx) =>
-    loadDossierForArticle(tx, dossier.id, { withTexts: options.withTexts, withExtraBlogTexts: template.needsAi })
+    loadDossierForArticle(tx, dossier.id, { withTexts: options.withTexts, withExtraBlogTexts: template.needsAi, withoutSkipped: true })
   );
   if (!loaded) throw new TemplateInputError("企画が見つかりません (権限がないか削除されています)");
   // 上の判定は呼び出し側のスナップショット。読み直した行でもう一度見る (機密を上げられた直後)

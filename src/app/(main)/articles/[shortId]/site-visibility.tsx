@@ -23,6 +23,7 @@ export function SiteVisibility({
   untaggedSnap,
   canPush,
   ask = false,
+  update = false,
 }: {
   shortId: string;
   draft: boolean;
@@ -37,6 +38,8 @@ export function SiteVisibility({
   canPush: boolean;
   /** 開いたときに確認を出す (白紙の画面で「公開する」を押したとき) */
   ask?: boolean;
+  /** 公開中の記事の、まだサイトに出ていない直しを出す帯 (作業台の本文の上)。直しが無ければ何も出さない */
+  update?: boolean;
 }) {
   const [confirming, setConfirming] = useState(ask && canPush);
   const [state, setState] = useState<SiteVisibilityState>(null);
@@ -45,8 +48,8 @@ export function SiteVisibility({
 
   const L = ARTICLE_VISIBILITY_LABELS;
   const status = !pushed && !draft ? L.unpushed : draft ? L.hidden : L.published;
-  const hide = pushed && !draft;
-  const action = hide ? L.hide : pushed ? L.publish : L.publishNow;
+  const hide = pushed && !draft && !update;
+  const action = update ? L.sendUpdate : hide ? L.hide : pushed ? L.publish : L.publishNow;
   const unreviewed = !hide && needsReview;
   const untagged = !hide && untaggedSnap;
   const blocked = unreviewed || untagged;
@@ -80,7 +83,7 @@ export function SiteVisibility({
 
   const run = () =>
     startTransition(async () => {
-      const r = await setSiteVisibilityAction(shortId, hide, Object.fromEntries(stops.filter((s) => allowed.includes(s.shortId)).map((s) => [s.shortId, s.mark])), answers);
+      const r = await setSiteVisibilityAction(shortId, hide, Object.fromEntries(stops.filter((s) => allowed.includes(s.shortId)).map((s) => [s.shortId, s.mark])), answers, update);
       // 見せたあとで画像が変わった。確認を開き直して、もう一度選んでもらう
       if (r && !r.ok && r.imageStops) {
         setState({ ok: false, error: "画像を確かめてから、もう一度押してください" });
@@ -93,9 +96,23 @@ export function SiteVisibility({
       setConfirming(false);
     });
 
+  if (update && !dirty && !state && !isPending) return null;
   return (
-    <div className="text-sm space-y-1.5">
-      <div className="flex items-center gap-2.5 flex-wrap">
+    <div className={update ? "studio-body mb-3 space-y-1.5 rounded-lg border border-teal-200 bg-teal-50 p-3 text-sm" : "text-sm space-y-1.5"}>
+      {update ? dirty && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="min-w-0 flex-1 basis-52 text-slate-900">
+            {L.updateWaiting}
+            {studio?.editor?.changed && " 保存していない変更は出ません。"}
+            {!canPush && " サイトに出せるのは管理者です。"}
+          </p>
+          {canPush && !confirming && stops.length === 0 && (
+            <button type="button" className="btn" disabled={isPending || blocked} onClick={() => { setState(null); setAllowed([]); setConfirming(true); }}>
+              {L.sendUpdate}
+            </button>
+          )}
+        </div>
+      ) : <div className="flex items-center gap-2.5 flex-wrap">
         {draft ? <EyeOff size={14} className="text-slate-400" /> : <Eye size={14} className="text-slate-400" />}
         <span className="text-slate-700">{status}</span>
         {canPush && !confirming && stops.length === 0 && (
@@ -113,7 +130,7 @@ export function SiteVisibility({
             {action}
           </button>
         )}
-      </div>
+      </div>}
       {unreviewed && canPush && (
         <p className="text-xs text-violet-700">
           {ARTICLE_REVIEW_LABELS.needsReview}なので公開できません。編集画面で「{ARTICLE_REVIEW_LABELS.markReviewed}」を付けて保存してください
@@ -139,10 +156,12 @@ export function SiteVisibility({
       {confirming && !blocked && (
         <div className="rounded bg-slate-50 border border-slate-200 px-3 py-2 space-y-2">
           <p className="text-xs text-slate-700">
-            {hide
+            {update
+              ? "保存した直しを GitHub に push し、公開サイトに出します。"
+              : hide
               ? "公開サイトの記事ページに出なくなります。本文は公開リポジトリ (GitHub) に残ります。"
               : "この記事を GitHub に push し、公開サイトに出します。"}
-            {dirty && " 未 push の編集も一緒に push されます。"}
+            {dirty && !update && " 未 push の編集も一緒に push されます。"}
             この記事 1 本だけをすぐ push します。
           </p>
           {!hide && studio?.editor?.sending && <p className="text-xs text-amber-800">画像を送っています。終わるまで待ってください</p>}
@@ -206,7 +225,7 @@ export function SiteVisibility({
           </div>
         </div>
       )}
-      {state && stops.length === 0 && <p className={`text-xs ${state.ok ? "text-emerald-700" : "text-red-700"}`}>{state.ok ? state.message : state.error}</p>}
+      {state && stops.length === 0 && !(update && dirty && state.ok) && <p className={`text-xs ${state.ok ? "text-emerald-700" : "text-red-700"}`}>{state.ok ? (update ? L.updateSent : state.message) : state.error}</p>}
     </div>
   );
 }

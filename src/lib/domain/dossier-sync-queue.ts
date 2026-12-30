@@ -1,9 +1,9 @@
 /**
- * 「記事に反映待ち」の企画 (記事が既にある企画に、まだ記事に載っていないクリップが入ったもの)。
+ * 「入れていない素材」のある企画 (記事が既にある企画に、まだ記事に載っていないクリップが入ったもの。旧名「反映待ち」)。
  *
  * 記事の無い企画は `/dossiers` の「未記事化」に溜まるが、記事のある企画に足したクリップは
  * 一覧のどこにも出てこず探せなかった。ここで「記事に載っていないクリップ」を数えて、
- * 一覧の「反映待ち」タブと記事画面の「次の反映待ちへ」に使う。
+ * 一覧の「入れていない素材」タブと、作業台の本文の上の知らせに使う。
  *
  * **判定は frontmatter の `dossier:` スナップショット (`loadNeedsSync`) を使わない。**
  * #41 のバックフィルで作った企画 (記事つき 299 本中 222 本) にはスナップショットが無く、
@@ -35,9 +35,10 @@
  *
  * 2026-10-25 に本番データで、テンプレートが決まっている企画は差分の候補と一致することを確かめた。
  */
+import { cache } from "react";
 import type { ArticleTemplate, Prisma } from "@prisma/client";
+import { logAudit } from "./audit";
 import { withSession, type TransactionClient } from "@/lib/db";
-import { jsonStringArray } from "@/lib/meetgreet/config";
 import { exclusionKey, quoteHead } from "@/lib/meetgreet/append";
 import { isStaffBlog, isTalk, normalizeSourceUrl } from "@/lib/article-workflow/render";
 import { isAppliedSourceCopy, isFreshClip } from "@/lib/article-workflow/merge";
@@ -45,6 +46,7 @@ import { getTemplate } from "@/lib/article-workflow/templates";
 import type { ActingUser } from "./article-workflow";
 import { NOT_CLIP_POOL } from "./dossiers";
 import { PUBLISHABLE } from "./dossier-materials";
+import { againKey, skippedKey, storedExclusions } from "./material-skip";
 import { TRAILING_FOOTNOTE } from "@/lib/articles/footnotes";
 
 export interface PendingClip {
@@ -57,7 +59,13 @@ export interface PendingClip {
   /** アイテムのメモ。雑誌など本文の無い素材は、中身がここにしか無い */
   note: string;
   createdAt: Date;
+  /** 機械で足すとき、差分に出てくるキー (知らせに出ていないものが一緒に入るかを見分ける) */
+  planKeys: string[];
+  /** 記事に入れるとき AI を呼ぶか。`maybe` は文字起こしなど中身しだい */
+  ai: AiUse;
 }
+
+export type AiUse = "yes" | "no" | "maybe";
 
 export interface PendingDossier {
   dossierId: string;
@@ -66,6 +74,8 @@ export interface PendingDossier {
   clips: PendingClip[];
   /** 未反映のアイテムを最後に入れた日時 (一覧の並び順) */
   latestAt: Date;
+  /** 記事の種類が決まっていない (先に選ばないと記事に入れられない) */
+  needsType: boolean;
 }
 
 export interface ItemRow {
@@ -88,8 +98,8 @@ export interface DossierRow {
   title: string;
   articleTemplate: string | null;
   articleExclusions: unknown;
-  meetGreet: { articleExclusions: unknown } | null;
-  live: { articleExclusions: unknown } | null;
+  meetGreet: { id?: string; articleExclusions: unknown } | null;
+  live: { id?: string; articleExclusions: unknown } | null;
   articles: { id: string; materialsSyncedAt?: Date | null }[];
   items: ItemRow[];
 }
@@ -110,14 +120,6 @@ export interface ArticleState {
 const QUOTE_TEMPLATES = new Set(["meetgreet", "live", "quote_blog"]);
 /** トーク・ブログ画像を「関連メディア」の行で足すテンプレート (行の有無で判定し、出典では見ない) */
 const MEDIA_TEMPLATES = new Set(["meetgreet", "live", "outing", "item"]);
-
-/**
- * 除外キーの置き場。器 (MeetGreet / Live) のある企画は器が持ち、無ければ企画が持つ
- * (`article-generate.ts` の `resolveTarget` と同じ)
- */
-function storedExclusions(row: Pick<DossierRow, "articleExclusions" | "meetGreet" | "live">): string[] {
-  return jsonStringArray((row.meetGreet ?? row.live ?? row).articleExclusions);
-}
 
 /** 本文の行の中身 (脚注番号を外したもの)。`planAppend` の `lineCore` と同じ */
 function lineCores(bodies: string[]): string[] {
@@ -148,13 +150,14 @@ export function judgeItem(
   cores: string[],
   finishedBlogUrls: ReadonlySet<string>
 ): Verdict {
+  if (excluded.has(skippedKey(item.id))) return "ignored";
   const verdict = judgeCitation(item, template, excluded, article, cores, finishedBlogUrls);
   // 載っている出典へのクリップでも、取り込んだあとのメモ・抜粋は AI に組み込ませる新しい素材
   if (
     verdict === "done" &&
     !!template &&
     getTemplate(template as ArticleTemplate)?.needsAi &&
-    isFreshClip(item, article.materialsSyncedAt) &&
+    isFreshClip(item, article.materialsSyncedAt, excluded.has(againKey(item.id))) &&
     !isAppliedSourceCopy(item, article.sources ?? [])
   ) {
     return "pending";
@@ -189,25 +192,25 @@ function judgeCitation(
       if (excluded.has(exclusionKey("quote", item.excerpt))) return "ignored";
       return article.bodies.some((b) => b.includes(head)) ? "done" : "pending";
     }
-    if (assetExcluded) return "ignored";
+    // 載っているかを先に見る (外したあとで本文に入れた素材に、メモを足したとき気づけるように)
     if (cited) return "done";
+    if (assetExcluded) return "ignored";
     // 抜粋・メモを付けた本文は人が書いたものなので、黙って消さない (企画から外せば片付く)
     const handWritten = !!item.excerpt.trim() || !!item.note.trim();
     return src?.url && finishedBlogUrls.has(src.url) && !handWritten ? "ignored" : "pending";
   }
   // 言葉 (ブログ) は引用の元のブログだけを組み立てる。画像・トークは使わない
   if (template === "quote_blog") return "ignored";
-  if (assetExcluded) return "ignored";
   // トークは行の脚注が自分を指すので、ID で出典になっていれば載っている
-  if (talk) return citedById ? "done" : "pending";
+  if (talk) return citedById ? "done" : assetExcluded ? "ignored" : "pending";
   // ブログ画像は「関連メディア」の行 (`blogImageLine`) で載る。行の形は `planAppend` の `hasLine` と同じく
   // 脚注を外した行全体で見る (`】` で題の前を区切り、`(1/11)` の付かない題の前方一致を避ける)
   const inBody = !!asset.title && cores.some((c) => c.endsWith(`】${asset.title}`));
   if (inBody) return "done";
   // 行で足すテンプレートでは、同じブログの本文が出典済みでも新しい画像は差分に出る。それ以外
   // (スナップ・言葉 (場面)・未設定) は画像も出典として提示され、URL で既存の出典に当たれば出ない
-  if (template && MEDIA_TEMPLATES.has(template)) return "pending";
-  return cited ? "done" : "pending";
+  if (!(template && MEDIA_TEMPLATES.has(template)) && cited) return "done";
+  return assetExcluded ? "ignored" : "pending";
 }
 
 /**
@@ -222,6 +225,8 @@ function blogUrlsWithoutFreshLines(row: DossierRow, excluded: Set<string>, cores
     const asset = i.asset;
     const url = asset?.sourceRecords[0]?.url;
     if (!i.assetId || !asset || !url || asset.kind === "text") continue;
+    // 「入れない」にした画像は、組み立ての前に外れて無いのと同じ (残った本文は出典だけで差分に出る)
+    if (excluded.has(skippedKey(i.id))) continue;
     if (!PUBLISHABLE.has(asset.classification) || itemIsTalk(i.assetId, asset)) continue;
     const lined = !!asset.title && cores.some((c) => c.endsWith(`】${asset.title}`));
     if (excluded.has(exclusionKey("source", i.assetId)) || lined) out.add(url);
@@ -231,27 +236,86 @@ function blogUrlsWithoutFreshLines(row: DossierRow, excluded: Set<string>, cores
   return out;
 }
 
+/** 差分 (`planAppend`) がこの素材を足すときのキー。「今後足さない」で外されていれば、戻すときに消す */
+function planKeysOf(item: ItemRow): string[] {
+  return [exclusionKey("source", item.assetId!), ...(quoteHead(item.excerpt) ? [exclusionKey("quote", item.excerpt)] : [])];
+}
+
+/** 記事に入れるとき AI を呼ぶか (`proposeMerge` の `writeSources` を、素材を読まずに見積もる) */
+function aiUseOf(item: ItemRow, template: string | null, cited: Verdict): AiUse {
+  if (!template || !getTemplate(template as ArticleTemplate)?.needsAi) return "no";
+  if (cited === "done" || !MEDIA_TEMPLATES.has(template) || item.asset!.kind === "text") return "yes";
+  if (item.asset!.kind === "image" || itemIsTalk(item.assetId!, item.asset!)) return "no";
+  return item.excerpt.trim() || item.note.trim() ? "yes" : "maybe";
+}
+
 /** 純粋関数。記事の無い企画・未反映の無い企画は null */
 export function computePending(row: DossierRow, article: ArticleState): PendingDossier | null {
-  if (row.articles.length === 0) return null;
-  const excluded = new Set(storedExclusions(row));
+  return pendingWith(row, article, new Set(storedExclusions(row)));
+}
+
+/** 除外の印ごとの、1 アイテムの判定をまとめて作る */
+function judgeWith(row: DossierRow, article: ArticleState, excluded: Set<string>) {
   const cores = lineCores(article.bodies);
   const finishedBlogUrls = blogUrlsWithoutFreshLines(row, excluded, cores);
+  return {
+    item: (i: ItemRow) => judgeItem(i, row.articleTemplate, excluded, article, cores, finishedBlogUrls),
+    citation: (i: ItemRow) => judgeCitation(i, row.articleTemplate, excluded, article, cores, finishedBlogUrls),
+  };
+}
+
+function toClip(i: ItemRow, template: string | null, cited: Verdict): PendingClip {
+  return {
+    itemId: i.id,
+    assetId: i.assetId!,
+    title: i.asset!.title,
+    kind: i.asset!.kind,
+    canonicalDate: i.asset!.canonicalDate,
+    excerpt: i.excerpt,
+    note: i.note,
+    createdAt: i.createdAt,
+    planKeys: planKeysOf(i),
+    ai: aiUseOf(i, template, cited),
+  };
+}
+
+const newestFirst = (a: ItemRow, b: ItemRow) => b.createdAt.getTime() - a.createdAt.getTime();
+
+function pendingWith(row: DossierRow, article: ArticleState, excluded: Set<string>): PendingDossier | null {
+  if (row.articles.length === 0) return null;
+  const judge = judgeWith(row, article, excluded);
   const clips = row.items
-    .filter((i) => judgeItem(i, row.articleTemplate, excluded, article, cores, finishedBlogUrls) === "pending")
-    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-    .map((i) => ({
-      itemId: i.id,
-      assetId: i.assetId!,
-      title: i.asset!.title,
-      kind: i.asset!.kind,
-      canonicalDate: i.asset!.canonicalDate,
-      excerpt: i.excerpt,
-      note: i.note,
-      createdAt: i.createdAt,
-    }));
+    .filter((i) => judge.item(i) === "pending")
+    .sort(newestFirst)
+    .map((i) => toClip(i, row.articleTemplate, judge.citation(i)));
   if (clips.length === 0) return null;
-  return { dossierId: row.id, title: row.title, clips, latestAt: clips[0].createdAt };
+  return { dossierId: row.id, title: row.title, clips, latestAt: clips[0].createdAt, needsType: !row.articleTemplate };
+}
+
+/**
+ * 「入れない」にしたので出てこない素材 (戻せるように見せる)。
+ *
+ * - アイテムの印 (`item:`) があるもの。ただし、そのあと人が本文に入れて載ったものは出さない。
+ *   載っている素材のメモ・抜粋は、取り込んだ時刻が進んでも出し続ける (戻す所が消えないように)
+ * - 差分で「今後足さない」にしたもの (`asset:` / `quote:`)。印が無ければ出るはずのものだけ
+ */
+export function computeSkipped(row: DossierRow, article: ArticleState): PendingClip[] {
+  if (row.articles.length === 0) return [];
+  const stored = new Set(storedExclusions(row));
+  const now = judgeWith(row, article, stored);
+  const bare = judgeWith(row, article, new Set());
+  const needsAi = !!row.articleTemplate && !!getTemplate(row.articleTemplate as ArticleTemplate)?.needsAi;
+  return row.items
+    .filter((i) => {
+      const verdict = bare.item(i);
+      if (stored.has(skippedKey(i.id))) {
+        if (verdict !== "done") return verdict === "pending";
+        return needsAi && isFreshClip(i, null, true) && !isAppliedSourceCopy(i, article.sources ?? []);
+      }
+      return verdict === "pending" && now.item(i) !== "pending" && planKeysOf(i).some((k) => stored.has(k));
+    })
+    .sort(newestFirst)
+    .map((i) => toClip(i, row.articleTemplate, bare.citation(i)));
 }
 
 const DOSSIER_SELECT = {
@@ -259,8 +323,8 @@ const DOSSIER_SELECT = {
   title: true,
   articleTemplate: true,
   articleExclusions: true,
-  meetGreet: { select: { articleExclusions: true } },
-  live: { select: { articleExclusions: true } },
+  meetGreet: { select: { id: true, articleExclusions: true } },
+  live: { select: { id: true, articleExclusions: true } },
   articles: { select: { id: true, materialsSyncedAt: true } },
   items: {
     where: { kind: "asset_ref" },
@@ -294,9 +358,10 @@ function latest(dates: (Date | null)[]): Date | null {
   return ts.length ? new Date(Math.max(...ts)) : null;
 }
 
-async function loadPending(tx: TransactionClient): Promise<PendingDossier[]> {
+/** 企画と、その記事の状態。`dossierId` を渡すとその 1 本だけ */
+async function loadStates(tx: TransactionClient, dossierId?: string): Promise<{ row: DossierRow; state: ArticleState }[]> {
   const rows = await tx.dossier.findMany({
-    where: { ...NOT_CLIP_POOL, articles: { some: {} } },
+    where: { ...NOT_CLIP_POOL, articles: { some: {} }, ...(dossierId ? { id: dossierId } : {}) },
     select: DOSSIER_SELECT,
   });
   const articleIds = rows.flatMap((r) => r.articles.map((a) => a.id));
@@ -320,7 +385,7 @@ async function loadPending(tx: TransactionClient): Promise<PendingDossier[]> {
   };
   // **本文は要る企画の分だけ引く。** 本文が無いと仮定して未反映が残る企画 (= 本文に行や抜粋が
   // 載っていれば反映済みになりうる) だけ。全記事 (約 300 本) の本文を毎回運ぶと、一覧の表示が遅くなる
-  const needBodies = rows.filter((r) => computePending(r, stateOf(r, new Map())) !== null);
+  const needBodies = dossierId ? rows : rows.filter((r) => computePending(r, stateOf(r, new Map())) !== null);
   const articles = needBodies.length
     ? await tx.article.findMany({
         where: { id: { in: needBodies.flatMap((r) => r.articles.map((a) => a.id)) } },
@@ -328,16 +393,124 @@ async function loadPending(tx: TransactionClient): Promise<PendingDossier[]> {
       })
     : [];
   const bodyById = new Map(articles.map((a) => [a.id, a.body]));
-  return needBodies
-    .map((r) => computePending(r, stateOf(r, bodyById)))
+  return needBodies.map((row) => ({ row, state: stateOf(row, bodyById) }));
+}
+
+/** 入れていない素材のある企画を、素材を最後に入れた日が新しい順で返す */
+export async function listPendingDossiers(user: ActingUser): Promise<PendingDossier[]> {
+  const states = await withSession(user, (tx) => loadStates(tx));
+  return states
+    .map(({ row, state }) => computePending(row, state))
     .filter((p): p is PendingDossier => !!p)
     .sort((a, b) => b.latestAt.getTime() - a.latestAt.getTime());
 }
 
+export interface DossierMaterialState {
+  /** 記事に入れていない素材 */
+  clips: PendingClip[];
+  /** 「入れない」にした素材 */
+  skipped: PendingClip[];
+}
+
+function materialState(found: { row: DossierRow; state: ArticleState } | undefined): DossierMaterialState {
+  if (!found) return { clips: [], skipped: [] };
+  return { clips: computePending(found.row, found.state)?.clips ?? [], skipped: computeSkipped(found.row, found.state) };
+}
+
+/** 企画 1 本の、入れていない素材と「入れない」にした素材。1 回の描画で 2 か所から呼ぶので覚えておく */
+export const getDossierMaterialState = cache(async (user: ActingUser, dossierId: string): Promise<DossierMaterialState> => {
+  return materialState((await withSession(user, (tx) => loadStates(tx, dossierId)))[0]);
+});
+
+/** 印を書く。`updatedAt` を進めない素の SQL (`article-generate.ts` の `writeExclusions` と同じ理由) */
+async function writeStored(tx: TransactionClient, row: DossierRow, next: string[]): Promise<void> {
+  const json = JSON.stringify(next);
+  const written = row.meetGreet
+    ? await tx.$executeRaw`UPDATE "MeetGreet" SET "articleExclusions" = ${json}::jsonb WHERE "id" = ${row.meetGreet.id}`
+    : row.live
+      ? await tx.$executeRaw`UPDATE "Live" SET "articleExclusions" = ${json}::jsonb WHERE "id" = ${row.live.id}`
+      : await tx.$executeRaw`UPDATE "Dossier" SET "articleExclusions" = ${json}::jsonb WHERE "id" = ${row.id}`;
+  if (written === 0) throw new Error("企画を更新できませんでした (権限が変わったか削除されています)");
+}
+
+/** 続けて押したときに、先の 1 件を古い値で書き戻さないよう、企画の行を押さえて読む */
+async function lockState(tx: TransactionClient, dossierId: string) {
+  await tx.$queryRaw`SELECT "id" FROM "Dossier" WHERE "id" = ${dossierId} FOR UPDATE`;
+  return (await loadStates(tx, dossierId))[0];
+}
+
+/** 「入れない」・元に戻す で、印がどう変わるか */
+export function nextMarks(stored: string[], clip: Pick<PendingClip, "itemId" | "planKeys">, skip: boolean): string[] {
+  const own = [skippedKey(clip.itemId), againKey(clip.itemId)];
+  const rest = stored.filter((k) => !own.includes(k));
+  return skip ? [...rest, own[0]] : [...rest.filter((k) => !clip.planKeys.includes(k)), own[1]];
+}
+
 /**
- * 反映待ちの企画を、未反映のクリップを最後に入れた日が新しい順で返す。
- * 記事画面はここから自分の企画を取り出す (企画 1 本だけを判定し直さない)
+ * 素材を「入れない」にする・元に戻す。記事には触らない。**編集できるかは呼ぶ側で確かめる。**
+ * 今の状態から外れていれば (ほかの画面で入れた・戻した) 何も書かずに false
  */
-export async function listPendingDossiers(user: ActingUser): Promise<PendingDossier[]> {
-  return withSession(user, (tx) => loadPending(tx));
+export async function setMaterialSkipped(user: ActingUser, dossierId: string, itemId: string, skip: boolean): Promise<boolean> {
+  const done = await withSession(user, async (tx) => {
+    const found = await lockState(tx, dossierId);
+    const { clips, skipped } = materialState(found);
+    const clip = (skip ? clips : skipped).find((c) => c.itemId === itemId);
+    if (!found || !clip) return false;
+    await writeStored(tx, found.row, nextMarks(storedExclusions(found.row), clip, skip));
+    return true;
+  });
+  if (done) {
+    await logAudit({
+      actorId: user.id,
+      action: skip ? "dossier.material.skip" : "dossier.material.restore",
+      targetType: "Dossier",
+      targetId: dossierId,
+      metadata: { itemId },
+    });
+  }
+  return done;
+}
+
+/** 組み込み (`saveMerge`) を保存したあとの後片付けに要るもの */
+export interface MergeLeftovers {
+  /** 素材を読む前の時刻。これより後に入れたものは見ていないので触らない */
+  readAt: Date;
+  /** 使わなかった出典・消した行のキー (`exclusionKey`) */
+  unusedKeys: readonly string[];
+  /** 使わなかった、載っている出典へのメモ・抜粋 */
+  unusedItemIds: readonly string[];
+  /** 案を作ったときにあった `again:` の印 (使い終わったので消す) */
+  readAgain: readonly string[];
+  /** まだ記事に載っていない残りも「入れない」にする (出典を足せなかったときは false = 残して、やり直せるように) */
+  restToo: boolean;
+}
+
+/**
+ * 組み込みで使わなかった素材を、アイテムごとに「入れない」にする (あとで 1 件ずつ戻せる)。純粋関数。
+ * 企画のアイテムに無いもの (購入リンクなど) は、差分の「今後足さない」のキーのまま残す
+ */
+export function leftoverMarks(row: DossierRow, article: ArticleState, input: MergeLeftovers): { next: string[]; added: string[] } {
+  const stored = storedExclusions(row).filter((k) => !input.readAgain.includes(k));
+  const pending = new Set(input.restToo ? pendingWith(row, article, new Set(stored))?.clips.map((c) => c.itemId) : []);
+  const unused = new Set(input.unusedKeys);
+  const inDossier = new Set(row.items.flatMap((i) => (i.assetId ? [exclusionKey("source", i.assetId)] : [])));
+  const items = row.items.filter(
+    (i) =>
+      i.assetId &&
+      i.createdAt <= input.readAt &&
+      (pending.has(i.id) || input.unusedItemIds.includes(i.id) || unused.has(exclusionKey("source", i.assetId)))
+  );
+  const added = [...items.map((i) => skippedKey(i.id)), ...[...unused].filter((k) => !inDossier.has(k))].filter((k) => !stored.includes(k));
+  return { next: [...stored, ...added], added };
+}
+
+/** `leftoverMarks` を書く。足した印を返す */
+export async function skipMergeLeftovers(user: ActingUser, dossierId: string, input: MergeLeftovers): Promise<string[]> {
+  return withSession(user, async (tx) => {
+    const found = await lockState(tx, dossierId);
+    if (!found) return [];
+    const { next, added } = leftoverMarks(found.row, found.state, input);
+    if (added.length > 0 || next.length !== storedExclusions(found.row).length) await writeStored(tx, found.row, next);
+    return added;
+  });
 }

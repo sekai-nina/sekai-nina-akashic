@@ -59,7 +59,7 @@ function auth(path, q, body, json) {
 
 const blobSha = (s) => createHash("sha1").update(`blob ${Buffer.byteLength(s)}\0${s}`).digest("hex");
 // 見本の記事 kokoa と futsuu1 は「前に送ったもの」、yukidaruma は「GitHub 側で変わったもの」(衝突) になる
-const repo = { files: new Map([["item/kokoa.md", "old"], ["item/futsuu1.md", "old"], ["item/yukidaruma.md", "changed"], ["event/basho.md", PLACE_FILE]]), pending: [], commits: 0 };
+const repo = { files: new Map([["item/kokoa.md", "old"], ["item/futsuu1.md", "old"], ["item/yukidaruma.md", "changed"], ["event/basho.md", PLACE_FILE], ...["event/ireru_mg", "item/ireru_it", "attribute/ireru_sn", "item/ireru_no", "event/ireru_li"].map((f) => [`${f}.md`, "old"])]), pending: [], commits: 0 };
 function github(path, method, body, json) {
   if (method === "POST" && path.endsWith("/git/trees")) { repo.pending = body.tree; return json(201, { sha: "t1" }); }
   if (method === "POST" && path.endsWith("/git/commits")) return json(201, { sha: `c${++repo.commits}`.padEnd(40, "0"), html_url: "http://localhost/mihon-commit" });

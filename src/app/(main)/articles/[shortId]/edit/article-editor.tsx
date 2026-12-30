@@ -1183,11 +1183,11 @@ export function ArticleEditor({
           <div className="flex items-center gap-2">
             <button
               type="submit"
-              disabled={saving || !changed || sending > 0}
+              disabled={saving || (!changed && !merge) || sending > 0}
               className="btn"
             >
               {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-              {saving ? "保存中…" : merge ? "AI の組み込みを保存" : "保存"}
+              {saving ? "保存中…" : merge ? "この内容で保存" : "保存"}
             </button>
             {!studio && (
               <Link href={`/articles/${shortId}`} className="shrink-0 text-sm text-slate-500 hover:underline">
@@ -1235,7 +1235,7 @@ function StudioSaveBar({
       {merging && (
         <div className="text-xs rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-indigo-900 flex flex-wrap items-center gap-2">
           <span>
-            AI の組み込みを差し込んでいます。本文を直して保存すると、^[n] を使った新しい出典だけが記事に入ります（ほかの欄は保存してから直せます）
+            素材を本文に入れる途中です。直して保存すると、^[n] を使った新しい出典だけが記事に入ります（ほかの欄は保存してから直せます）
           </span>
           <button
             type="button"
@@ -1243,7 +1243,7 @@ function StudioSaveBar({
             disabled={saving}
             className="px-2 py-0.5 rounded-full border border-indigo-300 bg-white hover:bg-indigo-100 disabled:opacity-50"
           >
-            差し込みを取り消す
+            取り消す
           </button>
         </div>
       )}
@@ -1251,14 +1251,14 @@ function StudioSaveBar({
       <div className="flex items-center gap-2">
         <button
           type="submit"
-          disabled={saving || !changed || sending}
+          disabled={saving || (!changed && !merging) || sending}
           className="btn shrink-0"
         >
           {saving ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
-          {saving ? "保存中…" : merging ? "AI の組み込みを保存" : "保存"}
+          {saving ? "保存中…" : merging ? "この内容で保存" : "保存"}
         </button>
         <span className="text-xs text-slate-500" role="status">
-          {sending ? "画像を入れ終わると保存できます" : changed ? unsavedLabel(kept) : saved ? "保存しました" : "保存済み"}
+          {sending ? "画像を入れ終わると保存できます" : changed ? unsavedLabel(kept) : merging ? "" : saved ? "保存しました" : "保存済み"}
         </span>
       </div>
     </div>

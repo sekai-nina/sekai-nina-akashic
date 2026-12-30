@@ -247,6 +247,8 @@ export function exclusionKey(kind: ExclusionKind, value: string): string {
   // 抜粋は**先頭行**で見る。重複判定も先頭行なので identity を揃える
   // (下の行を直しただけで別キーになると、除外したはずの引用が復活する)
   if (kind === "quote") return `quote:${fingerprint(quoteHead(value))}`;
+  // 記事に載っている素材に後から付けたメモ・抜粋。出典は増えないので、企画のアイテムの ID で持つ
+  if (kind === "item") return `item:${value}`;
   return `asset:${value}`; // talk / blogImage / source はアセット単位
 }
 

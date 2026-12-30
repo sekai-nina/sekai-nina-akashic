@@ -123,16 +123,18 @@ export async function runPush(actor: ArticleActor, subject: string | null, ids: 
 }
 
 /** 記事 1 本をサイトに公開する・サイトから隠す。その 1 本だけをすぐ送る */
-export async function runSiteVisibility(actor: ArticleActor, shortId: string, hidden: boolean, expect?: ExpectedPush, allowed?: TalkAllowed, images: ImageAnswers = {}): Promise<PushRunState> {
+export async function runSiteVisibility(actor: ArticleActor, shortId: string, hidden: boolean, expect?: ExpectedPush, allowed?: TalkAllowed, images: ImageAnswers = {}, updateOnly = false): Promise<PushRunState> {
   try {
-    const r = await withSources([shortId], images, () => setArticleSiteVisibility(shortId, hidden, actor, expect, allowed, images), (r) => r.ok && !!r.push.commit);
+    const r = await withSources([shortId], images, () => setArticleSiteVisibility(shortId, hidden, actor, expect, allowed, images, updateOnly), (r) => r.ok && !!r.push.commit);
     if (!r.ok) {
       return {
         ok: false,
         error:
           r.reason === "needs_review"
             ? `${ARTICLE_REVIEW_LABELS.needsReview}の記事は公開できません。編集画面で「${ARTICLE_REVIEW_LABELS.markReviewed}」を付けてから公開してください`
-            : "記事が見つかりません",
+            : r.reason === "not_public"
+              ? "この記事は今サイトに出ていないので、何もしませんでした。画面を読み直してください"
+              : "記事が見つかりません",
       };
     }
     const p = r.push;

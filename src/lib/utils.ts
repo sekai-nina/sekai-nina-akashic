@@ -399,6 +399,8 @@ export const EXCLUSION_KIND_LABELS: Record<ExclusionKind | "asset", string> = {
   blogImage: "ブログ画像",
   /** 本文の行を伴わない出典 (#267)。キーは `asset:` なので画面の表記には出ない (型の網羅のため置く) */
   source: "出典",
+  /** 記事に載っている素材への、企画のメモ・抜粋 1 件 (「入れない」にしたもの) */
+  item: "メモ・抜粋",
   /**
    * talk / blogImage / source のキーは `asset:` で持つ。source を分けないのは、おでかけで外したトークが
    * 「出典だけ」として戻ってこないようにするため
@@ -517,6 +519,8 @@ export const articleTagsHref = (shortId: string) => `/articles/${shortId}/edit?f
 
 /** 記事のサイトでの見え方と切り替え (#327)。詳細ページの SiteVisibility */
 export const ARTICLE_VISIBILITY_LABELS = {
+  /** 公開中の記事を保存したあと、サイトに出すまで */
+  updateWaiting: "記事は保存してあります。サイトにはまだ出ていません。", sendUpdate: "サイトに出す", updateSent: "サイトに出しました（数分で反映されます）",
   unpushed: "未公開（まだ push していません）",
   hidden: "非公開（サイトに出していません）",
   published: "サイトに公開中",
@@ -782,6 +786,28 @@ export const MATERIAL_AUTHOR_FILTER_LABELS = {
 } as const;
 
 /** 記事を作る入口の共通文言 (#233 段階2)。 */
+/** 記事はあるのに、企画に入れただけで記事に入れていない素材 (旧「反映待ち」)。作業台の一覧と本文の上で使う */
+export const STUDIO_MATERIAL_LABELS = {
+  title: "記事に入れていない素材",
+  count: (n: number) => `記事に入れていない素材が ${n} 件あります`,
+  none: "入れていない素材はありません",
+  put: "記事に入れる", write: "自分で書く", skip: "入れない", restore: "元に戻す", chooseType: "種類を選ぶ",
+  listHelp: "記事はできていて、まだ入れていない素材がある企画です。このままでもサイトは変わりません。",
+  appendHelp: "押すと、本文に行を足して保存します。AI は使いません。サイトに出すのは、そのあとです。",
+  typeHelp: "先に、記事の種類を選んでください。今の記事は変わりません。種類はあとから変えられません。",
+  articleHelp: "この企画には記事が 2 本以上あります。先に、入れる記事を下で選んでください。",
+  aiHelp: "押すと、AI が書き足す案を作ります（1 回数十円）。本文で直してから保存します。「自分で書く」なら AI は使いません。",
+  aiMaybeHelp: "押すと、AI が書き足す案を作ることがあります（1 回数十円）。「自分で書く」なら AI は使いません。",
+  noAiHelp: "押すと、素材の行を本文に足します。AI は使いません。確かめてから保存します。",
+  lineOnlyHelp: "押すと足すのは素材の行だけです（AI は使いません）。抜粋とメモを文にするなら「自分で書く」を押して、見ながら書いてください。",
+  unusedOnSave: "本文でまだ使っていない素材（このまま保存すると「入れない」になります。あとで戻せます）",
+  undoPlace: "あとで戻すときは、右の欄 (スマホは「出典・AI」) の「AI・準備」にある「入れないことにした素材」から",
+  skippedTitle: (n: number) => `入れないことにした素材 ${n} 件`,
+  skippedHelp: "「元に戻す」を押すと、本文の上の「記事に入れていない素材」にまた出ます。",
+  queue: (n: number) => `入れていない素材がある企画 ${n} 本`, next: "次の企画へ", last: "これで最後です。",
+  backToList: "入れていない素材の一覧へ",
+} as const;
+
 export const ARTICLE_WORKFLOW_LABELS = {
   makeArticle: "記事にする", writeDraft: "記事（保存すると非公開で作る）", appendArticle: "記事に追記する", openStudio: "作業台で開く", openWorkflow: "企画で記事を作る",
   continueArticle: "記事の差分を確認する", backToDossier: "素材の企画へ", fixedTemplate: "素材の種類に合わせたテンプレートです。",
@@ -798,18 +824,13 @@ export const ARTICLE_WORKFLOW_LABELS = {
   saved: "記事を保存しました。", draft: "サイトで非表示", saveDoesNotPublish: "保存しただけでは公開されません。",
   generationHelp: "記事のプレビュー・保存は、素材の企画から共通の記事画面で行います。",
   unavailableDossier: "素材の企画を閲覧できないため、記事を生成できません。",
-  pendingClips: (n: number) => `記事に載っていないクリップ ${n} 件`,
-  clipNote: "メモ",
-  pendingClipsHelp: "企画に入っているのに、まだ記事に載っていないクリップです。記事に反映すると載り、ここから消えます。載せないものは、反映するときに載せずに保存すると今後足さないものとして消えます。",
-  nextPending: "次の反映待ちへ", pendingQueue: (n: number) => `反映待ちの企画 ${n} 本`, noMorePending: "反映待ちの企画はこれで最後です。",
-  backToPendingList: "反映待ちの一覧へ",
   aiMerge: "新しいクリップを本文に書き足す",
 } as const;
 
 /** 企画一覧 (`/dossiers`) のタブとカード */
 export const DOSSIER_LIST_LABELS = {
-  draft: "未記事化", pending: "反映待ち", unpublished: "サイト未公開", published: "サイト公開中", all: "すべて",
-  pendingBadge: (n: number) => `未反映 ${n} 件`, addedOn: (date: string) => `${date} 追加`,
+  draft: "未記事化", pending: "入れていない素材", unpublished: "サイト未公開", published: "サイト公開中", all: "すべて",
+  pendingBadge: (n: number) => `入れていない素材 ${n} 件`, addedOn: (date: string) => `${date} 追加`,
   toArticle: "記事に反映する",
   openStudio: "作業台を開く",
 } as const;

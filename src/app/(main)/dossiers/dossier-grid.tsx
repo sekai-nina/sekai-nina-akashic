@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { FileText, FolderSearch, Lock, Eye, Pencil, Search, ArrowRight, Inbox } from "lucide-react";
 import { useReturnState } from "@/components/use-return-state";
-import { DOSSIER_LIST_LABELS as L, formatDate } from "@/lib/utils";
+import { ASSET_KIND_LABELS, DOSSIER_LIST_LABELS as L, STUDIO_MATERIAL_LABELS as M, formatDate } from "@/lib/utils";
 
 /**
  * ドシエ一覧のカードとタイトル絞り込み。
@@ -45,12 +45,12 @@ export interface DossierCardData {
   published: boolean;
 }
 
-/** 企画ごとの反映待ち (`dossier-sync-queue.ts`)。記事に載っていないクリップの数と、最後に入れた日時 */
-export type PendingByDossier = Record<string, { count: number; at: string }>;
+/** 企画ごとの、記事に入れていない素材 (`dossier-sync-queue.ts`)。数・最後に入れた日時と、いちばん新しい 1 件 */
+export type PendingByDossier = Record<string, { count: number; at: string; first: { title: string; kind: string }; needsType: boolean }>;
 
 /**
  * 既定は未記事化。記事 0 本の企画 = まだ組み立て中のもの。
- * 反映待ち = 記事はあるが、記事に載っていないクリップが入っているもの。
+ * 入れていない素材 = 記事はあるが、記事に載っていないクリップが入っているもの。
  * 記事のある企画は、サイトに出ているか (公開中) とまだ出ていないか (未公開。下書き・未 push) で分ける
  */
 const FILTERS = ["draft", "pending", "unpublished", "published", "all"] as const;
@@ -64,12 +64,12 @@ export function DossierGrid({
 }: {
   dossiers: DossierCardData[];
   /**
-   * 反映待ちは全企画の記事と出典を突き合わせるので 1〜2 秒かかる。一覧を先に出し、届いたら埋める
-   * (待つあいだ反映待ちの件数は「…」)
+   * 入れていない素材は全企画の記事と出典を突き合わせるので 1〜2 秒かかる。一覧を先に出し、届いたら埋める
+   * (待つあいだ入れていない素材の件数は「…」)
    */
   pending: Promise<PendingByDossier>;
   currentUserId: string;
-  /** `?filter=` (記事画面の「反映待ちの一覧へ」が `pending` で戻ってくる) */
+  /** `?filter=` (記事画面の「入れていない素材の一覧へ」が `pending` で戻ってくる) */
   initialFilter?: string;
 }) {
   const [query, setQuery] = useReturnState("/studio", "query", "");
@@ -84,7 +84,7 @@ export function DossierGrid({
     pendingPromise.then(
       (p) => alive && setPending(p),
       (e: unknown) => {
-        console.error("反映待ちの取得に失敗:", e);
+        console.error("入れていない素材の取得に失敗:", e);
         if (alive) setPending({});
       }
     );
@@ -98,6 +98,7 @@ export function DossierGrid({
         ...d,
         pendingCount: pending?.[d.id]?.count ?? 0,
         pendingAt: pending?.[d.id]?.at ?? null,
+        pending: pending?.[d.id] ?? null,
       })),
     [baseDossiers, pending]
   );
@@ -124,7 +125,7 @@ export function DossierGrid({
       const hay = `${d.title}\n${d.summary}\n${d.articles.map((a) => a.title).join("\n")}`.toLowerCase();
       return hay.includes(q);
     });
-    // 反映待ちは、クリップを入れたばかりのものから順に片付けられるよう新しい順
+    // 入れていない素材は、クリップを入れたばかりのものから順に片付けられるよう新しい順
     if (filter === "pending") list.sort((a, b) => (b.pendingAt ?? "").localeCompare(a.pendingAt ?? ""));
     return list;
   }, [dossiers, query, filter]);
@@ -158,6 +159,8 @@ export function DossierGrid({
         </div>
       </div>
 
+      {filter === "pending" && visible.length > 0 && <p className="mb-3 text-sm text-slate-600">{M.listHelp}</p>}
+
       {visible.length === 0 && (
         <div className="bg-white border border-slate-200 rounded-lg p-8 text-center">
           <FolderSearch className="h-10 w-10 mx-auto text-slate-300 mb-2" />
@@ -165,7 +168,7 @@ export function DossierGrid({
             {dossiers.length === 0
               ? "まだ企画がありません。"
               : filter === "pending" && !pending
-                ? "反映待ちを確かめています…"
+                ? "入れていない素材を確かめています…"
                 : "条件に合う企画はありません。"}
           </p>
           {dossiers.length > 0 && filter !== "all" && (
@@ -205,13 +208,27 @@ export function DossierGrid({
                     <FileText className="h-3 w-3" />
                     記事{d.articleCount > 1 ? ` ${d.articleCount} 本` : ""}
                   </p>
-                  {d.pendingCount > 0 && (
+                  {d.pendingCount > 0 && filter !== "pending" && (
                     <p className="inline-flex items-center gap-1 text-[0.72rem] px-1.5 py-0.5 rounded bg-amber-50 text-amber-800">
                       <Inbox className="h-3 w-3" />
                       {L.pendingBadge(d.pendingCount)}
                       {d.pendingAt ? ` · ${L.addedOn(formatDate(d.pendingAt))}` : ""}
                     </p>
                   )}
+                </div>
+              )}
+              {filter === "pending" && d.pending && (
+                <div className="mb-3 rounded-md border border-amber-200 bg-amber-50 p-2.5 text-xs text-slate-900">
+                  <p className="font-semibold">{L.pendingBadge(d.pending.count)}</p>
+                  <p className="mt-0.5 line-clamp-2 break-words">
+                    {ASSET_KIND_LABELS[d.pending.first.kind] ?? d.pending.first.kind}「{d.pending.first.title || "無題"}」
+                    {d.pending.count > 1 ? ` ほか ${d.pending.count - 1} 件` : ""}
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[0.72rem] text-slate-600">{d.published ? L.published : L.unpublished}</span>
+                    {/* カード全体がリンクなので、見た目だけのボタン */}
+                    <span className="btn">{d.pending.needsType ? M.chooseType : M.put}</span>
+                  </div>
                 </div>
               )}
               {d.summary && (
