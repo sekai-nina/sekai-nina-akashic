@@ -6,6 +6,7 @@ import { hitokotoFingerprint, type StoredHitokoto } from "@/lib/articles/hitokot
 
 /** 記事の編集画面のひとこと。何を送るか・いつ「確認済みにする」を出すかを確かめる */
 const mocks = vi.hoisted(() => ({ suggest: vi.fn() }));
+vi.mock("@/app/(main)/articles/[shortId]/edit/image-actions", () => ({}));
 vi.mock("./actions", () => ({ previewArticleAction: vi.fn(), updateArticleAction: vi.fn(), suggestHitokotoAction: mocks.suggest }));
 vi.mock("@/app/(main)/dossiers/[id]/article/actions", () => ({ saveMergeAction: vi.fn(), setTemplateAction: vi.fn() }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({}), usePathname: () => "/" }));

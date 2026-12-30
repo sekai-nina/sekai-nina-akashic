@@ -8,6 +8,7 @@ import { confirmLeave } from "@/lib/leave-guard";
 
 /** 企画の無い記事の編集画面の書きかけ (控え・確認・「戻す」) */
 const mocks = vi.hoisted(() => ({ update: vi.fn() }));
+vi.mock("@/app/(main)/articles/[shortId]/edit/image-actions", () => ({}));
 vi.mock("./actions", () => ({ previewArticleAction: vi.fn(), updateArticleAction: mocks.update, suggestHitokotoAction: vi.fn() }));
 vi.mock("@/app/(main)/dossiers/[id]/article/actions", () => ({ saveMergeAction: vi.fn(), setTemplateAction: vi.fn() }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({}), usePathname: () => "/" }));

@@ -1,6 +1,8 @@
 import sharp from "sharp";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { imageCredit, imageRefusal, makeArticleImages } from "./article-images";
+
+vi.mock("@/lib/db", () => ({}));
 
 type Asset = Parameters<typeof imageRefusal>[0];
 const source = (s: Partial<Asset["sourceRecords"][number]> = {}) => ({ sourceKind: "url" as const, title: "架空のブログ (2/3)", url: "https://example.com/1", publisher: "架空", ...s });

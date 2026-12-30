@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { deleteCharBackward, history, moveLineDown, moveLineUp, undo } from "@codemirror/commands";
 import { formatChange } from "./markdown-editor";
 import { addImages, firstCursor, imageCards, sendingImages, type ImageResult } from "./image-cards";
+
+vi.mock("@/app/(main)/articles/[shortId]/edit/image-actions", () => ({}));
 
 // jsdom には、文字の大きさを測る機能が無い
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
