@@ -92,26 +92,32 @@ export function GalleryGrid({
     [entityId, faceOnly, filter, filterOptions.blogEntityId, filterOptions.talkEntityId]
   );
 
+  /** いまの一覧を読んだときの条件 */
+  const [loadedFor, setLoadedFor] = useReturnState("/gallery", "loadedFor", buildParams().toString());
+  /** 条件を変えるたびに進む。前の条件で頼んだ続きが、あとから届いて混ざらないように */
+  const generation = useRef(0);
+
   const loadMore = useCallback(async () => {
-    if (loading || !cursor) return;
+    if (loading || !cursor || loadedFor !== buildParams().toString()) return;
+    const mine = generation.current;
     setLoading(true);
     try {
       const params = buildParams({ cursor });
       const res = await fetch(`/api/gallery?${params}`);
       const data = await res.json();
+      if (generation.current !== mine) return;
       setItems((prev) => [...prev, ...data.items]);
       setCursor(data.nextCursor);
     } catch {
       // Ignore
     } finally {
-      setLoading(false);
+      if (generation.current === mine) setLoading(false);
     }
-  }, [buildParams, cursor, loading]);
+  }, [buildParams, cursor, loadedFor, loading]);
 
-  /** いまの一覧を読んだときの条件 */
-  const [loadedFor, setLoadedFor] = useReturnState("/gallery", "loadedFor", buildParams().toString());
   // Re-fetch from scratch when filter changes (開いたとき・戻ったときの一覧は、もう読んである)
   useEffect(() => {
+    generation.current++;
     if (loadedFor === buildParams().toString()) {
       setLoading(false);
       return;

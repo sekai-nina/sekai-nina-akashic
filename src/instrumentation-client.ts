@@ -1,4 +1,4 @@
-import { markReturn } from "@/lib/scroll-memory";
+import { markReturn, movedTo } from "@/lib/scroll-memory";
 
 /**
  * 「戻る」「進む」を、Next が戻った先の画面を描く前に受ける (`src/components/scroll-keeper.tsx`)。
@@ -6,4 +6,5 @@ import { markReturn } from "@/lib/scroll-memory";
  */
 export function onRouterTransitionStart(url: string, type: "push" | "replace" | "traverse"): void {
   if (type === "traverse") markReturn(url);
+  else movedTo(url);
 }

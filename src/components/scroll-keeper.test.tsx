@@ -31,6 +31,7 @@ function App() {
         {location.pathname === "/articles" ? (
           <>
             <Filter />
+            <div id="frame" style={{ overflowY: "auto" }}><a href="/articles/in" data-y={5000}>枠の中</a></div>
             {ROWS.map((i) => <a key={i} href={`/articles/${i}`} data-y={i * 100 + extra}>{i}</a>)}
           </>
         ) : <a href="/articles" data-page-back="" data-y={0}>← 記事へ</a>}
@@ -114,6 +115,10 @@ it("メニューから開き直すと、一番上のままで、絞り込みも�
   main().scrollTop = 1000;
   await click('a[href="/articles/12"]');
   await show("/articles/12", true);
+  await goBack(); // 印が残った状態から
+  expect(main().scrollTop).toBe(1000);
+  await click('a[href="/articles/12"]');
+  await show("/articles/12", true);
   await click("#menu");
   await show("/articles", true);
   await frames();
@@ -129,9 +134,13 @@ it("戻ったときは、画面の中の絞り込みも残る", async () => {
   expect(host.querySelector("button")!.textContent).toBe("image");
 });
 
-it("条件を変えたときは動かさない", async () => {
+it("戻ったあとで条件を変えたら、前に見た条件でも動かさない", async () => {
   main().scrollTop = 1000;
   await click('a[href="/articles/12"]');
+  await show("/articles/12", true);
+  await goBack();
+  saveSpot("/articles?type=quote", { top: 700 });
+  onRouterTransitionStart("/articles?type=quote", "push");
   await show("/articles?type=quote", true);
   await frames();
   expect(main().scrollTop).toBe(0);
@@ -167,4 +176,15 @@ it("拡大表示が覆っている間は、控えを書き換えない", async (
     await vi.advanceTimersByTimeAsync(300);
   });
   expect(readSpot("/articles")?.top).toBe(1000);
+});
+
+it("中で別にスクロールする枠のリンクは目印にしない (下端まで送らない)", async () => {
+  Object.defineProperty(host.querySelector("#frame")!, "scrollHeight", { value: 900 });
+  document.elementFromPoint = () => host.querySelector('a[href="/articles/12"]');
+  main().scrollTop = 1000;
+  await click('a[href="/articles/in"]');
+  expect(readSpot("/articles")?.anchor?.key).toBe("href:/articles/12");
+  await show("/articles/12", true);
+  await goBack();
+  expect(main().scrollTop).toBe(1000);
 });

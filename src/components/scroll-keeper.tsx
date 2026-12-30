@@ -32,10 +32,12 @@ function covered(main: HTMLElement): boolean {
   return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest("[role=dialog]");
 }
 
-/** 貼り付いて動かない帯の中か、重なって出ている物の中。スクロールしても高さが変わらず、目印にならない */
+/** 貼り付いて動かない帯・重なって出ている物・中で別にスクロールする枠の中。`<main>` を動かしても高さが合わず、目印にならない */
 function pinned(el: Element, main: HTMLElement): boolean {
   for (let e: Element | null = el; e && e !== main; e = e.parentElement) {
-    if (["sticky", "fixed"].includes(getComputedStyle(e).position)) return true;
+    const { position, overflowY } = getComputedStyle(e);
+    if (position === "sticky" || position === "fixed") return true;
+    if ((overflowY === "auto" || overflowY === "scroll") && e.scrollHeight > e.clientHeight) return true;
   }
   return false;
 }
@@ -76,12 +78,14 @@ export function ScrollKeeper() {
       idle = window.setTimeout(() => shown.current === here() && !covered(main) && remember(firstVisible(main)), IDLE_MS);
     };
     const onClick = (e: MouseEvent) => {
-      const a = (e.target as Element | null)?.closest?.("a[href]");
-      if (!a || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      if (main.contains(a) && !a.closest("[role=dialog]")) {
+      const item = (e.target as Element | null)?.closest?.(ITEM);
+      if (!item || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      if (main.contains(item) && !item.closest("[role=dialog]")) {
         restoring.current?.();
-        remember(a);
+        remember(pinned(item, main) ? firstVisible(main) : item);
       }
+      const a = item.closest("a[href]");
+      if (!a) return; // その場で拡大するだけの件
       // 本文の「← 〇〇へ」も「戻る」。見ていた一覧なら、その位置に戻す
       if (a.hasAttribute("data-page-back")) markReturn(a.getAttribute("href")!);
       else clearReturn();
@@ -90,6 +94,7 @@ export function ScrollKeeper() {
     document.addEventListener("click", onClick, true);
     return () => {
       window.clearTimeout(idle);
+      restoring.current?.();
       main.removeEventListener("scroll", onScroll);
       document.removeEventListener("click", onClick, true);
     };

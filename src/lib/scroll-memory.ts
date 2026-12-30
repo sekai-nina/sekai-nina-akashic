@@ -36,25 +36,56 @@ export function saveSpot(url: string, spot: ScrollSpot): void {
 
 export const readSpot = (url: string): ScrollSpot | null => all().find(([u]) => u === url)?.[1] ?? null;
 
-/** 戻っていく先 (path + query)。新しく開いたら消える */
+/** 戻っていく先 (path + query)。ほかの所へ移ると消える */
 let returning: string | null = null;
-export function markReturn(href: string): void {
-  const u = new URL(href, location.origin);
-  returning = u.pathname + u.search;
+function normalize(href: string): string {
+  const u = new URL(href, location.href);
+  return u.pathname + u.search;
 }
+export const markReturn = (href: string): void => void (returning = normalize(href));
 export const returningTo = (): string | null => returning;
 export const clearReturn = (): void => void (returning = null);
+/** ボタンなどから別の所へ移った。戻っていく先と同じ所なら、`markReturn` のあとの移動なので残す */
+export const movedTo = (href: string): void => {
+  if (returning !== normalize(href)) clearReturn();
+};
 
-/** 戻ったときに使い回す、画面の中だけの状態 (絞り込み・続きを読んだ一覧)。再読み込みで消える */
+/**
+ * 戻ったときに使い回す、画面の中だけの状態 (絞り込み・続きを読んだ一覧)。再読み込みで消える。
+ * 条件ごとに別の画面なので、URL (path + query) で分ける
+ */
 const states = new Map<string, { at: number; value: unknown }>();
 /** これより前の一覧は古いので使わない */
 const STATE_TTL_MS = 30 * 60 * 1000;
+/** ログアウトで進む。前の人の画面が、外れるときに控え直すのを断る */
+let owner = 0;
+export const stateOwner = (): number => owner;
 
-export const keepState = (key: string, value: unknown): void => void states.set(key, { at: Date.now(), value });
+const stateKey = (url: string, name: string) => `${name} ${url}`;
+const fresh = (at: number) => Date.now() - at < STATE_TTL_MS;
+
+export function keepState(url: string, name: string, value: unknown, from = owner): void {
+  if (from !== owner) return;
+  for (const [key, kept] of states) if (!fresh(kept.at)) states.delete(key);
+  states.set(stateKey(url, name), { at: Date.now(), value });
+}
 
 /** その画面へ「戻ってきた」ときだけ、離れる前の状態を返す。メニューから開き直したときは undefined */
-export function returnedState<T>(path: string, key: string): T | undefined {
+export function returnedState<T>(path: string, name: string): T | undefined {
   if (returning?.split("?")[0] !== path) return undefined;
-  const kept = states.get(key);
-  return kept && Date.now() - kept.at < STATE_TTL_MS ? (kept.value as T) : undefined;
+  const kept = states.get(stateKey(returning, name));
+  return kept && fresh(kept.at) ? (kept.value as T) : undefined;
+}
+
+/** ログアウトしたら全部忘れる。次の人に、前の人が見ていた一覧を出さない */
+export function forgetAll(): void {
+  owner++;
+  states.clear();
+  memory = [];
+  clearReturn();
+  try {
+    sessionStorage.removeItem(KEY);
+  } catch {
+    // 使えない端末では、もともと残っていない
+  }
 }

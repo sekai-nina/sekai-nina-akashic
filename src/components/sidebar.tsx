@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { forgetAll } from "@/lib/scroll-memory";
 import { createClient } from "@/lib/supabase/client";
 import { useState, useEffect, useRef, type ComponentProps } from "react";
 import { ChevronDown, ChevronLeft, LogOut } from "lucide-react";
@@ -61,6 +62,7 @@ function ClipBadge({ count }: { count: number }) {
 async function signOut(router: ReturnType<typeof useRouter>) {
   const supabase = createClient();
   await supabase.auth.signOut();
+  forgetAll();
   router.push("/login");
   router.refresh();
 }
