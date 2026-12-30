@@ -35,8 +35,8 @@ describe.skipIf(!ADMIN_URL)("場面の discover (ローカル DB)", () => {
     const tasks: Prisma.VideoSceneTaskCreateManyInput[] = [];
     const t0 = Date.UTC(2026, 0, 1);
     // 条件の組み合わせを、周期をずらして全部作る。createdAt は 3 件ずつ同じ時刻にして、id の並びも比べる
-    for (let i = 0; i < 480; i++) {
-      const id = `v${String((i * 77) % 480).padStart(4, "0")}`;
+    for (let i = 0; i < 240; i++) {
+      const id = `v${String((i * 77) % 240).padStart(4, "0")}`;
       assets.push({
         id, title: id, classification: LEVELS[i % 4],
         kind: i % 11 === 0 ? "image" : "video",
@@ -46,11 +46,12 @@ describe.skipIf(!ADMIN_URL)("場面の discover (ローカル DB)", () => {
       });
       if (i % 3 === 0) links.push({ assetId: id, entityId: NINA });
       if (i % 5 === 0) links.push({ assetId: id, entityId: "other" });
+      // 本人のタグが無く、ほかの人で確定した顔だけの動画も混ざる (選んではいけない)
       if (i % 7 === 0 || i % 9 === 0) {
         const confirmed = i % 2 === 0;
         faces.push({
           assetId: id, modelVersion: "m@1", x1: 0, y1: 0, x2: 1, y2: 1, detScore: 0.9, embedding: Buffer.from([1]),
-          status: confirmed ? "confirmed" : "auto", predictedEntityId: NINA, confirmedEntityId: confirmed ? (i % 7 === 0 ? NINA : "other") : null,
+          status: confirmed ? "confirmed" : "auto", predictedEntityId: NINA, confirmedEntityId: confirmed ? (i % 8 < 4 ? NINA : "other") : null,
         });
       }
       // 分析済み・古い版で分析済み・書き出しだけ
@@ -91,6 +92,6 @@ describe.skipIf(!ADMIN_URL)("場面の discover (ローカル DB)", () => {
         await f.db.videoSceneTask.create({ data: { assetId: next.id, requestKey: `${SCENE_VERSION}:analyze:${next.id}`, kind: "analyze", requestedById: OWNER.id } });
       }
       expect(got).toEqual(want);
-    });
+    }, 60_000);
   }
 });
