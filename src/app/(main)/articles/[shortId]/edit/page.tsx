@@ -8,6 +8,7 @@ import {
 } from "@/lib/domain/articles";
 import { canEditDossierInStudio } from "@/lib/domain/dossiers";
 import { readRelated } from "@/lib/articles/related";
+import { readArticleLive } from "@/lib/live/site-setlist";
 import { listArticlePlaces } from "@/lib/domain/article-places";
 import { listPlaces } from "@/lib/domain/places";
 import { isPublishablePlace } from "@/lib/articles/frontmatter";
@@ -108,6 +109,7 @@ export default async function ArticleEditPage({
         initialRelated={readRelated(article.frontmatterExtra)}
         backlinks={backlinks}
         needsReview={article.needsReview}
+        live={readArticleLive(article.frontmatterExtra)}
         initialHitokoto={{ hitokoto: article.hitokoto, hitokotoBodyHash: article.hitokotoBodyHash }}
       />
     </div>

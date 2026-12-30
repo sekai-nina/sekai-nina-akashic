@@ -45,7 +45,8 @@ import { readBudget } from "@/lib/fitan/ledger";
 import { SiteVisibility } from "@/app/(main)/articles/[shortId]/site-visibility";
 import { GenerationPanel, StudioHeader } from "./studio-panels";
 import { StudioPendingQueue } from "./pending-queue";
-import { StudioContainerInfo, StudioSetlistPanel, StudioSketchPanel } from "./container-panels";
+import { StudioContainerInfo, StudioLiveStale, StudioSetlistPanel, StudioSketchPanel } from "./container-panels";
+import { readArticleLive } from "@/lib/live/site-setlist";
 import { MaterialsPane, type StudioMaterial } from "./materials-pane";
 import { watchKindOf } from "@/lib/video/watch";
 import "@/app/(main)/articles/article-content.css";
@@ -231,9 +232,16 @@ export default async function StudioPage({ params, searchParams }: Props) {
     <StudioShell
       studio={{ dossierId, title: dossier.title || "(無題の企画)", articleId: chosen && article ? article.id : null }}
       header={header}
+      notice={
+        article && container?.kind === "live" ? (
+          <Suspense fallback={null}>
+            <StudioLiveStale user={user} id={container.id} frontmatterExtra={article.frontmatterExtra} />
+          </Suspense>
+        ) : undefined
+      }
       hasSide={!!article || unsavedEditor}
       fitan={fitan}
-      initialTab={container && tab === "sketch" ? "sketch" : null}
+      initialTab={container && tab === "sketch" ? "sketch" : container?.kind === "live" && tab === "setlist" ? "setlist" : null}
       materials={
         <MaterialsPane
           dossierId={dossierId}
@@ -340,6 +348,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
           initialRelated={readRelated(article.frontmatterExtra)}
           backlinks={backlinks}
           needsReview={article.needsReview}
+          live={container?.kind === "live" ? readArticleLive(article.frontmatterExtra) : null}
           initialHitokoto={{ hitokoto: article.hitokoto, hitokotoBodyHash: article.hitokotoBodyHash }}
           studio={{
             dossierId,

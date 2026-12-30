@@ -1,3 +1,6 @@
+import { Fragment } from "react";
+import { ArticleSetlist } from "@/components/live/article-setlist";
+import { readArticleLive, splitAtFirstH2 } from "@/lib/live/site-setlist";
 import { listArticlePlaces, toRenderLocations } from "@/lib/domain/article-places";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -84,6 +87,8 @@ export default async function ArticleDetailPage({
     sourceNos: article.sources.map((s) => s.sourceNo),
     locations: toRenderLocations(visits.map((v) => ({ ...v, placeId: v.id }))),
   });
+  /** ライブの記事のセットリストと衣装 (本文に無く、サイトが並べる) */
+  const live = readArticleLive(article.frontmatterExtra);
   const hasTweets = bodyHtml.includes('class="twitter-tweet"');
   // 本文の時刻つきの脚注 (^[n@27:39])。出典の行の下に時刻を並べる
   const timesByNo = footnoteTimesInBody(article.body);
@@ -308,11 +313,12 @@ export default async function ArticleDetailPage({
         {/* 地の色は公開サイトの --color-bg。本文は白いカードではなく地の上に載っている */}
         <div className="bg-[#f8f7f4] border border-slate-200 rounded-lg p-5">
           <FootnotePopover sources={popoverSources}>
-            <div
-              className="article-content"
-              data-list-article={isListArticle(article.title) ? "" : undefined}
-              dangerouslySetInnerHTML={{ __html: bodyHtml }}
-            />
+            {(live ? splitAtFirstH2(bodyHtml) : [bodyHtml]).map((html, i) => (
+              <Fragment key={i}>
+                {i === 1 && live && <ArticleSetlist live={live} dossierId={canEdit && dossier ? dossier.id : null} className="my-6" />}
+                <div className="article-content" data-list-article={isListArticle(article.title) ? "" : undefined} dangerouslySetInnerHTML={{ __html: html }} />
+              </Fragment>
+            ))}
           </FootnotePopover>
         </div>
         {/* X の埋め込みは remarkTweets が blockquote.twitter-tweet を出しておき、

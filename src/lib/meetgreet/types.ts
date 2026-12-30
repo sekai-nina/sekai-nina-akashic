@@ -8,6 +8,7 @@
 
 import type { AssetKind } from "@prisma/client";
 import type { AiDraft, ArticleAiStatus } from "@/lib/article-workflow/templates/types";
+import type { LiveInfo } from "@/lib/live/site-setlist";
 
 /**
  * 「足さない」と決めたものの種別 (#134)。
@@ -82,4 +83,6 @@ export interface ArticlePreview {
   ai: ArticleAiStatus | null;
   /** 保存に渡す下書き。AI が使えなかった (骨組み) なら null */
   aiDraft: AiDraft | null;
+  /** ライブの記事のセットリストと衣装 (本文に無く、サイトが並べる)。ほかの種類は null */
+  live?: LiveInfo | null;
 }

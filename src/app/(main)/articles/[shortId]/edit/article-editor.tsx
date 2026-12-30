@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { Fragment, useActionState, useEffect, useMemo, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Loader2, Save } from "lucide-react";
@@ -39,6 +39,8 @@ import { useStudio, type StudioMergeInput } from "@/app/(main)/studio/studio-con
 import { ResizeHandle } from "@/app/(main)/studio/[dossierId]/resize-handle";
 import { EmptyPartsBar } from "@/app/(main)/studio/[dossierId]/empty-parts-bar";
 import { ShapeGuide } from "@/app/(main)/studio/[dossierId]/shape-guide";
+import { ArticleSetlist, ArticleSetlistRow } from "@/components/live/article-setlist";
+import { splitAtFirstH2, type LiveInfo } from "@/lib/live/site-setlist";
 import { dropEmptyParts, emptyParts, type EmptyPart } from "@/lib/article-workflow/shape-guide";
 import { insertIntoSection } from "@/lib/articles/section-insert";
 import { articleDraftKey, articlePatch, isArticlePatchSaved, moveOldArticleDraft, type ArticlePatch } from "@/lib/articles/edit-draft";
@@ -94,6 +96,7 @@ export function ArticleEditor({
   backlinks,
   needsReview,
   studio,
+  live,
   ...loaded
 }: {
   shortId: string;
@@ -118,6 +121,8 @@ export function ArticleEditor({
   needsReview: boolean;
   /** スナップのひとこと (スナップ以外では出さない) */
   initialHitokoto: StoredHitokoto;
+  /** ライブの記事のセットリストと衣装 (設定欄。本文には無い)。ほかの記事は null */
+  live?: LiveInfo | null;
   /** 作業台から開いたとき */
   studio?: {
     dossierId: string;
@@ -333,6 +338,7 @@ export function ArticleEditor({
         editorRef.current?.setMarks(marks);
       },
       focusTags: () => focusTags(),
+      showGeneration: () => showGeneration(),
       numberSource(id) {
         latest.current.numberSource(id);
       },
@@ -493,6 +499,26 @@ export function ArticleEditor({
     input?.scrollIntoView({ block: "center" });
     input?.focus({ preventScroll: true });
   }
+  /** 「AI・準備」(追記する差分を見る) を開く */
+  function showGeneration() {
+    flushSync(() => {
+      setSide(null);
+      setStudioTab("ai");
+      studioCtx?.showPane("side");
+    });
+    const box = formRef.current?.querySelector<HTMLElement>("[data-generation]");
+    if (box && !box.getClientRects().length) flushSync(() => setTab("side"));
+    box?.scrollIntoView({ block: "center" });
+    box?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+  }
+  const setlistRef = useRef<HTMLDivElement>(null);
+  const [toSetlist, setToSetlist] = useState(false);
+  // プレビューが描けたら、セットリストまで送る
+  useEffect(() => {
+    if (!toSetlist || tab !== "preview" || isPreviewing || !preview) return;
+    setToSetlist(false);
+    setlistRef.current?.scrollIntoView({ block: "start" });
+  }, [toSetlist, tab, isPreviewing, preview]);
   // 「タグを付ける」のリンク (`?focus=tags`) で開いたとき・開いたまま押したとき。保存で組み直されたときに繰り返さないよう、
   // 移ったら URL から消す (state に null を渡すと Next のルーターにも伝わる。history.state のままだと保存で戻る)
   const wantsTags = useSearchParams()?.get("focus") === "tags";
@@ -621,6 +647,18 @@ export function ArticleEditor({
           className={cn("studio-text", tab === "preview" && "hidden")}
           ref={editorRef}
           onCursorFootnote={studio ? (no) => studioCtx?.setActiveNo(no) : undefined}
+          beforeFirstH2={
+            live && (
+              <ArticleSetlistRow
+                live={live}
+                dossierId={studio?.dossierId}
+                onShow={() => {
+                  setToSetlist(true);
+                  showPreview();
+                }}
+              />
+            )
+          }
           footer={
             studio?.shape && (
               <ShapeGuide
@@ -659,13 +697,19 @@ export function ArticleEditor({
                 sourceAnchor={false}
               >
               {preview && !isPreviewing ? (
-                <div
-                  ref={previewRef}
-                  className="article-content"
-                  data-list-article={isListArticle(values.title) ? "" : undefined}
-                  // 詳細ページと同じ。自リポジトリの記事 Markdown なので入力は信頼できる
-                  dangerouslySetInnerHTML={{ __html: preview.html }}
-                />
+                <div ref={previewRef}>
+                  {/* 詳細ページと同じ。自リポジトリの記事 Markdown なので入力は信頼できる */}
+                  {(live ? splitAtFirstH2(preview.html) : [preview.html]).map((html, i) => (
+                    <Fragment key={i}>
+                      {i === 1 && live && (
+                        <div ref={setlistRef} className="my-6 scroll-mt-4">
+                          <ArticleSetlist live={live} dossierId={studio?.dossierId} />
+                        </div>
+                      )}
+                      <div className="article-content" data-list-article={isListArticle(values.title) ? "" : undefined} dangerouslySetInnerHTML={{ __html: html }} />
+                    </Fragment>
+                  ))}
+                </div>
               ) : (
                 <p className="text-sm text-slate-400">描画中…</p>
               )}

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Maximize, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { Lightbox } from "@/components/lightbox";
+import { SetlistBlock, SongCells, songRowClass } from "@/components/live/setlist-block";
 import { LEAD_IN_SEC, PRE_ROLL_SEC, type LiveSongClipView } from "@/lib/live/song-clips";
 import { MERGE_SHOWS, clock, countText, isPlayable, nextTake, pickTake, rowOfTake, showName, watchGroups, watchHref, watchRows, type WatchLive, type WatchRow, type WatchTake, type WornSong } from "@/lib/live/watch";
 import { normalizeSongTitle } from "@/lib/songs/normalize";
@@ -449,32 +450,19 @@ export function LiveWatch({ live, worn, clips, elsewhere, canEdit }: Props) {
                 const names = g.outfits.map(({ outfit, shows: on }) => `${outfit.name || `衣装 ${outfit.no}`}${splitDays && merged ? `（${on.map((i) => showName(performances, i)).join("・")}）` : ""}`).join("、");
                 const label = g.section || g.outfits.map((o) => `衣装 ${o.outfit.no}`).join("・");
                 return (
-                  <div key={g.key} className={cn(css.block, pictures.length > 0 && css.pic)}>
-                    {pictures.length > 0 && (
-                      <div className="space-y-2">
-                        {pictures.map(({ outfit }) => (
-                          <button key={outfit.id} type="button" className="block w-full cursor-zoom-in rounded-lg" aria-label={`衣装 ${outfit.no}の絵を大きく見る`} onClick={() => setBig({ src: outfit.imageUrl!, alt: outfit.name || `衣装 ${outfit.no}` })}>
-                            <img src={outfit.imageUrl!} alt="" loading="lazy" decoding="async" />
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      {label && (
-                        <h3 className="mb-1.5 text-lg font-bold leading-snug">
-                          <span className="label !mb-0">{label}</span>
-                          {names !== label && names}
-                        </h3>
-                      )}
-                      <ol>
-                        {g.rows.map((i) => (
-                          <li key={rows[i].key}>
-                            <SongRow row={rows[i]} take={pick(rows[i])} current={i === at} onPress={() => press(rows[i])} note={rowNote(rows[i], shows.filter((s) => performances[s].setlist.length > 0).length > 1, (s) => showName(performances, s))} missing={canEdit && anyVideo} />
-                          </li>
-                        ))}
-                      </ol>
-                    </div>
-                  </div>
+                  <SetlistBlock
+                    key={g.key}
+                    pictures={pictures.map(({ outfit }) => ({ key: outfit.id, no: outfit.no, name: outfit.name, src: outfit.imageUrl! }))}
+                    onZoom={setBig}
+                    label={label}
+                    names={label ? names : undefined}
+                  >
+                    {g.rows.map((i) => (
+                      <li key={rows[i].key}>
+                        <SongRow row={rows[i]} take={pick(rows[i])} current={i === at} onPress={() => press(rows[i])} note={rowNote(rows[i], shows.filter((s) => performances[s].setlist.length > 0).length > 1, (s) => showName(performances, s))} missing={canEdit && anyVideo} />
+                      </li>
+                    ))}
+                  </SetlistBlock>
                 );
               })}
             </>
@@ -519,25 +507,8 @@ function rowNote(row: WatchRow, two: boolean, name: (show: number) => string): s
 
 function SongRow({ row, take, current, note, missing, onPress }: { row: WatchRow; take: WatchTake | undefined; current: boolean; note: string; missing: boolean; onPress: () => void }) {
   const own = row.takes.some((t) => t.participated);
-  const inner = (
-    <>
-      <span className={css.no}>{row.takes[0].no}</span>
-      <span className={css.dot}>
-        {own && (
-          <>
-            <span aria-hidden>●</span>
-            <span className="sr-only">坂井新奈が出た曲</span>
-          </>
-        )}
-      </span>
-      <span className={css.title}>
-        {row.title}
-        {row.takes.some((t) => t.center) && <span className="ml-1.5 whitespace-nowrap text-xs font-bold text-teal-600">センター</span>}
-      </span>
-      <span className={css.when}>{note}</span>
-    </>
-  );
-  const cls = cn(css.row, !own && css.out);
+  const inner = <SongCells no={row.takes[0].no} own={own} title={row.title} center={row.takes.some((t) => t.center)} when={note} />;
+  const cls = songRowClass(own);
   if (!isPlayable(take))
     return (
       <div data-row={row.key} className={cls}>
