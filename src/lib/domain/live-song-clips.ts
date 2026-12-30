@@ -54,15 +54,16 @@ export async function listSongClipPlaces(user: ActingUser): Promise<{ liveId: st
 }
 
 /** 端末に保存するための期限つきの URL。押したときに 1 曲ずつ作る。動画は R2 からブラウザが直接取る */
-export async function songClipDownloadUrl(user: ActingUser, clipId: string): Promise<string> {
+export async function songClipDownloadUrl(user: ActingUser, clipId: string): Promise<{ url: string; fileName: string }> {
   if (!canSee(user)) throw new LiveInputError("保存できるのは編集できる人だけです");
   const clip = await withClearance(user.clearance, (tx) =>
     tx.liveSongClip.findUnique({ where: { id: clipId }, include: { song: { select: { title: true } }, live: { select: { name: true } } } })
   );
   // 無い動画の URL を開くと、画面が R2 のエラーに替わってしまうので、先に確かめる
-  const url = clip && (await headPlaybackObject(clip.key)) ? await signDownloadUrl(clip.key, songClipFileName({ ...clip, live: clip.live.name, title: clip.song?.title ?? clip.title })) : null;
+  const fileName = clip ? songClipFileName({ ...clip, live: clip.live.name, title: clip.song?.title ?? clip.title }) : "";
+  const url = clip && (await headPlaybackObject(clip.key)) ? await signDownloadUrl(clip.key, fileName) : null;
   if (!url) throw new LiveInputError("動画が見つかりません。画面を読み込み直してください");
-  return url;
+  return { url, fileName };
 }
 
 /** 画面で直した頭と終わりを保存し、「要確認」を消す。変わるのは時刻だけで、動画は切り直さない。返すのはライブの id */

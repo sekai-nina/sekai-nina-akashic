@@ -390,7 +390,7 @@ export function LiveWatch({ live, worn, clips, elsewhere, canEdit }: Props) {
                     曲の前から
                   </button>
                 )}
-                <SaveVideo key={take.clip.id} clip={take.clip} />
+                <SaveVideo clip={take.clip} />
                 {take.clip.videoAssetId && (
                   <button
                     type="button"

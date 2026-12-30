@@ -82,7 +82,7 @@ export async function signPlaybackUrl(key: string | null | undefined): Promise<s
 }
 
 /**
- * 端末に保存するための署名付き URL。開くと再生ではなくダウンロードになる (R2 が付ける `Content-Disposition`。CORS の設定は要らない)。
+ * 端末に保存するための署名付き URL。開くと再生ではなくダウンロードになる (R2 が付ける `Content-Disposition`)。
  * 押したときに作り、すぐ使うものなので短くする。始まったダウンロードは、期限が過ぎても続く
  */
 export async function signDownloadUrl(key: string, fileName: string): Promise<string | null> {
