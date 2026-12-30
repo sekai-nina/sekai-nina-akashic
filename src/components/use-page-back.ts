@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { backAction, popToPath, pushPath, replacePath, type BackStack } from "@/lib/back-stack";
+import { confirmLeave } from "@/lib/leave-guard";
 import { pageTitleFor } from "@/lib/nav";
 
 const KEY = "akashic:back-stack";
@@ -55,6 +56,7 @@ export function usePageBack(parent: string, role: string): () => void {
   }, [pathname]);
 
   return () => {
+    if (!confirmLeave()) return;
     const pageBack = document.querySelector("main [data-page-back]")?.getAttribute("href") ?? null;
     const action = backAction(read(), { pageBack, parent, isList: (p) => !pageTitleFor(p, role).nested });
     if (action.kind === "history") return router.back();

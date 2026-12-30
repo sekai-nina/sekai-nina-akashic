@@ -86,6 +86,8 @@ export default async function AnnouncementDetailPage({ params }: { params: Promi
           <AnnouncementForm
             key={row.updatedAt.toISOString()}
             action={updateAnnouncementAction.bind(null, row.id)}
+            draftName={`announcement:${row.id}`}
+            version={row.updatedAt.toISOString()}
             initial={{
               title: row.title,
               body: row.body,

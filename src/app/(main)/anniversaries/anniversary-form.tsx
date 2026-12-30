@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
+import { useFormDraft } from "@/components/kept-draft/use-form-draft";
 import { SubmitButton } from "@/components/submit-button";
 import { ARTICLE_TYPE_LABELS } from "@/lib/utils";
 import type { ArticleType, ClearanceLevel } from "@prisma/client";
@@ -37,6 +38,9 @@ interface Props {
   /** 出典アセット。アセットページから来たときは埋まっている。外すと null で送る */
   asset: AnniversaryFormAsset | null;
   initial: AnniversaryFormValues;
+  /** 書きかけの控えの名前と、開いたときの保存済みの版 (新規は "new") */
+  draftName: string;
+  version: string;
   submitLabel: string;
   pendingLabel: string;
 }
@@ -45,12 +49,14 @@ const fieldClass =
   "w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-green-500 focus:border-green-500";
 
 /** 登録 / 編集で共通のフォーム。エラーは Server Action の戻り値で出す (画面遷移しない) */
-export function AnniversaryForm({ action, articles, asset, initial, submitLabel, pendingLabel }: Props) {
-  const [state, formAction] = useActionState(action, null as AnniversaryFormState);
+export function AnniversaryForm({ action, articles, asset, initial, draftName, version, submitLabel, pendingLabel }: Props) {
+  const draft = useFormDraft(draftName, version);
+  const [state, formAction] = useActionState((prev: AnniversaryFormState, fd: FormData) => draft.save(() => action(prev, fd)), null as AnniversaryFormState);
   const [linkedAsset, setLinkedAsset] = useState(asset);
 
   return (
-    <form action={formAction} className="bg-white border border-slate-200 rounded-lg p-6 space-y-4">
+    <form ref={draft.ref} action={formAction} className="bg-white border border-slate-200 rounded-lg p-6 space-y-4">
+      {draft.offer}
       {state?.error && (
         <p className="text-sm text-red-600 border border-red-200 bg-red-50 rounded px-3 py-2">{state.error}</p>
       )}

@@ -134,7 +134,7 @@ describe("ミーグリ", () => {
 
 describe("聖地", () => {
   const form = (onSite: boolean, waitingPush = false) => (
-    <PlaceSaveForm action={vi.fn().mockResolvedValue(undefined)} onSite={onSite} waitingPush={waitingPush}>
+    <PlaceSaveForm placeId="p1" version="v1" action={vi.fn().mockResolvedValue(undefined)} onSite={onSite} waitingPush={waitingPush}>
       <button type="submit">保存</button>
     </PlaceSaveForm>
   );

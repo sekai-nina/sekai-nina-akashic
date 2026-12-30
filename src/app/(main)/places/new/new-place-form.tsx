@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPlaceAction } from "@/lib/actions";
+import { DraftForm } from "@/components/kept-draft/use-form-draft";
 import { SubmitButton } from "@/components/submit-button";
 import { PlaceLookup } from "@/components/place-lookup";
 import { PLACE_CLASSIFICATION_LABELS, PLACE_KIND_LABELS } from "@/lib/utils";
@@ -37,7 +38,9 @@ export function NewPlaceForm({
     "w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-green-500 focus:border-green-500";
 
   return (
-    <form
+    <DraftForm
+      name="place:new"
+      version="new"
       action={createPlaceAction}
       className="bg-white border border-slate-200 rounded-lg p-6 space-y-4"
     >
@@ -197,6 +200,6 @@ export function NewPlaceForm({
           登録する
         </SubmitButton>
       </div>
-    </form>
+    </DraftForm>
   );
 }

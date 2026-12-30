@@ -230,6 +230,8 @@ export default async function PlaceDetailPage({
         <div className="border border-slate-200 rounded-lg p-4 bg-white">
           <h2 className="text-lg font-semibold text-slate-900 mb-4">編集</h2>
           <PlaceSaveForm
+            placeId={place.id}
+            version={place.updatedAt.toISOString()}
             action={updatePlaceAction.bind(null, place.id)}
             onSite={siteArticles.length > 0}
             waitingPush={siteArticles.some((a) => a.dirty)}

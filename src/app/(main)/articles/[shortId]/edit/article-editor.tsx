@@ -41,6 +41,10 @@ import { EmptyPartsBar } from "@/app/(main)/studio/[dossierId]/empty-parts-bar";
 import { ShapeGuide } from "@/app/(main)/studio/[dossierId]/shape-guide";
 import { dropEmptyParts, emptyParts, type EmptyPart } from "@/lib/article-workflow/shape-guide";
 import { insertIntoSection } from "@/lib/articles/section-insert";
+import { articleDraftKey, articlePatch, isArticlePatchSaved, moveOldArticleDraft, type ArticlePatch } from "@/lib/articles/edit-draft";
+import { isNextSignal } from "@/lib/kept-draft";
+import { DraftOffer, unsavedLabel } from "@/components/kept-draft/draft-offer";
+import { useKeptDraft } from "@/components/kept-draft/use-kept-draft";
 
 declare global {
   interface Window {
@@ -72,29 +76,25 @@ const LABEL = "block text-sm font-semibold mb-1";
  * - プレビューはタブ切替時に Server Action で 1 回だけ描画する (詳細と同じパイプライン)。
  *   本文のエディタはタブに依らずマウントしたままにする (編集中のカーソル・取り消し履歴を保つ)
  * - 保存は Server Action。成功すると詳細へ redirect されるのでここには戻らない
+ * - 未保存の変更は端末 (localStorage) に控え、開き直したときに戻せる (`useKeptDraft`)
  *
  * 作業台 (`studio` を渡したとき) では次を足す:
  * - 保存しても redirect しない (`stay=1`)。作業台が描き直され、新しい updatedAt で組み直される
- * - 未保存の本文を端末 (localStorage) に控え、開き直したときに戻せる
  * - AI の組み込みの案を差し込める (`StudioEditorApi.startMerge`)。差し込み中の保存は `saveMergeAction`
  *   (本文と出典だけを書く) になるので、ほかの欄はロックする
  * - 右の欄に「AI・準備」のタブ (`studio.side`) を出す
  */
 export function ArticleEditor({
   shortId,
-  updatedAt,
-  initial,
   tagOptions,
   extraKeys,
   sources,
-  initialPlaces,
   placeOptions,
   linkCandidates,
-  initialRelated,
   backlinks,
   needsReview,
-  initialHitokoto,
   studio,
+  ...loaded
 }: {
   shortId: string;
   /** 楽観ロック用。読み込んだ時点の Article.updatedAt (ISO) */
@@ -130,6 +130,9 @@ export function ArticleEditor({
     shape?: ArticleTemplate | null;
   };
 }) {
+  // 開いたときの保存済みの中身。画面の裏で読み直されても (ふぃたんの操作など) 動かさない。
+  // updatedAt だけ新しくなると、そのあいだに入った別の保存を、古い本文で黙って上書きしてしまう
+  const [{ updatedAt, initial, initialPlaces, initialRelated, initialHitokoto }] = useState(loaded);
   const studioCtx = useStudio();
   const activeNo = studio ? (studioCtx?.activeNo ?? null) : null;
   const [values, setValues] = useState(initial);
@@ -137,7 +140,12 @@ export function ArticleEditor({
     setValues((prev) => ({ ...prev, [key]: v }));
 
   const [state, formAction, isSaving] = useActionState<UpdateArticleState, FormData>(
-    updateArticleAction.bind(null, shortId),
+    (prev, formData) =>
+      draft.save(() => updateArticleAction(shortId, prev, formData), (r) => !!r?.saved).catch((e: unknown) => {
+        if (isNextSignal(e)) throw e;
+        console.error("[article-editor]", e);
+        return { error: "通信に失敗しました。少し待って、もう一度お試しください" };
+      }),
     null,
   );
 
@@ -224,7 +232,7 @@ export function ArticleEditor({
     ),
   );
 
-  // 離脱時の警告。初期値との比較は雑でよい (JSON で足りる)
+  // 直したか。初期値との比較は雑でよい (JSON で足りる)
   const changed =
     JSON.stringify(values) !== JSON.stringify(initial) ||
     JSON.stringify(places) !== JSON.stringify(initialPlaces) ||
@@ -233,42 +241,32 @@ export function ArticleEditor({
     numberedSources.length > 0 ||
     hitokotoChanged ||
     (reviewed && (needsReview || hitokotoWaits));
-  // --- 作業台: 端末への控え (合意 3) ---
-  // 記事ごとに 1 つ。保存済みの本文と同じになったら消す。開いたときに残っていれば「戻す」を出す
-  const draftKey = studio ? `akashic:studio-draft:${shortId}` : null;
-  /** 開いたときに見つかった控え。null = 無い / まだ確かめていない */
-  const [draftOffer, setDraftOffer] = useState<{ body: string; at: number; numbered: NumberedSource[] } | null>(null);
-  /** 控えを確かめ終えたか。確かめる前に書くと、戻す前の控えを今の本文で消してしまう */
-  const [draftChecked, setDraftChecked] = useState(false);
-  useEffect(() => {
-    if (!draftKey) return;
-    try {
-      const raw = window.localStorage.getItem(draftKey);
-      const parsed = raw ? JSON.parse(raw) : null;
-      if (typeof parsed?.body === "string" && parsed.body !== initial.body) {
-        setDraftOffer({ body: parsed.body, at: typeof parsed.at === "number" ? parsed.at : 0, numbered: Array.isArray(parsed.numbered) ? parsed.numbered : [] });
-      } else if (raw) {
-        window.localStorage.removeItem(draftKey);
-      }
-    } catch {
-      // 壊れた値・プライベートモードは控え無しで扱う
-    }
-    setDraftChecked(true);
-    // 開いたときに 1 回だけ (保存で組み直されると key が変わって作り直される)
-  }, []);
-  useEffect(() => {
-    if (!draftKey || !draftChecked || draftOffer) return;
-    const t = window.setTimeout(() => {
-      try {
-        if (values.body === initial.body) window.localStorage.removeItem(draftKey);
-        else window.localStorage.setItem(draftKey, JSON.stringify({ body: values.body, at: Date.now(), numbered: numberedRef.current }));
-      } catch {
-        // 容量超過などは控えを諦める (保存はできる)
-      }
-    }, 500);
-    return () => window.clearTimeout(t);
-    // state / mergeError: 保存に失敗したら控えを書き直す (送信時に消しているため)
-  }, [draftKey, draftChecked, draftOffer, values.body, numberedSources, initial.body, state, mergeError]);
+  // --- 端末への控え ---
+  // 直した欄だけを記事ごとに控える。開いたときに残っていれば「戻す」を出す
+  useState(() => moveOldArticleDraft(shortId));
+  const draft = useKeptDraft<ArticlePatch>({
+    storageKey: articleDraftKey(shortId),
+    base: updatedAt,
+    patch: changed
+      ? articlePatch(
+          { values, places, related, hitokoto: hitokotoChanged ? hitokoto : null, reserved: reservedSources, numbered: numberedSources, reviewed },
+          { values: initial, places: initialPlaces, related: initialRelated },
+        )
+      : null,
+    isSaved: (p) => isArticlePatchSaved(p, { values: initial, places: initialPlaces, related: initialRelated, hitokoto: initialHitokoto.hitokoto, sources, needsReview }),
+  });
+  function applyDraft(p: ArticlePatch, stale: boolean) {
+    const taken = new Set(sources.map((x) => x.sourceNo));
+    setValues({ ...initial, ...p.values });
+    setPlaces(p.places ?? initialPlaces);
+    setRelated(p.related ?? initialRelated);
+    setHitokoto(p.hitokoto ?? { value: initialHitokoto.hitokoto, by: null });
+    // 本文の ^[n] が宛先を失わないよう、付けた番号と予約も戻す (その間に番号が埋まったものは戻さない)
+    setReservedSources((p.reserved ?? []).filter((r) => !taken.has(r.sourceNo)));
+    setNumberedSources((p.numbered ?? []).filter((n) => !taken.has(n.sourceNo) && sources.some((x) => x.id === n.id && x.sourceNo == null)));
+    // 別の保存が入った中身は、まだ確かめていない
+    setReviewed(!stale && !!p.reviewed);
+  }
 
   // --- 作業台: 素材・AI の欄へ状態と操作を渡す ---
   const latest = useRef({ changed, numberSource, values, merge });
@@ -374,21 +372,12 @@ export function ArticleEditor({
       e.preventDefault();
       return;
     }
-    // 保存したら控えは要らない (保存で本文が整形・番号の振り直しをされ、控えと食い違って「戻す」が出るのを防ぐ)。
-    // 失敗したら下の控えの effect が書き直す (deps に結果を入れてある)
-    if (draftKey) {
-      try {
-        window.localStorage.removeItem(draftKey);
-      } catch {
-        // 控えが消せなくても保存は続ける
-      }
-    }
     if (!merge) return;
     e.preventDefault();
     const body = values.body;
     setMergeError(null);
     startMergeSave(async () => {
-      const res = await saveMergeAction(studio.dossierId, studio.articleId, merge.digest, body).catch((err: unknown) => ({
+      const res = await draft.save(() => saveMergeAction(studio.dossierId, studio.articleId, merge.digest, body), (r) => r.ok).catch((err: unknown) => ({
         ok: false as const,
         error: err instanceof Error ? err.message : "通信に失敗しました",
       }));
@@ -400,16 +389,6 @@ export function ArticleEditor({
       setMerge(null);
     });
   }
-
-  useEffect(() => {
-    if (!changed) return;
-    const handler = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = ""; // 古い Chrome は preventDefault だけでは出ない
-    };
-    window.addEventListener("beforeunload", handler);
-    return () => window.removeEventListener("beforeunload", handler);
-  }, [changed]);
 
   // --- プレビュー ---
   const [tab, setTab] = useState<"edit" | "preview" | "side">("edit");
@@ -540,6 +519,7 @@ export function ArticleEditor({
         {studio && (
           <StudioSaveBar
             changed={changed}
+            kept={draft.kept}
             saving={saving}
             merging={!!merge}
             error={mergeError ?? state?.error ?? null}
@@ -564,36 +544,14 @@ export function ArticleEditor({
             onClear={() => studioCtx?.setActiveNo(null)}
           />
         )}
-        {draftOffer && (
-          <div className="mb-2 text-xs rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900 flex flex-wrap items-center gap-2">
-            <span>
-              この端末に保存していない本文が残っています
-              {draftOffer.at ? `（${new Date(draftOffer.at).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}）` : ""}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                set("body", draftOffer.body);
-                // 本文の ^[n] が宛先を失わないよう、未反映の出典に付けた番号も戻す (その間に番号が埋まったものは戻さない)
-                const taken = new Set(sources.map((x) => x.sourceNo));
-                setNumberedSources(
-                  draftOffer.numbered.filter((n) => !taken.has(n.sourceNo) && sources.some((x) => x.id === n.id && x.sourceNo == null)),
-                );
-                setDraftOffer(null);
-              }}
-              className="px-2 py-0.5 rounded-full border border-amber-300 bg-white hover:bg-amber-100"
-            >
-              戻す
-            </button>
-            <button
-              type="button"
-              onClick={() => setDraftOffer(null)}
-              className="px-2 py-0.5 rounded-full border border-amber-200 hover:bg-amber-100"
-            >
-              捨てる
-            </button>
-          </div>
-        )}
+        <DraftOffer
+          offer={draft.offer}
+          what={draft.offer?.patch.values?.body === undefined ? "変更" : "本文"}
+          text={draft.offer?.patch.values?.body}
+          disabled={locked}
+          onTake={() => draft.take((p) => applyDraft(p, !!draft.offer?.stale))}
+          onDiscard={draft.discard}
+        />
         <div className="mb-3 flex items-center justify-between gap-2 border-b border-slate-200 [&_.tab-row]:border-b-0">
           <Tabs value={tab} onValueChange={(v) => (v === "preview" ? showPreview() : setTab(v === "side" ? "side" : "edit"))}>
             <TabsList>
@@ -1110,9 +1068,14 @@ export function ArticleEditor({
               {saving ? "保存中…" : merge ? "AI の組み込みを保存" : "保存"}
             </button>
             {!studio && (
-              <Link href={`/articles/${shortId}`} className="text-sm text-slate-500 hover:underline">
+              <Link href={`/articles/${shortId}`} className="shrink-0 text-sm text-slate-500 hover:underline">
                 キャンセル
               </Link>
+            )}
+            {!studio && changed && (
+              <span className="text-xs text-slate-500" role="status">
+                {unsavedLabel(draft.kept)}
+              </span>
             )}
           </div>
           <p className="text-xs text-slate-400">保存しても GitHub にはまだ書き出されません（/articles/push から）</p>
@@ -1127,6 +1090,7 @@ export function ArticleEditor({
 /** 作業台の本文の上の帯。スマホでも本文のタブから保存できるように、保存ボタンをここにも置く */
 function StudioSaveBar({
   changed,
+  kept,
   saving,
   merging,
   error,
@@ -1134,6 +1098,7 @@ function StudioSaveBar({
   onCancelMerge,
 }: {
   changed: boolean;
+  kept: "none" | "kept" | "failed";
   saving: boolean;
   merging: boolean;
   error: string | null;
@@ -1168,7 +1133,7 @@ function StudioSaveBar({
           {saving ? "保存中…" : merging ? "AI の組み込みを保存" : "保存"}
         </button>
         <span className="text-xs text-slate-500" role="status">
-          {changed ? "未保存の変更があります（この端末に控えています）" : saved ? "保存しました" : "保存済み"}
+          {changed ? unsavedLabel(kept) : saved ? "保存しました" : "保存済み"}
         </span>
       </div>
     </div>

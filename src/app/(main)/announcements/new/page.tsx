@@ -30,6 +30,8 @@ export default async function NewAnnouncementPage() {
 
       <AnnouncementForm
         action={createAnnouncementAction}
+        draftName="announcement:new"
+        version="new"
         initial={{
           title: "",
           body: "",

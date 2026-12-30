@@ -8,6 +8,8 @@ import { lookupWords, mergeSenses, placeOf, senseMark, SUPPLEMENT, type Sense } 
 import { DICTIONARY_SOURCE_LABELS, type DictionarySource } from "@/lib/dictionary/text";
 import type { ChosenExample, EntryStats } from "@/lib/domain/dictionary";
 import type { SiteChange } from "@/lib/site/change";
+import { DraftOffer } from "@/components/kept-draft/draft-offer";
+import { useKeptDraft } from "@/components/kept-draft/use-kept-draft";
 import { formatTime } from "@/lib/video/watch";
 import { DICTIONARY_KIND_LABELS, formatDate } from "@/lib/utils";
 import { deleteEntryAction, placeExampleAction, recountEntryAction, removeExampleAction, saveEntryAction, toggleExampleAction } from "../actions";
@@ -93,6 +95,14 @@ export function EntryEditor({
       moreSenses: mergeSenses(base.moreSenses, saved.moreSenses, f.moreSenses),
     }));
   }
+  const patch = Object.fromEntries(Object.entries(form).filter(([k, v]) => !same(v, saved[k as keyof Form]))) as Partial<Form>;
+  const draft = useKeptDraft<Partial<Form>>({
+    storageKey: canEdit ? `akashic:draft:dictionary:${entry.id}` : null,
+    // 項目の版。使用例や回数だけが変わっても、書きかけとはぶつからない
+    base: JSON.stringify(saved),
+    patch: Object.keys(patch).length ? patch : null,
+    isSaved: (p) => Object.entries(p).every(([k, v]) => same(v, saved[k as keyof Form])),
+  });
   const [msg, setMsg] = useState<string | null>(null);
   // この画面でサイトの中身を変えたので、再ビルドが要る (show = 載せる / hide = 消す)
   const [stale, setStale] = useState<SiteChange | null>(null);
@@ -146,7 +156,7 @@ export function EntryEditor({
     };
     setForm(clean);
     run(
-      () => saveEntryAction(entry.id, { ...clean, patterns: clean.patterns.split("\n"), aliases: toLines(clean.aliases), partOfSpeech: clean.partOfSpeech || null, symbolName: clean.symbolName || null }),
+      () => draft.save(() => saveEntryAction(entry.id, { ...clean, patterns: clean.patterns.split("\n"), aliases: toLines(clean.aliases), partOfSpeech: clean.partOfSpeech || null, symbolName: clean.symbolName || null }), (r) => r.ok),
       "保存しました。数える書き方を変えたときは数秒後に数え直します (開き直すと出ます)",
       // 出すのをやめた語も、再ビルドするまでサイトに残る
       clean.published ? "show" : entry.published ? "hide" : null,
@@ -164,6 +174,7 @@ export function EntryEditor({
         <span className="text-xs text-slate-400">#{entry.shortId}</span>
       </div>
 
+      <DraftOffer offer={draft.offer} text={draft.offer?.patch.meaning} onTake={() => draft.take((p) => setForm({ ...saved, ...p }))} onDiscard={draft.discard} />
       {msg && <div className="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm text-teal-800">{msg}</div>}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
