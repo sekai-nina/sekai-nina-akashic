@@ -85,6 +85,15 @@ export function useFormDraft(name: string, version: string, onTake?: (values: Fo
       form.removeEventListener("reset", onReset);
     };
   }, [read]);
+  // 画面の裏で別の保存が入って描き直されたとき (ふぃたんの操作など)。触っていない欄は、新しい値を「開いたときの値」にする
+  const seen = useRef(version);
+  useEffect(() => {
+    if (seen.current === version) return;
+    seen.current = version;
+    if (!ref.current || !first.current || sent.current || resetting.current) return;
+    for (const [k, v] of Object.entries(valuesOf(ref.current))) if (!patch || !(k in patch)) first.current[k] = v;
+    if (!patch) setBase(version);
+  }, [version, patch]);
   // 店の検索のように、打たずに欄が埋まったとき
   useEffect(read);
 

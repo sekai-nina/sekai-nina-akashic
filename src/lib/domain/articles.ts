@@ -1618,7 +1618,7 @@ export async function applyNumberedSources(
   numbered: NumberedSource[],
   actor: ArticleActor,
   clearance: string,
-): Promise<{ ok: true; applied: number; updatedAt: Date } | { ok: false; applied: number; reason: ApplyFailure["reason"] }> {
+): Promise<{ ok: true; applied: number; updatedAt: Date } | { ok: false; applied: number; updatedAt: Date; reason: ApplyFailure["reason"] }> {
   let updatedAt = expectedUpdatedAt;
   let applied = 0;
   for (const n of numbered) {
@@ -1626,7 +1626,7 @@ export async function applyNumberedSources(
       { shortId, sourceId: n.id, expectedUpdatedAt: updatedAt, sourceNo: n.sourceNo, actor },
       clearance,
     );
-    if (!r.ok) return { ok: false, applied, reason: r.reason };
+    if (!r.ok) return { ok: false, applied, updatedAt, reason: r.reason };
     updatedAt = r.updatedAt;
     applied++;
   }

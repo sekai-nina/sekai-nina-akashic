@@ -171,6 +171,19 @@ describe("企画の無い記事の書きかけ", () => {
     await submit();
     expect(host.querySelector<HTMLInputElement>("input[name=updatedAt]")!.value).toBe("v2");
     expect(patches()).toHaveLength(1);
+    // 元の中身に戻しても、保存済みの中身とは違うので保存できる
+    await type("題");
+    expect([...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "保存")!.disabled).toBe(false);
+  });
+
+  it("途中まで保存できたあと、入った出典は予約から外れる", async () => {
+    putDraft(key, { id: "x", at: 1, base: "v1", patch: { values: { title: "書きかけ" }, reserved: [{ shortId: "aaaaaaa", title: "出典の記事", sourceNo: 1 }, { shortId: "bbbbbbb", title: "まだの記事", sourceNo: 2 }] } });
+    mocks.update.mockResolvedValue({ error: "聖地を保存できませんでした", updatedAt: "v2", savedSourceNos: [1] });
+    await show();
+    await press("戻す");
+    await submit();
+    await wait();
+    expect(patches()).toEqual([{ values: { title: "書きかけ" }, reserved: [{ shortId: "bbbbbbb", title: "まだの記事", sourceNo: 2 }] }]);
   });
 
   it("控えられないときは「控えています」と出さず、画面の中の移動でも確認する", async () => {

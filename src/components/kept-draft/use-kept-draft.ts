@@ -129,6 +129,8 @@ export function useKeptDraft<T extends object>({
         setDone(sent);
         setKept("none");
         if (storageKey) dropDraft(storageKey, id);
+        // 送っているあいだに書き足した分は、まだ保存されていない。消した控えに入っていたので、書き直す
+        if (latest.current.json !== sent) flush();
       };
       const work = (async () => {
         try {

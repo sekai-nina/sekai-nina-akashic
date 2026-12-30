@@ -201,6 +201,13 @@ export function ArticleEditor({
     numberedRef.current = next;
     setNumberedSourcesState(next);
   };
+  // 途中まで保存できたとき、もう入った出典を予約から外す。残すと、次の保存が「番号が重なった」と断られ続ける
+  const savedNos = state && !state.saved ? state.savedSourceNos : undefined;
+  useEffect(() => {
+    if (!savedNos?.length) return;
+    setReservedSources((prev) => prev.filter((r) => !savedNos.includes(r.sourceNo)));
+    setNumberedSources(numberedRef.current.filter((n) => !savedNos.includes(n.sourceNo)));
+  }, [savedNos]);
   const numberOf = (id: string) => numberedSources.find((n) => n.id === id)?.sourceNo ?? null;
   /** 本文の時刻つきの脚注 (^[n@27:39])。出典の行の下に並べる */
   const bodyTimes = useMemo(() => footnoteTimesInBody(values.body), [values.body]);
@@ -246,7 +253,9 @@ export function ArticleEditor({
     reservedSources.length > 0 ||
     numberedSources.length > 0 ||
     hitokotoChanged ||
-    (reviewed && (needsReview || hitokotoWaits));
+    (reviewed && (needsReview || hitokotoWaits)) ||
+    // 途中まで保存できた。元の中身に戻しても、保存済みの中身とは違う
+    savedAt !== openedAt;
   // --- 端末への控え ---
   // 直した欄だけを記事ごとに控える。開いたときに残っていれば「戻す」を出す
   useState(() => moveOldArticleDraft(shortId));

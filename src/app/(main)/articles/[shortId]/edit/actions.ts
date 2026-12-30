@@ -44,6 +44,8 @@ export type UpdateArticleState =
       saved?: undefined;
       /** 途中まで保存できたときの版。もう一度の保存が、自分の保存とぶつからないように返す */
       updatedAt?: string;
+      /** そのうち、もう入った出典の番号。画面の予約から外す (残すと「番号が重なった」と断られ続ける) */
+      savedSourceNos?: number[];
     }
   /** 作業台 (`/studio`) から保存したとき。redirect せずに返す */
   | { error?: undefined; fieldErrors?: undefined; saved: true; renamedFrom: string | null }
@@ -159,6 +161,7 @@ export async function updateArticleAction(
 
   // 記事出典 (#320)。本文 (^[n] 入り) の保存の後に確定する
   let sourcesChanged = false;
+  const savedSourceNos: number[] = [];
   if (reservedSources.length) {
     const saved = await saveArticleSourceArticles(shortId, updatedAt, reservedSources, { id: user.id }, user.clearance);
     if (!saved.ok) {
@@ -178,6 +181,7 @@ export async function updateArticleAction(
     }
     updatedAt = saved.updatedAt;
     sourcesChanged = saved.changed;
+    savedSourceNos.push(...reservedSources.map((r) => r.sourceNo));
   }
 
   // 番号を付けた未反映の出典 (本文の ^[n] を保存した後に反映済みにする)
@@ -185,6 +189,8 @@ export async function updateArticleAction(
   if (numberedSources.length) {
     const saved = await applyNumberedSources(shortId, updatedAt, numberedSources, { id: user.id }, user.clearance);
     if (saved.applied > 0) numberedChanged = true;
+    updatedAt = saved.updatedAt;
+    savedSourceNos.push(...numberedSources.slice(0, saved.applied).map((n) => n.sourceNo));
     if (!saved.ok) {
       revalidatePath("/articles", "layout");
       const why =
@@ -197,9 +203,8 @@ export async function updateArticleAction(
               : saved.reason === "asset_missing"
                 ? "元のアセットが削除されています"
                 : "出典が見つからないか、もう反映済みです";
-      return { error: `出典に番号を付けられませんでした (${why})。本文などは保存済みです。再読み込みしてください`, updatedAt: updatedAt.toISOString() };
+      return { error: `出典に番号を付けられませんでした (${why})。本文などは保存済みです。再読み込みしてください`, updatedAt: updatedAt.toISOString(), savedSourceNos };
     }
-    updatedAt = saved.updatedAt;
   }
 
   // ひとことと「確認済みにする」(#327)。題と本文の指紋で確かめるので、本文の保存のあと。
@@ -208,7 +213,7 @@ export async function updateArticleAction(
   const failReview = (what: string, reason: string) => {
     revalidatePath("/articles", "layout");
     const why = reason === "conflict" ? "別の保存か取り込みが先に入りました" : reason === "not_found" ? "記事が見つかりません" : "スナップではありません";
-    return { error: `${what} (${why})。本文などは保存済みです。再読み込みしてください`, updatedAt: updatedAt.toISOString() };
+    return { error: `${what} (${why})。本文などは保存済みです。再読み込みしてください`, updatedAt: updatedAt.toISOString(), savedSourceNos };
   };
   if (hitokoto) {
     // 手で書いた言葉は、書いた人が確かめたもの。AI の案のままなら「確認済みにする」を待つ
@@ -251,6 +256,7 @@ export async function updateArticleAction(
       return {
         error: `聖地を保存できませんでした (${why})。${result.changed.length || relatedChanged || sourcesChanged || numberedChanged || reviewedChanged ? "本文などは保存済みです。" : ""}再読み込みしてください`,
         updatedAt: updatedAt.toISOString(),
+        savedSourceNos,
       };
     }
     placesChanged = saved.changed;
