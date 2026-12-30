@@ -13,6 +13,7 @@ import { ImageViewer } from "./image-viewer";
 import { RefUpload } from "./ref-upload";
 import { SketchUpload } from "./sketch-upload";
 import { ownerApiPath, WORKFLOW_OWNER_THIS, type WorkflowOwner } from "./owner";
+import { SketchImage } from "@/components/sketch-image";
 
 type Fail = { ok: false; error: string };
 
@@ -315,8 +316,7 @@ export function SketchStep({
               }
             >
               <a href={c.url} target="_blank" rel="noreferrer">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+                <SketchImage
                   src={c.url}
                   alt={`スケッチ候補 ${i + 1}${isSelected ? "（確定済み）" : ""}`}
                   className="w-full bg-white"
@@ -479,8 +479,7 @@ export function SketchStep({
 
       <div className="flex items-start gap-3 rounded-md border border-slate-200 bg-slate-50 p-3">
         {styleReference.url ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <SketchImage
             src={styleReference.url}
             alt="画風の見本"
             className="w-24 shrink-0 rounded border border-slate-200 bg-white"

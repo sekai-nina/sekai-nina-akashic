@@ -1,5 +1,6 @@
 "use client";
 
+import { SketchImage } from "@/components/sketch-image";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { Check, Upload } from "lucide-react";
@@ -122,8 +123,7 @@ export function SketchUpload({
       </div>
       <div className={"flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs " + (message || added ? "mt-2" : "")}>
         {added && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <SketchImage
             src={added.url}
             alt="いま入れた絵"
             className="max-h-24 w-32 shrink-0 rounded border border-slate-200 bg-white object-contain"

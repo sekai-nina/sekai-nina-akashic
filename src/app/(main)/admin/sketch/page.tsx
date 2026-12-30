@@ -5,6 +5,7 @@ import { getSketchSetting, listConfirmedSketches } from "@/lib/domain/sketch-set
 import { SubmitButton } from "@/components/submit-button";
 import { pickStyleReference, resetSketchPrompt, resetStyleReference, saveSketchPrompt } from "./actions";
 import { StyleReferenceUpload } from "./style-upload";
+import { SketchImage } from "@/components/sketch-image";
 
 /**
  * スケッチ生成の設定 (#136)。
@@ -66,8 +67,7 @@ export default async function AdminSketchPage() {
 
         <div className="mt-3 flex items-start gap-4">
           {setting.styleReferenceUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
+            <SketchImage
               src={setting.styleReferenceUrl}
               alt="いま使っている画風の見本"
               className="w-56 rounded border border-slate-200 bg-white"
@@ -108,8 +108,7 @@ export default async function AdminSketchPage() {
                           : "border-transparent hover:border-slate-300")
                       }
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={s.url} alt={s.label} className="w-full bg-slate-100" />
+                      <SketchImage src={s.url} alt={s.label} className="w-full bg-slate-100" />
                       <span className="block px-1 py-1 text-[0.72rem] text-slate-500 truncate">
                         {s.label}
                       </span>

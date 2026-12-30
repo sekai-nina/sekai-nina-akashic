@@ -12,7 +12,8 @@
 
 import sharp from "sharp";
 import { downloadFromDrive, isDriveEnabled } from "@/lib/drive";
-import { getR2PublicUrl, isR2Configured, uploadToR2 } from "@/lib/r2";
+import { getR2PublicUrl, isR2Configured } from "@/lib/r2";
+import { uploadSketch } from "./sketch-store";
 import { readPlaybackImage } from "@/lib/r2/videos";
 import { maxReferencePhotos, SKETCH_CANDIDATE_COUNT } from "./config";
 import { toPixelRect, type CropRect } from "./crop";
@@ -473,7 +474,7 @@ export async function generateSketches(input: GenerateSketchInput): Promise<Gene
   for (const [i, png] of raw.entries()) {
     const image = layout === "portrait" ? await alignFigure(png) : await padToCardAspect(png);
     const key = `${input.keyPrefix}/sketch/${stamp}-${i}.png`;
-    await uploadToR2(key, image, "image/png");
+    await uploadSketch(key, image);
     saved.push({ key, url: getR2PublicUrl(key) });
   }
   return saved;

@@ -18,6 +18,7 @@
     "cli:port-article-css": "tsx src/cli/port-article-css.ts",
     "cli:mcp-check": "tsx src/cli/mcp-check.ts",
     "cli:import": "tsx src/cli/import-assets.ts",
+    "cli:small-sketches": "tsx src/cli/small-sketches.ts",
     "cli:thumbnails": "tsx src/cli/generate-thumbnails.ts",
     "cli:backfill-relations": "tsx src/cli/backfill-relations.ts",
     "cli:lighten-dossier-images": "tsx src/cli/lighten-dossier-images.ts",
