@@ -8,6 +8,7 @@ import type { Root, Image, Parent, RootContent } from "mdast";
  * sekai-nina-site はこれをクライアント JS で差し替えているが、akashic では
  * サーバー側の HTML 生成時に済ませる (クライアントの DOM 操作に依存しない)。
  * 出力するマークアップは widgets.js が探す形と同じなので見た目は揃う。
+ * リンクの文字は、widgets.js が読めないとき・投稿が消えているときに残る (描けたときは blockquote ごと外れる)。
  *
  * 実データでは 16 記事に 215 件ある。
  */
@@ -28,7 +29,7 @@ export function remarkTweets() {
       const html: RootContent = {
         type: "html",
         value:
-          `<blockquote class="twitter-tweet"><a href="https://twitter.com/x/status/${m[1]}"></a></blockquote>`,
+          `<blockquote class="twitter-tweet"><a href="https://twitter.com/x/status/${m[1]}" target="_blank" rel="noopener noreferrer">X の投稿を見る</a></blockquote>`,
       };
 
       // blockquote はブロック要素。段落の中に入れると parse5 が段落を割って
