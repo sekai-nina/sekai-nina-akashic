@@ -8,6 +8,7 @@ import { generateAndUploadThumbnails } from "@/lib/thumbnails";
 import { createHash } from "crypto";
 import type { AssetKind, AssetStatus, StorageProvider, SourceType } from "@prisma/client";
 import { guessMimeKind } from "@/lib/mime";
+import { duplicateDate } from "@/lib/duplicate-upload";
 import { uploadClassification } from "@/lib/classification";
 
 export async function POST(request: Request) {
@@ -86,7 +87,7 @@ export async function POST(request: Request) {
         {
           ...(statusStr && { status: statusStr }),
           ...(sourceTypeStr && { sourceType: sourceTypeStr }),
-          ...(canonicalDateStr && { canonicalDate: new Date(canonicalDateStr) }),
+          ...duplicateDate(existing, canonicalDateStr),
           entities,
           sourceRecords: sourceRecords as CreateAssetData["sourceRecords"],
         },
