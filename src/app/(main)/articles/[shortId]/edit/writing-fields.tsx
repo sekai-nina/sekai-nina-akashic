@@ -29,7 +29,7 @@ export function WritingKind({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       disabled={disabled}
-      className="h-11 max-w-full rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold disabled:opacity-60"
+      className="h-11 max-w-full rounded-lg border border-slate-300 bg-white px-3 text-base! font-semibold disabled:opacity-60"
     >
       {!options.some((o) => o.key === value) && <option value={value}>(未設定)</option>}
       {options.map((o) => (
@@ -72,7 +72,7 @@ export function WritingTitle({
     const seen = new ResizeObserver(() => {
       if (el.clientWidth === width) return;
       width = el.clientWidth;
-      fit();
+      requestAnimationFrame(fit);
     });
     seen.observe(el);
     return () => seen.disconnect();
@@ -93,7 +93,7 @@ export function WritingTitle({
       }}
       disabled={disabled}
       placeholder="題名"
-      className="mt-2 block w-full resize-none overflow-hidden border-0 bg-transparent p-0 text-2xl font-bold leading-snug outline-offset-4 placeholder:text-slate-500 md:text-3xl"
+      className="mt-2 block w-full resize-none overflow-hidden border-0 bg-transparent p-0 text-[1.5rem]! font-bold leading-snug outline-offset-4 placeholder:text-slate-500 md:text-[1.875rem]!"
     />
   );
 }

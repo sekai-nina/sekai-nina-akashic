@@ -365,7 +365,24 @@ export function formatChange(state: EditorState, kind: FormatKind): TransactionS
     const around = state.sliceDoc(from - 2, from) === "**" && state.sliceDoc(to, to + 2) === "**";
     if (inside) return { changes: { from, to, insert: text.slice(2, -2) }, selection: { anchor: from, head: to - 4 }, userEvent: "input" };
     if (around) return { changes: [{ from: from - 2, to: from }, { from: to, to: to + 2 }], selection: { anchor: from - 2, head: to - 2 }, userEvent: "input" };
-    return { changes: [{ from, insert: "**" }, { from: to, insert: "**" }], selection: { anchor: from + 2, head: to + 2 }, userEvent: "input" };
+    if (from === to) return { changes: { from, insert: "****" }, selection: { anchor: from + 2 }, userEvent: "input" };
+    // 行ごとに囲む (段落をまたぐ太字は無い)。行の頭の記号と、両端のかぎかっこ・句読点は外に置く:
+    // `あ**「い」**う` は、記号の隣がかっこなので、サイトで太字にならない
+    const parts: { from: number; to: number }[] = [];
+    for (let n = state.doc.lineAt(from).number; n <= state.doc.lineAt(to).number; n++) {
+      const line = state.doc.line(n);
+      const mark = /^(?:\s|>|#{1,6}\s|[-*+]\s|\d+\.\s)*/.exec(line.text)![0].length;
+      const a = Math.max(from, line.from + mark);
+      const b = Math.min(to, line.to);
+      const t = a < b ? state.sliceDoc(a, b) : "";
+      if (!t.trim()) continue;
+      const head = /^[\s\p{P}\p{S}]*/u.exec(t)![0].length;
+      const tail = /[\s\p{P}\p{S}]*$/u.exec(t)![0].length;
+      parts.push(head === t.length ? { from: a, to: b } : { from: a + head, to: b - tail });
+    }
+    if (!parts.length) return {};
+    const changes = state.changes(parts.flatMap((p) => [{ from: p.from, insert: "**" }, { from: p.to, insert: "**" }]));
+    return { changes, selection: { anchor: changes.mapPos(parts[0].from, 1), head: changes.mapPos(parts[parts.length - 1].to, -1) }, userEvent: "input" };
   }
   const prefix = kind === "heading" ? "## " : "> ";
   const lines = [];

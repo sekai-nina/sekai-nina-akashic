@@ -23,6 +23,9 @@ describe("本文の書式のボタン", () => {
     expect(a).toEqual({ doc: "あ**い**う", from: 3, to: 4 });
     expect(run(a.doc, a.from, a.to, "bold").doc).toBe("あいう");
     expect(run(a.doc, 1, 6, "bold").doc).toBe("あいう");
+    // かぎかっこ・句点は外に置く。段落をまたいで選んだら、段落ごとに囲む
+    expect(run("これは「すごい」と", 3, 8, "bold").doc).toBe("これは「**すごい**」と");
+    expect(run("- 一つ。\n\n二つ", 0, 9, "bold").doc).toBe("- **一つ**。\n\n**二つ**");
     expect(run("あ", 1, 1, "bold")).toEqual({ doc: "あ****", from: 3, to: 3 });
   });
 });

@@ -1,6 +1,6 @@
 # 記事を手で書く・本文に画像を入れる（設計と見本）
 
-見本: `index.html`（通信なし）。画像: `pc-*.png` / `sp-*.png`。実装はまだ。
+見本: `index.html`（通信なし）。画像: `pc-*.png` / `sp-*.png`。段階 1 と 2 を作る (オーナー OK 2026-12-30)。今の作りは `docs/article-studio-design.md`。
 
 ## 書き始めから公開まで
 

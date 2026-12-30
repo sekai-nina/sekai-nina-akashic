@@ -43,11 +43,20 @@ describe.skipIf(!ADMIN_URL)("白紙から書いた記事の最初の保存 (ロ�
     expect((await f.db.article.findFirstOrThrow({ where: { dossierId: ID } })).body).toBe(`${input.body}\n`);
   });
 
-  it("ほぼ同時に 2 回届いても、企画も記事も 1 つ", async () => {
-    const rs = await Promise.allSettled([startArticle(me, input), startArticle(me, input)]);
-    expect(rs.some((r) => r.status === "fulfilled" && r.value.ok)).toBe(true);
+  it("前の保存の途中で、題を変えてもう一度保存しても、記事は 1 つ。書きかけは残すよう返す", async () => {
+    const rs = await Promise.all([startArticle(me, input), startArticle(me, { ...input, title: "題を変えた" })]);
+    expect(rs.filter((r) => r.ok && !r.existing)).toHaveLength(1);
+    for (const r of rs) if (!r.ok) expect(r.error).toContain("前の保存がまだ終わっていません");
     expect(await f.db.dossier.count({ where: { id: ID } })).toBe(1);
     expect(await f.db.article.count()).toBe(1);
+  });
+
+  it("途中で落ちて企画だけ残っていたら、しばらくあとの保存が引き継ぐ", async () => {
+    await f.db.dossier.create({ data: { id: ID, ownerId: OWNER.id, title: "前の題", classification: "internal" } });
+    expect(await startArticle(me, input)).toMatchObject({ ok: false });
+    await f.db.$executeRaw`UPDATE "Dossier" SET "updatedAt" = now() - interval '10 minutes' WHERE "id" = ${ID}`;
+    expect(await startArticle(me, input)).toMatchObject({ ok: true, existing: false });
+    expect(await f.db.dossier.findUniqueOrThrow({ where: { id: ID } })).toMatchObject({ title: "見本のコラム", articleTemplate: "column" });
   });
 
   it("同じ名前の記事があって作れないとき、空の企画を残さない。題を変えれば保存できる", async () => {

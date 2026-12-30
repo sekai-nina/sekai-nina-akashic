@@ -14,7 +14,6 @@ import {
 import { TemplatePicker } from "@/app/(main)/dossiers/[id]/article/template-picker";
 import { StudioAiMerge, StudioUnsavedGuard } from "./studio-ai-merge";
 import { ContainerReadiness } from "./container-readiness";
-
 import { PaneToggles } from "./pane-toggles";
 
 /** 作業台の見出しと「AI・準備」の欄 (サーバー部品) */

@@ -488,6 +488,20 @@ export function ArticleEditor({
     }
   }, [tab, isPreviewing, hasTweets, preview]);
 
+  // コラムの設定の欄は、上の「設定」で出し入れする。ペーンを開いて狭いときは欄がタブの裏にあるので、タブも合わせる
+  const asideRef = useRef<HTMLElement>(null);
+  const sideOpen = !!studioCtx?.open.side;
+  const showSide = studioCtx?.showPane;
+  useEffect(() => {
+    if (!writing) return;
+    if (!sideOpen) setTab((t) => (t === "side" ? "edit" : t));
+    else if (window.matchMedia("(min-width: 768px)").matches && !asideRef.current?.getClientRects().length) setTab("side");
+  }, [writing, sideOpen]);
+  function openSideTab() {
+    setTab("side");
+    if (writing && !sideOpen) showSide?.("side");
+  }
+
   const fieldError = (key: keyof ArticleEditFormValues) => state?.fieldErrors?.[key];
   /** 作業台の右の欄のタブ */
   const [studioTab, setStudioTab] = useState<"article" | "ai">("article");
@@ -580,6 +594,9 @@ export function ArticleEditor({
             {fieldError("type") && <p className="mt-1 text-xs text-red-600">{fieldError("type")}</p>}
             <WritingTitle name="title" value={values.title} onChange={(v) => set("title", v)} onEnter={() => editorRef.current?.focus()} disabled={locked} />
             {fieldError("title") && <p className="text-xs text-red-600">{fieldError("title")}</p>}
+            {backlinks.length > 0 && values.title !== initial.title && (
+              <p className="text-xs text-amber-700">題名を変えると、この記事を参照している {backlinks.length} 件の記事の [[{initial.title}]] は宛先を失います</p>
+            )}
           </div>
         )}
         {studio && (
@@ -619,7 +636,7 @@ export function ArticleEditor({
           onDiscard={draft.discard}
         />
         <div className="mb-3 flex items-center justify-between gap-2 border-b border-slate-200 [&_.tab-row]:border-b-0">
-          <Tabs value={tab} onValueChange={(v) => (v === "preview" ? showPreview() : setTab(v === "side" ? "side" : "edit"))}>
+          <Tabs value={tab} onValueChange={(v) => (v === "preview" ? showPreview() : v === "side" ? openSideTab() : setTab("edit"))}>
             <TabsList>
               {/* form の中なので type="button" を明示する (既定の submit だと保存が走る) */}
               <TabsTrigger type="button" value="edit">
@@ -740,7 +757,7 @@ export function ArticleEditor({
       )}
 
       {/* frontmatter */}
-      <aside className={cn("studio-side space-y-4", studio ? "min-w-0" : "lg:sticky lg:top-4")}>
+      <aside ref={asideRef} className={cn("studio-side space-y-4", studio ? "min-w-0" : "lg:sticky lg:top-4")}>
         {studio && <StudioSideTabs value={studioTab} onChange={setStudioTab} />}
         {studio && <div className={cn(studioTab !== "ai" && "hidden")}>{writing && studio.aboveBody}{studio.side}</div>}
         <div className={cn("space-y-4", studio && studioTab !== "article" && "hidden")}>

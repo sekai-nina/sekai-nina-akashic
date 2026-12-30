@@ -62,9 +62,10 @@ export function WriteNew({ templates, canPublish }: { templates: { key: ArticleT
       const res = await draft
         .save(async () => {
           const r = await startArticleAction(doc);
-          // 前の保存がもう届いていた。書き足した分は記事の控えに移し、作業台で「戻す」を選べるようにする
+          // 前の保存がもう届いていた。書き足した分は記事の控えに移し、作業台で「戻す」を選べるようにする。
+          // そのあとに別の保存が入っているかもしれないので、版は「違う」にして、中身を見て選べるようにする
           if (r.ok && r.existing) {
-            const kept = putDraft(articleDraftKey(r.shortId), { id: doc.id, at: Date.now(), base: r.updatedAt, patch: { values: { title: doc.title.trim(), body: doc.body } } });
+            const kept = putDraft(articleDraftKey(r.shortId), { id: doc.id, at: Date.now(), base: "new", patch: { values: { title: doc.title.trim(), body: doc.body } } });
             if (!kept) return { ok: false as const, error: "この本文は前に保存した記事があります。書き足した分を写してから、作業台の一覧で開いてください" };
           }
           return r;
@@ -75,7 +76,7 @@ export function WriteNew({ templates, canPublish }: { templates: { key: ArticleT
         });
       if (!res.ok) return setError(res.error);
       setLeaving(true);
-      router.replace(`/studio/${res.dossierId}${next ? `?open=${next}` : ""}`);
+      router.replace(`/studio/${res.dossierId}${next && !(res.existing && next === "publish") ? `?open=${next}` : ""}`);
     });
   }
 
