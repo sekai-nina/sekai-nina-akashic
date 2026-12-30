@@ -240,6 +240,7 @@ src/
 | `docs/performance.md` | **表示・操作を遅くしないための鉄則と計り方** |
 | `docs/site-look.md` | **画面の見た目の決まり** (公開サイトとそろえる。色は `src/app/site-theme.css` で入れ替えているので、青と緑で意味を分けない・`h-dvh` を使わない) |
 | `docs/kept-drafts.md` | **書きかけを消さない決まり** (編集画面を足したら `useKeptDraft` / `useFormDraft` / `DraftForm` で控える) |
+| `docs/scroll-return.md` | **一覧に戻ると見ていた位置に戻る仕組み** (レイアウトに 1 つ。リンクでない件には `data-scroll-key`、画面の中の絞り込み・続きの一覧は `useReturnState`) |
 | `docs/mobile-width.md` | **スマホで画面の中身を横に動かさない決まりと調べ方** (CI の「スマホの横幅」が見張る。画面を足したら `sideways.mjs` の `PATHS` に足す) |
 | `docs/api.md` | REST API v1 の完全仕様 |
 | `docs/mcp.md` | MCP サーバー（`/api/mcp`）の仕様と設計判断 |

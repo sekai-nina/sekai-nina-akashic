@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { backAction, popToPath, pushPath, replacePath, type BackStack } from "@/lib/back-stack";
 import { confirmLeave } from "@/lib/leave-guard";
 import { pageTitleFor } from "@/lib/nav";
+import { markReturn } from "@/lib/scroll-memory";
 
 const KEY = "akashic:back-stack";
 let memory: BackStack = { paths: [], at: -1 };
@@ -61,6 +62,7 @@ export function usePageBack(parent: string, role: string): () => void {
     const action = backAction(read(), { pageBack, parent, isList: (p) => !pageTitleFor(p, role).nested });
     if (action.kind === "history") return router.back();
     write(replacePath(read(), action.href.split(/[?#]/)[0]));
+    markReturn(action.href);
     router.replace(action.href);
   };
 }

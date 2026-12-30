@@ -7,6 +7,7 @@ import type { ClearanceLevel } from "@prisma/client";
 import { FitanPane } from "@/components/fitan/pane";
 import { canUseFitan, isFitanEnabled } from "@/lib/fitan/config";
 import { NavigationProgress } from "@/components/navigation-progress";
+import { ScrollKeeper } from "@/components/scroll-keeper";
 
 export default async function MainLayout({
   children,
@@ -29,6 +30,7 @@ export default async function MainLayout({
     <div className="flex h-dvh flex-col">
       <Suspense>
         <NavigationProgress />
+        <ScrollKeeper />
       </Suspense>
       <Sidebar user={session.user} clipCount={clipCount} fitan={fitan} />
       <div className="flex min-h-0 flex-1">

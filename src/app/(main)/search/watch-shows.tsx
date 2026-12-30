@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { LatestEpisode, WatchEpisode, WatchList } from "@/lib/domain/watch-episodes";
+import { useReturnState } from "@/components/use-return-state";
 import { rememberWatched, useLastWatched } from "./last-watched";
 import { WatchPlayer } from "./watch-player";
 
@@ -18,8 +19,8 @@ function monthDay(date: string): string {
 export function WatchShows({ list, thisYear }: { list: WatchList; thisYear: string }) {
   const { latest, episodes } = list;
   const [open, setOpen] = useState<WatchEpisode | null>(null);
-  const [show, setShow] = useState<string | null>(null);
-  const [count, setCount] = useState(PAGE);
+  const [show, setShow] = useReturnState<string | null>("/search", "show", null);
+  const [count, setCount] = useReturnState("/search", "count", PAGE);
   const watchedIds = useLastWatched();
 
   // 見えなくなった回 (消した・機密を上げた) は、番号が端末に残っていても出さない
