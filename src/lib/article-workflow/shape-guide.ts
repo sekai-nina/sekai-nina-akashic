@@ -102,6 +102,8 @@ const reports = (label: string): MachineRow => ({ id: "reports", kind: "machine"
 
 /** 種類ごとの行 (公開中の記事を読んで決めた。根拠は設計書の表) */
 export const GUIDE_ROWS: Record<ArticleTemplate, readonly GuideRow[]> = {
+  // コラムに決まった形は無い
+  column: [],
   item: [
     { id: "image", kind: "machine", label: "冒頭の画像", example: (f) => (f.image ? IMAGE_FROM[f.image] : "企画に入れた画像"), state: (f) => (f.image ? { text: "あり", missing: false } : { text: "なし", missing: true }), open: { tab: "links", label: "画像・リンクを開く" } },
     { id: "lead", kind: "lead", label: "冒頭の文", example: "例: 坂井新奈が先輩からもらった、赤い服を着たカンガルーのぬいぐるみ。2025年6月29日のブログでの言及をもとにまとめる。" },
@@ -331,7 +333,7 @@ export interface AskState {
 export function askPreset(s: AskState): string {
   if (s.notes) return "見返しメモの場面を、メモの順に記事の文にして";
   if (s.selected) return "選んだ所を整えて";
-  const machine = s.template !== null && !GUIDE_ROWS[s.template].some((r) => r.kind !== "machine" && !r.optional);
+  const machine = s.template !== null && s.template !== "column" && !GUIDE_ROWS[s.template].some((r) => r.kind !== "machine" && !r.optional);
   if (!s.body.trim()) {
     if (!s.materials) return `「${s.title}」の話を探して`;
     return s.template ? "この素材で、この形に書いて" : "この企画の素材で本文を書いて";

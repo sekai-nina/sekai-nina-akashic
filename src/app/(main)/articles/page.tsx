@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PenLine } from "lucide-react";
 import { notFound } from "next/navigation";
 import { ArticleType } from "@prisma/client";
 import { auth } from "@/lib/auth";
@@ -49,39 +50,46 @@ export default async function ArticlesPage({
   return (
     <div className="max-w-5xl mx-auto">
       <StudioListTabs />
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-slate-900">記事</h1>
-        <p className="text-slate-500 text-sm mt-1">
-          世界新奈の記事 {stats.total} 本 — 表示中 {total} 件
-          {stats.unresolved > 0 && (
-            <>
-              {" / "}
-              <Link href={qs({ unresolved: "1", page: undefined })} className="text-amber-700 hover:underline">
-                未解決の出典 {stats.unresolved} 件
-              </Link>
-            </>
-          )}
-          {stats.dirty > 0 && (
-            <>
-              {" / "}
-              {session.user.role === "admin" ? (
-                <Link href="/articles/push" className="text-blue-700 hover:underline">
-                  未 push {stats.dirty} 本
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0 basis-md grow">
+          <h1 className="text-2xl font-bold text-slate-900">記事</h1>
+          <p className="text-slate-500 text-sm mt-1">
+            世界新奈の記事 {stats.total} 本 — 表示中 {total} 件
+            {stats.unresolved > 0 && (
+              <>
+                {" / "}
+                <Link href={qs({ unresolved: "1", page: undefined })} className="text-amber-700 hover:underline">
+                  未解決の出典 {stats.unresolved} 件
                 </Link>
-              ) : (
-                <>未 push {stats.dirty} 本</>
-              )}
-            </>
-          )}
-          {session.user.role === "admin" && (
-            <>
-              {" / "}
-              <Link href="/articles/tweets" className="text-blue-700 hover:underline">
-                告知ツイート
-              </Link>
-            </>
-          )}
-        </p>
+              </>
+            )}
+            {stats.dirty > 0 && (
+              <>
+                {" / "}
+                {session.user.role === "admin" ? (
+                  <Link href="/articles/push" className="text-blue-700 hover:underline">
+                    未 push {stats.dirty} 本
+                  </Link>
+                ) : (
+                  <>未 push {stats.dirty} 本</>
+                )}
+              </>
+            )}
+            {session.user.role === "admin" && (
+              <>
+                {" / "}
+                <Link href="/articles/tweets" className="text-blue-700 hover:underline">
+                  告知ツイート
+                </Link>
+              </>
+            )}
+          </p>
+        </div>
+        {session.user.role !== "viewer" && (
+          <Link href="/studio/new" className="btn">
+            <PenLine className="h-4 w-4" /> 記事を書く
+          </Link>
+        )}
       </div>
 
       {/* 検索 */}

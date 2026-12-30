@@ -14,6 +14,7 @@ import {
 import { TemplatePicker } from "@/app/(main)/dossiers/[id]/article/template-picker";
 import { StudioAiMerge, StudioUnsavedGuard } from "./studio-ai-merge";
 import { ContainerReadiness } from "./container-readiness";
+import { PaneToggles } from "./pane-toggles";
 
 /** 作業台の見出しと「AI・準備」の欄 (サーバー部品) */
 
@@ -25,6 +26,7 @@ export function StudioHeader({
   article,
   isAdmin,
   visibility,
+  writing = false,
 }: {
   dossierId: string;
   dossierTitle: string;
@@ -34,23 +36,26 @@ export function StudioHeader({
   isAdmin: boolean;
   /** 公開・非公開と「公開する」(記事があるとき) */
   visibility?: ReactNode;
+  /** 題は本文の上の欄に出す (コラム) */
+  writing?: boolean;
 }) {
   return (
     <header className="page-header !mb-4 flex flex-wrap items-center gap-x-4 gap-y-1">
       <div className="min-w-0 basis-full">
         <p className="kicker items-baseline">
-          {template && <span className="font-bold">{ARTICLE_TEMPLATE_LABELS[template]}</span>}
+          {template && !writing && <span className="font-bold">{ARTICLE_TEMPLATE_LABELS[template]}</span>}
           <Link href={`/studio/${dossierId}/materials`} className="inline-flex min-h-6 items-center hover:underline">
             企画「{dossierTitle || "無題"}」
           </Link>
         </p>
-        <h1>{article ? article.title || article.shortId : "記事はまだありません"}</h1>
+        <h1 className={writing ? "sr-only" : undefined}>{article ? article.title || article.shortId : "記事はまだありません"}</h1>
       </div>
       {visibility}
       {article?.dirty && <UnpushedBadge editedAt={article.editedAt} />}
       {article?.needsReview && (
         <span className="text-xs font-bold text-violet-800">{ARTICLE_REVIEW_LABELS.needsReview}</span>
       )}
+      {writing && <PaneToggles />}
       <nav className="flex flex-wrap items-center gap-x-4 md:ml-auto">
         {preparation && (
           <Link href={preparation.href} className="section-link">

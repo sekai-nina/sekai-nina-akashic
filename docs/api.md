@@ -1334,15 +1334,15 @@ body は省略可（`subject` を省くと既定のコミットメッセージ�
   "template": "quote_blog",
   "templateSupported": true,
   "suggestedTemplate": "quote_blog",
-  "selectableTemplates": ["quote_blog", "quote_situational", "attribute", "outing", "item"],
+  "selectableTemplates": ["quote_blog", "quote_situational", "attribute", "outing", "item", "column"],
   "articles": [{"id": "…", "shortId": "HtP8cV6", "title": "ブログ「だいすき！」", "type": "quote", "draft": false}]
 }
 ```
 
 - `container` は `meetgreet` / `live` / `null`。**器に使われているドシエは `/meetgreets/:id/article` から作る**（`POST` は 400）。器が呼び出し側の機密より上だと `null` に見えるが、その場合も `template` が `meetgreet` / `live` なので `POST` は 400
-- `template` は `Dossier.articleTemplate`（`meetgreet` / `live` / `outing` / `quote_blog` / `quote_situational` / `attribute` / `item`、未設定は `null`）。`templateSupported` が `false` なら、決まってはいるがまだ組み立てに対応していない（`meetgreet` / `live` は器側で組むので `true`）
-- `suggestedTemplate` は紐づく記事の型から推した既定値（`attribute` → `attribute`、`event` → `outing`、`item` → `item`、`quote` → タイトルが「ブログ「」で始まるか `『…』より` なら `quote_blog`、それ以外 `quote_situational`。推せなければ `null`）
-- `selectableTemplates` は器を持たないドシエが `POST` の `template` に指定できるもの（実装済みのものだけ。`quote_blog` / `quote_situational` / `attribute` / `outing` / `item`。`meetgreet` / `live` は器側）
+- `template` は `Dossier.articleTemplate`（`meetgreet` / `live` / `outing` / `quote_blog` / `quote_situational` / `attribute` / `item` / `column`、未設定は `null`）。`templateSupported` が `false` なら、決まってはいるがまだ組み立てに対応していない（`meetgreet` / `live` は器側で組むので `true`）
+- `suggestedTemplate` は紐づく記事の型から推した既定値（`attribute` → `attribute`、`event` → `outing`、`item` → `item`、`column` → `column`、`quote` → タイトルが「ブログ「」で始まるか `『…』より` なら `quote_blog`、それ以外 `quote_situational`。推せなければ `null`）
+- `selectableTemplates` は器を持たないドシエが `POST` の `template` に指定できるもの（実装済みのものだけ。`quote_blog` / `quote_situational` / `attribute` / `outing` / `item` / `column`。`meetgreet` / `live` は器側）
 
 ### POST /dossiers/:id/article
 
@@ -1352,7 +1352,7 @@ body は省略可（`subject` を省くと既定のコミットメッセージ�
 |---|---|---|---|
 | `template` | string | 未設定なら必須 | 記事テンプレート。`selectableTemplates` のいずれか。未設定のドシエに決める（監査ログ `dossier.template.set`）。**記事を作った後は別の型に変えられない**（400）。既に同じ値ならそのまま。**永続化されるのは保存のときだけ**で、`dryRun` / `restore` と併せたときはその要求の間だけ当てる（`dryRun` は書き込まない、の約束を守る） |
 | `articleId` | string | 記事が 2 本以上のとき必須 | 追記する記事。`GET` の `articles[].id`。1 本ならそれに追記、0 本なら新規作成 |
-| `aiDraft` | object \| null | | **本文を AI が書くテンプレート**（`attribute` / `outing` / `quote_situational` / `item`）の新規作成で、`dryRun` が返した `aiDraft` をそのまま渡す（`{ body, tags, title, date, dateDisplay }`。`body` ≤ 20,000 字、`tags` ≤ 10）。保存で生成し直すと別の文になり `expectedDigest` が合わないため。`null` か省略なら AI を使わず骨組み（出典だけ採番、本文はプレースホルダ）で作る。`dryRun` / `restore` とは併用できない（400） |
+| `aiDraft` | object \| null | | **本文を AI が書くテンプレート**（`attribute` / `outing` / `quote_situational` / `item` / `column`）の新規作成で、`dryRun` が返した `aiDraft` をそのまま渡す（`{ body, tags, title, date, dateDisplay }`。`body` ≤ 20,000 字、`tags` ≤ 10）。保存で生成し直すと別の文になり `expectedDigest` が合わないため。`null` か省略なら AI を使わず骨組み（出典だけ採番、本文はプレースホルダ）で作る。`dryRun` / `restore` とは併用できない（400） |
 
 - テンプレートが未設定のまま送ると 400（`template` で決めてから）
 - クリップのプール（`kind = clips`）は 400。器に使われているドシエも 400
@@ -1375,6 +1375,7 @@ body は省略可（`subject` を省くと既定のコミットメッセージ�
 | `outing` | `event` | **AI が書く**: 冒頭 1〜2 文 + 場所 / 行動ごとの `##` と事実の箇条書き `^[n]`（引用しない）。そのあとに機械で `## 関連メディア`（画像・動画のトークとブログ画像をリンクで、TikTok を埋め込みで、1 つの箇条書きに。文章のトークは出典にだけ。URL 付きの番組・動画・音声は `【動画】` のように種別だけで載る。AI が書いてしまった同名の章は落とす） | タイトル = ドシエのタイトル。`date` / `date_display` は AI の提案（日が分からなければ月の 1 日 + 「YYYY年M月頃」）。tags = 同行者 + カテゴリ。**`locations` は場所候補から**（聖地に昇格済みなら `{ name, place_id }`、未昇格で座標があれば `{ name, lat, lng, google_maps_url? }`、座標も無ければ落とす。**昇格先の聖地が `internal` を超える / 見えない候補は記事にも AI にも出さない**）。昇格済みの候補は**非公開の聖地も含めて**記事の `ArticlePlace` に紐づける（frontmatter に出るのは push 時に `internal` 以下のものだけ。#283）。候補の確度・理由はその訪問に引き継ぐ（#333）。本文の聖地のカードは `place_id:` / `lat:` / `lng:` の行を持つ。場所候補の名前・住所・Google マップ URL も AI に渡す（編集メモは渡さない）。**新規作成では、場所のカードをその場所の話が出る章の最後に自動で入れる**（どの章か決められなければ最後の `## 場所`。本文にもうある場所は足さない。追記では足さない → `docs/article-studio-design.md`）。「AI 書きたて（未確認）」。追記は関連メディアを足し、文字起こし・抜粋・メモのある番組・動画だけ AI が本文に組み込む（`locations` は追記で更新しない。場所候補を足したら記事の編集画面で） |
 | `quote_situational` | `quote` | **AI が書く**: 状況の地の文 → `>` 発言 → 反応 1 文 | **タイトルは AI が実際の発言の表記に整えてよい**（ドシエのタイトルは目安。`yes, me now?` → `Yes, me now?`。path もそのタイトルで決まる。同名の記事があれば 409）。`date` / `date_display` は発言の時期（分からなければ素材の投稿日 + 「頃」）、tags は関係するメンバー。関連メディアは出さない。「AI 書きたて（未確認）」。追記は本文に足すものが無い |
 | `item` | `item` | 冒頭に機械でサムネの `<img>`（企画の外部画像。キャプション「サムネ」、無ければ先頭の 1 枚。frontmatter の `thumbnail` にも入れ、公開サイトの「物」の一覧に出る）。**AI が書く**: リード 1〜2 文 + 事実の箇条書き `^[n]`。そのあとに機械で `## 購入リンク`（企画の外部リンクのうち TikTok 以外をリンクカードで。題はアイテムのキャプション。空か店の名前だけ（「アマゾン」「楽天」など）ならプレビュー（`dryRun`）と組み込みの案を作るときにリンク先のページのタイトルを取ってキャプションに書く（Amazon の「Amazon.co.jp: … : カテゴリ」は商品名だけにする）。取れなければ物の名前。Amazon のカードには保存の直前に商品画像（`image:`）を足す。前からある記事のカードは `pnpm cli:backfill-amazon-cards` で埋める）と `## 関連メディア`（`outing` と同じ。画像・動画のトークとブログ画像をリンクで、TikTok を埋め込みで。文章のトークは出典にだけ。URL 付きの番組・動画・音声は `【動画】` のように種別だけで載る。AI が書いてしまった同名の章は落とす） | タイトル = ドシエのタイトル（= 物の名前）。`date` / `date_display` は AI の提案（その物が話に出た最も早い時期。分からなければ月の 1 日 + 「YYYY年M月頃」）。tags = 関係するメンバー + カテゴリ。場所候補は使わない。「AI 書きたて（未確認）」。追記は購入リンクと関連メディアを足し、文字起こし・抜粋・メモのある番組・動画だけ AI が本文に組み込む（サムネは追記で更新しない。外部リンク・外部画像は反映待ちには数えない） |
+| `column` | `column` | **AI が書く**: 決まった章立ての無い読み物の下書き、素材にもとづく文に `^[n]`。機械が足す章は無い | タイトル = ドシエのタイトル。`date` 無し。人が白紙から書くコラム（画面の `/studio/new`）と同じ種類で、`aiDraft.body` はそのまま本文になる（番号や空白を落とさない） |
 
 （`meetgreet` / `live` は器側で組む: `POST /meetgreets/:id/article` / `POST /lives/:id/article`）
 

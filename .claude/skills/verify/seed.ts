@@ -83,8 +83,8 @@ async function main() {
   const segments = [{ s: 60, e: 64, t: "見本の字幕 帽子の話" }, { s: 754, e: 760, t: "見本の字幕 ココアの話" }];
   await db.videoCaption.create({ data: { assetId: "mihonvideo1", source: "youtube_auto", segments, text: segments.map((s) => s.t).join("\n") } });
 
-  // 企画: 記事の種類ごとに 1 つ (attribute だけ空)。記事があるのは kikaku_kiji だけ
-  const templates = ["item", "outing", "quote_blog", "quote_situational", "attribute", "meetgreet", "live"] as const;
+  // 企画: 記事の種類ごとに 1 つ (attribute と column は空)。記事があるのは kikaku_kiji だけ
+  const templates = ["item", "outing", "quote_blog", "quote_situational", "attribute", "meetgreet", "live", "column"] as const;
   await db.dossier.createMany({
     data: [
       ...templates.map((t) => ({ id: `kikaku_${t}`, ownerId: "admin", title: `見本の企画 (${t})`, articleTemplate: t })),
@@ -95,7 +95,7 @@ async function main() {
   });
   const excerptStart = hat.indexOf(quote);
   await db.dossierItem.createMany({
-    data: [...templates.filter((t) => t !== "attribute").map((t) => `kikaku_${t}`), "kikaku_kiji", "kikaku_none"].flatMap((dossierId) => [
+    data: [...templates.filter((t) => t !== "attribute" && t !== "column").map((t) => `kikaku_${t}`), "kikaku_kiji", "kikaku_none"].flatMap((dossierId) => [
       { dossierId, assetId: "mihonphoto1", sortOrder: 0 },
       { dossierId, assetId: "mihonblog1", sortOrder: 1, excerpt: quote, excerptType: "body" as const, excerptStart, excerptEnd: excerptStart + quote.length },
       { dossierId, assetId: "mihonvideo1", sortOrder: 2 },

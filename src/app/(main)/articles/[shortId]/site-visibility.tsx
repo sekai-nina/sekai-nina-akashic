@@ -20,6 +20,7 @@ export function SiteVisibility({
   needsReview,
   untaggedSnap,
   canPush,
+  ask = false,
 }: {
   shortId: string;
   draft: boolean;
@@ -32,8 +33,10 @@ export function SiteVisibility({
   untaggedSnap: boolean;
   /** admin だけが切り替えられる (push と同じ) */
   canPush: boolean;
+  /** 開いたときに確認を出す (白紙の画面で「公開する」を押したとき) */
+  ask?: boolean;
 }) {
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState(ask && canPush);
   const [state, setState] = useState<SiteVisibilityState>(null);
   const [allowed, setAllowed] = useState<string[]>([]);
   const [isPending, startTransition] = useTransition();

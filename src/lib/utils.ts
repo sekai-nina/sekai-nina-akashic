@@ -415,6 +415,7 @@ export const ARTICLE_TEMPLATE_LABELS: Record<ArticleTemplate, string> = {
   quote_situational: "言葉（状況つき）",
   attribute: "スナップ",
   item: "物",
+  column: "コラム",
 };
 
 /** 本人ブログ → 言葉記事の進捗 (`/progress/blog`, #206)。キーは `BlogQuoteStatus` */

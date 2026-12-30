@@ -20,4 +20,6 @@
 
 記事の編集画面は、開いたときの版 (`updatedAt`) を持ち続ける。画面の裏で読み直されても新しくしない。新しくすると、そのあいだの別の保存を黙って上書きする。
 
+白紙から書く記事 (`/studio/new`) は `akashic:draft:article-new`。これから作る企画の ID も一緒に控えるので、戻して保存しても企画は 2 つできない。
+
 記事がまだ無い企画の本文は `studio-draft.tsx` が控える (`studio-draft:<企画 ID>`。`docs/article-studio-design.md`)。

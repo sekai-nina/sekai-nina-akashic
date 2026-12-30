@@ -137,6 +137,8 @@ enum ArticleTemplate {
   attribute
   /// 物。持っている・もらった物の事実の箇条書き + 関連メディア
   item
+  /// コラム。決まった形は無く、人が白紙から書く (「記事を書く」)
+  column
 }
 
 enum DossierItemKind {

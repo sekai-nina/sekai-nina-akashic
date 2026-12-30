@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus } from "lucide-react";
+import { PenLine, Plus } from "lucide-react";
 import { notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { listDossiers, listPublishedDossierIds } from "@/lib/domain/dossiers";
@@ -19,6 +19,7 @@ export default async function StudioListPage({ searchParams }: { searchParams: P
   );
   // 一覧の取得が失敗して返らないときに、未処理の reject にならないように
   pending.catch(() => {});
+  const canWrite = session.user.role !== "viewer";
   const [dossiers, published] = await Promise.all([listDossiers(session.user), listPublishedDossierIds()]);
 
   return (
@@ -31,13 +32,16 @@ export default async function StudioListPage({ searchParams }: { searchParams: P
             1 つの企画 (記事の素材箱) が 1 つの作業台。素材を集め、本文を書き、AI に組み込ませて保存する。クリップから組むか、タイトルが決まっていれば最初から作る
           </p>
         </div>
-        <Link
-          href="/dossiers/new"
-          className="tap shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 rounded-full transition-colors"
-        >
-          <Plus className="h-4 w-4" />
-          新しい企画
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          {canWrite && (
+            <Link href="/studio/new" className="btn">
+              <PenLine className="h-4 w-4" /> 記事を書く
+            </Link>
+          )}
+          <Link href="/dossiers/new" className="btn-secondary">
+            <Plus className="h-4 w-4" /> 新しい企画
+          </Link>
+        </div>
       </div>
 
       <DossierGrid
