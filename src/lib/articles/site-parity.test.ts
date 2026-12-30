@@ -213,6 +213,7 @@ const SITE_DIR = process.env.SITE_DIR;
  */
 const KNOWN_GAPS: Record<string, string> = {
   "obsidian-callouts": "見出しを省いたコールアウトで、次の行の本文を見出しに取る",
+  "tweet-grid": "続けて並ぶツイートの 2 列 (プレビューでは縦に並べる)",
   "update-diff": "更新箇所の印 (git の履歴から作るので、プレビューでは出せない)",
 };
 
