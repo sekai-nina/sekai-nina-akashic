@@ -36,6 +36,15 @@ def norm(s):
     return re.sub(r"[\s…・.,、。!！?？&＆「」()（）]", "", unicodedata.normalize("NFKC", s)).lower()
 
 
+def numbered(songs):
+    """同じ曲を 2 回披露した公演は、2 回目を「曲名#2」と呼び分ける (直し.json もこの名前で書く)"""
+    return [f"{s}#{n}" if (n := songs[: i + 1].count(s)) > 1 else s for i, s in enumerate(songs)]
+
+
+def plain(s):
+    return re.sub(r"#\d+$", "", s)
+
+
 # --- 曲名の札を読む ---------------------------------------------------------
 
 
@@ -81,7 +90,7 @@ class Captions:
             if len(n) < 2 or not (x > 0.6 or 0.25 < x < 0.6):
                 continue
             for i, s in enumerate(self.songs):
-                m = norm(s)
+                m = norm(plain(s))
                 r = difflib.SequenceMatcher(None, n, m[: max(len(n), 3)] if len(n) >= 5 and x > 0.6 else m).ratio()
                 if r > best[0]:
                     best = (r, i)
@@ -91,7 +100,9 @@ class Captions:
         return -1 if lyric else None
 
     def spans(self):
-        return spans([(int(f[:9]) / 1000, self.label(f)) for f in sorted(self.read)])
+        names = [plain(s) for s in self.songs]
+        times = {i: [k for k, t in enumerate(names) if t == s] for i, s in enumerate(names)}
+        return spans([(int(f[:9]) / 1000, self.label(f)) for f in sorted(self.read)], times)
 
     def run(self):
         """10 秒おきに読み、変わり目のまわりだけ 2 秒おきに読み足す"""
@@ -108,8 +119,8 @@ class Captions:
         return self.spans()
 
 
-def spans(labels):
-    """[(秒, 曲の番号)] → 曲ごとの札の (最初, 最後)。順番どおりの並びだけを信じる"""
+def spans(labels, times={}):
+    """[(秒, 曲の番号)] → 曲ごとの札の (最初, 最後)。順番どおりの並びだけを信じる。times は、2 回披露した曲の番号の組"""
     seen, sung = {}, [t for t, l in labels if l is not None]
     for t, l in labels:
         if l is not None and l >= 0:
@@ -121,8 +132,9 @@ def spans(labels):
             gap = t - groups[-1][-1]
             same = gap <= 60 or (gap <= 200 and sum(groups[-1][-1] < q < t for q in sung) >= gap / 20)
             groups[-1].append(t) if same else groups.append([t])
-        best = max(groups, key=len)
-        res[l] = [best[0], best[-1], len(best)]
+        same = times.get(l, [l])
+        for k, g in zip(same, sorted(sorted(groups, key=len)[-len(same) :])):
+            res[k] = [g[0], g[-1], len(g)]
     # 番号の順に並ばない読み違い (1〜2 枚だけ) を捨てる
     ks = sorted(res)
     res = {k: v for k, v in res.items() if all((res[q][0] < v[0]) == (q < k) for q in ks if q != k and res[q][2] > v[2])}
@@ -192,9 +204,7 @@ def decide(sp, low, mid):
 
 def read(a):
     os.makedirs(a.work, exist_ok=True)
-    songs = load(a.songs)
-    if len({norm(s) for s in songs}) != len(songs):
-        raise SystemExit("同じ曲を 2 回披露した公演は、まだ切れません (曲名で見分けているため)")
+    songs = numbered(load(a.songs))
     wav = a.work + "/audio.wav"
     with ThreadPoolExecutor(2) as pool:
         jobs = []
@@ -286,7 +296,7 @@ def plan(a):
         nxt = edges(songs[i + 1])[1] if i + 1 < len(songs) else None
         # 次の曲の前が長く空く (アンコール待ち) なら、次の境目まで残さない
         stop = nxt + TAIL if nxt is not None and nxt - v["end"] <= NEAR else v["end"] + 10
-        out.append(dict(position=i, title=s, startSec=round(start, 2), headSec=round(v["head"], 2), endSec=round(v["end"], 2), stopSec=round(max(stop, v["end"] + TAIL), 2),
+        out.append(dict(position=i, title=plain(s), startSec=round(start, 2), headSec=round(v["head"], 2), endSec=round(v["end"], 2), stopSec=round(max(stop, v["end"] + TAIL), 2),
                         unsure=v.get("check", not (v.get("clear", True) and v.get("endok", True)))))
     save(a.work + "/plan.json", out)
     for c in out:
