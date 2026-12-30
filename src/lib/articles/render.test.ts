@@ -93,3 +93,22 @@ describe("renderArticleBody: ほぼ確定の訪問のカード (#333)", () => {
   });
 });
 
+
+describe("renderArticleBody: X の投稿", () => {
+  const X = "![](https://x.com/mihon/status/1)";
+  /** 投稿を ■ に置き換えて、周りの形だけを見る */
+  const shape = async (md: string) => (await renderArticleBody(md)).replace(/<blockquote class="twitter-tweet">.*?<\/blockquote>/g, "■").replace(/\n/g, "");
+
+  it("空行を入れずに続けて書いても、空けて書いたときと同じ形 (投稿の下に空の 1 行を作らない)", async () => {
+    expect(await shape(`まえ\n\n${X}\n\nあと`)).toBe("<p>まえ</p>■<p>あと</p>");
+    expect(await shape(`まえ\n${X}\nあと\n続き`)).toBe("<p>まえ</p>■<p>あと<br>続き</p>");
+    expect(await shape(`まえ  \n${X}  \nあと`)).toBe("<p>まえ</p>■<p>あと</p>");
+    expect(await shape(`${X}\n　字下げ`)).toBe("■<p>　字下げ</p>");
+  });
+
+  it("続けて並べても、文の途中でも、前後の文は段落のまま", async () => {
+    expect(await shape(`${X}\n${X}`)).toBe("■■");
+    expect(await shape(`まえ ${X} **あと**`)).toBe("<p>まえ</p>■<p><strong>あと</strong></p>");
+    expect(await shape(`- 行\n  ${X}\n  続き`)).toBe("<ul><li>行■続き</li></ul>");
+  });
+});

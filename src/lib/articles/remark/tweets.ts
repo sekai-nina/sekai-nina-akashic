@@ -1,5 +1,5 @@
-import { visitParents } from "unist-util-visit-parents";
-import type { Root, Image, Parent, RootContent } from "mdast";
+import { SKIP, visitParents } from "unist-util-visit-parents";
+import type { Html, Image, Paragraph, Parent, PhrasingContent, Root } from "mdast";
 
 /**
  * X (Twitter) の投稿を指す画像記法を埋め込み用の blockquote に変換する。
@@ -16,34 +16,79 @@ const STATUS_RE = /(?:twitter\.com|x\.com)\/[^/]+\/status\/(\d+)/;
 
 export function remarkTweets() {
   return (tree: Root) => {
+    const tweets = new Set<unknown>();
+    const paragraphs = new Set<Paragraph>();
     visitParents(tree, "image", (node: Image, ancestors: Parent[]) => {
       const parent = ancestors[ancestors.length - 1];
       const index = parent?.children.indexOf(node as never);
       if (!parent || index === undefined || index === -1) return;
-      if (!parent || index === undefined) return;
       const m = node.url.match(STATUS_RE);
       if (!m) return;
       // リンクに包まれた画像は <a> が空になり blockquote が外へ飛び出すので触らない
       if (parent.type === "link") return;
 
-      const html: RootContent = {
+      const html: Html = {
         type: "html",
         value:
           `<blockquote class="twitter-tweet"><a href="https://twitter.com/x/status/${m[1]}" target="_blank" rel="noopener noreferrer">X の投稿を見る</a></blockquote>`,
       };
-
-      // blockquote はブロック要素。段落の中に入れると parse5 が段落を割って
-      // 空の <p></p> が前後に残る (コーパス全体で 118 個出ていた)。
-      // 画像が段落の唯一の子なら、段落ごと差し替える。
-      if (parent.type === "paragraph" && parent.children.length === 1) {
-        const gp = ancestors[ancestors.length - 2] as Parent | undefined;
-        const at = gp?.children.indexOf(parent as never) ?? -1;
-        if (gp && at !== -1) {
-          gp.children.splice(at, 1, html as never);
-          return;
-        }
-      }
       parent.children.splice(index, 1, html);
+      tweets.add(html);
+      if (parent.type === "paragraph") paragraphs.add(parent as Paragraph);
+    });
+    if (paragraphs.size === 0) return;
+    visitParents(tree, "paragraph", (node: Paragraph, ancestors: Parent[]) => {
+      if (!paragraphs.has(node)) return;
+      const parent = ancestors[ancestors.length - 1];
+      const parts = splitAtTweets(node, tweets);
+      const at = parent.children.indexOf(node as never);
+      parent.children.splice(at, 1, ...(parts as never[]));
+      return [SKIP, at + parts.length];
     });
   };
+}
+
+/**
+ * blockquote はブロック要素なので、段落の外に出す。段落の中に入れたままだと parse5 が段落を割り、
+ * 空の <p></p> や、ツイートの下の空の 1 行 (残った改行)、段落に入らない文ができる。
+ * 文と続けて書いてあれば、前後の文をそれぞれ段落にし、ツイートとの間の改行は落とす
+ */
+function splitAtTweets(p: Paragraph, tweets: ReadonlySet<unknown>): (Paragraph | PhrasingContent)[] {
+  const out: (Paragraph | PhrasingContent)[] = [];
+  let run: PhrasingContent[] = [];
+  const flush = () => {
+    const children = trimBreaks(run);
+    if (children.length > 0) out.push({ type: "paragraph", children });
+    run = [];
+  };
+  for (const c of p.children) {
+    if (tweets.has(c)) {
+      flush();
+      out.push(c);
+    } else {
+      run.push(c);
+    }
+  }
+  flush();
+  return out;
+}
+
+/** 両端の空白と改行を落とす (全角の字下げは残す) */
+function trimBreaks(nodes: PhrasingContent[]): PhrasingContent[] {
+  const out = [...nodes];
+  for (const [end, trim] of [[0, /^[ \t\r\n]+/], [-1, /[ \t\r\n]+$/]] as const) {
+    for (let n = out.at(end); n; n = out.at(end)) {
+      if (n.type === "text") {
+        const value = n.value.replace(trim, "");
+        if (value) {
+          out.splice(end, 1, { ...n, value });
+          break;
+        }
+      } else if (n.type !== "break") {
+        break;
+      }
+      out.splice(end, 1);
+    }
+  }
+  return out;
 }

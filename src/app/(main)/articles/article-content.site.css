@@ -225,40 +225,64 @@
   text-decoration: underline;
 }
 
+/* 上下は .tweet-grid と同じ。X が付ける 10px と、.content iframe の 1rem を重ねない */
 .article-content .twitter-tweet,
 .article-content .twitter-tweet-rendered {
   max-width: 100% !important;
-  margin-left: auto !important;
-  margin-right: auto !important;
+  margin: 1.25rem auto !important;
 }
 
-/* ミーグリレポ等の連続ツイート埋め込みを2列の Pinterest 風レイアウトで表示。
-   CSS columns は Twitter の非同期 iframe と相性が悪いため、JS で2列に振り分けた
-   .tweet-col を flex で横並びにする。 */
-.article-content .tweet-embeds {
-  display: flex;
+.article-content .twitter-tweet iframe {
+  margin: 0 !important;
+}
+
+.article-content > .twitter-tweet:first-child,
+.article-content > p:first-child > .twitter-tweet:first-child {
+  margin-top: 0 !important;
+}
+
+/* 更新箇所として光らせている間は、段落の内側の 0.25rem と外側の 1rem で同じ 1.25rem になる */
+.article-content[data-show-updates] p[data-updated] > .twitter-tweet:only-child {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+/* 続けて並ぶツイートは 2 列、スマホは 1 列。どこに置くかは tweet-grid.ts が高さから決める */
+.article-content .tweet-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
-  align-items: flex-start;
+  align-items: start;
   margin: 1.25rem 0;
 }
 
-/* ミーグリページ（.mg-report-embeds）と同じ構成。列は通常ブロック、
-   間隔はツイートの margin-bottom で取る。 */
-.article-content .tweet-embeds .tweet-col {
-  flex: 1 1 0;
+/* X に無いものを外して 1 件だけ残ったとき */
+.article-content .tweet-grid[data-alone] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* 1px の行に載せて、高さのばらばらなツイートを詰める。間隔は行番号に含めてある */
+.article-content .tweet-grid[data-placed] {
+  grid-auto-rows: 1px;
+  row-gap: 0;
+}
+
+.article-content .tweet-cell {
   min-width: 0;
+  font-size: var(--fs-sm);
 }
 
-.article-content .tweet-embeds .twitter-tweet,
-.article-content .tweet-embeds .twitter-tweet-rendered {
-  margin: 0 0 1rem !important;
-  width: 100% !important;
-  max-width: 100% !important;
+/* 読み込む前から平均の高さを取っておき、後から大きくなってもずれを小さくする。
+   JavaScript が無ければリンクが並ぶだけなので取らない */
+@media (scripting: enabled) {
+  .article-content .tweet-cell:not([data-ready]) {
+    min-height: 30rem;
+  }
 }
 
-/* .content :global(iframe) の margin:1rem 0 がツイート iframe に効いて
-   余分な縦余白になるのを打ち消す（ミーグリページにはこの指定が無い）。 */
-.article-content .tweet-embeds iframe {
+/* X が付ける上下 10px と、.content iframe の 1rem が重なって間が空くのを消す */
+.article-content .tweet-cell .twitter-tweet,
+.article-content .tweet-cell iframe {
   margin: 0 !important;
 }
 
@@ -281,9 +305,8 @@
 }
 
 @media (max-width: 640px) {
-  .article-content .tweet-embeds {
-    flex-direction: column;
-    align-items: stretch;
+  .article-content .tweet-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
