@@ -5,6 +5,8 @@
  * 続きの行とくっつくと図にならないので、入れる・動かすときは前後に空行を置く。
  */
 
+import { MEETRAIL_URL } from "./remark/meetrail-card";
+
 export interface BodyFigure {
   /** 本文の先頭からの文字数。`![` の行の頭から、説明の行 (無ければ画像の行) の終わりまで */
   from: number;
@@ -19,7 +21,7 @@ const IMAGE_LINE = /^!\[((?:\\.|[^\]\\])*)\]\((https?:\/\/[^\s()]+)\)[ \t]*$/;
 /** 1 行がまるごと 1 つの斜体 (`**太字**` や `*a* と *b*` は違う) */
 const CAPTION_LINE = /^\*(?![\s*])((?:\\.|[^*\\])*(?:\\.|[^*\\\s]))\*[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
-/** 画像の書き方で貼る埋め込み (X・TikTok・YouTube)。絵ではない */
+/** 画像の書き方で貼る埋め込み (X・TikTok・YouTube)。絵ではない。アプリの紹介カードは `MEETRAIL_URL` */
 const EMBED = /^https?:\/\/(?:[\w-]+\.)*(?:x\.com|twitter\.com|tiktok\.com|youtube\.com|youtu\.be)\//;
 
 interface Line {
@@ -53,7 +55,7 @@ export function findFigures(body: string): BodyFigure[] {
   const found: BodyFigure[] = [];
   for (let i = 0; i < lines.length; i++) {
     const m = lines[i].fenced ? null : IMAGE_LINE.exec(lines[i].text);
-    if (!m || EMBED.test(m[2])) continue;
+    if (!m || EMBED.test(m[2]) || MEETRAIL_URL.test(m[2])) continue;
     const next = lines[i + 1];
     const caption = next && !next.fenced ? CAPTION_LINE.exec(next.text) : null;
     found.push({ from: lines[i].from, to: caption ? next.to : lines[i].to, url: m[2], alt: unescape(m[1]), caption: caption ? unescape(caption[1]) : "" });

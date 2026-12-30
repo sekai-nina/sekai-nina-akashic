@@ -251,12 +251,13 @@ async function main() {
   await db.articlePlace.create({ data: { articleId: "a_kanren", placeId: "cafe" } });
   await db.entity.create({ data: { id: "enthimitsu", type: "place", canonicalName: "見本の限定の場所", normalizedName: "見本の限定の場所" } });
   await db.place.create({ data: { id: "himitsu", entityId: "enthimitsu", latitude: 35.7, longitude: 139.7, classification: "confidential" } });
-  // site = 公開サイトに合わせた変換ひととおり (Google マップ・中央寄せ・番号で出典を指すリンク・表の直後の注記)
+  // site = 公開サイトに合わせた変換ひととおり (Google マップ・中央寄せ・番号で出典を指すリンク・表の直後の注記) と、アプリの紹介カード
   const siteBody = [
     "## 番号で指す出典\n\n[[1|坂井新奈ブログ「見本の帽子」]]によると、赤い帽子を選んだ。出典の無い番号は[[9|見本の題名]]。",
     "## 表の直後の注記\n\n| 日付 | 会場 | 備考 |\n| --- | --- | --- |\n| 2026/7/15 | 見本アリーナ | 赤い帽子 |\n共通披露曲：見本の曲 1 / 見本の曲 2 / 見本の曲 3 / とても長い題名の見本の曲 4 / 見本の曲 5",
     '## 中央寄せ\n\n<div style="text-align: center;">\n一行目の見本。<br />\n二行目の見本の文。\n</div>',
     '## 地図\n\n<iframe src="https://maps.google.com/maps?q=35.6586,139.7454&z=17&output=embed" width="600" height="450" style="border:0;" allowfullscreen="" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>\n\n地図の下の文。',
+    "## アプリの紹介カード\n\nカードの上の文。\n\n![](https://sekai-nina.github.io/meetrail-site/)\n\nカードの下の文。",
   ].join("\n\n");
   await db.article.create({ data: { ...base, id: "a_site", shortId: "site", path: "item/site.md", title: "見本の記事 (サイトの変換)", dirty: false, githubSha: blobSha("old"), publishedAt: day(18), body: `${siteBody}\n` } });
   await db.articleSource.createMany({

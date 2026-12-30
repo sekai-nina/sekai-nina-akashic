@@ -11,6 +11,7 @@ import rehypeStringify from "rehype-stringify";
 
 import { remarkCardLink } from "./remark/cardlink";
 import { remarkObsidianCallouts } from "./remark/obsidian-callouts";
+import { remarkMeetrailCard } from "./remark/meetrail-card";
 import { remarkFigureCaption } from "./remark/figure-caption";
 import { remarkQuoteMarkers } from "./remark/quote-markers";
 import { remarkMediaBadge } from "./remark/media-badge";
@@ -53,6 +54,8 @@ function buildProcessor(
     // figureCaption より前に置く。後ろだと画像が先に figure へ畳まれて届かない
     .use(remarkTweets)
     .use(remarkObsidianCallouts)
+    // アプリ「ミトレル」の紹介カード。CSS と画像が要るので、/news に載るお知らせでは使わない
+    .use(announcement ? [] : [remarkMeetrailCard])
     .use(remarkFigureCaption)
     .use(remarkBreaks)
     .use(remarkQuoteMarkers)

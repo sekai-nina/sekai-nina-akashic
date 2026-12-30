@@ -43,6 +43,9 @@ const ALLOWED_CLASSES = [
   // media-badge.ts
   "media-item", "media-item--image", "media-item--video", "media-item--audio", "media-item--text",
   "media-badge", "media-badge--image", "media-badge--video", "media-badge--audio", "media-badge--text",
+  // meetrail-card.ts
+  "meetrail-card", "meetrail-head", "meetrail-icon", "meetrail-name", "meetrail-lead", "meetrail-nobr",
+  "meetrail-shots", "meetrail-links", "meetrail-link",
   // table-trailing-note.ts
   "table-note",
   // table-wrapper.ts
