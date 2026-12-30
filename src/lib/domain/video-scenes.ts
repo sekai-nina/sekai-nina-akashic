@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
-import { withClearance, type TransactionClient } from "@/lib/db";
-import { assertClearance } from "@/lib/classification";
+import { logIfSlow, prismaInternal, withClearance, type TransactionClient } from "@/lib/db";
+import { assertClearance, classificationFilterSql } from "@/lib/classification";
 import { createResumableUploadSession, getDriveFileMeta, isPrivateSceneFolder } from "@/lib/drive";
 import { NINA_ENTITY_ID } from "@/lib/nina";
 import {
@@ -157,43 +157,42 @@ export async function claimSceneTask(user: Actor, onlyExport = false) {
     sourceDriveFileId: storageKey, sourceBytes: sourceMeta?.size ?? null } };
 }
 
-/**
- * 常駐側が指定したときだけ、新しい本人関連の動画を 1 本ずつ先に処理する。
- *
- * **候補は本人の紐づき (AssetEntity・確定した顔) の側から引く。** `Asset` に OR の EXISTS を付けて
- * `createdAt` 順に 1 件を探すと、プランナは `Asset_createdAt_idx` を新しい順にたどる。未分析の動画が
- * 無い (= ほとんどの時間) と全 16.5 万行を RLS の確認つきで読み切り、1 回 12 秒かかっていた
- * (2026-12-16、sekai の 10 分おきの timer。pg_stat_statements で平均 7.4 秒・最長 32 秒)。
- * 本人の動画は約 1,000 本なので、先に ID を集めてから主キーで絞る。条件は前と同じ (OR の和集合)。
- */
+/** 常駐側が指定したときだけ、新しい本人関連の動画を 1 本ずつ先に処理する。 */
 export async function discoverSceneTask(user: Actor) {
   requireSceneEditor(user);
   const asset = await nextDiscoverAsset(user.clearance);
   return asset ? requestSceneTask(user, asset.id) : null;
 }
 
-/** discover が次に分析を頼む動画 (本人に紐づき、まだこの版で分析していないもののうち最新)。無ければ null */
-export async function nextDiscoverAsset(clearance: string) {
-  return withClearance(clearance, async (tx) => {
-    // 1 本のトランザクションの中なので順に流す (並べても同じ接続で順番待ちになる)
-    const tagged = await tx.assetEntity.findMany({ where: { entityId: NINA_ENTITY_ID, asset: videoWhere }, select: { assetId: true } });
-    const faces = await tx.faceDetection.findMany({ where: { confirmedEntityId: NINA_ENTITY_ID, asset: videoWhere }, select: { assetId: true }, distinct: ["assetId"] });
-    const ids = [...new Set([...tagged, ...faces].map((r) => r.assetId))];
-    if (ids.length === 0) return null;
-    // ORDER BY + LIMIT 1 を DB に渡すと、プランナがまた createdAt の索引を逆にたどる計画を選びうる
-    // (候補が 1,000 本あると「すぐ見つかる」と見積もる)。未分析の行だけを主キーで引き、並べ替えは手元でする
-    const pending = await tx.asset.findMany({ where: {
-      id: { in: ids },
-      ...videoWhere,
-      videoSceneTasks: { none: { requestKey: { startsWith: `${SCENE_VERSION}:analyze:` } } },
-    }, select: { id: true, createdAt: true } });
-    return newestFirst(pending)[0] ?? null;
-  });
-}
-
-/** `ORDER BY "createdAt" DESC, id DESC` と同じ並び (id は Postgres の既定の照合順序と食い違わない英小文字と数字だけ) */
-export function newestFirst<T extends { id: string; createdAt: Date }>(rows: T[]): T[] {
-  return [...rows].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+/**
+ * discover が次に分析を頼む動画 (本人に紐づき、まだこの版で分析していないもののうち最新)。無ければ null
+ *
+ * **候補は本人の紐づき (AssetEntity・確定した顔) の側から引く。** `Asset` を `createdAt` 順にたどって探すと、
+ * 未分析の動画が無い (= ほとんどの時間) ときに全件を読み切る (2026-12-16)。
+ *
+ * RLS 越しにすると、プランナは動画 1.65 万本を 1 本ずつ、区分を確かめながら突き合わせる。10 分おきに 8〜13 秒かかり、
+ * 15 秒の上限を超えて 1 日に何回も 500 を返していた (2026-12-30)。RLS をバイパスし、同じ区分の条件を明示する。
+ * どの表の行も見えるかどうかは元のアセットの区分だけで決まるので、選ぶ動画は RLS 越しと変わらない。
+ * `MATERIALIZED` は順番を固定するため。1 本の文にすると、プランナが「新しい順にたどればすぐ 1 件見つかる」と見積もって `Asset` を読み切る
+ */
+export async function nextDiscoverAsset(clearance: string): Promise<{ id: string } | null> {
+  const rows = await logIfSlow(() => prismaInternal.$queryRaw<{ id: string }[]>`
+    WITH nina AS MATERIALIZED (
+      SELECT ae."assetId" FROM "AssetEntity" ae WHERE ae."entityId" = ${NINA_ENTITY_ID}
+      UNION
+      SELECT f."assetId" FROM "FaceDetection" f WHERE f."confirmedEntityId" = ${NINA_ENTITY_ID}
+    ), pending AS MATERIALIZED (
+      SELECT a."id", a."createdAt" FROM nina n
+      JOIN "Asset" a ON a."id" = n."assetId"
+      WHERE a."kind" = 'video' AND a."storageProvider" = 'gdrive' AND a."storageKey" IS NOT NULL
+        AND ${classificationFilterSql(clearance)}
+        AND NOT EXISTS (
+          SELECT 1 FROM "VideoSceneTask" t WHERE t."assetId" = a."id" AND starts_with(t."requestKey", ${`${SCENE_VERSION}:analyze:`})
+        )
+    )
+    SELECT "id" FROM pending ORDER BY "createdAt" DESC, "id" DESC LIMIT 1
+  `);
+  return rows[0] ?? null;
 }
 
 async function leased(tx: TransactionClient, taskId: string, token: string) {
