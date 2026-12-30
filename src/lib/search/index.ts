@@ -578,7 +578,7 @@ export async function search(query: SearchQuery, clearance: string, opts: { stat
   //
   // count(*) OVER () は窓の全行を実体化するので、ここでは id だけを返す。
   // description や messageBodyPreview まで載せると 1 文字クエリ (「の」= 70,156 件) で
-  // tuplestore が膨れ、13.0s かかっていた。表示用の列は 20 件に絞ってから引く。
+  // tuplestore が膨れ、13.0s かかっていた。表示用の列は 1 ページ分に絞ってから引く。
   const newestFirst = Prisma.sql`COALESCE(a."canonicalDate", a."createdAt") DESC, a."id" ASC`;
   const matchSql = isUrlQuery || hasKeyword
     ? Prisma.sql`
