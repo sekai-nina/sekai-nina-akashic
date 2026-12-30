@@ -248,7 +248,7 @@ export function SearchForm({
     const nina = formData.get("nina") as string;
     if (nina) p.set("nina", nina);
 
-    // フォームに UI が無いパラメータ（表示形式・テキスト分析からの絞り込み）は引き継ぐ
+    // フォームに UI が無いパラメータ（テキスト分析からの絞り込み）は引き継ぐ
     for (const key of CARRIED_PARAM_KEYS) {
       const value = searchParams.get(key);
       if (value) p.set(key, value);

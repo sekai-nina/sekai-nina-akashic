@@ -185,14 +185,14 @@ export default async function DashboardPage() {
                   {stats.talk.totalChars.toLocaleString()} 字
                 </p>
               </Link>
-              <Link href={`/search?entityIds=${mediaShowIds}`} className="group">
+              <Link href={`/search?entityIds=${mediaShowIds}&view=list`} className="group">
                 <p className="text-2xl font-bold text-slate-900 group-hover:text-blue-600 transition-colors flex items-center gap-1.5">
                   {totalMedia}
                   <Delta value={ninaRecent.media} />
                 </p>
                 <p className="text-xs text-slate-500">メディア出演</p>
               </Link>
-              <Link href={`/search?entityIds=${liveEntityId ?? ""}`} className="group">
+              <Link href={`/search?entityIds=${liveEntityId ?? ""}&view=list`} className="group">
                 <p className="text-2xl font-bold text-slate-900 group-hover:text-blue-600 transition-colors flex items-center gap-1.5">
                   {stats.live.count}
                   <Delta value={ninaRecent.lives} />

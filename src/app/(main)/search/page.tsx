@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { search, splitQueryTerms, SearchTooBroadError, type SearchResult } from "@/lib/search";
@@ -12,6 +13,10 @@ import { listWatchEpisodes } from "@/lib/domain/watch-episodes";
 import { ASSET_KIND_LABELS, cn, formatDateJa, todayJst } from "@/lib/utils";
 import { listChildThumbnails } from "@/lib/domain/child-thumbnails";
 import { PageIcons } from "./page-icons";
+import { LookSwitch } from "./look-switch";
+import { LOOK_COOKIE, parseLook, resolveView, sizeOf, VISUAL_KINDS, type Look } from "./look";
+import { PhotoGrid } from "./photo-grid";
+import { KindLabel, MembershipBadges } from "./result-parts";
 import { SearchForm } from "./search-form";
 import { WatchShows } from "./watch-shows";
 import { LinkPending } from "./link-pending";
@@ -25,10 +30,15 @@ interface SessionUser { id: string; role: string; clearance: string }
 /** ページ送りで戻る先。ページの頭ではなく結果の頭に飛ばす (検索フォームが長いので) */
 const RESULTS_ANCHOR = "search-results";
 
-/** Kinds that are best browsed as a grid — selecting only these defaults to gallery view. */
-const VISUAL_KINDS: AssetKind[] = ["image", "video"];
+const RESULTS_BAR = "search-results-bar";
+const RESULTS_GRID = "search-results-grid";
 
 const PER_PAGE = 20;
+/**
+ * 写真の並びの 1 ページ。PC の小で 1 画面に収まる数。小・中・大で同じにして、大きさを変えても検索し直さない。
+ * 画像は見える所まで来たものだけを読む (`loading="lazy"`)
+ */
+const PHOTOS_PER_PAGE = 60;
 
 /** これより長くかかる検索は打ち切り、画面ごと落とさない */
 const SEARCH_TIMEOUT_MS = 20_000;
@@ -37,16 +47,6 @@ function parseKinds(raw: string | undefined): AssetKind[] {
   if (!raw) return [];
   const valid = new Set(Object.keys(ASSET_KIND_LABELS));
   return raw.split(",").filter((k) => valid.has(k)) as AssetKind[];
-}
-
-/** Gallery is the natural default when every selected kind is visual. */
-function defaultView(kinds: AssetKind[]): "list" | "gallery" {
-  return kinds.length > 0 && kinds.every((k) => VISUAL_KINDS.includes(k)) ? "gallery" : "list";
-}
-
-/** 種類は文字の色だけで分ける (公開サイトの記事の種別と同じ) */
-function KindLabel({ kind }: { kind: string }) {
-  return <span className={cn("kind", `kind-${kind}`)}>{ASSET_KIND_LABELS[kind] ?? kind}</span>;
 }
 
 function stripPlaceholders(text: string): string {
@@ -82,30 +82,6 @@ const MATCH_FIELD_LABELS: Record<string, string> = {
   ocr: "OCR", transcript: "文字起こし", extracted: "抽出テキスト",
   message_body: "メッセージ", annotation: "注釈",
 };
-
-/** 企画・クリップに入っている数。ギャラリーでは画像に重ねる (overlay) */
-function MembershipBadges({ membership, overlay }: { membership?: AssetDossierMembership; overlay?: boolean }) {
-  if (!membership) return null;
-  const { dossiers, clipCount } = membership;
-  if (dossiers.length === 0 && clipCount === 0) return null;
-  const base = overlay
-    ? "rounded-full bg-white/95 px-2 py-0.5 text-xs font-semibold text-teal-700 shadow-sm"
-    : "text-xs font-semibold text-teal-700";
-  return (
-    <>
-      {dossiers.length > 0 && (
-        <span className={base} title={`入っている企画: ${dossiers.map((d) => d.title).join("、")}`}>
-          企画 {dossiers.length}
-        </span>
-      )}
-      {clipCount > 0 && (
-        <span className={base} title={`クリップ ${clipCount} 件`}>
-          クリップ {clipCount}
-        </span>
-      )}
-    </>
-  );
-}
 
 function Pagination({ page, hasNextPage, buildUrl, className }: {
   page: number;
@@ -190,10 +166,13 @@ async function SearchResults({
   params,
   user,
   editableDossiers,
+  look,
 }: {
   params: { [key: string]: string | undefined };
   user: SessionUser;
   editableDossiers: EditableDossier[];
+  /** この端末で前に選んだ見え方 */
+  look: Look | null;
 }) {
   const clearance = user.clearance as ClearanceLevel;
   const q = params.q ?? "";
@@ -202,7 +181,7 @@ async function SearchResults({
   const effectiveTarget = (params.target as "all" | "assets" | "texts") || "all";
   const effectiveSourceType = params.sourceType as SourceType | undefined;
   const effectiveKinds = parseKinds(params.kind);
-  const effectiveView = params.view ? (params.view as "list" | "gallery") : defaultView(effectiveKinds);
+  const effectiveView = resolveView({ view: params.view, kinds: effectiveKinds, target: params.target, remembered: look });
 
   const effectiveEntityIds: string[] = params.entityIds
     ? params.entityIds.split(",").filter(Boolean)
@@ -222,6 +201,7 @@ async function SearchResults({
 
   // ギャラリーは画像・動画だけを並べる。件数とページ送りが合うよう、表示側ではなく検索条件で絞る
   const isGallery = effectiveView === "gallery";
+  const perPage = isGallery ? PHOTOS_PER_PAGE : PER_PAGE;
 
   // 条件が空でも、ギャラリーなら画像・動画の新しい順の一覧として意味があるので検索する
   if (!q.trim() && !hasFilters && !isGallery) {
@@ -241,7 +221,7 @@ async function SearchResults({
   const noVisualKinds = isGallery && searchKinds.length === 0;
 
   const results: SearchResult | null = noVisualKinds
-    ? { items: [], total: 0, page, perPage: PER_PAGE }
+    ? { items: [], total: 0, page, perPage }
     : await search({
         q, target: effectiveTarget, sourceType: effectiveSourceType,
         kinds: searchKinds.length > 0 ? searchKinds : undefined,
@@ -252,7 +232,7 @@ async function SearchResults({
         dateFrom: params.dateFrom ? new Date(params.dateFrom) : undefined,
         dateTo: params.dateTo ? new Date(params.dateTo) : undefined,
         ninaAppearance,
-        page, perPage: PER_PAGE,
+        page, perPage,
       }, clearance, { statementTimeoutMs: SEARCH_TIMEOUT_MS }).catch((e: unknown) => {
         if (e instanceof SearchTooBroadError) return null;
         throw e;
@@ -297,24 +277,28 @@ async function SearchResults({
     return `/search?${p.toString()}`;
   }
 
+  // ページの件数が一覧と写真で違うので、ページ送りの先には見え方も書く
+  const pageUrl = (overrides: Record<string, string | undefined>) => buildUrl({ view: effectiveView, ...overrides });
+
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <p className="meta">
-          結果: {results.total.toLocaleString()}件
-          {isGallery && <span className="ml-2">画像と動画だけを並べています</span>}
+      {/* 送っても残す。写真を見ている途中で大きさを変えられるように */}
+      <div id={RESULTS_BAR} className="sticky top-0 z-10 mb-3 flex items-center justify-between gap-2 bg-slate-50 py-1.5 max-md:-mx-4 max-md:px-4">
+        <p className="meta min-w-0 leading-tight">
+          <span className="inline-block">結果: {results.total.toLocaleString()}件</span>{" "}
+          {isGallery && <span className="inline-block text-xs max-[359px]:hidden">画像と動画だけ</span>}
         </p>
-        <div className="flex gap-1.5" role="group" aria-label="並べ方">
-          <Link scroll={false} href={buildUrl({ view: "list", page: "1" })} className="chip" aria-current={effectiveView === "list" ? "true" : undefined}>
-            <LinkPending>一覧</LinkPending>
-          </Link>
-          <Link scroll={false} href={buildUrl({ view: "gallery", page: "1" })} className="chip" aria-current={effectiveView === "gallery" ? "true" : undefined}>
-            <LinkPending>写真で見る</LinkPending>
-          </Link>
-        </div>
+        <LookSwitch
+          photo={isGallery}
+          initialSize={sizeOf(look)}
+          listHref={buildUrl({ view: "list", page: "1" })}
+          photoHref={buildUrl({ view: "gallery", page: "1" })}
+          gridId={RESULTS_GRID}
+          barId={RESULTS_BAR}
+        />
       </div>
 
-      {page > 1 && <Pagination page={page} hasNextPage={hasNextPage} buildUrl={buildUrl} className="mb-4" />}
+      {page > 1 && <Pagination page={page} hasNextPage={hasNextPage} buildUrl={pageUrl} className="mb-4" />}
 
       {results.items.length === 0 ? (
         <div className="empty">
@@ -329,44 +313,20 @@ async function SearchResults({
           )}
         </div>
       ) : effectiveView === "gallery" ? (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
-          {results.items.map((item, idx) => (
-            <div key={`${item.assetId}-${idx}`} className="card group relative overflow-hidden">
-              <Link href={`/assets/${item.assetId}`} className="block">
-                {/* storageUrl は Drive の閲覧ページ (HTML) の URL なので <img> には使えない。
-                    サムネイルが無ければ kind ラベルのプレースホルダを出す */}
-                <div className="relative">
-                  {item.thumbnailUrl ? (
-                    <img loading="lazy" src={item.thumbnailUrl} alt={item.assetTitle} className="aspect-[4/5] w-full object-cover" />
-                  ) : (
-                    <div className="meta flex aspect-[4/5] w-full items-center justify-center bg-slate-100">
-                      {ASSET_KIND_LABELS[item.assetKind] ?? item.assetKind}
-                    </div>
-                  )}
-                  {/* 右上は「企画に追加」のボタンが出るので左下に置く */}
-                  <div className="absolute bottom-2 left-2 flex gap-1">
-                    <MembershipBadges membership={memberships.get(item.assetId)} overlay />
-                  </div>
-                </div>
-                <div className="p-3">
-                  <p className="line-clamp-2 text-sm font-semibold">{item.assetTitle}</p>
-                  <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
-                    <KindLabel kind={item.assetKind} />
-                    <span className="meta">{formatDateJa(item.canonicalDate ?? item.createdAt)}</span>
-                  </p>
-                </div>
-              </Link>
-              <FitanPick id={item.assetId} title={item.assetTitle} className="absolute left-0 top-0" />
-              {editableDossiers.length > 0 && (
-                // ホバーで出すのはマウスのある端末だけ。スマホはホバーが無いので常に出す
-                <div className="absolute right-2 top-2 max-md:right-0 max-md:top-0 flex items-center gap-1 max-md:gap-0 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100">
-                  <SendToStudio assetId={item.assetId} caption={item.assetTitle} />
-                  <AddToDossier assetId={item.assetId} dossiers={editableDossiers} defaultCaption={item.assetTitle} />
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
+        // storageUrl は Drive の閲覧ページ (HTML) の URL なので <img> には使えない。サムネイルが無ければ種別の文字を出す
+        <PhotoGrid
+          id={RESULTS_GRID}
+          initialSize={sizeOf(look)}
+          dossiers={editableDossiers}
+          items={results.items.map((item) => ({
+            id: item.assetId,
+            title: item.assetTitle,
+            kind: item.assetKind,
+            date: formatDateJa(item.canonicalDate ?? item.createdAt),
+            thumb: item.thumbnailUrl,
+            membership: memberships.get(item.assetId),
+          }))}
+        />
       ) : (
         <div className="space-y-4">
           {results.items.map((item, idx) => {
@@ -430,7 +390,7 @@ async function SearchResults({
         </div>
       )}
 
-      <Pagination page={page} hasNextPage={hasNextPage} buildUrl={buildUrl} className="mt-6" />
+      <Pagination page={page} hasNextPage={hasNextPage} buildUrl={pageUrl} className="mt-6" />
     </>
   );
 }
@@ -451,6 +411,7 @@ export default async function SearchPage({
   ]);
 
   const params = await searchParams;
+  const look = parseLook((await cookies()).get(LOOK_COOKIE)?.value);
   const q = params.q ?? "";
   const selectedKinds = parseKinds(params.kind);
 
@@ -486,7 +447,7 @@ export default async function SearchPage({
       {hasQuery ? (
         <div id={RESULTS_ANCHOR} className="scroll-mt-4">
           <Suspense fallback={<SearchResultsSkeleton />}>
-            <SearchResults params={params} user={session.user} editableDossiers={editableDossiers} />
+            <SearchResults params={params} user={session.user} editableDossiers={editableDossiers} look={look} />
           </Suspense>
         </div>
       ) : (

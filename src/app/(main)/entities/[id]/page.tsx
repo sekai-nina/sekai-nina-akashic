@@ -173,7 +173,7 @@ export default async function EntityDetailPage({
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-sm font-semibold text-slate-700">紐づきアセット</h2>
           <Link
-            href={`/search?entityIds=${id}`}
+            href={`/search?entityIds=${id}&view=list`}
             className="text-xs text-slate-500 hover:text-slate-700"
           >
             検索で全件表示 →
