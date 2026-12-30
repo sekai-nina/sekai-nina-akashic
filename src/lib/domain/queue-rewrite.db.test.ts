@@ -242,7 +242,7 @@ describe.skipIf(!URL_ENV)("待ち行列の書き換えで拾う行が変わら�
   });
 
   // ローカル DB には RLS のポリシーが無いので、どちらもクリアランスで絞られない状態で比べる
-  // (本番の絞り込みは前と同じ withClearance の RLS のまま)
+  // (本番と同じ RLS をかけたときに同じ動画を選ぶことは scene-discover.db.test.ts で見る)
   const oldDiscover = () => db.asset.findFirst({ where: {
     kind: "video", storageProvider: "gdrive", storageKey: { not: null },
     OR: [{ entities: { some: { entityId: NINA } } }, { faceDetections: { some: { confirmedEntityId: NINA } } }],
