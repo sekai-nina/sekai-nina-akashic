@@ -28,6 +28,28 @@ export function isFreshClip(
   return item.createdAt > syncedAt && (item.note.trim() !== "" || item.excerpt.trim() !== "");
 }
 
+/**
+ * 記事で番号の付いた出典の写しか。本文に `^[n]` で出典を足すと、出典の抜粋・メモがそのまま企画に写る
+ * (`article-dossier-sync.ts`)。写しは取り込んだ時刻のあとにできるが、記事にもう載っている。
+ * 抜粋かメモが 1 つでも違えば写しではない (人が足した新しい素材)
+ */
+export function isAppliedSourceCopy(
+  item: { assetId: string | null; note: string; excerpt: string },
+  sources: readonly { assetId: string | null; sourceNo: number | null; status: string; note: string; excerpt: string }[]
+): boolean {
+  return (
+    !!item.assetId &&
+    sources.some(
+      (s) =>
+        s.assetId === item.assetId &&
+        s.status === "applied" &&
+        s.sourceNo != null &&
+        s.excerpt.trim() === item.excerpt.trim() &&
+        s.note.trim() === item.note.trim()
+    )
+  );
+}
+
 export interface FreshMaterial {
   excerpts: string[];
   notes: string[];

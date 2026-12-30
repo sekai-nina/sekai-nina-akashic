@@ -184,6 +184,19 @@ describe("computePending (取り込んだあとに出典済みの素材へ足し
     expect(pendingIds(row(items, { articleTemplate: "outing" }), synced)).toEqual(["x"]);
   });
 
+  it("本文に ^[n] で足した出典の写しは、記事を作ったあとにできても反映済み", () => {
+    const source = { assetId: "x", sourceNo: 8, status: "applied", note: "", excerpt: "一緒に行ったの" };
+    const ids = (p: ItemPatch, s: { assetId?: string; status?: string; sourceNo?: null } = {}) =>
+      pendingIds(row([item("x", { createdAt: at(21), ...p })], { articleTemplate: "outing" }), { ...synced, sources: [{ ...source, ...s }] });
+    expect(ids({ excerpt: "一緒に行ったの" })).toEqual([]);
+    // 別の抜粋・人が足したメモは新しい素材
+    expect(ids({ excerpt: "別の所の抜粋" })).toEqual(["x"]);
+    expect(ids({ excerpt: "一緒に行ったの", note: "二人の恒例" })).toEqual(["x"]);
+    // まだ本文で番号を使っていない出典・別のアセットの出典は、載ったことにしない
+    expect(ids({ excerpt: "一緒に行ったの" }, { status: "pending", sourceNo: null })).toEqual(["x"]);
+    expect(ids({ excerpt: "一緒に行ったの" }, { assetId: "y" })).toEqual(["x"]);
+  });
+
   it("メモも抜粋も無いクリップ・取り込む前に入れたクリップは反映済み", () => {
     const items = [item("x", { createdAt: at(21) }), item("x", { createdAt: at(19), note: "前から入っていたメモ" })];
     expect(pendingIds(row(items, { articleTemplate: "outing" }), synced)).toEqual([]);

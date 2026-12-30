@@ -39,6 +39,7 @@ import {
   checkMerge,
   finalizeMerge,
   groupFreshBySource,
+  isAppliedSourceCopy,
   isFreshClip,
   mergePrompt,
   hasWritableContent,
@@ -589,7 +590,7 @@ async function loadArticleSources(user: ActingUser, articleId: string) {
   return withClearance(user.clearance, (tx) =>
     tx.articleSource.findMany({
       where: { articleId },
-      select: { id: true, status: true, sourceNo: true, assetId: true, url: true },
+      select: { id: true, status: true, sourceNo: true, assetId: true, url: true, note: true, excerpt: true },
     })
   );
 }
@@ -1218,7 +1219,8 @@ async function prepareMerge(user: ActingUser, target: ArticleTarget, options: { 
     article.materialsSyncedAt,
     rendered,
     input.assets,
-    plan
+    plan,
+    existingSources
   );
   return {
     resolved,
@@ -1247,7 +1249,7 @@ interface FreshSource extends FreshMaterial {
 /**
  * 記事に素材を取り込んだあとで入れた、**出典として載っている素材への**メモ・抜粋つきのクリップ。
  * 出典が増えないので差分 (`planAppend`) には出ない。反映待ちの判定 (`dossier-sync-queue.ts` の
- * `judgeItem`) と同じ規則 (`isFreshClip`) で拾う
+ * `judgeItem`) と同じ規則 (`isFreshClip`。出典の写し `isAppliedSourceCopy` は除く) で拾う
  */
 async function loadFreshClips(
   user: ActingUser,
@@ -1255,7 +1257,8 @@ async function loadFreshClips(
   syncedAt: Date | null,
   rendered: RenderedArticle,
   assets: ArticleAssetInput[],
-  plan: ReturnType<typeof planAppend>
+  plan: ReturnType<typeof planAppend>,
+  sources: Awaited<ReturnType<typeof loadArticleSources>>
 ): Promise<{ fresh: FreshSource[]; /** 出典の番号に結びつかなかったものがある */ stray: boolean }> {
   if (!syncedAt) return { fresh: [], stray: false };
   const items = await withSession(user, (tx) =>
@@ -1265,7 +1268,9 @@ async function loadFreshClips(
       orderBy: { createdAt: "asc" },
     })
   );
-  const candidates = items.flatMap((i) => (i.assetId && isFreshClip(i, syncedAt) ? [{ ...i, assetId: i.assetId }] : []));
+  const candidates = items.flatMap((i) =>
+    i.assetId && isFreshClip(i, syncedAt) && !isAppliedSourceCopy(i, sources) ? [{ ...i, assetId: i.assetId }] : []
+  );
   if (candidates.length === 0) return { fresh: [], stray: false };
   // 新しい出典として足すもの (中身は丸ごと渡る) と、記事に載らない (除外した) ものは外す
   const adding = new Set(plan.newSources.map((s) => s.sourceNo));
