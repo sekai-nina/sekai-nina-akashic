@@ -30,7 +30,7 @@ export async function songClipDownloadAction(clipId: string) {
   const user = await requireRole(["admin", "member"]);
   if (typeof clipId !== "string" || !clipId) return { ok: false as const, error: "動画が選べていません" };
   try {
-    return { ok: true as const, url: await songClipDownloadUrl(user, clipId) };
+    return { ok: true as const, ...(await songClipDownloadUrl(user, clipId)) };
   } catch (e) {
     if (e instanceof LiveInputError) return { ok: false as const, error: e.message };
     console.error("曲の動画の保存用の URL を作れない:", e);

@@ -60,7 +60,7 @@ describe.skipIf(!ADMIN_URL)("ライブの曲ごとの動画 (ローカル DB)", 
   });
 
   it("保存用の URL も admin / member だけ。見えないライブと、R2 に無い動画は断る", async () => {
-    expect(await clips.songClipDownloadUrl(MEMBER as never, "live-0")).toMatch(/\?name=2026-11-03 見本 live 01 曲0\.mp4$/);
+    expect(await clips.songClipDownloadUrl(MEMBER as never, "live-0")).toEqual({ url: expect.stringMatching(/\?name=2026-11-03 見本 live 01 曲0\.mp4$/), fileName: "2026-11-03 見本 live 01 曲0.mp4" });
     await expect(clips.songClipDownloadUrl(VIEWER as never, "live-0")).rejects.toThrow("編集できる人");
     await expect(clips.songClipDownloadUrl(MEMBER as never, "himitsu-0")).rejects.toThrow("見つかりません");
     await expect(clips.songClipDownloadUrl(MEMBER as never, "live-1")).rejects.toThrow("見つかりません");
