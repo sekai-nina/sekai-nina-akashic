@@ -24,5 +24,8 @@ export const SEARCH_PARAM_KEYS = [
 /**
  * フォームの UI からは編集できないが、URL に付いていれば引き継ぐべきパラメータ。
  * （テキスト分析からの遷移などで付いてくる）
+ *
+ * 見え方 (view) は引き継がない。端末の控え (`look.ts`) から決めるので、写真で見たあとに
+ * 種別を「テキスト」に変えて探しても、空の写真の並びにならない
  */
-export const CARRIED_PARAM_KEYS = ["target", "sourceType", "view"] as const;
+export const CARRIED_PARAM_KEYS = ["target", "sourceType"] as const;

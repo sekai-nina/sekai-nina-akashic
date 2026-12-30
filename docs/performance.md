@@ -47,7 +47,7 @@ Next 16 では、Server Action の中で `revalidatePath()` / `updateTag()` / `r
 - 一覧の件数バッジのために詳細ページで `_count` を取らない。キャッシュ済みの件数を `withAssetCount` で埋める
 - **全エンティティを数える `getCachedEntityAssetCounts` を、数件の件数のために使わない。** RLS を通さなくても AssetEntity 44 万行と Asset を読み切るので、冷えると本番で 6〜10 秒かかる。`/api/v1/places` はこれで p50 8.8 秒だった (2026-12)。1 件なら `countEntityAssets`、種類ごと (聖地・イベント) なら `countAssetsByEntityType` で、その行だけを索引で引く (`src/lib/domain/entities.ts`。数十ミリ秒〜1.5 秒)
 - 紐づきの先頭 n 件 (`/entities/[id]` の新しい 20 件) も、RLS 越しだと紐づき全件に RLS を当ててから並べる (坂井新奈で 2.5〜4 秒)。`prismaInternal` + 親 Asset の区分で絞り、`(entityId, createdAt)` の索引をたどらせる (0.05〜0.4 秒)
-- **一覧の「一致するものを探して数える」ところも RLS を通さない。** 検索 (`src/lib/search/index.ts`) は `count(*) OVER ()` で総数を出すので、一致した数万件の全部に RLS の判定が走り、件数の見積もりも外れて 1 件ずつ引く計画になる。画像・動画を五期生で絞ると本番で 13〜108 秒かかり、15 秒の上限で画面ごと落ちていた (2026-12-29)。ID と総数は `prismaInternal` + `classificationFilterSql` で引き、画面に出す 20 件の中身は `withClearance` の中で ID から引き直す
+- **一覧の「一致するものを探して数える」ところも RLS を通さない。** 検索 (`src/lib/search/index.ts`) は `count(*) OVER ()` で総数を出すので、一致した数万件の全部に RLS の判定が走り、件数の見積もりも外れて 1 件ずつ引く計画になる。画像・動画を五期生で絞ると本番で 13〜108 秒かかり、15 秒の上限で画面ごと落ちていた (2026-12-29)。ID と総数は `prismaInternal` + `classificationFilterSql` で引き、画面に出す分 (一覧は 20 件・写真の並びは 60 件) の中身は `withClearance` の中で ID から引き直す
   - 一致元が 1 つなら、ID を束ねてから同じ表をもう 1 度引かない。読むページが 10 倍になる (使い捨て DB で 10.1 万 → 1.06 万ページ)
 - **温まった 2 回目だけを見て「速くなった」と言わない。** 本番の DB はメモリが小さく、数分で追い出される。同じ問い合わせが、載っていれば 0.2 秒、載っていなければ 12 秒だった。読むページ数 (`EXPLAIN (ANALYZE, BUFFERS)` を使い捨て DB で) を減らしたかで判断する
 - 関係の件数 (`_count: { relationsAsSource }` など) は、対象の ID で絞った `groupBy` にする (`/graph`。2.6 秒 → 0.7 秒)
