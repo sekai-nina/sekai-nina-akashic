@@ -42,6 +42,7 @@ async function main() {
 
   let bytes = 0;
   let failed = 0;
+  let existed = 0;
   const queue = [...todo];
   await Promise.all(
     Array.from({ length: 6 }, async () => {
@@ -53,13 +54,17 @@ async function main() {
           await s3.send(new PutObjectCommand({ Bucket, Key: o.small, Body, ContentType: "image/webp", CacheControl: "public, max-age=31536000, immutable", IfNoneMatch: "*" }));
           bytes += Body.length;
         } catch (e) {
+          if ((e as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode === 412) {
+            existed++;
+            continue;
+          }
           failed++;
           console.error(`✗ ${o.key}`, e instanceof Error ? e.message : e);
         }
       }
     }),
   );
-  console.log(`${todo.length - failed} 枚を足しました (計 ${mb(bytes)}MB)。失敗 ${failed} 枚`);
+  console.log(`${todo.length - failed - existed} 枚を足しました (計 ${mb(bytes)}MB)。先にあった ${existed} 枚・失敗 ${failed} 枚`);
   if (failed > 0) process.exitCode = 1;
 }
 

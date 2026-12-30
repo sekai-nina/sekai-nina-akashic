@@ -60,7 +60,7 @@ describe.skipIf(!ADMIN_URL)("手元の絵をスケッチにする (ローカル 
     const { status, json } = await send("meetgreet", "kai");
     expect([status, json.selected, isUploadedSketchKey(json.key)]).toEqual([200, true, true]);
     expect(await row("meetgreet", "kai")).toEqual({ sketchKey: json.key, sketchCandidates: ["meetgreet/kai/sketch/1-0.png", json.key] });
-    expect([...r2.files]).toEqual([[json.key, "image/png"]]);
+    expect([...r2.files]).toEqual([[json.key, "image/png"], [json.key.replace(".png", "-s.webp"), "image/webp"]]);
     const log = await f.db.auditLog.findFirstOrThrow({ where: { action: "meetgreet.sketch.upload" } });
     expect(log.metadata).toMatchObject({ key: json.key, name: "fuku.png", selected: true });
   });

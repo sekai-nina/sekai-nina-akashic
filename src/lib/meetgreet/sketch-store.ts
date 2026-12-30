@@ -18,14 +18,15 @@ export function makeSmallSketch(png: Buffer): Promise<Buffer> {
  * 小さい版が作れなくても止めない (画面は原本を読む。`SketchImage`)
  */
 export async function uploadSketch(key: string, png: Buffer): Promise<void> {
-  const smallKey = smallSketch(key);
-  const small = async () => {
-    if (smallKey) await uploadToR2(smallKey, await makeSmallSketch(png), "image/webp");
-  };
-  await Promise.all([
-    uploadToR2(key, png, "image/png"),
-    small().catch((e) => console.error("[sketch] 小さい版を置けませんでした", key, e)),
-  ]);
+  // 原本が置けてから。逆だと、原本に失敗したとき、誰も参照しない小さい版だけが公開の置き場に残る
+  await uploadToR2(key, png, "image/png");
+  const small = smallSketch(key);
+  if (!small) return;
+  try {
+    await uploadToR2(small, await makeSmallSketch(png), "image/webp");
+  } catch (e) {
+    console.error("[sketch] 小さい版を置けませんでした", key, e);
+  }
 }
 
 /** 候補に足せなかったスケッチを、小さい版ごと消す */
