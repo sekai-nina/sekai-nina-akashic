@@ -10,7 +10,7 @@ export const PATHS = [
   "/assets/mihonphoto5", "/assets/mihonphoto5/edit", "/assets/mihonvideo2", "/assets/mihonblog1", "/inbox", "/clips",
   "/entities", "/entities/entcafe", "/faces", "/places", "/places/new", "/places/cafe",
   "/anniversaries", "/anniversaries/new", "/anniversaries/kinenbi1", "/announcements", "/announcements/new", "/announcements/oshirase1",
-  "/studio", "/dossiers/new", "/studio/kikaku_item", "/studio/kikaku_kiji", "/studio/kikaku_sozai", "/studio/kikaku_outing/materials",
+  "/studio", "/studio/new", "/studio/kikaku_column", "/dossiers/new", "/studio/kikaku_item", "/studio/kikaku_kiji", "/studio/kikaku_sozai", "/studio/kikaku_outing/materials",
   "/studio/kikaku_meetgreet", "/studio/kikaku_live", "/studio/kikaku_live?tab=sketch", "/studio/kikaku_live2?tab=sketch&outfit=isho2",
   "/articles", "/articles/kiji", "/articles/site", "/articles/kanren", "/articles/snapode/edit", "/articles/push", "/articles/tweets",
   "/progress/blog", "/progress/hinaai", "/progress/hinanari", "/progress/madamada", "/progress/materials/talk", "/progress/materials/talk/2026-11-12",

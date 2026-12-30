@@ -35,6 +35,8 @@ interface ActingUser {
 export const NOT_CLIP_POOL = { kind: { not: DossierKind.clips } } as const;
 
 export interface CreateDossierInput {
+  /** 決めた ID で作る (白紙から書く記事。同じ書きかけを 2 回保存しても、企画が 2 つできない) */
+  id?: string;
   title: string;
   summary?: string;
   classification?: ClearanceLevel;
@@ -375,6 +377,7 @@ export async function createDossier(user: ActingUser, input: CreateDossierInput)
   const dossier = await withSession(user, (tx) =>
     tx.dossier.create({
       data: {
+        ...(input.id ? { id: input.id } : {}),
         ownerId: user.id,
         title: input.title,
         summary: input.summary ?? "",

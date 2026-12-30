@@ -54,7 +54,7 @@ import "katex/dist/katex.min.css";
 
 interface Props {
   params: Promise<{ dossierId: string }>;
-  searchParams: Promise<{ article?: string; tab?: string; outfit?: string }>;
+  searchParams: Promise<{ article?: string; tab?: string; outfit?: string; open?: string }>;
 }
 
 /** AI の下書き・組み込みを含む (記事の生成画面と同じ) */
@@ -67,7 +67,7 @@ export const maxDuration = 300;
  */
 export default async function StudioPage({ params, searchParams }: Props) {
   const { dossierId } = await params;
-  const { article: chosen, tab, outfit } = await searchParams;
+  const { article: chosen, tab, outfit, open } = await searchParams;
   const session = await auth();
   if (!session?.user) notFound();
   const user = session.user;
@@ -171,8 +171,11 @@ export default async function StudioPage({ params, searchParams }: Props) {
   const unsavedEditor = canDraft && !preparation && (supported || !current) && !needsChoice;
   const typeBar = !target && !preparation && !needsChoice;
   const typeOptions = current && !supported ? [{ key: current, label: ARTICLE_TEMPLATE_LABELS[current] }, ...templates] : templates;
+  // コラムは決まった形が無いので、題と本文だけの画面にする
+  const writing = !!article && current === "column";
   const header = (
     <StudioHeader
+      writing={writing}
       dossierId={dossierId}
       dossierTitle={dossier.title}
       template={current}
@@ -189,6 +192,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
             needsReview={article.needsReview}
             untaggedSnap={isUntaggedSnap(article)}
             canPush={user.role === "admin"}
+            ask={open === "publish" && article.draft}
           />
         ) : undefined
       }
@@ -230,6 +234,8 @@ export default async function StudioPage({ params, searchParams }: Props) {
 
   return (
     <StudioShell
+      writing={writing}
+      initialOpen={open === "materials" || open === "side" ? open : null}
       studio={{ dossierId, title: dossier.title || "(無題の企画)", articleId: chosen && article ? article.id : null }}
       header={header}
       notice={
@@ -355,6 +361,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
             articleId: article.id,
             side: generation,
             shape: article.draft && workflow.editable ? current : null,
+            writing,
             aboveBody: workflow.editable ? (
               <StudioAiAssist dossierId={dossierId} articleId={article.id} articleTitle={article.title} sources={materialSources} savedBody={article.body} template={current} materials={materials.length} />
             ) : undefined,

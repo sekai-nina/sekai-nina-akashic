@@ -88,6 +88,8 @@ export const COVERAGE: Record<string, FileCoverage> = {
     undo: "setTemplateAction restoreDossierExclusionsAction",
     confirm: "saveDossierArticleAction proposeMergeAction saveMergeAction",
   },
+  // 人が白紙に書いた本文から、非公開の記事と企画を作る。ふぃたんは本文への提案で書く
+  "app/(main)/studio/new/actions.ts": { confirm: "startArticleAction" },
   "app/(main)/studio/[dossierId]/actions.ts": {
     read:
       "studioSearchAction studioClipsAction studioCandidatesAction studioQuotesAction studioReportsAction studioNextBlogAction " +

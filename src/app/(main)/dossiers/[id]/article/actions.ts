@@ -13,6 +13,7 @@ import type { AiDraft } from "@/lib/article-workflow/templates";
 import type { PlaceCardChoice } from "@/lib/article-workflow/place-cards";
 import { PLACES_CHANGED } from "@/lib/article-workflow/templates/outing";
 import type { ExtraSourceInput } from "@/lib/article-workflow/extra-sources";
+import { BODY_MAX_LENGTH } from "@/lib/articles/edit";
 import { formatZodError } from "@/lib/zod-error";
 
 const requireMember = () => requireRole(["admin", "member"]);
@@ -35,6 +36,9 @@ function errorMessage(e: unknown): string {
 }
 
 const TemplateSchema = z.enum(ArticleTemplate);
+
+/** 画面で書いた本文。AI の下書きより長く書ける (コラム)。上限は記事の編集と同じ */
+const WrittenDraftSchema = AiDraftSchema.extend({ body: z.string().max(BODY_MAX_LENGTH) });
 
 /** 作る前の本文で足した出典。アセットが見えるか・公開してよいかは保存で確かめる (`addAssetToArticle` / `applyArticleSource`) */
 const ExtraSourcesSchema = z
@@ -160,7 +164,7 @@ export async function saveDossierArticleAction(
   if (!extras.success) return { ok: false as const, error: formatZodError(extras.error) };
   const cards = PlaceCardChoiceSchema.optional().safeParse(placeCards);
   if (!cards.success) return { ok: false as const, error: formatZodError(cards.error) };
-  const draft = aiDraft === undefined ? undefined : AiDraftSchema.nullable().safeParse(aiDraft);
+  const draft = aiDraft === undefined ? undefined : WrittenDraftSchema.nullable().safeParse(aiDraft);
   if (draft && !draft.success) return { ok: false as const, error: formatZodError(draft.error) };
   try {
     const workflow = await requireDossierArticleWorkflow(user, dossierId, articleId);

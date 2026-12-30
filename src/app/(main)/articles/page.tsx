@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PenLine } from "lucide-react";
 import { notFound } from "next/navigation";
 import { ArticleType } from "@prisma/client";
 import { auth } from "@/lib/auth";
@@ -49,7 +50,8 @@ export default async function ArticlesPage({
   return (
     <div className="max-w-5xl mx-auto">
       <StudioListTabs />
-      <div className="mb-6">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0 basis-md grow">
         <h1 className="text-2xl font-bold text-slate-900">記事</h1>
         <p className="text-slate-500 text-sm mt-1">
           世界新奈の記事 {stats.total} 本 — 表示中 {total} 件
@@ -82,6 +84,12 @@ export default async function ArticlesPage({
             </>
           )}
         </p>
+        </div>
+        {session.user.role !== "viewer" && (
+          <Link href="/studio/new" className="btn">
+            <PenLine className="h-4 w-4" /> 記事を書く
+          </Link>
+        )}
       </div>
 
       {/* 検索 */}

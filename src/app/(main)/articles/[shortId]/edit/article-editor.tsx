@@ -27,6 +27,7 @@ import { PlacePicker, type PlaceOption, type PlaceVisit } from "./place-picker";
 import { SourceViewer } from "./source-viewer";
 import { NumberControl } from "./number-control";
 import { MarkdownEditor, type MarkdownEditorHandle } from "./markdown-editor";
+import { FormatBar, WritingKind, WritingTitle, WRITING_PLACEHOLDER } from "./writing-fields";
 import { ArticlePanel } from "./article-panel";
 import type { ArticleBacklink } from "@/lib/articles/related";
 import { footnoteRefsInBody, footnoteTimesInBody, nextSourceNo, unreferencedSourceIds } from "@/lib/articles/footnotes";
@@ -67,6 +68,7 @@ interface SourceRef {
 
 const INPUT =
   "input disabled:bg-slate-50";
+const ARTICLE_TYPE_OPTIONS = Object.entries(ARTICLE_TYPE_LABELS).map(([key, label]) => ({ key, label }));
 /** 他のフォーム (assets/[id]/edit 等) と同じラベルの見た目 */
 const LABEL = "block text-sm font-semibold mb-1";
 
@@ -133,12 +135,15 @@ export function ArticleEditor({
     aboveBody?: ReactNode;
     /** 記事の種類。非公開の間だけ渡す (書き終えていない行を、本文の下に案内として出す) */
     shape?: ArticleTemplate | null;
+    /** 白紙から書く記事 (コラム)。題と種別を本文の上に出し、素材と設定の欄は開くまで隠す */
+    writing?: boolean;
   };
 }) {
   // 開いたときの保存済みの中身。画面の裏で読み直されても (ふぃたんの操作など) 動かさない。
   // updatedAt だけ新しくなると、そのあいだに入った別の保存を、古い本文で黙って上書きしてしまう
   const [{ updatedAt: openedAt, initial, initialPlaces, initialRelated, initialHitokoto }] = useState(loaded);
   const studioCtx = useStudio();
+  const writing = !!studio?.writing;
   const activeNo = studio ? (studioCtx?.activeNo ?? null) : null;
   const [values, setValues] = useState(initial);
   const set = <K extends keyof ArticleEditFormValues>(key: K, v: ArticleEditFormValues[K]) =>
@@ -569,6 +574,14 @@ export function ArticleEditor({
 
       {/* 本文 */}
       <div className="studio-body min-w-0">
+        {writing && (
+          <div className="mb-2">
+            <WritingKind name="type" value={values.type} onChange={(v) => set("type", v)} options={ARTICLE_TYPE_OPTIONS} disabled={locked} />
+            {fieldError("type") && <p className="mt-1 text-xs text-red-600">{fieldError("type")}</p>}
+            <WritingTitle name="title" value={values.title} onChange={(v) => set("title", v)} onEnter={() => editorRef.current?.focus()} disabled={locked} />
+            {fieldError("title") && <p className="text-xs text-red-600">{fieldError("title")}</p>}
+          </div>
+        )}
         {studio && (
           <StudioSaveBar
             changed={changed}
@@ -632,7 +645,8 @@ export function ArticleEditor({
 
         {/* 送信はこの hidden input が持つ (エディタはタブに依らずマウントしたまま) */}
         <input type="hidden" name="body" value={values.body} />
-        {studio?.aboveBody && <div className={cn("studio-text", tab === "preview" && "hidden")}>{studio.aboveBody}</div>}
+        {!writing && studio?.aboveBody && <div className={cn("studio-text", tab === "preview" && "hidden")}>{studio.aboveBody}</div>}
+        {writing && <FormatBar editor={editorRef} disabled={saving} className={cn("studio-text", tab === "preview" && "hidden")} />}
         <MarkdownEditor
           value={values.body}
           onChange={(v) => set("body", v)}
@@ -646,6 +660,7 @@ export function ArticleEditor({
           ]}
           className={cn("studio-text", tab === "preview" && "hidden")}
           ref={editorRef}
+          placeholder={writing ? WRITING_PLACEHOLDER : undefined}
           onCursorFootnote={studio ? (no) => studioCtx?.setActiveNo(no) : undefined}
           beforeFirstH2={
             live && (
@@ -660,7 +675,7 @@ export function ArticleEditor({
             )
           }
           footer={
-            studio?.shape && (
+            studio?.shape && !writing && (
               <ShapeGuide
                 dossierId={studio.dossierId}
                 template={studio.shape}
@@ -727,7 +742,7 @@ export function ArticleEditor({
       {/* frontmatter */}
       <aside className={cn("studio-side space-y-4", studio ? "min-w-0" : "lg:sticky lg:top-4")}>
         {studio && <StudioSideTabs value={studioTab} onChange={setStudioTab} />}
-        {studio && <div className={cn(studioTab !== "ai" && "hidden")}>{studio.side}</div>}
+        {studio && <div className={cn(studioTab !== "ai" && "hidden")}>{writing && studio.aboveBody}{studio.side}</div>}
         <div className={cn("space-y-4", studio && studioTab !== "article" && "hidden")}>
         {openSourceId && (
           <SourceViewer
@@ -803,6 +818,8 @@ export function ArticleEditor({
         </div>
 
         <div className="side-sec space-y-4">
+          {!writing && (
+            <>
           <div>
             <label htmlFor="title" className={LABEL}>
               タイトル
@@ -845,6 +862,8 @@ export function ArticleEditor({
             </select>
             {fieldError("type") && <p className="text-xs text-red-600 mt-1">{fieldError("type")}</p>}
           </div>
+            </>
+          )}
 
           <div>
             <label htmlFor="tags" className={LABEL}>

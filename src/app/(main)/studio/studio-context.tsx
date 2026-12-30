@@ -106,6 +106,9 @@ export interface StudioContextValue {
   openTab(tab: GuideTab): void;
   /** 開いてほしいタブ。同じタブを続けて頼めるよう、毎回新しい値にする */
   tabRequest: { tab: GuideTab } | null;
+  /** 白紙から書く記事 (コラム) で、PC で開いている欄。ほかの記事ではいつも両方 */
+  open: { materials: boolean; side: boolean };
+  toggleOpen(pane: "materials" | "side"): void;
   /** 記事の種類を変えたあとか (「ふぃたんに頼む」に入れる文が変わる) */
   typeChanged: boolean;
   setTypeChanged(changed: boolean): void;

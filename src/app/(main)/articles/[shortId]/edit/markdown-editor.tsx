@@ -2,7 +2,7 @@
 
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
-import { Compartment, EditorState, RangeSet, StateEffect, StateField, Transaction } from "@codemirror/state";
+import { Compartment, EditorState, RangeSet, StateEffect, StateField, Transaction, type TransactionSpec } from "@codemirror/state";
 import {
   Decoration,
   EditorView,
@@ -46,9 +46,14 @@ export interface MarkdownEditorHandle {
   getSelection: () => { from: number; to: number; text: string };
   /** from〜to を text に置き換え、置き換えた範囲を選んで見せる (作業台の「AI に頼む」) */
   replaceRange: (from: number, to: number, text: string, opts?: { quiet?: boolean }) => void;
+  /** 選んでいる所 (無ければカーソルの行) を、見出し・引用・太字にする。もうなっていれば外す */
+  format: (kind: FormatKind) => void;
+  focus: () => void;
   /** 行に印と短い名前を出す (ふぃたんの案の場所)。前の印は消す */
   setMarks: (marks: EditorMark[]) => void;
 }
+
+export type FormatKind = "heading" | "quote" | "bold";
 
 export interface EditorMark {
   from: number;
@@ -76,6 +81,7 @@ export function MarkdownEditor({
   onCursorFootnote,
   footer,
   beforeFirstH2,
+  placeholder = "本文 (Markdown)。[[ で記事へのリンク",
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -97,6 +103,8 @@ export function MarkdownEditor({
    * 本文の文字ではないので、保存にもコピーにも入らない。最初の描画のときに渡っていたかで決まる
    */
   beforeFirstH2?: ReactNode;
+  /** 本文が空のときの薄い字 (最初の描画のものを使う) */
+  placeholder?: string;
 }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -146,7 +154,7 @@ export function MarkdownEditor({
           }),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({ "aria-label": "本文" }),
-          placeholderExt("本文 (Markdown)。[[ で記事へのリンク"),
+          placeholderExt(placeholder),
           editable.current.of(EditorView.editable.of(!disabled)),
           EditorView.updateListener.of((u: ViewUpdate) => {
             if (u.focusChanged && u.view.hasFocus) touched.current = true;
@@ -196,6 +204,14 @@ export function MarkdownEditor({
   }, [value]);
 
   useImperativeHandle(ref, () => ({
+    focus: () => viewRef.current?.focus(),
+    format(kind: FormatKind) {
+      const view = viewRef.current;
+      if (!view) return;
+      view.dispatch(formatChange(view.state, kind));
+      touched.current = true;
+      view.focus();
+    },
     getBody: () => viewRef.current?.state.doc.toString() ?? null,
     getSelection() {
       const view = viewRef.current;
@@ -338,6 +354,25 @@ function slotBeforeFirstH2(dom: HTMLElement) {
     update: (deco, tr) => (tr.docChanged ? at(tr.state) : deco),
     provide: (f) => EditorView.decorations.from(f),
   });
+}
+
+/** 見出し・引用は行の頭の記号、太字は選んだ文字を囲む記号。どちらももう一度で外れる */
+export function formatChange(state: EditorState, kind: FormatKind): TransactionSpec {
+  const { from, to } = state.selection.main;
+  if (kind === "bold") {
+    const text = state.sliceDoc(from, to);
+    const inside = text.length > 4 && text.startsWith("**") && text.endsWith("**");
+    const around = state.sliceDoc(from - 2, from) === "**" && state.sliceDoc(to, to + 2) === "**";
+    if (inside) return { changes: { from, to, insert: text.slice(2, -2) }, selection: { anchor: from, head: to - 4 }, userEvent: "input" };
+    if (around) return { changes: [{ from: from - 2, to: from }, { from: to, to: to + 2 }], selection: { anchor: from - 2, head: to - 2 }, userEvent: "input" };
+    return { changes: [{ from, insert: "**" }, { from: to, insert: "**" }], selection: { anchor: from + 2, head: to + 2 }, userEvent: "input" };
+  }
+  const prefix = kind === "heading" ? "## " : "> ";
+  const lines = [];
+  for (let n = state.doc.lineAt(from).number; n <= state.doc.lineAt(to).number; n++) lines.push(state.doc.line(n));
+  const on = lines.every((l) => l.text.startsWith(prefix));
+  const changes = state.changes(lines.map((l) => (on ? { from: l.from, to: l.from + prefix.length } : { from: l.from, insert: prefix })));
+  return { changes, selection: { anchor: changes.mapPos(from, 1), head: changes.mapPos(to, 1) }, userEvent: "input" };
 }
 
 /** 出典の番号が変わったとき、脚注の色を塗り直させる */

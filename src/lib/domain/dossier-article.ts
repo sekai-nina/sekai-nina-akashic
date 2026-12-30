@@ -191,6 +191,7 @@ export function suggestTemplate(dossier: DossierForArticle): ArticleTemplate | n
   // 別の仕組みで作るので勧めない
   if (type === "event") return dossier.articles.some((a) => a.title.includes("一覧")) ? null : "outing";
   if (type === "item") return "item";
+  if (type === "column") return "column";
   if (type === "quote") {
     return dossier.articles.every((a) => isQuoteBlogTitle(a.title)) ? "quote_blog" : "quote_situational";
   }

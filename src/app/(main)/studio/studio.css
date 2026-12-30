@@ -36,3 +36,21 @@
     }
   }
 }
+
+/*
+ * 白紙から書く記事 (コラム)。PC では素材と設定の欄を、開くまで隠す。
+ * 外さずに隠す (設定の欄の値は、保存で一緒に送る)
+ */
+@media (min-width: 768px) {
+  .studio[data-side-closed] .studio-side,
+  .studio[data-side-closed] .studio-editor > [role="separator"] {
+    display: none;
+  }
+  .studio[data-side-closed] .studio-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .studio[data-side-closed][data-materials-closed] {
+    max-width: 48rem;
+    margin-inline: auto;
+  }
+}

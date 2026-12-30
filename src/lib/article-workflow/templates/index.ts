@@ -2,12 +2,13 @@
  * 記事テンプレートの登録簿 (#169 / #170)。
  *
  * `ArticleTemplate` (Prisma enum) の値ごとに定義を引く。この登録簿が実装状況の正
- * (全 7 つ実装済み。器のもの = meetgreet / live は `render: null` で器側が組む)。
+ * (全 8 つ実装済み。器のもの = meetgreet / live は `render: null` で器側が組む)。
  */
 
 import type { ArticleTemplate } from "@prisma/client";
 import { MEETGREET_APPEND_LAYOUT } from "@/lib/meetgreet/append";
 import { ATTRIBUTE_TEMPLATE } from "./attribute";
+import { COLUMN_TEMPLATE } from "./column";
 import { ITEM_TEMPLATE } from "./item";
 import { LIVE_TEMPLATE } from "./live";
 import { OUTING_TEMPLATE } from "./outing";
@@ -61,6 +62,7 @@ const TEMPLATES: Partial<Record<ArticleTemplate, ArticleTemplateDef>> = {
   attribute: ATTRIBUTE_TEMPLATE,
   outing: OUTING_TEMPLATE,
   item: ITEM_TEMPLATE,
+  column: COLUMN_TEMPLATE,
 };
 
 export function getTemplate(key: ArticleTemplate): ArticleTemplateDef | null {

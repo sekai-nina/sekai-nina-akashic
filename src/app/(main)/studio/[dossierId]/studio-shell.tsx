@@ -36,6 +36,8 @@ export function StudioShell({
   fitan = null,
   initialTab = null,
   notice,
+  writing = false,
+  initialOpen = null,
 }: {
   /** 「作業台に送る」の宛先として覚える */
   studio: { dossierId: string; title: string; articleId: string | null };
@@ -51,8 +53,12 @@ export function StudioShell({
   initialTab?: "sketch" | "setlist" | null;
   /** 画面の下に留めて出す知らせ (どの欄のどこを見ていても見える) */
   notice?: ReactNode;
+  /** 白紙から書く記事 (コラム)。PC では素材と設定の欄を、開くまで隠す */
+  writing?: boolean;
+  /** 開いたときに出す欄 (白紙の画面で「素材」「設定」を押したとき) */
+  initialOpen?: "materials" | "side" | null;
 }) {
-  const [pane, setPane] = useState<StudioPane>(initialTab ? "materials" : "body");
+  const [pane, setPane] = useState<StudioPane>(initialTab ? "materials" : (initialOpen ?? "body"));
   const [editor, setEditor] = useState<StudioEditorState | null>(null);
   const apiRef = useRef<StudioEditorApi | null>(null);
   const unsavedRef = useRef<StudioUnsavedApi | null>(null);
@@ -61,6 +67,7 @@ export function StudioShell({
   const [assistNotes, setAssistNotes] = useState<StudioAssistNote[]>([]);
   const [tabRequest, setTabRequest] = useState<StudioContextValue["tabRequest"]>(initialTab ? { tab: initialTab } : null);
   const [typeChanged, setTypeChanged] = useState(false);
+  const [open, setOpen] = useState({ materials: !writing || initialOpen === "materials" || !!initialTab, side: !writing || initialOpen === "side" });
   const [toast, setToast] = useState<string | null>(null);
   useEffect(() => {
     if (!toast) return;
@@ -76,7 +83,10 @@ export function StudioShell({
       unsavedRef,
       showPane: (p) => {
         if (window.matchMedia("(max-width: 767px)").matches) setPane(p);
+        else if (p !== "body") setOpen((o) => ({ ...o, [p]: true }));
       },
+      open,
+      toggleOpen: (p) => setOpen((o) => ({ ...o, [p]: !o[p] })),
       activeNo,
       setActiveNo,
       setWatching,
@@ -89,35 +99,38 @@ export function StudioShell({
       openTab: (tab) => {
         setTabRequest({ tab });
         if (window.matchMedia("(max-width: 767px)").matches) setPane("materials");
+        else setOpen((o) => ({ ...o, materials: true }));
       },
       tabRequest,
       typeChanged,
       setTypeChanged,
     }),
-    [studio.title, editor, activeNo, assistNotes, fitan, tabRequest, typeChanged]
+    [studio.title, editor, activeNo, assistNotes, fitan, tabRequest, typeChanged, open]
   );
   const { dossierId, title, articleId } = studio;
   useEffect(() => {
     rememberStudio({ dossierId, title, articleId });
   }, [dossierId, title, articleId]);
-  const panes = hasSide ? PANES : PANES.filter((p) => p.key !== "side");
+  const panes = (hasSide ? PANES : PANES.filter((p) => p.key !== "side")).map((p) => (writing && p.key === "side" ? { ...p, label: "設定" } : p));
 
   return (
     <StudioContext.Provider value={value}>
-      <div className="studio" data-pane={pane}>
+      <div className="studio" data-pane={pane} data-materials-closed={open.materials ? undefined : ""} data-side-closed={open.side ? undefined : ""}>
         {header}
         <div
           className={cn(
             "grid grid-cols-1 gap-4 md:gap-0 items-start",
-            watching
+            !open.materials
+              ? "md:grid-cols-1"
+              : watching
               ? "md:grid-cols-[var(--studio-left-watch,clamp(320px,60%,1200px))_16px_minmax(0,1fr)]"
               : "md:grid-cols-[var(--studio-left,260px)_16px_minmax(0,1fr)]"
           )}
         >
-          <aside className="studio-materials min-w-0 md:sticky md:top-0 md:max-h-[calc(100dvh-3rem-var(--site-header))] md:overflow-auto">
+          <aside className={cn("studio-materials min-w-0", !open.materials && "md:hidden", "md:sticky md:top-0 md:max-h-[calc(100dvh-3rem-var(--site-header))] md:overflow-auto")}>
             {materials}
           </aside>
-          <ResizeHandle
+          {open.materials && <ResizeHandle
             cssVar={watching ? "--studio-left-watch" : "--studio-left"}
             storageKey={watching ? "studio-layout:left-watch" : "studio-layout:left"}
             from="left"
@@ -125,7 +138,7 @@ export function StudioShell({
             keep={360}
             label="素材の欄の幅"
             className="hidden md:block"
-          />
+          />}
           {/* 本文 | 右の欄 は、この枠の幅で並べるか決める (見返して素材の欄を広げたとき、本文を潰さずに右の欄を下へ) */}
           <div className="@container min-w-0">{children}</div>
         </div>
