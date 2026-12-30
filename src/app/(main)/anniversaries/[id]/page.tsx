@@ -115,6 +115,8 @@ export default async function AnniversaryDetailPage({
           <AnniversaryForm
             key={row.updatedAt.toISOString()}
             action={updateAnniversaryAction.bind(null, row.id, maybeOnSite)}
+            draftName={`anniversary:${row.id}`}
+            version={row.updatedAt.toISOString()}
             articles={articles}
             asset={
               row.asset

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { DraftForm } from "@/components/kept-draft/use-form-draft";
 import { RebuildPanel } from "../../discoveries/rebuild-panel";
 
 /**
@@ -9,11 +10,16 @@ import { RebuildPanel } from "../../discoveries/rebuild-panel";
  * 案内は、いまサイトに載っている聖地 (`onSite`) にだけ出す。限定にして保存したときは、自動ですぐ消えるので出さない
  */
 export function PlaceSaveForm({
+  placeId,
+  version,
   action,
   onSite,
   waitingPush,
   children,
 }: {
+  placeId: string;
+  /** 保存済みの版 (updatedAt) */
+  version: string;
   action: (formData: FormData) => Promise<void>;
   onSite: boolean;
   /** つながる記事に push 待ちがある。名前や、公開に戻した聖地は push しないと載らず、push すればサイトも作り直される */
@@ -22,7 +28,9 @@ export function PlaceSaveForm({
 }) {
   const [saved, setSaved] = useState(false);
   return (
-    <form
+    <DraftForm
+      name={`place:${placeId}`}
+      version={version}
       action={async (formData) => {
         await action(formData);
         setSaved(true);
@@ -49,6 +57,6 @@ export function PlaceSaveForm({
           <p className="text-xs text-slate-500">名前と、記事の中の地図のカードは、再ビルドではなく記事の push で変わります。</p>
         </>
       )}
-    </form>
+    </DraftForm>
   );
 }

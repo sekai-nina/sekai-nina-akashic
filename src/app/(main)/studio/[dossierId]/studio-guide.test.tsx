@@ -156,7 +156,7 @@ describe("案内は本文に入らない", () => {
     await settle(550);
     await act(async () => form.requestSubmit());
     expect(mocks.update).not.toHaveBeenCalled();
-    expect(localStorage.getItem("akashic:studio-draft:s")).toContain("帰り道");
+    expect(localStorage.getItem("akashic:draft:article:s")).toContain("帰り道");
     await click(buttons("消して保存")[0]);
     expect(mocks.update).toHaveBeenCalledTimes(1);
     expect((mocks.update.mock.calls[0][2] as FormData).get("body")).toBe("直した本文^[1]\n");

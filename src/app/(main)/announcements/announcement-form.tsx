@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { useFormDraft } from "@/components/kept-draft/use-form-draft";
 import { SubmitButton } from "@/components/submit-button";
 import { ANNOUNCEMENT_KIND_LABELS } from "@/lib/utils";
 import type { AnnouncementKind } from "@prisma/client";
@@ -19,6 +20,9 @@ export interface AnnouncementFormValues {
 interface Props {
   action: (prev: AnnouncementFormState, formData: FormData) => Promise<AnnouncementFormState>;
   initial: AnnouncementFormValues;
+  /** 書きかけの控えの名前と、開いたときの保存済みの版 (新規は "new") */
+  draftName: string;
+  version: string;
   submitLabel: string;
   pendingLabel: string;
 }
@@ -33,13 +37,15 @@ const KIND_HINTS: Record<AnnouncementKind, string> = {
 };
 
 /** 登録 / 編集で共通のフォーム。エラーは Server Action の戻り値で出す (画面遷移しない) */
-export function AnnouncementForm({ action, initial, submitLabel, pendingLabel }: Props) {
-  const [state, formAction] = useActionState(action, null as AnnouncementFormState);
+export function AnnouncementForm({ action, initial, draftName, version, submitLabel, pendingLabel }: Props) {
+  const draft = useFormDraft(draftName, version);
+  const [state, formAction] = useActionState((prev: AnnouncementFormState, fd: FormData) => draft.save(() => action(prev, fd)), null as AnnouncementFormState);
   const [kind, setKind] = useState<AnnouncementKind>(initial.kind);
   const [published, setPublished] = useState(initial.published);
 
   return (
-    <form action={formAction} className="bg-white border border-slate-200 rounded-lg p-6 space-y-4">
+    <form ref={draft.ref} action={formAction} className="bg-white border border-slate-200 rounded-lg p-6 space-y-4">
+      {draft.offer}
       {state?.error && (
         <p className="text-sm text-red-600 border border-red-200 bg-red-50 rounded px-3 py-2">{state.error}</p>
       )}

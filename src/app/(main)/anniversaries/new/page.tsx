@@ -51,6 +51,8 @@ export default async function NewAnniversaryPage({
 
       <AnniversaryForm
         action={createAnniversaryAction}
+        draftName={`anniversary:new:${asset?.id ?? ""}`}
+        version="new"
         articles={articles}
         asset={asset}
         initial={{

@@ -30,6 +30,8 @@ interface PlaceLookupProps {
   /** すでに緯度経度が入っているか。入力済みなら blur での自動解決はしない */
   hasCoordinates: boolean;
   size?: "sm" | "md";
+  /** URL の欄をフォームで送るときの名前 */
+  urlName?: string;
 }
 
 /**
@@ -42,6 +44,7 @@ export function PlaceLookup({
   onResolved,
   hasCoordinates,
   size = "md",
+  urlName,
 }: PlaceLookupProps) {
   const compact = size === "sm";
   const inputClass = compact
@@ -182,6 +185,7 @@ export function PlaceLookup({
           <Link2 className={iconClass} />
           <input
             type="text"
+            name={urlName}
             value={googleMapsUrl}
             onChange={(e) => onGoogleMapsUrlChange(e.target.value)}
             onBlur={(e) => {

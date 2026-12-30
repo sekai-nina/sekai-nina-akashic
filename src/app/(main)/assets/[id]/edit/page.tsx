@@ -15,6 +15,7 @@ import {
   ENTITY_TYPE_LABELS,
   formatDate,
 } from "@/lib/utils";
+import { DraftForm } from "@/components/kept-draft/use-form-draft";
 import { SubmitButton } from "@/components/submit-button";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -92,7 +93,7 @@ export default async function AssetEditPage({
         <h1 className="text-2xl font-bold text-slate-900">アセットを編集</h1>
       </div>
 
-      <form action={action} className="bg-white border border-slate-200 rounded-lg p-6 space-y-5">
+      <DraftForm name={`asset:${id}`} version={asset.updatedAt.toISOString()} action={action} className="bg-white border border-slate-200 rounded-lg p-6 space-y-5">
         {/* Title */}
         <div>
           <label htmlFor="title" className="block text-sm font-medium text-slate-700 mb-1">
@@ -233,7 +234,7 @@ export default async function AssetEditPage({
             キャンセル
           </Link>
         </div>
-      </form>
+      </DraftForm>
 
       {/* Entities */}
       {asset.entities.length > 0 && (

@@ -230,6 +230,8 @@ export default async function PlaceDetailPage({
         <div className="border border-slate-200 rounded-lg p-4 bg-white">
           <h2 className="text-lg font-semibold text-slate-900 mb-4">編集</h2>
           <PlaceSaveForm
+            placeId={place.id}
+            version={place.updatedAt.toISOString()}
             action={updatePlaceAction.bind(null, place.id)}
             onSite={siteArticles.length > 0}
             waitingPush={siteArticles.some((a) => a.dirty)}
@@ -304,6 +306,7 @@ export default async function PlaceDetailPage({
               <label className="block text-sm font-medium text-slate-700 mb-1">種類</label>
               <select
                 name="kind"
+                key={place.kind ?? ""}
                 defaultValue={place.kind ?? ""}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
               >
@@ -320,6 +323,8 @@ export default async function PlaceDetailPage({
               <label className="block text-sm font-medium text-slate-700 mb-1">クリアランス</label>
               <select
                 name="classification"
+                // 保存のあと React が欄を開いたときの値に戻すので、値が変わったら作り直す (戻った値で保存すると、限定が外れる)
+                key={place.classification}
                 defaultValue={place.classification}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
               >
