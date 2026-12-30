@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { toJstDateOnly } from "@/lib/utils";
 
 export function CopySourceRef({
   assetId,
@@ -14,9 +15,9 @@ export function CopySourceRef({
   const [copied, setCopied] = useState(false);
 
   function handleCopy() {
-    const dateLine = canonicalDate
-      ? `\n    date: ${canonicalDate.slice(0, 10)}`
-      : "";
+    // 時刻を持つ日付 (トーク・ブログ) があるので JST で切る。UTC で切ると、朝 9 時前のものが前の日になる
+    const date = canonicalDate && toJstDateOnly(new Date(canonicalDate));
+    const dateLine = date ? `\n    date: ${date}` : "";
     const snippet = `  - id: _\n    ref: ${assetId}\n    label: ${title}${dateLine}`;
 
     navigator.clipboard.writeText(snippet).then(() => {

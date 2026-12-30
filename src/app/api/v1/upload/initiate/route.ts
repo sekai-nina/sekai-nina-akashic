@@ -3,6 +3,7 @@ import { requireApiAuth } from "@/lib/api-auth";
 import { prismaInternal } from "@/lib/db";
 import { createResumableUploadSession, isDriveEnabled } from "@/lib/drive";
 import { updateAsset, type CreateAssetData } from "@/lib/domain/assets";
+import { duplicateDate } from "@/lib/duplicate-upload";
 
 export async function POST(request: Request) {
   const auth = await requireApiAuth(request, "write");
@@ -49,9 +50,7 @@ export async function POST(request: Request) {
           {
             ...(metadata.status && { status: metadata.status }),
             ...(metadata.sourceType && { sourceType: metadata.sourceType }),
-            ...(metadata.canonicalDate && {
-              canonicalDate: new Date(metadata.canonicalDate),
-            }),
+            ...duplicateDate(existing, metadata.canonicalDate),
             entities: metadata.entities,
             sourceRecords: sourceRecords as CreateAssetData["sourceRecords"],
           } as Parameters<typeof updateAsset>[1],

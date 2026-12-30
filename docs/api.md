@@ -858,6 +858,8 @@ API キーからは **引き上げしかできない。** `PATCH /assets/:id` / 
 }
 ```
 
+重複のときも `status` / `sourceType` / `entities` / `sourceRecords` は既存のアセットに足す。**題と `canonicalDate` は最初の取り込みのまま変えない**（`canonicalDate` は空のときだけ入れる。`/upload/initiate`・`/upload/complete` も同じ）。同じ画像が後日もう一度送られたトークで、題と日付が食い違わないようにするため。2 回目の日付は `SourceRecord.publishedAt` に残る。日付を直すときは `PATCH /assets/{id}`。
+
 **curl例:**
 
 ```bash
