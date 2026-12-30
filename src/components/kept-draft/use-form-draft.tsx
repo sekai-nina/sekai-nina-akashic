@@ -89,8 +89,8 @@ export function useFormDraft(name: string, version: string, onTake?: (values: Fo
   const seen = useRef(version);
   useEffect(() => {
     if (seen.current === version) return;
-    seen.current = version;
     if (!ref.current || !first.current || sent.current || resetting.current) return;
+    seen.current = version;
     for (const [k, v] of Object.entries(valuesOf(ref.current))) if (!patch || !(k in patch)) first.current[k] = v;
     if (!patch) setBase(version);
   }, [version, patch]);

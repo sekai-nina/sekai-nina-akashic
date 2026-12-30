@@ -139,13 +139,20 @@ export function ArticleEditor({
   const set = <K extends keyof ArticleEditFormValues>(key: K, v: ArticleEditFormValues[K]) =>
     setValues((prev) => ({ ...prev, [key]: v }));
 
+  /** 保存済みの欄の値。途中まで保存できたら、そのとき送った値 */
+  const [savedValues, setSavedValues] = useState(initial);
   const [state, formAction, isSaving] = useActionState<UpdateArticleState, FormData>(
-    (prev, formData) =>
-      draft.save(() => updateArticleAction(shortId, prev, formData), (r) => !!r?.saved).catch((e: unknown) => {
+    (prev, formData) => {
+      const sent = latest.current.values;
+      return draft.save(() => updateArticleAction(shortId, prev, formData).then((r) => {
+        if (r && !r.saved && r.updatedAt) setSavedValues(sent);
+        return r;
+      }), (r) => !!r?.saved).catch((e: unknown) => {
         if (isNextSignal(e)) throw e;
         console.error("[article-editor]", e);
         return { error: "通信に失敗しました。少し待って、もう一度お試しください" };
-      }),
+      });
+    },
     null,
   );
 
@@ -154,6 +161,8 @@ export function ArticleEditor({
   const partAt = state && !state.saved ? state.updatedAt : undefined;
   if (partAt && partAt > savedAt) setSavedAt(partAt);
   const updatedAt = savedAt;
+  /** 途中まで保存できた。DB の中身は、開いたときとは違う */
+  const partlySaved = savedAt !== openedAt;
 
   /** AI の組み込みを差し込み中 (作業台)。保存は saveMergeAction になる */
   const [merge, setMerge] = useState<(StudioMergeInput & { before: string }) | null>(null);
@@ -170,7 +179,8 @@ export function ArticleEditor({
   /** スナップのひとこと。`by` は最後に書いたのがだれか (AI の案のままなら、確認を待つ) */
   const [hitokoto, setHitokoto] = useState<{ value: string | null; by: "hand" | "ai" | null }>({ value: initialHitokoto.hitokoto, by: null });
   const isSnap = hasHitokotoField(values.type);
-  const hitokotoChanged = isSnap && hitokoto.value !== initialHitokoto.hitokoto;
+  // 途中まで保存できたあとは、元の言葉に戻したときも送る (前の回の言葉が入っているかもしれない)
+  const hitokotoChanged = isSnap && (hitokoto.value !== initialHitokoto.hitokoto || (partlySaved && hitokoto.by !== null));
   const hitokotoNow = useMemo(
     () =>
       hitokotoState({
@@ -255,7 +265,7 @@ export function ArticleEditor({
     hitokotoChanged ||
     (reviewed && (needsReview || hitokotoWaits)) ||
     // 途中まで保存できた。元の中身に戻しても、保存済みの中身とは違う
-    savedAt !== openedAt;
+    partlySaved;
   // --- 端末への控え ---
   // 直した欄だけを記事ごとに控える。開いたときに残っていれば「戻す」を出す
   useState(() => moveOldArticleDraft(shortId));
@@ -265,7 +275,8 @@ export function ArticleEditor({
     patch: changed
       ? articlePatch(
           { values, places, related, hitokoto: hitokotoChanged ? hitokoto : null, reserved: reservedSources, numbered: numberedSources, reviewed },
-          { values: initial, places: initialPlaces, related: initialRelated },
+          // 関連記事は、途中まで保存できたときに入ったか分からないので、いつも控える
+          { values: savedValues, places: initialPlaces, related: partlySaved ? null : initialRelated },
         )
       : null,
     isSaved: (p) => isArticlePatchSaved(p, { values: initial, places: initialPlaces, related: initialRelated, hitokoto: initialHitokoto.hitokoto, sources, needsReview }),

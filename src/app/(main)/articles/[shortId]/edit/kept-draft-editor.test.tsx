@@ -171,8 +171,10 @@ describe("企画の無い記事の書きかけ", () => {
     await submit();
     expect(host.querySelector<HTMLInputElement>("input[name=updatedAt]")!.value).toBe("v2");
     expect(patches()).toHaveLength(1);
-    // 元の中身に戻しても、保存済みの中身とは違うので保存できる
+    // 元の中身に戻しても、保存済みの中身とは違うので、控えて保存できる
     await type("題");
+    await wait();
+    expect(patches()).toEqual([{ values: { title: "題" }, related: [] }]);
     expect([...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "保存")!.disabled).toBe(false);
   });
 
@@ -183,7 +185,7 @@ describe("企画の無い記事の書きかけ", () => {
     await press("戻す");
     await submit();
     await wait();
-    expect(patches()).toEqual([{ values: { title: "書きかけ" }, reserved: [{ shortId: "bbbbbbb", title: "まだの記事", sourceNo: 2 }] }]);
+    expect(patches()).toEqual([{ related: [], reserved: [{ shortId: "bbbbbbb", title: "まだの記事", sourceNo: 2 }] }]);
   });
 
   it("控えられないときは「控えています」と出さず、画面の中の移動でも確認する", async () => {
