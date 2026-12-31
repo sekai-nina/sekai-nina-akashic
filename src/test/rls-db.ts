@@ -71,3 +71,18 @@ function ignoreGone(e: unknown): number {
   if (/does not exist|already exists/.test(e instanceof Error ? e.message : String(e))) return 0;
   throw e;
 }
+
+/**
+ * 前のテストが残した問い合わせが終わるまで待つ。`TRUNCATE` の前に呼ぶ。
+ * `Promise.all` の片方が先に失敗すると (GitHub が落ちた場面など)、もう片方の読み取りは答えのあとも続いていて、
+ * そこへ `TRUNCATE` が重なるとデッドロックになる
+ */
+export async function untilQuiet(db: PrismaClient): Promise<void> {
+  // 続けて出す問い合わせの切れ目を、終わりと間違えないように、続けて 2 回確かめる
+  for (let quiet = 0, tries = 0; quiet < 2 && tries < 200; tries++) {
+    const [{ n }] = await db.$queryRaw<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() AND backend_type = 'client backend' AND state <> 'idle'`;
+    quiet = n === 0 ? quiet + 1 : 0;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}

@@ -107,11 +107,13 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
     emit({ t: "start", threadId, runId, viewing: screen.label });
     const startedAt = Date.now();
     const steps: string[] = [];
+    // 答えは待たせず、返したあとに待つ。待たずに終えると、書き込みが次の仕事に重なる
+    const saves: Promise<void>[] = [];
     const step = (label: string) => {
       if (steps.at(-1) === label) return;
       steps.push(label);
       emit({ t: "step", label });
-      saveSteps(user, runId, [...steps]).catch((e: unknown) => console.error("[fitan] 途中経過を残せませんでした", e));
+      saves.push(saveSteps(user, runId, [...steps]).catch((e: unknown) => console.error("[fitan] 途中経過を残せませんでした", e)));
     };
     step(screen.label ? "見ているものを読んでいます" : "考えています");
 
@@ -242,6 +244,7 @@ export async function ask(user: FitanUser, input: AskInput, deps: { callModel?: 
         recordUsage({ provider: "anthropic", model: WEB_SEARCH_MODEL, feature: FITAN_FEATURE, inputTokens: u.searches, requests: u.searches }),
       ]).catch((e: unknown) => console.error("[fitan] /costs に申告できませんでした", e));
     }
+    await Promise.all(saves);
     console.log(
       `[fitan] run ${runId} ${used.map((u) => u.tier).join(">") || tier} ${result.status} proposals=${proposals?.items.length ?? 0} ms=${Date.now() - startedAt} calls=${result.modelCalls} in=${result.inputTokens} cached=${result.cachedTokens} out=${result.outputTokens} maps=${maps.used} web=${web?.usage.searches ?? 0} webIn=${web?.usage.inputTokens ?? 0} webOut=${web?.usage.outputTokens ?? 0} usd=${(result.spentMicroUsd / 1e6).toFixed(5)} firstTextMs=${result.firstTextMs}`,
     );
