@@ -36,6 +36,24 @@ describe("arrange", () => {
     ]);
   });
 
+  it("保存した版を流す印があれば、手元の写しで再生する。印の無いもの・写しの無いもの・非公開のものは今のまま", () => {
+    const saved = { playSaved: true };
+    const got = arrange([
+      row("a", "印あり", { sources: yt("aaaaaaaaaaa", "日向坂46公式チャンネル", saved), durationSec: 427 }),
+      row("b", "印なし", { sources: yt("bbbbbbbbbbb", "日向坂46公式チャンネル") }),
+      row("c", "写しなし", { sources: yt("ccccccccccc", "日向坂46公式チャンネル", saved), storageKey: null }),
+      row("d", "非公開", { sources: yt("ddddddddddd", "日向坂46公式チャンネル", { ...saved, youtubeGone: true }) }),
+      row("e", "再生用コピー", { sources: yt("eeeeeeeeeee", "日向坂46公式チャンネル", saved), playbackKey: "k" }),
+    ]);
+    expect(got.map((v) => [v.id, v.by, v.saved, v.yt?.[0]])).toEqual([
+      ["a", "drive", true, "a"],
+      ["b", "youtube", undefined, "b"],
+      ["c", "youtube", undefined, "c"],
+      ["d", "drive", undefined, "d"],
+      ["e", "file", true, "e"],
+    ]);
+  });
+
   it("同じ動画は 1 回だけ。インスタライブの別の録画は、日時の分かる方を残す", () => {
     const got = arrange([
       row("x1", "同じ", { sources: yt("aaaaaaaaaaa", "日向坂ちゃんねる") }),

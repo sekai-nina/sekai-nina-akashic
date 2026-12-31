@@ -252,6 +252,14 @@ export function Player({
             <p className="meta">
               {[group.name, video.disc, video.date && formatDateJa(new Date(`${video.date}T00:00:00Z`)) + (video.time ? ` ${video.time}` : ""), video.sec && formatTime(video.sec)].filter(Boolean).join("　")}
             </p>
+            {video.saved && (
+              <p className="meta flex flex-wrap items-center gap-x-3">
+                保存した版を流しています。クリップの時刻も、この版の時刻で付きます。
+                <a href={youtubeHref(video.yt!)} target="_blank" rel="noopener noreferrer" className="section-link tap">
+                  YouTube の版を開く
+                </a>
+              </p>
+            )}
             {by === "drive" && driveFrom.sec > 0 && (
               <p className="meta flex flex-wrap items-center gap-x-3">
                 {formatTime(driveFrom.sec)} から出しています

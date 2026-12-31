@@ -36,6 +36,9 @@ interface Row {
 /** YouTube の側で見られなくなった印 (`pnpm cli:watch-marks` が付ける) */
 const isGone = (sources: WatchSource[]) => sources.some((s) => (s.metadata as { youtubeGone?: unknown } | null)?.youtubeGone === true);
 
+/** YouTube より、手元に保存した版を先に流す印 (`pnpm cli:watch-marks --saved` が付ける) */
+const playsSaved = (sources: WatchSource[]) => sources.some((s) => (s.metadata as { playSaved?: unknown } | null)?.playSaved === true);
+
 /** 配信の時刻。日付だけのもの (UTC か JST の 0 時ちょうど) には無い */
 function timeOf(d: Date | null): string | null {
   const time = d && d.getTime() % 86_400_000 !== 0 ? toJstDateTimeLocal(d).slice(11) : null;
@@ -92,6 +95,7 @@ export function arrange(rows: Row[]): WatchVideo[] {
     const official = place.group === "hinachan" || place.group === "official" || place.group === "mv";
     const gone = !!yt && isGone(sources);
     if (!drive && !yt) return [];
+    const saved = !!yt && !gone && !!drive && playsSaved(sources);
     const video: WatchVideo = {
       id: r.id,
       group: place.group,
@@ -104,8 +108,9 @@ export function arrange(rows: Row[]): WatchVideo[] {
       thumb: r.thumbnailUrl ?? (yt && !gone ? `https://i.ytimg.com/vi/${yt}/hqdefault.jpg` : null),
       yt,
       drive,
-      // 公式の動画は YouTube で見る (続きから・自動で次へが効く)。ほかは手元の Drive
-      by: yt && !gone && (official || !drive) ? "youtube" : r.playbackKey && drive ? "file" : drive ? "drive" : null,
+      // 公式の動画は YouTube で見る (続きから・自動で次へが効く)。ほかと、保存した版を流す印のあるものは手元の Drive
+      by: yt && !gone && !saved && (official || !drive) ? "youtube" : r.playbackKey && drive ? "file" : drive ? "drive" : null,
+      ...(saved && { saved }),
       clip: place.clip,
     };
     // 日付の無いものは、日付のあるものの後ろに、入れた順で
