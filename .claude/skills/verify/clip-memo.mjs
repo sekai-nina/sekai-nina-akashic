@@ -236,6 +236,11 @@ async function sp(engine) {
     const shown = errors.filter((e) => !NOISE.test(e));
     say(shown.length === 0, `画面のエラーなし ${shown.slice(0, 2).join(" / ")}`);
     // 画面を移るので最後に見る
+    await page.evaluate(() => {
+      window.__steps = [];
+      for (const type of ["pointerover", "pointerdown", "click", "focusin", "focusout", "selectionchange", "scroll"])
+        document.addEventListener(type, (e) => window.__steps.push(`${Math.round(performance.now())} ${type} ${e.pointerType ?? ""} ${e.target.nodeName} 吹き出し=${!!document.querySelector("[role=dialog]")}`), true);
+    });
     await quoted(page, "メモの段落 3 です").tap({ position: { x: 20, y: 8 } });
     const link = card(page).getByRole("link");
     await link.waitFor();
@@ -244,7 +249,9 @@ async function sp(engine) {
     await page.waitForURL("**/articles/meigen1", { timeout: 30000 }).catch(() => {});
     say(page.url().endsWith("/articles/meigen1") && tall >= 44, `記事の題に触れると開く (高さ ${Math.round(tall)}px)`);
   } catch (e) {
-    say(false, `途中で止まった: ${e.message.split("\n")[0]}`);
+    say(false, `途中で止まった: ${e.message}`);
+    // CI の WebKit だけで起きることがあるので、何が起きたかを残す
+    console.log(await page.evaluate(() => window.__steps?.join("\n")).catch(() => ""));
     await shoot("clip-memo-stop").catch(() => {});
   } finally {
     await browser.close();
