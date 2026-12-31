@@ -274,6 +274,14 @@ async function main() {
     data: ["a_snapode", "a_snapfur", "a_snapmik", "a_snap", "a_snap2", "a_kanren", "a_site", "a_kiji", "a_kokoa", "a_yuki", "a_mikakunin", "a_utsushi", "a_futsuu", "a_ireru_mg", "a_ireru_it", "a_ireru_sn", "a_ireru_no", "a_ireru_li"].map((articleId) => ({ articleId, assetId: "mihonblog1", sourceNo: 1, status: "applied" as const, classification: "public" as const, label: "坂井新奈ブログ「見本の帽子」", url: `${BLOG}1`, date: day(16) })),
   });
   await db.articleSource.create({ data: { articleId: "a_utsushi", assetId: "mihontalk1", status: "pending", classification: "internal", label: "見本のトーク" } });
+  // shashin = 出典がブログの本体でなく写真に付いた記事 (多くの記事がこの形)。本体の画面の「記事での参照」に「画像 2」と出る
+  await db.assetRelation.createMany({
+    data: ["mihonphoto1", "mihonphoto2"].map((targetId, sortOrder) => ({ sourceId: "mihonblog2", targetId, relationType: "parent_child" as const, sortOrder })),
+  });
+  await db.article.create({ data: { ...base, id: "a_shashin", shortId: "shashin", path: "item/shashin.md", title: "見本の記事 (写真が出典)", dirty: false, githubSha: blobSha("old"), publishedAt: day(18), body: "川ぞいの散歩の話。^[1]\n\n写真に写った帽子の話。^[2]^[3]\n" } });
+  await db.articleSource.createMany({
+    data: ["mihonphoto2", "mihonblog2", "mihonphoto1"].map((assetId, n) => ({ articleId: "a_shashin", assetId, status: "applied" as const, sourceNo: n + 1, sortOrder: n, classification: "public" as const, label: "坂井新奈ブログ「見本の散歩」" })),
+  });
   await db.articleTweet.createMany({ data: [
     { articleId: "a_kokoa", status: "posted" as const },
     { articleId: "a_yuki", status: "queued" as const },

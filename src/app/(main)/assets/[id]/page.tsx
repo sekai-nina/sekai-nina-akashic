@@ -252,7 +252,7 @@ export default async function AssetDetailPage({
   // 並びは parent_child の sortOrder 順 (子アセット一覧は種類で分けて並べるので、番号はそれと一致しないことがある)
   const childOwners = relations.asSource
     .filter((r) => r.relationType === "parent_child")
-    .map((r, i) => ({ id: r.target.id, title: r.target.title, thumbnailUrl: r.target.thumbnailUrl, position: i + 1 }));
+    .map((r, i) => ({ id: r.target.id, title: r.target.title, kind: r.target.kind, thumbnailUrl: r.target.thumbnailUrl, position: i + 1 }));
   const childIds = childOwners.map((c) => c.id);
   // `?dossier=` は抜粋の追加先 (/progress/blog の「記事を作る」から来たとき, #206)。編集できるドシエだけ
   const targetDossierPromise = editableDossiersPromise.then((ds) =>
@@ -294,7 +294,7 @@ export default async function AssetDetailPage({
     Promise.all([
       listArticlesForPicker(),
       listClipsForAsset(session.user, [id, ...childIds]),
-      listArticleReferencesForAsset(id, userClearance),
+      listArticleReferencesForAsset(id, childOwners.map(({ id, title, kind, position }) => ({ id, title, kind, position })), userClearance),
     ]),
     // 子アセット (雑誌のページ・ブログ画像) の出演。一覧から付け外しする (#377)
     getClipMedia(userClearance, relations.asSource.map((r) => r.targetId)),
