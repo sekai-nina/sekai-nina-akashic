@@ -25,6 +25,7 @@ export function SiteVisibility({
   canPush,
   ask = false,
   update = false,
+  primary = false,
 }: {
   shortId: string;
   draft: boolean;
@@ -43,6 +44,8 @@ export function SiteVisibility({
   ask?: boolean;
   /** 公開中の記事の、まだサイトに出ていない直しを出す帯 (作業台の本文の上)。直しが無ければ何も出さない */
   update?: boolean;
+  /** 「公開する」をその画面の主なボタンとして大きく出す (名言を選ぶ画面) */
+  primary?: boolean;
 }) {
   const [confirming, setConfirming] = useState(ask && canPush);
   const [state, setState] = useState<SiteVisibilityState>(null);
@@ -128,7 +131,7 @@ export function SiteVisibility({
               setConfirming(true);
             }}
             title={unreviewed ? `${ARTICLE_REVIEW_LABELS.needsReview}の記事は公開できません。編集画面で${ARTICLE_REVIEW_LABELS.markReviewed}を付けてください` : untagged ? ARTICLE_TAG_STOP_LABELS.message : undefined}
-            className="chip disabled:opacity-50"
+            className={primary ? "btn" : "chip disabled:opacity-50"}
           >
             {action}
           </button>

@@ -19,8 +19,9 @@ import { assertClearance } from "@/lib/classification";
 import { normalizeSourceUrl } from "@/lib/article-workflow/render";
 import { quoteBlogTitle } from "@/lib/article-workflow/templates/quote-blog";
 import { MEETGREET_PERSON_NAME } from "@/lib/meetgreet/config";
-import { countSiteQuotes, listQuotePassages, setPassageQuoted, type QuotePassage } from "@/lib/quotes/featured-passages";
+import { countSiteQuotes, listQuotePassages, setPassageSelections, type QuotePassage, type TextRange } from "@/lib/quotes/featured-passages";
 import { toJstDateOnly } from "@/lib/utils";
+import { willTweet } from "./article-tweets";
 import { patchArticle } from "./articles";
 import { WorkflowInputError, type ActingUser } from "./article-workflow";
 import { logAudit } from "./audit";
@@ -328,36 +329,87 @@ export async function startBlogQuoteDossier(user: ActingUser, assetId: string): 
 export interface QuoteArticlePassages {
   shortId: string;
   title: string;
-  dirty: boolean;
   passages: QuotePassage[];
-  quoteCount: number;
+  draft: boolean;
+  dirty: boolean;
+  /** 一度でも GitHub に載ったか */
+  pushed: boolean;
+  needsReview: boolean;
+  /** 公開すると X の告知の順番待ちに入るか */
+  willTweet: boolean;
 }
 
 export async function getQuoteArticlePassages(shortId: string): Promise<QuoteArticlePassages | null> {
   const a = await prisma.article.findUnique({
     where: { shortId },
-    select: { shortId: true, title: true, body: true, dirty: true, type: true },
+    select: {
+      shortId: true, title: true, body: true, type: true, draft: true, dirty: true, githubSha: true, needsReview: true, unlisted: true,
+      tweet: { select: { status: true, lastError: true } },
+    },
   });
   if (!a || a.type !== "quote") return null;
   return {
     shortId: a.shortId,
     title: a.title,
-    dirty: a.dirty,
     passages: listQuotePassages(a.body),
-    quoteCount: countSiteQuotes(a.body),
+    draft: a.draft,
+    dirty: a.dirty,
+    pushed: a.githubSha != null,
+    needsReview: a.needsReview,
+    willTweet: willTweet(a),
   };
 }
 
+export interface QuoteDraft {
+  shortId: string;
+  title: string;
+  /** 引用の数 */
+  passageCount: number;
+  /** 名言集に載せる所の数 */
+  selectedCount: number;
+  /** AI の書きたて。人が確かめるまで公開できない */
+  needsReview: boolean;
+}
+
+const DRAFTS = {
+  where: { type: "quote", draft: true },
+  orderBy: [{ createdAt: "asc" }, { shortId: "asc" }],
+} satisfies Prisma.ArticleFindManyArgs;
+
+/** 公開していない言葉記事 (ブログ・雑誌とも)。選んでも順番が変わらないよう、作った順に並べる */
+export async function listQuoteDrafts(): Promise<QuoteDraft[]> {
+  const rows = await prisma.article.findMany({
+    ...DRAFTS,
+    select: { shortId: true, title: true, body: true, needsReview: true },
+  });
+  return rows.map((a) => ({
+    shortId: a.shortId,
+    title: a.title,
+    passageCount: listQuotePassages(a.body).length,
+    selectedCount: countSiteQuotes(a.body),
+    needsReview: a.needsReview,
+  }));
+}
+
+/** 上の一覧で `shortId` の次に来る下書き (最後なら先頭へ) と、ほかに残っている数。選ぶたびに呼ぶので本文は引かない */
+export async function nextQuoteDraft(shortId: string): Promise<{ next: Pick<QuoteDraft, "shortId" | "title"> | null; rest: number }> {
+  const drafts = await prisma.article.findMany({ ...DRAFTS, select: { shortId: true, title: true } });
+  const at = drafts.findIndex((d) => d.shortId === shortId);
+  // 公開して一覧から消えたあとは先頭から
+  const others = [...drafts.slice(at + 1), ...drafts.slice(0, Math.max(at, 0))];
+  return { next: others[0] ?? null, rest: others.length };
+}
+
 /**
- * 引用ブロック (= 抜粋) を名言集に載せる / 外す。記事は dirty になり、次の push でサイトに出る。
- * 1 ブロックの付け替えなので、読んだ直後の本文に当てれば他の編集を壊さない (`setMeetGreetReportFeatured` と同じ)
+ * 引用ブロックの「名言集に載せる所」を `next` に置き換える。記事は dirty になり、公開か「サイトに出す」で反映する。
+ * 1 ブロックのマーカーだけの付け替えなので、読んだ直後の本文に当てれば他の編集を壊さない (`setMeetGreetReportFeatured` と同じ)
  */
-export async function setQuotePassage(
+export async function setQuoteSelections(
   user: ActingUser,
   shortId: string,
   index: number,
-  on: boolean,
-  expectedText: string
+  next: TextRange[],
+  expected: { text: string; selections: TextRange[] }
 ): Promise<void> {
   for (let attempt = 0; attempt < 2; attempt++) {
     const article = await prisma.article.findUnique({
@@ -365,9 +417,9 @@ export async function setQuotePassage(
       select: { body: true, updatedAt: true, type: true },
     });
     if (!article || article.type !== "quote") throw new QuoteInputError("言葉記事が見つかりません");
-    const body = setPassageQuoted(article.body, index, on, expectedText);
+    const body = setPassageSelections(article.body, index, next, expected);
     if (body === null) {
-      throw new QuoteInputError("記事が変わっています。開き直してください (直らなければ記事の編集画面で直す)");
+      throw new QuoteInputError("ほかの画面で記事が変わっていました。今の内容を出し直したので、もう一度選んでください");
     }
     if (body === article.body) return;
 
@@ -376,5 +428,5 @@ export async function setQuotePassage(
     if (res.reason === "conflict") continue;
     throw new QuoteInputError(res.reason === "not_found" ? "言葉記事が見つかりません" : "本文を保存できませんでした");
   }
-  throw new QuoteInputError("記事が同時に編集されています。開き直してください");
+  throw new QuoteInputError("記事が同時に編集されています。もう一度選んでください");
 }
