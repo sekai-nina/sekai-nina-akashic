@@ -326,6 +326,7 @@ model Asset {
   articleSources    ArticleSource[]
   anniversaries     Anniversary[]
   faceDetections    FaceDetection[]
+  liveThumbs        LiveThumb[]
   faceScans         FaceScan[]
   discoveries       Discovery[]
   discoveryDraftAttempt DiscoveryDraftAttempt?
@@ -1492,6 +1493,7 @@ model Live {
   outfits      LiveOutfit[]
   outfitSongs  LiveOutfitSong[]
   songClips    LiveSongClip[]
+  thumbs       LiveThumb[]
 
   @@index([classification])
   @@index([entityId])
@@ -1640,11 +1642,53 @@ model LiveSongClip {
   unsure    Boolean   @default(false)
   checkedAt DateTime?
 
+  thumbs LiveThumb[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@unique([liveId, date, label, position])
   @@index([songId])
+}
+
+/// ライブの一覧 (`/lives`) と曲の行に出す、16:9 の小さい絵の候補 (docs/live-thumbs.md)。
+/// 映像から切り出したもの (key) か、Akashic にある写真 (assetId) のどちらか。一覧に出るのは chosenAt が入っているもの、
+/// 無ければ sortOrder のいちばん小さいもの。映像の絵は公開ドメインの無い R2 バケットに置き、期限つきの URL で渡す。
+/// RLS は親 Live の機密レベルで判定する
+model LiveThumb {
+  id     String @id @default(cuid())
+  liveId String
+  live   Live   @relation(fields: [liveId], references: [id], onDelete: Cascade)
+
+  /// 曲ごとの動画の絵なら、その行。全編の録画・写真からのものは null
+  songClipId String?
+  songClip   LiveSongClip? @relation(fields: [songClipId], references: [id], onDelete: SetNull)
+
+  /// 選ぶ画面に出す説明 (「7/15 アディショナルタイム」等)
+  caption      String  @default("")
+  /// 非公開バケットの置き場所 (幅 480px の webp) と、切り出した元の動画のアセット・その頭からのミリ秒
+  key          String?
+  videoAssetId String?
+  atMs         Int?
+
+  /// Akashic にある写真。見られるかは、アセットの機密でも決まる
+  assetId String?
+  asset   Asset?  @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  /// 縦長の写真を 16:9 に切るときの、縦の中心 (0〜1)
+  focusY  Float   @default(0.5)
+
+  /// 小さいほど先。登録のときに、よく写っている順に付く
+  sortOrder Int       @default(0)
+  /// 画面で「一覧に出す」を押した時刻。1 本のライブに 1 つまで
+  chosenAt  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([liveId, key])
+  @@unique([liveId, assetId])
+  @@index([songClipId])
+  @@index([assetId])
 }
 
 /// 公演 1 回分。ツアーなら日付 × 会場ごとに 1 行 (昼 / 夜は label で分ける)
