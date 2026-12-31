@@ -403,6 +403,14 @@ async function main() {
   await db.article.createMany({ data: [
     { id: "a_meigen", shortId: "meigen1", path: "quote/meigen1.md", title: "ブログ「メモのある日」", type: "quote", dirty: false, githubSha: blobSha("old"), publishedAt: day(18), date: day(7), body: `坂井新奈ブログでの名言を紹介する。\n\n${quoteOf(3, "{q}")}\n\n${quoteOf(40)}\n` },
     { id: "a_meigen2", shortId: "meigen2", path: "quote/meigen2.md", title: "見本の名言の下書き", type: "quote", draft: true, dirty: false, date: day(7), body: `下書き。\n\n${quoteOf(6)}\n\n> 本文には見つからない、作り物の言葉です。\n` },
+    // 名言集に載せる所を選ぶ画面 (/quotes): 空の引用行・行末の空白 2 つ・絵文字・改行の調整・句点の無い行
+    { id: "a_meigen3", shortId: "mihonq3", path: "quote/mihonq3.md", title: "ブログ「見本の遠足」", type: "quote", draft: true, dirty: false, date: day(8), body: [
+      "坂井新奈ブログでの名言を紹介する。", "",
+      ">きょうは見本の遠足でした！！👨‍👩‍👧🎒 朝はすこし寒かったけれど、歩いているうちにぽかぽかしてきました。  ", ">大きな木の下で食べたおにぎりが、いちばんおいしかったです🍙", ">",
+      ">道に迷っても、だれかと笑っていれば", ">それはもう、ちゃんと遠足なんだと思います。", ">", ">来年もまた行きたいな🌱", "",
+      "> つづけることは、{nobr}すこしずつ{/nobr}好きになることだと思う。", "",
+    ].join("\n") },
+    { id: "a_meigen4", shortId: "mihonq4", path: "quote/mihonq4.md", title: "見本の雑誌『つくりもの』より", type: "quote", draft: true, dirty: false, date: day(9), body: "見本の雑誌での名言を紹介する。\n\n>これは雑誌の引用の見本です。書いてあることに意味はありません。\n" },
   ] });
   await db.articleSource.createMany({ data: ["a_meigen", "a_meigen2"].map((articleId) => ({ articleId, assetId: "memoblog", status: "applied" as const, sourceNo: 1, label: "見本", classification: "public" as const })) });
   await db.$disconnect();

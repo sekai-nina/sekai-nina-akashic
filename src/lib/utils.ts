@@ -539,6 +539,24 @@ export const ARTICLE_VISIBILITY_LABELS = {
   publishNow: "公開する",
 } as const;
 
+/** 名言集に載せる所を選んで公開する画面 (`/quotes`) */
+export const QUOTE_PICK_LABELS = {
+  drafts: "名言の下書き",
+  preview: "名言集での見え方",
+  publish: "公開",
+  update: "サイトへの反映",
+  pickBar: "選んだ所",
+  add: "ここだけ載せる",
+  change: "この範囲に直す",
+  remove: "外す",
+  cancel: "選ぶのをやめる",
+  whole: "丸ごと載せる",
+  start: "始まり",
+  end: "終わり",
+  grow: "広げる",
+  shrink: "縮める",
+} as const;
+
 /** 記事の真偽フラグ (frontmatter の draft / unlisted / ongoing) */
 export const ARTICLE_FLAG_LABELS = {
   // frontmatter の draft。#327 から「AI 書きたて」とは分け、サイトに出すかどうかだけを表す

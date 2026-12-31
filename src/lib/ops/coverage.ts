@@ -98,7 +98,7 @@ export const COVERAGE: Record<string, FileCoverage> = {
     undo: "studioSkipMaterialAction studioAddExcerptAction studioAddWatchNoteAction studioUpdateWatchNoteAction studioRemoveWatchNoteAction studioImportWatchNotesAction",
     confirm: "studioAssistAction",
   },
-  "app/(main)/quotes/actions.ts": { undo: "setQuotePassageAction" },
+  "app/(main)/quotes/actions.ts": { undo: "setQuoteSelectionsAction" },
   "app/(main)/progress/material-actions.ts": { op: { setMaterialClipProgressAction: "progress.set" } },
   "app/(main)/progress/show-actions.ts": { op: { setShowProgressAction: "progress.set", addShowListRowAction: "progress.listRow" } },
   "app/(main)/progress/blog/actions.ts": { op: { startBlogQuoteAction: "progress.quote", setBlogQuoteExcludedAction: "progress.set" } },
