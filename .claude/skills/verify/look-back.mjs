@@ -320,14 +320,20 @@ async function talk(size, as, engine) {
     const voice = day("2026-08-13").getByRole("button", { name: /の声を再生/ });
     await voice.scrollIntoViewIfNeeded();
     await voice.click();
-    const plays = (sel) => page.waitForFunction((q) => document.querySelector(q)?.currentTime > 0, sel, { timeout: 12_000 }).then(() => true, () => false);
-    say(await plays("[data-day='2026-08-13'] audio"), "声がその場で流れる");
+    // Linux の WebKit (CI) は見本の mp4 を流せないので、押したら読みに行くことだけを見る
+    const mute = engine === "webkit" && process.platform === "linux";
+    const plays = async (d, tag) => {
+      if (!mute) return page.waitForFunction((q) => document.querySelector(q)?.currentTime > 0, `[data-day='${d}'] ${tag}`, { timeout: 12_000 }).then(() => true, () => false);
+      await page.waitForTimeout(2000);
+      return media.some((u) => u.includes(`/tk8_${Number(d.slice(-2))}_`));
+    };
+    say(await plays("2026-08-13", "audio"), "声がその場で流れる");
     await shoot("talk-voice");
     await openDay(14);
     const video = day("2026-08-14").getByRole("button", { name: /の動画を再生/ });
     await video.scrollIntoViewIfNeeded();
     await video.click();
-    say((await plays("[data-day='2026-08-14'] video")) && (await page.evaluate(() => document.querySelector("[data-day='2026-08-13'] audio").paused)), "動画を流すと、声は止まる");
+    say((await plays("2026-08-14", "video")) && (await page.evaluate(() => document.querySelector("[data-day='2026-08-13'] audio").paused)), "動画を流すと、声は止まる");
     await shoot("talk-video");
 
     // 2 件をまとめてクリップ
