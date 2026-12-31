@@ -118,12 +118,15 @@ function Voice({ m, src }: { m: Media; src: string }) {
   const [on, setOn] = useState(false);
   const [at, setAt] = useState(0);
   const [length, setLength] = useState(m.sec ?? 0);
+  // preload="none" を守らないブラウザーがあるので、押すまで URL を渡さない
+  const [started, setStarted] = useState(false);
   const fresh = useFresh(m.id, src);
+  const playing = on && !fresh.failed;
   return (
     <div className={own.media}>
       <audio
         ref={ref}
-        src={fresh.src}
+        src={started ? fresh.src : undefined}
         preload="none"
         onPlay={(e) => {
           onlyOne(e.currentTarget);
@@ -135,14 +138,21 @@ function Voice({ m, src }: { m: Media; src: string }) {
         onError={(e) => fresh.onError(e.currentTarget)}
         onPlaying={fresh.onPlaying}
       />
-      <button type="button" className={own.play} aria-label={`${m.time} の声を${on ? "止める" : "再生"}`} onClick={() => {
+      <button type="button" className={own.play} aria-label={`${m.time} の声を${playing ? "止める" : "再生"}`} onClick={() => {
           const el = ref.current;
           if (!el) return;
-          if (on) el.pause();
-          else if (fresh.failed) void fresh.retry(el);
-          else void el.play().catch(() => {});
+          if (fresh.failed) void fresh.retry(el);
+          else if (on) el.pause();
+          else {
+            if (!started) {
+              // iPhone は、押した流れの中で play() を呼ばないと始まらない
+              flushSync(() => setStarted(true));
+              if (at > 0) el.currentTime = at;
+            }
+            void el.play().catch(() => {});
+          }
         }}>
-        {on ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
+        {playing ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
       </button>
       <span className={own.small}>{fresh.failed ? "読み込めませんでした" : "声"}</span>
       <input
