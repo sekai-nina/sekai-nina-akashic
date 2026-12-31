@@ -4,6 +4,9 @@ import { open } from "./browser.mjs";
 /** 見本データ (seed.ts)。60 段落・クリップ 16 件 (重なり・メモなし・長いメモを含む) */
 const ASSET = "/assets/memoblog";
 
+/** Linux の WebKit だけが出す、知らない viewport の項目の知らせ */
+const NOISE = /Viewport argument key .* not recognized/;
+
 /** 色のうち、`text` で始まるもの */
 const mark = (page, text) => page.locator("mark[data-hl=clip]", { hasText: text }).first();
 const memo = (page) => page.getByRole("tooltip");
@@ -116,14 +119,16 @@ async function pc(engine) {
     const mainTop = await page.evaluate(() => document.querySelector("main").scrollTop);
     const last = page.locator(".side-follow summary", { hasText: "エンティティを追加" });
     await page.mouse.move(at0.left + 60, 500);
-    for (let i = 0; i < 12 && !(await last.evaluate((e) => { const r = e.getBoundingClientRect(); return document.elementFromPoint(r.left + 5, r.top + r.height / 2) === e || e.contains(document.elementFromPoint(r.left + 5, r.top + r.height / 2)); })); i++) {
+    for (let i = 0; i < 40 && !(await last.evaluate((e) => { const r = e.getBoundingClientRect(); return document.elementFromPoint(r.left + 5, r.top + r.height / 2) === e || e.contains(document.elementFromPoint(r.left + 5, r.top + r.height / 2)); })); i++) {
       await page.mouse.wheel(0, 150);
       await page.waitForTimeout(80);
     }
     const reach = await last.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.left + 5, r.top + r.height / 2)); });
-    say(reach && (await page.evaluate(() => document.querySelector("main").scrollTop)) === mainTop, "欄の中を送ると一番下まで届き、本文は動かない");
+    const moved = (await page.evaluate(() => document.querySelector("main").scrollTop)) - mainTop;
+    say(reach && moved === 0, `欄の中を送ると一番下まで届き、本文は動かない${reach ? "" : " (届かない)"}${moved ? ` (本文が ${moved}px 動いた)` : ""}`);
     await shoot("side-end");
-    say(errors.length === 0, `画面のエラーなし ${errors.slice(0, 2).join(" / ")}`);
+    const shown = errors.filter((e) => !NOISE.test(e));
+    say(shown.length === 0, `画面のエラーなし ${shown.slice(0, 2).join(" / ")}`);
   } catch (e) {
     say(false, `途中で止まった: ${e.message.split("\n")[0]}`);
     await shoot("clip-memo-stop").catch(() => {});
@@ -159,7 +164,8 @@ async function sp(engine) {
     say((await memo(page).count()) === 0, "メモが空なら何も出ない");
     const side = await page.evaluate(() => { const s = getComputedStyle(document.querySelector(".side-follow")); return `${s.position} ${s.overflowY} ${s.maxHeight}`; });
     say(side === "static visible none", "右の欄は今までどおり本文の下");
-    say(errors.length === 0, `画面のエラーなし ${errors.slice(0, 2).join(" / ")}`);
+    const shown = errors.filter((e) => !NOISE.test(e));
+    say(shown.length === 0, `画面のエラーなし ${shown.slice(0, 2).join(" / ")}`);
   } catch (e) {
     say(false, `途中で止まった: ${e.message.split("\n")[0]}`);
     await shoot("clip-memo-stop").catch(() => {});
