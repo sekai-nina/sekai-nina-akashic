@@ -8,10 +8,11 @@ import { addAssetToDossierAction } from "@/app/(main)/dossiers/actions";
 import { AddToDossier } from "@/components/add-to-dossier";
 import { AddToArticle, type PickerArticle } from "@/components/add-to-article";
 import { ClipDialog, type ClipDraft } from "@/components/clip-dialog";
-import { IMG_PLACEHOLDER_RE } from "@/lib/utils";
+import { cn, IMG_PLACEHOLDER_RE } from "@/lib/utils";
 import { locateSelection } from "@/lib/text-selection";
+import type { QuotedRange } from "@/lib/articles/asset-references";
 import { rememberScroll, useRestoreScroll } from "./scroll-return";
-import { ClipMemo } from "./clip-memo";
+import { ClipMemo, type Memo } from "./clip-memo";
 import { TextRevisions, type TextRevision } from "./text-revisions";
 
 const TEXT_TYPE_LABELS: Record<string, string> = {
@@ -76,6 +77,8 @@ interface TextsSectionProps {
   canClip?: boolean;
   /** テキスト id → クリップ済みの範囲 */
   clipRanges?: Record<string, TextRange[]>;
+  /** テキスト id → 記事に引用済みの範囲。下線を引き、選んだ所が重なったら知らせる */
+  quotedRanges?: Record<string, QuotedRange[]>;
   /** 言及ハイライト語彙（?hl=nina 時のみ非空。長い語が先＝交替の優先順） */
   highlightTerms?: string[];
   /** 抜粋の追加先 (`?dossier=`, #206)。あればフローターから 1 クリックで足せる */
@@ -94,6 +97,8 @@ type Selection = {
   start?: number;
   end?: number;
   rect: DOMRect;
+  /** 選んだ範囲をもう引用している記事の題 */
+  quotedIn?: string[];
 } | null;
 
 export function TextsSection({
@@ -106,6 +111,7 @@ export function TextsSection({
   articles = [],
   canClip = false,
   clipRanges = {},
+  quotedRanges = NO_QUOTED,
   highlightTerms = [],
   targetDossier = null,
   revisions = {},
@@ -119,11 +125,13 @@ export function TextsSection({
   const textsRef = useRef(texts);
   const assetIdRef = useRef(assetId);
   const assetTitleRef = useRef(assetTitle);
+  const quotedRef = useRef(quotedRanges);
   useEffect(() => {
+    quotedRef.current = quotedRanges;
     textsRef.current = texts;
     assetIdRef.current = assetId;
     assetTitleRef.current = assetTitle;
-  }, [texts, assetId, assetTitle]);
+  }, [texts, assetId, assetTitle, quotedRanges]);
 
   // 本文中の画像から戻ってきたときに、元のスクロール位置に復帰させる。
   // 子アセットの本文の欄 (#405) は本文中の画像を持たないので復帰はしない (同じページの
@@ -131,10 +139,15 @@ export function TextsSection({
   const hasOwners = texts.some((t) => t.owner);
   useRestoreScroll(hasOwners ? null : assetId, containerRef);
 
-  const notes = useMemo(
-    () => new Map(Object.values(clipRanges).flat().filter((r) => r.note).map((r) => [r.id, r.note])),
-    [clipRanges]
+  const memos = useMemo(
+    () =>
+      new Map<string, Memo>([
+        ...Object.values(quotedRanges).flat().map((r) => [quotedId(r), { kind: "quoted", ...r.article }] as const),
+        ...Object.values(clipRanges).flat().filter((r) => r.note).map((r) => [r.id, { kind: "clip", note: r.note }] as const),
+      ]),
+    [clipRanges, quotedRanges]
   );
+  const hasQuoted = texts.some((t) => quotedRanges[t.id]?.length);
 
   useEffect(() => {
     if (!canClip && editableDossiers.length === 0 && articles.length === 0) return;
@@ -183,7 +196,10 @@ export function TextsSection({
       const located =
         source && contentEl ? locateSelection(range, contentEl, source.content) : null;
       if (located) {
-        setActiveSelection({ ...owner, text: located.text, textType, start: located.start, end: located.end, rect });
+        const quotedIn = (quotedRef.current[source!.id] ?? [])
+          .filter((r) => r.start < located.end && r.end > located.start)
+          .map((r) => r.article.title);
+        setActiveSelection({ ...owner, text: located.text, textType, start: located.start, end: located.end, rect, quotedIn: [...new Set(quotedIn)] });
         return;
       }
       const text = sel.toString().trim();
@@ -220,6 +236,12 @@ export function TextsSection({
         )}
       </div>
 
+      {hasQuoted && (
+        <p className="-mt-1 mb-3 text-[0.72rem] text-slate-500">
+          <span className={QUOTED_LINE}>下線</span>は、もう記事に引用した言葉です。乗せるか押すと、どの記事かが出ます
+        </p>
+      )}
+
       <div ref={containerRef}>
         <ul className="space-y-8">
           {groupByOwner(texts).map((group) => {
@@ -240,6 +262,7 @@ export function TextsSection({
                   embeddedImages={embeddedImages}
                   highlightTerms={highlightTerms}
                   ranges={clipRanges[text.id] ?? []}
+                  quoted={quotedRanges[text.id] ?? []}
                   onImageNavigate={(imageAssetId, imageEl) =>
                     rememberScroll(assetId, imageAssetId, imageEl)
                   }
@@ -266,7 +289,7 @@ export function TextsSection({
         </ul>
       </div>
 
-      <ClipMemo containerRef={containerRef} notes={notes} />
+      <ClipMemo containerRef={containerRef} memos={memos} />
 
       {/* 版の履歴は選択範囲 (containerRef) の外に置く。旧版の文字列をクリップできないように */}
       {texts.some((t) => (revisions[t.id]?.length ?? 0) > 1) && (
@@ -399,26 +422,36 @@ function highlightNodes(text: string, terms: string[], keyBase: string): ReactNo
   );
 }
 
+/** 記事に引用済みの印。クリップは地の色、こちらは下線なので、重なっても両方見える */
+const QUOTED_LINE = "underline decoration-purple-500 decoration-2 underline-offset-[5px]";
+/** 既定値を毎回新しい {} にすると、描き直しのたびに吹き出しの中身を作り直す */
+const NO_QUOTED: Record<string, QuotedRange[]> = {};
+/** 吹き出しに出すときの id。同じ記事の引用が重なっても 1 回だけ出す */
+const quotedId = (r: QuotedRange) => `quoted:${r.article.shortId}`;
+
 /**
- * 範囲 (クリップ済みの抜粋) で本文を切り分ける。重なりは境界で分割し、どれかに含まれて
- * いれば色付けする (covered はかかっているクリップ)。境界は content の添字。返す配列は隙間なく content を覆う
+ * 範囲 (クリップ済みの抜粋と、記事に引用済みの所) で本文を切り分ける。重なりは境界で分割し、
+ * どれかに含まれていれば印を付ける (clips / quoted はかかっているもの)。境界は content の添字。
+ * 返す配列は隙間なく content を覆う
  */
 function splitByRanges(
   partStart: number,
   partEnd: number,
-  ranges: TextRange[]
-): { start: number; end: number; covered: TextRange[] }[] {
+  ranges: TextRange[],
+  quoted: QuotedRange[]
+): { start: number; end: number; clips: TextRange[]; quoted: QuotedRange[] }[] {
   const bounds = new Set<number>([partStart, partEnd]);
-  for (const r of ranges) {
+  for (const r of [...ranges, ...quoted]) {
     if (r.start > partStart && r.start < partEnd) bounds.add(r.start);
     if (r.end > partStart && r.end < partEnd) bounds.add(r.end);
   }
   const sorted = [...bounds].sort((a, b) => a - b);
-  const out: { start: number; end: number; covered: TextRange[] }[] = [];
+  const over = (start: number, end: number) => (r: { start: number; end: number }) => r.start < end && r.end > start;
+  const out: { start: number; end: number; clips: TextRange[]; quoted: QuotedRange[] }[] = [];
   for (let i = 0; i < sorted.length - 1; i++) {
     const start = sorted[i];
     const end = sorted[i + 1];
-    out.push({ start, end, covered: ranges.filter((r) => r.start < end && r.end > start) });
+    out.push({ start, end, clips: ranges.filter(over(start, end)), quoted: quoted.filter(over(start, end)) });
   }
   return out;
 }
@@ -428,6 +461,7 @@ function RichTextContent({
   embeddedImages,
   highlightTerms = [],
   ranges = [],
+  quoted = [],
   onImageNavigate,
 }: {
   content: string;
@@ -435,6 +469,8 @@ function RichTextContent({
   highlightTerms?: string[];
   /** クリップ済みの範囲。content の添字 */
   ranges?: TextRange[];
+  /** 記事に引用済みの範囲。content の添字 */
+  quoted?: QuotedRange[];
   /** 本文中の画像から離れる直前に呼ばれる（戻ってきたときの復元用） */
   onImageNavigate?: (imageAssetId: string, imageEl: HTMLElement) => void;
 }) {
@@ -478,8 +514,8 @@ function RichTextContent({
           return null;
         }
         const partStart = offsets[i];
-        const segments = splitByRanges(partStart, partStart + part.length, ranges);
-        if (segments.length <= 1 && !segments[0]?.covered.length) {
+        const segments = splitByRanges(partStart, partStart + part.length, ranges, quoted);
+        if (segments.length <= 1 && !segments[0]?.clips.length && !segments[0]?.quoted.length) {
           return <span key={i}>{highlightNodes(part, highlightTerms, `hl-${i}`)}</span>;
         }
         return (
@@ -487,14 +523,18 @@ function RichTextContent({
             {segments.map((seg) => {
               const text = content.slice(seg.start, seg.end);
               const nodes = highlightNodes(text, highlightTerms, `hl-${i}-${seg.start}`);
-              const withNote = seg.covered.filter((r) => r.note);
-              return seg.covered.length ? (
+              const memos = [...new Set([...seg.quoted.map(quotedId), ...seg.clips.filter((r) => r.note).map((r) => r.id)])];
+              return seg.clips.length || seg.quoted.length ? (
                 <mark
                   key={seg.start}
-                  data-hl="clip"
-                  // メモがあれば ClipMemo が出す。無ければブラウザーの小さな説明だけ
-                  {...(withNote.length ? { "data-clips": withNote.map((r) => r.id).join(" "), tabIndex: 0 } : { title: "クリップ済み" })}
-                  className="bg-sky-100 text-slate-900 rounded-sm box-decoration-clone"
+                  data-hl={seg.clips.length ? "clip" : "quoted"}
+                  // 記事かメモがあれば ClipMemo が出す。無ければブラウザーの小さな説明だけ
+                  {...(memos.length ? { "data-memos": memos.join(" "), tabIndex: 0 } : { title: "クリップ済み" })}
+                  className={cn(
+                    "text-slate-900 rounded-sm box-decoration-clone",
+                    seg.clips.length ? "bg-sky-100" : "bg-transparent px-0",
+                    seg.quoted.length > 0 && QUOTED_LINE
+                  )}
                 >
                   {nodes}
                 </mark>
@@ -557,14 +597,18 @@ function ExcerptFloater({
 
   // 選択範囲の上・中央に出す。ボタンの数で幅が変わるので実寸を測って中央に寄せ、画面端で切れないよう clamp する
   const floaterRef = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
+  const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
+  const quotedIn = selection.quotedIn ?? [];
+  const quotedKey = quotedIn.join("\n");
   useLayoutEffect(() => {
-    setWidth(floaterRef.current?.offsetWidth ?? 0);
-  }, [confirmation, articleConfirmation, canClip, editableDossiers.length, articles.length]);
+    const el = floaterRef.current;
+    setSize({ width: el?.offsetWidth ?? 0, height: el?.offsetHeight ?? 0 });
+  }, [confirmation, articleConfirmation, targetError, canClip, editableDossiers.length, articles.length, quotedKey]);
   // rect はビューポート座標なので fixed でそのまま置ける (main は relative なので absolute だとずれる)
-  const top = selection.rect.top - 38;
-  const center = selection.rect.left + selection.rect.width / 2;
   const margin = 8;
+  // 引用済みの知らせや折り返しで高くなっても、選んだ言葉に重ならない。上に入らなければ画面の端で止める
+  const top = Math.max(margin, selection.rect.top - Math.max(38, height + 4));
+  const center = selection.rect.left + selection.rect.width / 2;
   const left = Math.max(margin, Math.min(center - width / 2, window.innerWidth - width - margin));
 
   useEffect(() => {
@@ -616,8 +660,14 @@ function ExcerptFloater({
       ref={floaterRef}
       data-excerpt-floater
       style={{ position: "fixed", top, left, zIndex: 60 }}
-      className="bg-slate-950 text-white rounded-lg shadow-lg px-2 py-1 flex items-center gap-2"
+      className="bg-slate-950 text-white rounded-lg shadow-lg px-2 py-1 flex flex-wrap items-center gap-x-2 gap-y-1 w-max max-w-[calc(100vw-1rem)]"
     >
+      {quotedIn.length > 0 && (
+        // 幅はボタンの列に合わせる (長い題で横に広げない)
+        <p role="status" className="basis-full w-0 min-w-full border-b border-white/20 pb-1 text-xs font-semibold text-amber-200">
+          この部分は「{quotedIn[0]}」{quotedIn.length > 1 && `ほか ${quotedIn.length - 1} 本`}で引用済み
+        </p>
+      )}
       <Quote className="h-3 w-3" />
       <span className="text-[0.72rem]">この箇所を引用</span>
       {targetDossier && (

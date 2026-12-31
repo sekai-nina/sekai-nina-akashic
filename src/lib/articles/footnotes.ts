@@ -251,8 +251,9 @@ export function paragraphsCiting(body: string, num: number | readonly number[]):
 function stripInlineMarkdown(block: string): string {
   return (
     block
-      // 脚注マーカー
+      // 脚注マーカーと、名言集に載せる印 `{q}`
       .replace(FOOTNOTE_RE, "")
+      .replace(/\{\/?q(?:\s[^}]*)?\}/g, "")
       // 画像は残しても読めない
       .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
       // [[タイトル|表示]] → 表示 (無ければタイトル)

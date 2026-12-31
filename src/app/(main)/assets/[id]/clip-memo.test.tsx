@@ -2,7 +2,7 @@
 import { act, useMemo, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ClipMemo } from "./clip-memo";
+import { ClipMemo, type Memo } from "./clip-memo";
 import { placeMemo } from "./clip-memo-place";
 
 describe("placeMemo", () => {
@@ -32,15 +32,24 @@ describe("ClipMemo", () => {
 
   function Text() {
     const ref = useRef<HTMLDivElement>(null);
-    const notes = useMemo(() => new Map([["a", "一つ目"], ["b", "二つ目"]]), []);
+    const memos = useMemo(
+      () =>
+        new Map<string, Memo>([
+          ["a", { kind: "clip", note: "一つ目" }],
+          ["b", { kind: "clip", note: "二つ目" }],
+          ["q", { kind: "quoted", shortId: "kiji", title: "見本の記事", draft: true }],
+        ]),
+      []
+    );
     return (
       <>
         <div ref={ref}>
-          <mark id="one" data-clips="a">あ</mark>
-          <mark id="two" data-clips="a b">い</mark>
+          <mark id="one" data-memos="a">あ</mark>
+          <mark id="two" data-memos="a b">い</mark>
+          <mark id="quoted" data-memos="q a" tabIndex={0}>え</mark>
           <mark id="none">う</mark>
         </div>
-        <ClipMemo containerRef={ref} notes={notes} />
+        <ClipMemo containerRef={ref} memos={memos} />
       </>
     );
   }
@@ -88,6 +97,35 @@ describe("ClipMemo", () => {
     expect(memo()?.textContent).toBe("一つ目");
     fire("none", "pointerdown", "touch");
     expect(memo()).toBeNull();
+  });
+  it("前に触れた所の「少ししたら閉じる」が残っていても、開いたばかりのものは閉じない", () => {
+    const now = (id: string, type: string, pointerType: string) =>
+      act(() => {
+        const e = new MouseEvent(type, { bubbles: true });
+        Object.defineProperty(e, "pointerType", { value: pointerType });
+        document.getElementById(id)!.dispatchEvent(e);
+      });
+    now("none", "pointerover", "mouse");
+    now("one", "pointerdown", "touch");
+    now("one", "click", "");
+    act(() => void vi.advanceTimersByTime(500));
+    expect(memo()?.textContent).toBe("一つ目");
+  });
+  it("引用済みの所は記事の題とリンクを出し、重なったクリップのメモも並べる", () => {
+    fire("quoted", "pointerover", "mouse");
+    const box = document.querySelector("[role=dialog]")!;
+    expect([...box.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["記事に引用済み: 見本の記事下書き", "クリップのメモ一つ目"]);
+    expect(box.querySelector("a")!.getAttribute("href")).toBe("/articles/kiji");
+  });
+  it("キーボードは、印の上の Enter で記事のリンクへ移り、Esc で印に戻って閉じる", () => {
+    const press = (key: string) => act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
+    act(() => document.getElementById("quoted")!.focus());
+    fire("quoted", "pointerover", "mouse");
+    press("Enter");
+    expect(document.activeElement?.getAttribute("href")).toBe("/articles/kiji");
+    press("Escape");
+    expect(document.activeElement?.id).toBe("quoted");
+    expect(document.querySelector("[role=dialog]")).toBeNull();
   });
   it("描き直しで色が別の要素に替わったら閉じる", () => {
     fire("one", "pointerover", "mouse");

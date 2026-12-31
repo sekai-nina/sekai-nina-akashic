@@ -11,7 +11,7 @@ import { ARTICLE_SOURCE_STATUS_LABELS, ASSET_KIND_LABELS, formatDate } from "@/l
 /**
  * アセット詳細の「記事での参照」「含まれているドシエ」「クリップ」(#41)。
  *
- * - 記事での参照: このアセットを出典にしている記事と、その記述 (本文で ^[n] を含む段落)。
+ * - 記事での参照: このアセットを出典にしている記事と、その記述 (本文で ^[n] を含む段落と、番号の無い引用)。
  *   「ここはもう記事 X に書いた」を、記事を開かずに分からせる。子アセット (ブログの写真など) に付いた
  *   出典も出し、「画像 2」のようにどの子かを付ける
  * - 含まれているドシエ: このアセットが入っているドシエ (見えるもの全部)。編集できるものは外せる
@@ -68,10 +68,11 @@ export function AssetReferencesPanel({ assetId, references, dossiers, clips, can
                   {r.sources.map((s) => (
                     <SourceMark key={s.id} source={s} />
                   ))}
+                  {r.article.draft && <span className="text-[0.72rem] text-amber-700">下書き</span>}
                 </div>
-                {r.paragraphs.length > 0 && (
+                {r.paragraphs.length + r.quoted.length > 0 && (
                   <ul className="mt-1 space-y-1">
-                    {r.paragraphs.map((p, i) => (
+                    {[...r.paragraphs, ...r.quoted].map((p, i) => (
                       <li
                         key={i}
                         className="text-xs text-slate-600 border-l-2 border-indigo-200 pl-2 whitespace-pre-wrap line-clamp-4"
@@ -86,7 +87,7 @@ export function AssetReferencesPanel({ assetId, references, dossiers, clips, can
                     {e}
                   </p>
                 ))}
-                {r.uncitedNos.length > 0 && (
+                {r.uncitedNos.length > 0 && r.quoted.length === 0 && (
                   <p className="mt-1 text-[0.72rem] text-slate-400">
                     本文にまだ {r.uncitedNos.map((no) => `^[${no}]`).join(" ")} がありません
                   </p>

@@ -5,7 +5,7 @@ import { createDossier, deleteDossier } from "@/lib/domain/dossiers";
 import { afterArticleSourcesAdded, afterArticleSourcesRemoved } from "@/lib/domain/article-dossier-sync";
 import { nextSortOrder, nextSourceNo } from "@/lib/articles/apply";
 import { unreferencedSourceIds } from "@/lib/articles/footnotes";
-import { articleIdsNeedingBody, groupAssetReferences, type ArticleReferenceForAsset, type ReferencedChild } from "@/lib/articles/asset-references";
+import { articleIdsNeedingBody, groupAssetReferences, type ReferencedChild, type UnmatchedReference } from "@/lib/articles/asset-references";
 import type { WikiLinkCandidate } from "@/lib/articles/wiki-link-complete";
 import { articleSourceUrl, WEB_SOURCE_NOTE, type ReservedArticleSource } from "@/lib/articles/source-article";
 import type { NumberedSource } from "@/lib/articles/source-numbering";
@@ -277,13 +277,14 @@ export async function getArticleTitleIndex(): Promise<Map<string, string>> {
  *
  * `children` は子アセット (ブログの写真・雑誌のページ)。出典が本体でなく先頭の写真に付いている記事が
  * 多い (`classifyMaterials` は本文の無い素材だと先頭の画像を出典にする) ので、親の画面では一緒に出す。
- * 公開の記事の出典は、指すアセットが機密でも public で読める。`asset` でも絞り、見えない子の分を落とす
+ * 公開の記事の出典は、指すアセットが機密でも public で読める。`asset` でも絞り、見えない子の分を落とす。
+ * 引用の言葉は、画面に出す本文がそろってから `matchArticleQuotes` で当てる
  */
 export async function listArticleReferencesForAsset(
   assetId: string,
   children: readonly ReferencedChild[],
   clearance: string
-): Promise<ArticleReferenceForAsset[]> {
+): Promise<UnmatchedReference[]> {
   const ids = [assetId, ...children.map((c) => c.id)];
   const rows = await withClearance(clearance, (tx) =>
     tx.articleSource.findMany({
@@ -295,11 +296,11 @@ export async function listArticleReferencesForAsset(
         status: true,
         sourceNo: true,
         excerpt: true,
-        article: { select: { id: true, shortId: true, title: true, path: true } },
+        article: { select: { id: true, shortId: true, title: true, path: true, draft: true, sources: { select: { id: true } } } },
       },
     })
   );
-  // 本文は段落を切り出す applied の記事だけ、記事ごとに 1 回引く (行ごとに body を運ばない)。
+  // 本文は記事ごとに 1 回引く (行ごとに body を運ばない)。
   // Article は非保護なので素の prisma でよい
   const bodyIds = articleIdsNeedingBody(rows);
   const bodies = bodyIds.length

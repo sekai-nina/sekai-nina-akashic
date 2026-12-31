@@ -2,6 +2,7 @@ import { withClearance, withSession } from "@/lib/db";
 import { auth } from "@/lib/auth";
 import { listDossiersContainingAsset, listEditableDossiers } from "@/lib/domain/dossiers";
 import { listArticlesForPicker, listArticleReferencesForAsset } from "@/lib/domain/articles";
+import { matchArticleQuotes } from "@/lib/articles/asset-references";
 import { excerptOf, listClipsForAsset } from "@/lib/domain/clips";
 import { AddToDossier } from "@/components/add-to-dossier";
 import { AddToArticle } from "@/components/add-to-article";
@@ -267,7 +268,7 @@ export default async function AssetDetailPage({
     previewTargets,
     targetDossier,
     targetExcerptCount,
-    [pickerArticles, clips, articleRefs],
+    [pickerArticles, clips, unmatchedRefs],
     childMedia,
     childOcr,
     childTexts,
@@ -338,6 +339,8 @@ export default async function AssetDetailPage({
     ...asset.texts.map((t) => ({ id: t.id, assetId: asset.id, textType: t.textType, content: t.content })),
     ...childTexts,
   ];
+  // 記事に引用済みの所 (同じ言葉をもう一度クリップしないように、本文に下線を引く)
+  const { references: articleRefs, ranges: quotedRanges } = matchArticleQuotes(unmatchedRefs, clipTexts);
   const clipRanges: Record<string, TextRange[]> = {};
   const locatedClipIds = new Set<string>();
   for (const c of clips) {
@@ -507,6 +510,7 @@ export default async function AssetDetailPage({
                 articles={pickerArticles}
                 canClip={canClip}
                 clipRanges={clipRanges}
+                quotedRanges={quotedRanges}
                 highlightTerms={hlNina ? ninaTerms : []}
                 targetDossier={targetDossier}
                 revisions={Object.fromEntries(
@@ -554,6 +558,7 @@ export default async function AssetDetailPage({
               articles={pickerArticles}
               canClip={canClip}
               clipRanges={clipRanges}
+              quotedRanges={quotedRanges}
               highlightTerms={hlNina ? ninaTerms : []}
               targetDossier={targetDossier}
             />
