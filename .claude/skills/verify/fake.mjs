@@ -314,6 +314,8 @@ async function r2(path, q, r) {
   // 見本のライブ映像のコマ (seed.ts)。名前の「<番号>-crop / -full」から絵を作る
   const frame = path.match(/\/live-frames\/mihon\/(\d+)-(crop|thumb|full)\.webp$/);
   if (frame) return r.writeHead(200, { "content-type": "image/svg+xml", ...CORS }).end(frameSvg(Number(frame[1]), frame[2] === "full"));
+  const thumb = path.match(/\/live-thumbs\/mihon\/(\d+)\.webp$/);
+  if (thumb) return r.writeHead(200, { "content-type": "image/svg+xml", ...CORS }).end(frameSvg(Number(thumb[1]), true));
   if (/\/live-songs\/mihon\/\d+\.mp4$/.test(path)) return q.method === "HEAD" ? r.writeHead(200, { "content-length": 900_000 }).end() : sendVideo(q, r);
   const o = objects.get(path);
   return o ? r.writeHead(200, { "content-type": o.type, ...CORS }).end(o.bytes) : r.writeHead(404).end();

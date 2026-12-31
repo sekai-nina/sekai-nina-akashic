@@ -21,6 +21,10 @@
   background: var(--surface-solid);
   border-radius: 8px;
 }
+.songs {
+  container: songs / inline-size;
+  min-width: 0;
+}
 .row {
   display: grid;
   grid-template-columns: 1.6rem 1rem minmax(0, 1fr) auto auto;
@@ -182,9 +186,9 @@ button.row:hover {
 }
 /* 記事のセットリストの下見 (components/live/article-setlist.tsx)。作業台の欄は、画面が広くても狭いことがある */
 .fit {
-  container-type: inline-size;
+  container: fit / inline-size;
 }
-@container (max-width: 460px) {
+@container fit (max-width: 460px) {
   .fit .pic {
     grid-template-columns: 104px minmax(0, 1fr);
     gap: 0.75rem;
@@ -196,5 +200,60 @@ button.row:hover {
   .fit .pic .when {
     grid-column: 3;
     grid-row: 2;
+  }
+}
+/* 曲の絵 (docs/live-thumbs.md)。絵の無い曲も、曲名の頭をそろえる。形は画面ではなく曲の欄の幅で決める (衣装の絵や動画の欄が並ぶと狭くなる) */
+.row.withThumb {
+  grid-template-columns: 1.6rem 1rem 80px minmax(0, 1fr) auto auto;
+}
+.withThumb .thumb {
+  display: block;
+  grid-column: 3;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--color-slate-200);
+  border-radius: 5px;
+}
+.withThumb .title {
+  grid-column: 4;
+  padding-left: 0.4rem;
+}
+.withThumb .when {
+  grid-column: 5;
+  grid-row: 1;
+}
+.withThumb .len {
+  grid-column: 6;
+  grid-row: 1;
+}
+@container songs (max-width: 460px) {
+  .row.withThumb {
+    grid-template-columns: 1.3rem 0.8rem 72px minmax(0, 1fr) auto;
+  }
+  .withThumb .when {
+    grid-column: 4;
+    grid-row: 2;
+    padding-left: 0.4rem;
+  }
+  .withThumb .len {
+    grid-column: 5;
+    min-width: 0;
+  }
+}
+@container songs (max-width: 280px) {
+  .row.withThumb {
+    grid-template-columns: 1.1rem 0.8rem minmax(0, 1fr) auto;
+  }
+  .withThumb .thumb {
+    display: none;
+  }
+  .withThumb .title,
+  .withThumb .when {
+    grid-column: 3;
+    padding-left: 0;
+  }
+  .withThumb .len {
+    grid-column: 4;
   }
 }

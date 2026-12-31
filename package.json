@@ -57,6 +57,7 @@
     "cli:dictionary-candidates": "tsx src/cli/dictionary-candidates.ts",
     "cli:live-frames": "tsx src/cli/import-live-frames.ts",
     "cli:live-songs": "tsx src/cli/import-live-songs.ts",
+    "cli:live-thumbs": "tsx src/cli/import-live-thumbs.ts",
     "cli:watch-marks": "tsx src/cli/watch-marks.ts",
     "cli:snap-hitokoto": "tsx src/cli/snap-hitokoto.ts",
     "cli:archive-corpus": "tsx src/cli/archive-corpus.ts"

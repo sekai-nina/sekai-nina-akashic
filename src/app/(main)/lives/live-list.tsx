@@ -4,16 +4,27 @@ import Link from "next/link";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Play, Search } from "lucide-react";
 import { normalizeSongTitle } from "@/lib/songs/normalize";
+import { frameDay } from "@/lib/live/frames";
 import { watchHref } from "@/lib/live/watch";
+import { cn } from "@/lib/utils";
+import type { LiveThumbView } from "@/lib/live/thumbs";
+import styles from "../watch/watch.module.css";
 import { requestPlay } from "./play-request";
 import { SketchImage } from "@/components/sketch-image";
+import { LiveThumbImage } from "./live-thumb-image";
 
 export interface LiveListRow {
   id: string;
   name: string;
   year: string;
   period: string;
+  /** 年の見出しの下に出す、短い日付 */
+  days: string;
+  venue: string;
   performances: { name: string; date: string; label: string; songs: { title: string; video: boolean }[] }[];
+  /** 一覧に出す 1 枚。無ければ日付の入った無地の枠 */
+  cover: LiveThumbView | null;
+  /** 衣装の絵。`cover` が無いときだけ出す */
   images: string[];
 }
 
@@ -23,7 +34,7 @@ const MAX_SONGS = 8;
 function videoText(l: LiveListRow): string {
   const all = l.performances.length;
   const seen = l.performances.filter((p) => p.songs.some((s) => s.video)).length;
-  if (seen === 0) return "動画なし";
+  if (seen === 0) return l.cover?.fromVideo ? "曲ごとの動画なし" : "動画なし";
   if (all === 1) return "動画あり";
   return seen === all ? `${all}公演の動画` : `${all}公演のうち${seen}公演の動画`;
 }
@@ -84,21 +95,22 @@ export function LiveList({ rows, canSeeVideo }: { rows: LiveListRow[]; canSeeVid
               const video = canSeeVideo ? videoText(l) : "";
               return (
                 <li key={l.id}>
-                  <Link href={watchHref(l.id)} prefetch={false} className="group flex min-h-16 items-center justify-between gap-4 border-b border-slate-200 py-3">
-                    <span className="min-w-0">
-                      <span className={`block leading-normal group-hover:text-teal-600 ${video && video !== "動画なし" ? "font-bold" : ""}`}>{l.name}</span>
-                      <span className="meta">
-                        {l.period}
-                        {video && <span className="ml-3 inline-block">{video}</span>}
+                  <Link href={watchHref(l.id)} prefetch={false} className={styles.row}>
+                    <Cover live={l} />
+                    <span className="flex min-w-0 flex-col gap-x-4 gap-y-1.5 md:flex-row md:items-center md:justify-between">
+                      <span className="min-w-0">
+                        <span className={cn(styles.title, "!line-clamp-none")}>{l.name}</span>
+                        <span className={styles.meta}>{[l.days, l.venue].filter(Boolean).join("　")}</span>
+                        {video && <span className={styles.meta}>{video}</span>}
                       </span>
+                      {!l.cover && l.images.length > 0 && (
+                        <span className="flex shrink-0 gap-1">
+                          {l.images.map((src) => (
+                            <SketchImage key={src} src={src} alt="" className="h-12 w-8 rounded bg-white object-contain md:h-[60px] md:w-10" />
+                          ))}
+                        </span>
+                      )}
                     </span>
-                    {l.images.length > 0 && (
-                      <span className="flex shrink-0 gap-1">
-                        {l.images.map((src) => (
-                          <SketchImage key={src} src={src} alt="" className="h-12 w-8 rounded bg-white object-contain md:h-[60px] md:w-10" />
-                        ))}
-                      </span>
-                    )}
                   </Link>
                 </li>
               );
@@ -109,6 +121,16 @@ export function LiveList({ rows, canSeeVideo }: { rows: LiveListRow[]; canSeeVid
 
       {rows.length === 0 ? <p className="empty">ライブはまだありません。</p> : q && songs.length === 0 && lives.length === 0 && <p className="empty">「{query}」は見つかりません。</p>}
     </>
+  );
+}
+
+/** 絵の無いライブは、初日の日付だけの無地の枠。題はすぐ横にある */
+function Cover({ live: l }: { live: LiveListRow }) {
+  if (l.cover) return <LiveThumbImage thumb={l.cover} className={styles.thumb} />;
+  return (
+    <span className={cn(styles.thumb, styles.blank, "!text-base")} aria-hidden>
+      {l.performances[0] ? frameDay(l.performances[0].date) : "ライブ"}
+    </span>
   );
 }
 

@@ -179,6 +179,13 @@ async function main() {
       headMs: x.songId === "kyokunagai" ? 24_000 : 4_000, endMs: 38_000, unsure: x.songId === "kyokunagai",
     })),
   });
+  // 一覧と曲の行の絵 (docs/live-thumbs.md)。3 日の曲だけにあり、曲に結ばない 1 枚と、Akashic の写真 1 枚も候補に並ぶ。mihonlive には絵が無い
+  const kyokuClips = await db.liveSongClip.findMany({ where: { liveId: "mihonlive2", date: "2026-11-03" }, orderBy: { position: "asc" } });
+  await db.liveThumb.createMany({ data: [
+    ...kyokuClips.map((c, i) => ({ liveId: "mihonlive2", songClipId: c.id, caption: `11/3 ${c.title}`, key: `live-thumbs/mihon/${(i + 1) * 10}.webp`, videoAssetId: "mihonvideo2", atMs: i * 40_000, sortOrder: i })),
+    { liveId: "mihonlive2", caption: "11/4", key: "live-thumbs/mihon/90.webp", videoAssetId: "mihonvideo2", atMs: 0, sortOrder: 90 },
+    { liveId: "mihonlive2", caption: "本人のブログの写真", assetId: "mihonphoto1", focusY: 0.3, sortOrder: 91 },
+  ] });
   // 進捗: 出演一覧に行が無い回 1 つ
   await db.asset.create({ data: { id: "bangumi400", kind: "video", title: "日向坂で会いましょう【みほんの回】#400", canonicalDate: day(12), thumbnailUrl: img(23), storageProvider: "gdrive", storageKey: "mihon400" } });
   // 動画のページ (/watch) の番組: 過去の回をたどる分と、まだまだ (仮の題)。機密の回は member に出ない
