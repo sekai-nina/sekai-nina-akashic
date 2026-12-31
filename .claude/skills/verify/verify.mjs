@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 画面の動作確認の道具 (使い方は SKILL.md)。up / shot / sideways / after-save / status / down
+// 画面の動作確認の道具 (使い方は SKILL.md)。up / shot / sideways / after-save / clip-memo / status / down
 // つなぐ先は、ここで立てた使い捨ての Postgres (127.0.0.1) だけ。URL は .env からも環境変数からも受け取らない
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, openSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -164,6 +164,7 @@ if (cmd === "up") await up({ prod: args.includes("--prod") });
 else if (cmd === "shot") await (await import("./browser.mjs")).shot(args);
 else if (cmd === "sideways") await (await import("./sideways.mjs")).sideways(args);
 else if (cmd === "after-save") await (await import("./after-save.mjs")).afterSave(args);
+else if (cmd === "clip-memo") await (await import("./clip-memo.mjs")).clipMemo(args);
 else if (cmd === "status") status();
 else if (cmd === "down") await down();
-else die("使い方: verify.mjs up [--prod] | shot [--as member] [--only pc|sp] <パス>… | sideways [--webkit] [<パス>…] | after-save [--webkit] | status | down");
+else die("使い方: verify.mjs up [--prod] | shot [--as member] [--only pc|sp] <パス>… | sideways [--webkit] [<パス>…] | after-save [--webkit] | clip-memo [--webkit] | status | down");

@@ -518,6 +518,14 @@
     margin-top: 0.2rem;
     transform: rotate(225deg);
   }
+  /* 本文に付いてくる脇の欄。中で送れるが、棒は触れている間だけ細く出す (main の棒と 2 本並んで見えないように) */
+  .side-follow {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  .side-follow:is(:hover, :focus-within) {
+    scrollbar-color: var(--border) transparent;
+  }
   /* 脇の情報の 1 節 (サイトの記事ページの余白と同じ。箱に入れず、小ラベルと罫線だけ) */
   .side-sec + .side-sec {
     border-top: 1px solid var(--border);
