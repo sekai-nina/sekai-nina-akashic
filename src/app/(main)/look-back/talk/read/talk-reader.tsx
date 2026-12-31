@@ -16,10 +16,13 @@ import {
   type TalkClipView, type TalkDayRow, type TalkFilter, type TalkMessageView,
 } from "@/lib/look-back/talks";
 import { write } from "@/lib/look-back/write";
+import { rangeText } from "@/lib/look-back/media-time";
 import { cn } from "@/lib/utils";
 import { ClipSheet } from "../../clip-sheet";
 import styles from "../../look-back.module.css";
+import { draftOf, PLAIN, readDraft, TimeFields, type TimeDraft } from "../../media/times";
 import { noteMark, noteTalkRead, settleMarks, useReads, withTalkReads } from "../../read-store";
+import { useToast } from "../../toast";
 import own from "../talk.module.css";
 import { TalkCalendar } from "./talk-calendar";
 import { TalkMessage } from "./talk-message";
@@ -30,7 +33,6 @@ const HEAD = 56;
 const DWELL_MS = 1000;
 /** 月の終わりが見えてから、残りの日を読んだことにするまで */
 const END_MS = 2000;
-const TOAST_MS = 6000;
 const KIND = { text: "文", image: "写真", video: "動画", audio: "声" } as const;
 const NO_NOTES: TalkClipView[] = [];
 
@@ -39,8 +41,6 @@ const scroller = () => document.querySelector("main");
 let wrote = false;
 /** この画面を開いてから選んだ「ほかのメンバーのトークも並べる」。前に開いた画面が手元から出ても、選んだまま */
 let mentionsChosen: boolean | null = null;
-
-interface Toast { text: string; action?: { label: string; run: () => void } }
 
 export function TalkReader({
   ym,
@@ -102,7 +102,7 @@ export function TalkReader({
   const [today, setToday] = useState(plan.start);
   const [sheet, setSheet] = useState(false);
   const [photo, setPhoto] = useState<TalkMessageView | null>(null);
-  const [toast, setToast] = useState<Toast | null>(null);
+  const [toastBar, setToast] = useToast();
   const [moving, startMove] = useTransition();
   const listRef = useRef<HTMLDivElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -265,11 +265,6 @@ export function TalkReader({
     };
   }, [leave, router]);
 
-  useEffect(() => {
-    if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), TOAST_MS);
-    return () => window.clearTimeout(t);
-  }, [toast]);
 
   const step = (by: 1 | -1) => {
     const i = plan.days.indexOf(today);
@@ -313,13 +308,22 @@ export function TalkReader({
   const [added, setAdded] = useState<string | null>(null);
   const pickRef = useRef(pick);
   pickRef.current = pick;
+  /** 動画か声を 1 件だけ選んだときの時刻。再生していたら、選んだときの所を入れておく */
+  const [times, setTimes] = useState<Record<string, TimeDraft>>({});
+  const playedTo = useCallback((id: string) => {
+    const el = listRef.current?.querySelector<HTMLMediaElement>(`[data-id="${CSS.escape(id)}"] :is(audio, video)`);
+    return el && el.currentTime > 0 ? Math.floor(el.currentTime) : null;
+  }, []);
   const onPick = useCallback((id: string) => {
     const on = pickRef.current.includes(id);
     setPick((p) => (on ? p.filter((x) => x !== id) : [...p, id]));
+    if (!on) setTimes((t) => ({ ...t, [id]: draftOf({ start: playedTo(id), end: null }, PLAIN) }));
     setAdded(on ? null : id);
-  }, []);
+  }, [playedTo]);
   const closePick = useCallback(() => setPick([]), []);
   const chosen = useMemo(() => shown.filter((m) => pick.includes(m.id)), [shown, pick]);
+  const single = chosen.length === 1 && (chosen[0].kind === "video" || chosen[0].kind === "audio") ? chosen[0] : null;
+  const draft = single && (times[single.id] ?? draftOf({ start: null, end: null }, PLAIN));
   const clips = useMemo(() => {
     const of = (m: TalkMessageView) => changed[m.id] ?? m.clips;
     const last = new Map(shown.flatMap((m) => of(m).map((c) => [c.id, m.id] as const)));
@@ -329,10 +333,12 @@ export function TalkReader({
   const keep = async (): Promise<string | null> => {
     const ids = chosen.map((m) => m.id);
     const note = memo.trim();
-    const r = await write({ kind: "messages", assetIds: ids, note });
+    const range = draft ? readDraft(draft, PLAIN) : { start: null, end: null };
+    if (typeof range === "string") return range;
+    const r = await write({ kind: "messages", assetIds: ids, note, startSec: range.start, endSec: range.end });
     if (!r.ok) return r.error;
     wrote = true;
-    const clip: TalkClipView = { id: r.clipGroupId ?? r.ids![0], size: ids.length, note };
+    const clip: TalkClipView = { id: r.clipGroupId ?? r.ids![0], size: ids.length, note, ...range };
     const change = (by: (now: TalkClipView[]) => TalkClipView[]) =>
       setChanged((c) => ({ ...c, ...Object.fromEntries(messages.filter((m) => ids.includes(m.id)).map((m) => [m.id, by(c[m.id] ?? m.clips)])) }));
     change((now) => [...now, clip]);
@@ -340,7 +346,7 @@ export function TalkReader({
     setPick((p) => p.filter((id) => !ids.includes(id)));
     setMemo((v) => (v.trim() === note ? "" : v));
     setToast({
-      text: ids.length > 1 ? `${ids.length}件を1つのクリップに残しました` : "クリップを残しました",
+      text: ids.length > 1 ? `${ids.length}件を1つのクリップに残しました` : range.start !== null ? `${rangeText(range)} をクリップしました` : "クリップを残しました",
       action: {
         label: "元に戻す",
         run: async () => {
@@ -467,7 +473,13 @@ export function TalkReader({
                 hint={chosen.length > 1 ? `${chosen.length}件を1つのクリップにします` : "続けてはさみを押すと、まとめて1つになります"}
                 onClose={closePick}
                 onSave={keep}
-              />
+              >
+                {single && (
+                  <div className="mt-3">
+                    <TimeFields draft={draft!} onChange={(d) => setTimes((t) => ({ ...t, [single.id]: d }))} clock={PLAIN} now={single.src ? () => playedTo(single.id) : undefined} />
+                  </div>
+                )}
+              </ClipSheet>
             )}
           </div>
 
@@ -507,16 +519,7 @@ export function TalkReader({
         </DialogContent>
       </Dialog>
       <Lightbox src={photo?.thumb ?? null} alt={photo ? `${mdLabel(photo.day)} ${photo.time} の写真` : ""} onClose={() => setPhoto(null)} />
-      {toast && (
-        <div className={styles.toast} role="status">
-          <span>{toast.text}</span>
-          {toast.action && (
-            <button type="button" onClick={() => { setToast(null); toast.action!.run(); }}>
-              {toast.action.label}
-            </button>
-          )}
-        </div>
-      )}
+      {toastBar}
     </div>
   );
 }

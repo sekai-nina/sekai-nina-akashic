@@ -1,10 +1,16 @@
 export type WriteResult = { ok: true; id?: string; ids?: string[]; clipGroupId?: string | null; located?: boolean } | { ok: false; error: string };
 
+/** 動画・音声の時刻 (元の動画の頭からの秒) */
+interface Times { startSec: number | null; endSec: number | null }
+
 export type Write =
   | { kind: "clip"; assetId: string; note: string; excerpt: string; excerptType: string; excerptStart: number; excerptEnd: number }
-  | { kind: "messages"; assetIds: string[]; note: string }
+  | ({ kind: "messages"; assetIds: string[]; note: string } & Partial<Times>)
+  | ({ kind: "media"; assetId: string; note: string } & Times)
+  | ({ kind: "media-edit"; id: string; note: string } & Times)
   | { kind: "unclip"; ids: string[] }
   | { kind: "mark"; sourceKey: string; itemKey: string; done: boolean; viewpointId: string }
+  | { kind: "mark-video"; assetId: string; done: boolean; viewpointId: string }
   | { kind: "viewpoint"; id: string | null }
   | { kind: "mentions"; on: boolean };
 

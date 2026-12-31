@@ -28,6 +28,9 @@ export interface StudioMaterial {
   excerptType: string | null;
   excerptStart: number | null;
   excerptEnd: number | null;
+  /** 動画・声のクリップの時刻 (秒) */
+  mediaStartSec: number | null;
+  mediaEndSec: number | null;
   externalUrl: string | null;
   imageUrl: string | null;
   /** 拡大で開く元の画像 (無ければ一覧の画像) */

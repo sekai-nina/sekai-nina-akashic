@@ -2,7 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageBackLink } from "@/components/page-back-link";
 import { auth } from "@/lib/auth";
+import { currentViewpoint, listViewpoints } from "@/lib/domain/clip-viewpoints";
+import { listVideoMarks } from "@/lib/domain/watch-marks";
 import { listWatchVideos } from "@/lib/domain/watch-videos";
+import { parseMarkFilter } from "@/lib/look-back/marks";
 import { todayJst } from "@/lib/utils";
 import { watchGroup } from "@/lib/watch/groups";
 import { groupHref } from "@/lib/watch/video";
@@ -13,16 +16,21 @@ export async function generateMetadata({ params }: { params: Promise<{ group: st
 }
 
 /** 1 つの番組・まとまりの全部 */
-export default async function WatchGroupPage({ params, searchParams }: { params: Promise<{ group: string }>; searchParams: Promise<{ clip?: string }> }) {
-  const [{ group: key }, { clip }, session] = await Promise.all([params, searchParams, auth()]);
+export default async function WatchGroupPage({ params, searchParams }: { params: Promise<{ group: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const [{ group: key }, sp, session] = await Promise.all([params, searchParams, auth()]);
   const group = watchGroup(key);
   if (!session?.user || !group) notFound();
-  const all = (await listWatchVideos(session.user.clearance)).filter((v) => v.group === group.key);
+  const user = session.user;
+  const viewpointsPromise = listViewpoints(user.clearance);
+  const all = (await listWatchVideos(user.clearance)).filter((v) => v.group === group.key);
   const clips = all.filter((v) => v.clip);
-  const short = clip === "1" && clips.length > 0;
+  const short = sp.clip === "1" && clips.length > 0;
+  const videos = short ? clips : all.filter((v) => !v.clip);
+  const [{ marks }, viewpoints] = await Promise.all([listVideoMarks(user, videos), viewpointsPromise]);
+  const current = await currentViewpoint(viewpoints);
 
   return (
-    <div className="measure-page">
+    <div className="measure-page tap-scope">
       <PageBackLink href="/watch" className="section-link mb-1">
         ← 動画へ
       </PageBackLink>
@@ -39,7 +47,19 @@ export default async function WatchGroupPage({ params, searchParams }: { params:
           </Link>
         </nav>
       )}
-      <GroupList key={String(short)} path={groupHref(group.key)} videos={short ? clips : all.filter((v) => !v.clip)} thisYear={todayJst().slice(0, 4)} />
+      <GroupList
+        key={String(short)}
+        group={group.key}
+        short={short}
+        videos={videos}
+        marks={marks}
+        state={parseMarkFilter(sp).state}
+        viewpoints={viewpoints}
+        current={current}
+        canEditViewpoints={user.role === "admin"}
+        now={Date.now()}
+        thisYear={todayJst().slice(0, 4)}
+      />
     </div>
   );
 }

@@ -13,6 +13,8 @@ export interface Watched {
   id: string;
   /** 止めた所 (秒)。分からない・最後まで見たものは 0 */
   at: number;
+  /** 控えた時刻 (ミリ秒)。ほかの端末の記録と、どちらが新しいかを比べる。前の形には無いので 0 */
+  t: number;
 }
 
 const NONE: Watched[] = [];
@@ -29,9 +31,9 @@ export function parseWatched(raw: string | null): Watched[] {
   if (!Array.isArray(parsed)) return NONE;
   return parsed
     .flatMap((e: unknown): Watched[] => {
-      if (typeof e === "string") return [{ id: e, at: 0 }];
-      const { id, at } = (e ?? {}) as Partial<Watched>;
-      return typeof id === "string" ? [{ id, at: typeof at === "number" && at > 0 ? at : 0 }] : [];
+      if (typeof e === "string") return [{ id: e, at: 0, t: 0 }];
+      const { id, at, t } = (e ?? {}) as Partial<Watched>;
+      return typeof id === "string" ? [{ id, at: typeof at === "number" && at > 0 ? at : 0, t: typeof t === "number" && t > 0 ? t : 0 }] : [];
     })
     .slice(0, MAX);
 }
@@ -58,7 +60,7 @@ function subscribe(listener: () => void) {
 
 /** 開いた・ここまで見た。`at` を省くと、前に止めた所を残す */
 export function rememberWatched(id: string, at = watchedAt(id)) {
-  const next = [{ id, at: Math.floor(at) }, ...read().filter((e) => e.id !== id)].slice(0, MAX);
+  const next = [{ id, at: Math.floor(at), t: Date.now() }, ...read().filter((e) => e.id !== id)].slice(0, MAX);
   try {
     window.localStorage.setItem(KEY, JSON.stringify(next));
   } catch {
@@ -68,7 +70,8 @@ export function rememberWatched(id: string, at = watchedAt(id)) {
   for (const l of listeners) l();
 }
 
-export const watchedAt = (id: string): number => read().find((e) => e.id === id)?.at ?? 0;
+export const lastWatchedOf = (id: string): Watched | undefined => read().find((e) => e.id === id);
+const watchedAt = (id: string): number => lastWatchedOf(id)?.at ?? 0;
 
 /** サーバー描画では空 */
 export function useLastWatched(): Watched[] {

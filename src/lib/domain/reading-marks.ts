@@ -7,15 +7,17 @@ import { parseTalkMarkKey } from "@/lib/look-back/talks";
 import { hasTalkOn } from "./look-back-talks";
 
 interface Actor { id: string; clearance: string }
-/** ブログは 1 本 (assetId)、トークは人 × 1 日 (`talkMarkKey`) に 1 行 */
-export type Shelf = "blog" | "talk";
+/** ブログと動画は 1 本 (assetId。ライブは元の全編の動画)、トークは人 × 1 日 (`talkMarkKey`) に 1 行 */
+export type Shelf = "blog" | "talk" | "video";
 
 export interface ReadingInput {
   shelf: Shelf;
   itemKey: string;
   /** 終わりまで読んだ */
   read: boolean;
-  /** 途中で離れた所 (ブログは本文の文字の位置、トークはその日の秒 + 1) */
+  /** 「見た」を外す (動画) */
+  unread?: boolean;
+  /** 途中で離れた所 (ブログは本文の文字の位置、トークはその日の秒 + 1、動画は秒) */
   position: number;
   via: string;
 }
@@ -25,6 +27,7 @@ async function exists(tx: TransactionClient, user: Actor, m: ReadingInput): Prom
     const key = parseTalkMarkKey(m.itemKey);
     return !!key && hasTalkOn(tx, user.clearance, key.who, key.day);
   }
+  if (m.shelf === "video") return !!(await tx.asset.findFirst({ where: { id: m.itemKey, kind: "video" }, select: { id: true } }));
   return !!(await tx.asset.findFirst({ where: { id: m.itemKey, kind: "text", sourceRecords: { some: { url: { contains: "/diary/detail/" } } } }, select: { id: true } }));
 }
 
@@ -33,21 +36,27 @@ export async function saveReadingMark(user: Actor, m: ReadingInput): Promise<boo
   return withSession(user, async (tx) => {
     if (!(await exists(tx, user, m))) return false;
     const key = { userId: user.id, shelf: m.shelf, itemKey: m.itemKey };
-    const data = { position: m.read ? 0 : m.position, via: m.via, ...(m.read ? { lastReadAt: new Date() } : {}) };
+    const data = { position: m.read ? 0 : m.position, via: m.via, ...(m.read ? { lastReadAt: new Date() } : m.unread ? { lastReadAt: null } : {}) };
     await tx.readingMark.upsert({ where: { userId_shelf_itemKey: key }, create: { ...key, ...data }, update: data, select: { id: true } });
     return true;
   });
 }
 
-export interface ReadMark { itemKey: string; readAt: string | null; position: number }
+export interface ReadMark {
+  itemKey: string;
+  readAt: string | null;
+  position: number;
+  /** 読んだ・離れたのどちらかを最後に記録した日時 */
+  seenAt: string;
+}
 
 export async function readMarks(tx: TransactionClient, userId: string, shelf: Shelf, itemKeys: string[]): Promise<Map<string, ReadMark>> {
   if (itemKeys.length === 0) return new Map();
   const rows = await tx.readingMark.findMany({
     where: { userId, shelf, itemKey: { in: itemKeys } },
-    select: { itemKey: true, lastReadAt: true, position: true },
+    select: { itemKey: true, lastReadAt: true, position: true, updatedAt: true },
   });
-  return new Map(rows.map((r) => [r.itemKey, { itemKey: r.itemKey, readAt: r.lastReadAt?.toISOString() ?? null, position: r.position }]));
+  return new Map(rows.map((r) => [r.itemKey, { itemKey: r.itemKey, readAt: r.lastReadAt?.toISOString() ?? null, position: r.position, seenAt: r.updatedAt.toISOString() }]));
 }
 
 /** いちばん最後に開いたもの (続きから) */

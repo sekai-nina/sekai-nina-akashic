@@ -42,6 +42,26 @@
   color: var(--brand-teal-ink);
 }
 
+.title.seen {
+  color: var(--muted);
+  font-weight: 400;
+}
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  color: var(--muted);
+  font-size: var(--fs-label);
+  font-variant-numeric: tabular-nums;
+}
+.marks b {
+  color: var(--brand-teal-ink);
+  font-weight: 600;
+}
+.marks .partway {
+  color: var(--color-amber-700);
+}
+
 /* 新しい回 */
 .fresh {
   display: grid;
@@ -118,6 +138,10 @@
   object-fit: contain;
   opacity: 0.45;
 }
+/* スマホでは、クリップのボタンだけで 1 段 */
+.cut {
+  flex: none;
+}
 .notice {
   position: absolute;
   inset: 0;
@@ -179,6 +203,12 @@
   .row {
     grid-template-columns: 112px minmax(0, 1fr);
     gap: 0.75rem;
+  }
+  .cut {
+    flex: 1 0 100%;
+  }
+  .cut button {
+    width: 100%;
   }
   /* 画面の端から端まで (page-frame の余白の分を戻す) */
   .screen {

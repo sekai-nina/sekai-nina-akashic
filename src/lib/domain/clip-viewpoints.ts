@@ -81,13 +81,21 @@ export async function currentViewpoint(viewpoints: readonly Viewpoint[]): Promis
 
 /** 素材 → 済みの観点と、付けた日時。「記事の素材」は今までの MaterialClipStatus をそのまま読む */
 export async function readDoneViewpoints(tx: TransactionClient, sourceKey: string, itemKeys: string[]): Promise<Map<string, Record<string, string>>> {
+  const done = await readDoneOf(tx, itemKeys.map((itemKey) => ({ sourceKey, itemKey })));
+  return new Map(itemKeys.flatMap((k) => { const d = done.get(doneKey(sourceKey, k)); return d ? [[k, d] as const] : []; }));
+}
+
+export const doneKey = (sourceKey: string, itemKey: string) => `${sourceKey} ${itemKey}`;
+
+/** 収集元をまたいで 1 回で引く。キーは `doneKey` */
+export async function readDoneOf(tx: TransactionClient, items: { sourceKey: string; itemKey: string }[]): Promise<Map<string, Record<string, string>>> {
   const out = new Map<string, Record<string, string>>();
-  if (itemKeys.length === 0) return out;
-  const where = { dataSourceKey: sourceKey, itemKey: { in: itemKeys } };
-  const material = await tx.materialClipStatus.findMany({ where: { ...where, done: true }, select: { itemKey: true, updatedAt: true } });
-  const marks = await tx.clipViewpointMark.findMany({ where, select: { itemKey: true, viewpointId: true, createdAt: true } });
+  if (items.length === 0) return out;
+  const where = { OR: [...Map.groupBy(items, (i) => i.sourceKey)].map(([dataSourceKey, of]) => ({ dataSourceKey, itemKey: { in: of.map((i) => i.itemKey) } })) };
+  const material = await tx.materialClipStatus.findMany({ where: { ...where, done: true }, select: { dataSourceKey: true, itemKey: true, updatedAt: true } });
+  const marks = await tx.clipViewpointMark.findMany({ where, select: { dataSourceKey: true, itemKey: true, viewpointId: true, createdAt: true } });
   const put = (key: string, viewpoint: string, at: Date) => out.set(key, { ...out.get(key), [viewpoint]: at.toISOString() });
-  for (const m of material) put(m.itemKey, MATERIAL_VIEWPOINT, m.updatedAt);
-  for (const m of marks) put(m.itemKey, m.viewpointId, m.createdAt);
+  for (const m of material) put(doneKey(m.dataSourceKey, m.itemKey), MATERIAL_VIEWPOINT, m.updatedAt);
+  for (const m of marks) put(doneKey(m.dataSourceKey, m.itemKey), m.viewpointId, m.createdAt);
   return out;
 }

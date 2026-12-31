@@ -22,6 +22,7 @@ import {
 } from "../actions";
 import type { NinaAppearance } from "@/lib/nina";
 import { ZoomImage } from "@/components/material-preview";
+import { MomentLink } from "@/components/moment-link";
 import { linkUrls } from "@/lib/material/preview";
 import { NinaAppearanceToggle } from "./article/nina-appearance-toggle";
 import type { DossierItemBody } from "@/lib/domain/dossier-view";
@@ -39,6 +40,9 @@ type Item = {
   excerptType: string | null;
   excerptStart: number | null;
   excerptEnd: number | null;
+  /** 動画・声のクリップの時刻 (秒) */
+  mediaStartSec: number | null;
+  mediaEndSec: number | null;
   externalUrl: string | null;
   externalImageKey: string | null;
   externalImageThumbKey: string | null;
@@ -255,6 +259,8 @@ export function DossierItemRow({ dossierId, item, body, talk = false, editable, 
             {body.text}
           </div>
         )}
+
+        {item.asset && item.mediaStartSec !== null && <MomentLink assetId={item.asset.id} start={item.mediaStartSec} end={item.mediaEndSec} className="text-xs" />}
 
         {/* Excerpt (for text-bearing assets) */}
         {(item.excerpt || (editable && item.kind === "asset_ref" && item.asset && (item.asset.kind === "text" || item.asset.kind === "document"))) && (

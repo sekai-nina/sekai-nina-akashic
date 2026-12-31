@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useImperativeHandle, useRef, useState, type Ref } from "react";
 import { flushSync } from "react-dom";
 import { Pause, Play } from "lucide-react";
 import { DriveFrame } from "@/components/drive-frame";
@@ -44,24 +44,33 @@ function onlyOne(el: HTMLMediaElement) {
   for (const other of document.querySelectorAll<HTMLMediaElement>("main audio, main video")) if (other !== el) other.pause();
 }
 
+/** その時刻から再生する。クリップの時刻を押したとき */
+export type PlayFrom = (sec: number) => void;
+
 /** 押すまで中身を読まない。元のファイルしか無いものは、Drive の再生画面をその場に出す */
-export function TalkMedia({ m }: { m: Media }) {
-  const [open, setOpen] = useState(false);
+export function TalkMedia({ m, playFrom }: { m: Media; playFrom: Ref<PlayFrom> }) {
+  if (m.src) return m.kind === "audio" ? <Voice m={m} src={m.src} playFrom={playFrom} /> : <Video m={m} src={m.src} playFrom={playFrom} />;
+  if (m.drive) return <Original m={m} drive={m.drive} playFrom={playFrom} />;
+  return <p className={own.none}>{m.kind === "video" ? "動画" : "声"}（ここでは再生できません）</p>;
+}
+
+/** Drive の再生画面。途中から出すときは、枠を作り直す */
+function Original({ m, drive, playFrom }: { m: Media; drive: string; playFrom: Ref<PlayFrom> }) {
+  const [open, setOpen] = useState<{ sec: number; run: number } | null>(null);
+  useImperativeHandle(playFrom, () => (sec) => setOpen((o) => ({ sec, run: (o?.run ?? 0) + 1 })), []);
+  const show = () => setOpen({ sec: 0, run: 0 });
   const label = m.kind === "video" ? "動画" : "声";
-  if (m.kind === "audio" && m.src) return <Voice m={m} src={m.src} />;
-  if (open && m.drive) {
+  if (open) {
     return (
       <div className={m.kind === "video" ? own.frame : own.voiceFrame}>
-        <DriveFrame src={m.drive} title={`${m.time} の${label}`} />
+        <DriveFrame key={open.run} src={open.sec > 0 ? `${drive}${drive.includes("?") ? "&" : "?"}t=${open.sec}` : drive} title={`${m.time} の${label}`} />
       </div>
     );
   }
-  if (m.kind === "video" && m.src) return <Video m={m} src={m.src} />;
-  if (!m.drive) return <p className={own.none}>{label}（ここでは再生できません）</p>;
   return m.kind === "video" ? (
-    <Poster m={m} onOpen={() => setOpen(true)} />
+    <Poster m={m} onOpen={show} />
   ) : (
-    <button type="button" className={own.media} onClick={() => setOpen(true)} aria-label={`${m.time} の声を再生`}>
+    <button type="button" className={own.media} onClick={show} aria-label={`${m.time} の声を再生`}>
       <span className={own.play} aria-hidden>
         <Play size={18} fill="currentColor" />
       </span>
@@ -82,22 +91,20 @@ function Poster({ m, onOpen }: { m: Media; onOpen: () => void }) {
   );
 }
 
-function Video({ m, src }: { m: Media; src: string }) {
+function Video({ m, src, playFrom }: { m: Media; src: string; playFrom: Ref<PlayFrom> }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [open, setOpen] = useState(false);
   const fresh = useFresh(m.id, src);
-  if (!open) {
-    return (
-      <Poster
-        m={m}
-        onOpen={() => {
-          // iPhone は、押した流れの中で play() を呼ばないと音つきで始まらない
-          flushSync(() => setOpen(true));
-          void ref.current?.play().catch(() => {});
-        }}
-      />
-    );
-  }
+  const play = (from?: number) => {
+    // iPhone は、押した流れの中で play() を呼ばないと音つきで始まらない
+    flushSync(() => setOpen(true));
+    const el = ref.current;
+    if (!el) return;
+    if (from !== undefined) moveTo(el, from);
+    void el.play().catch(() => {});
+  };
+  useImperativeHandle(playFrom, () => (sec) => play(sec));
+  if (!open) return <Poster m={m} onOpen={() => play()} />;
   return (
     <>
       <div className={own.photo}>
@@ -113,7 +120,13 @@ function Video({ m, src }: { m: Media; src: string }) {
   );
 }
 
-function Voice({ m, src }: { m: Media; src: string }) {
+/** まだ読み込んでいなければ、長さが分かってから移る (Safari は先に入れた位置を忘れることがある) */
+function moveTo(el: HTMLMediaElement, sec: number) {
+  if (el.readyState >= 1) el.currentTime = sec;
+  else el.addEventListener("loadedmetadata", () => (el.currentTime = sec), { once: true });
+}
+
+function Voice({ m, src, playFrom }: { m: Media; src: string; playFrom: Ref<PlayFrom> }) {
   const ref = useRef<HTMLAudioElement>(null);
   const [on, setOn] = useState(false);
   const [at, setAt] = useState(0);
@@ -122,6 +135,18 @@ function Voice({ m, src }: { m: Media; src: string }) {
   const [started, setStarted] = useState(false);
   const fresh = useFresh(m.id, src);
   const playing = on && !fresh.failed;
+  const play = (from?: number) => {
+    const el = ref.current;
+    if (!el) return;
+    // iPhone は、押した流れの中で play() を呼ばないと始まらない
+    if (!started) flushSync(() => setStarted(true));
+    if (from !== undefined) {
+      setAt(from);
+      moveTo(el, from);
+    }
+    void el.play().catch(() => {});
+  };
+  useImperativeHandle(playFrom, () => (sec) => play(sec));
   return (
     <div className={own.media}>
       <audio
@@ -143,14 +168,7 @@ function Voice({ m, src }: { m: Media; src: string }) {
           if (!el) return;
           if (fresh.failed) void fresh.retry(el);
           else if (on) el.pause();
-          else {
-            if (!started) {
-              // iPhone は、押した流れの中で play() を呼ばないと始まらない
-              flushSync(() => setStarted(true));
-              if (at > 0) el.currentTime = at;
-            }
-            void el.play().catch(() => {});
-          }
+          else play(started || at === 0 ? undefined : at);
         }}>
         {playing ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
       </button>

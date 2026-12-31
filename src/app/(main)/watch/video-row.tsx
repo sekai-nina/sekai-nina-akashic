@@ -5,6 +5,7 @@ import type { MouseEvent } from "react";
 import { cn } from "@/lib/utils";
 import { formatTime } from "@/lib/video/watch";
 import { watchGroup } from "@/lib/watch/groups";
+import type { VideoMark } from "@/lib/watch/marks";
 import { metaText, videoHref, videoTitle, type WatchVideo } from "@/lib/watch/video";
 import { requestPlay } from "../lives/play-request";
 import styles from "./watch.module.css";
@@ -19,6 +20,19 @@ export function Thumb({ video: v }: { video: WatchVideo }) {
   );
 }
 
+/** 見た・途中・クリップの数・今の観点の印。何も無ければ行を足さない */
+export function VideoMarks({ mark: m, viewpoint }: { mark: VideoMark; viewpoint: { id: string; name: string } | null }) {
+  const done = viewpoint && m.done[viewpoint.id];
+  if (!m.position && !m.readAt && !m.clips && !done) return null;
+  return (
+    <span className={styles.marks}>
+      {m.position > 0 ? <b className={styles.partway}>{formatTime(m.position)} まで見た</b> : m.readAt && <span>見た</span>}
+      {m.clips > 0 && <b>クリップ {m.clips}</b>}
+      {done && <b>✓ {viewpoint.name}</b>}
+    </span>
+  );
+}
+
 /** 動画 1 本の行。押すと再生の画面へ移り、そのまま再生が始まる */
 export function VideoRow({
   video: v,
@@ -26,6 +40,9 @@ export function VideoRow({
   withGroup,
   current,
   at = 0,
+  mark,
+  viewpoint,
+  via,
   onSelect,
 }: {
   video: WatchVideo;
@@ -34,6 +51,11 @@ export function VideoRow({
   current?: boolean;
   /** 前に止めた所 (秒) */
   at?: number;
+  /** 見た・クリップ・観点の印。省くと出さない (入口の画面) */
+  mark?: VideoMark;
+  viewpoint?: { id: string; name: string } | null;
+  /** 開いた先でも同じ並びで続けるための絞り込み */
+  via?: string;
   /** 再生の画面の中で切り替える。省くとリンクとして移る */
   onSelect?: (v: WatchVideo) => void;
 }) {
@@ -45,14 +67,15 @@ export function VideoRow({
   };
   return (
     <li>
-      <Link href={videoHref(v)} prefetch={false} onClick={press} aria-current={current ? "true" : undefined} className={cn(styles.row, !v.by && styles.off)}>
+      <Link href={videoHref(v, via)} prefetch={false} onClick={press} aria-current={current ? "true" : undefined} className={cn(styles.row, !v.by && styles.off)}>
         <Thumb video={v} />
         <span className="min-w-0">
-          <span className={styles.title}>{videoTitle(v)}</span>
+          <span className={cn(styles.title, mark?.readAt && styles.seen)}>{videoTitle(v)}</span>
           <span className={styles.meta}>
             {metaText(v, thisYear, withGroup)}
-            {at > 5 && v.by === "youtube" && `　${formatTime(at)} から`}
+            {at > 5 && `　${formatTime(at)} から`}
           </span>
+          {mark && <VideoMarks mark={mark} viewpoint={viewpoint ?? null} />}
         </span>
       </Link>
     </li>

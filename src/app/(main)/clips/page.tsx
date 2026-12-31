@@ -26,6 +26,8 @@ export default async function ClipsPage() {
     memberIds: members.map((m) => m.id),
     excerpt: members.map((m) => m.excerpt).filter(Boolean).join("\n\n"),
     note: c.note,
+    start: c.asset ? c.mediaStartSec : null,
+    end: c.asset ? c.mediaEndSec : null,
     located: members.every((m) => !m.excerpt || m.excerptStart != null),
     createdAt: c.createdAt.toISOString(),
     createdById: c.createdById,

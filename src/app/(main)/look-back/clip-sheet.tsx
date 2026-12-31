@@ -12,6 +12,30 @@ const subscribe = (l: () => void) => {
 };
 export const usePhone = () => useSyncExternalStore(subscribe, () => window.matchMedia(PHONE).matches, () => false);
 
+/** スマホの下の欄。iPhone はキーボードが出ても画面の高さが変わらず、下に固定したものが隠れる。見えている範囲の下端に合わせる */
+export function useBottomSheet(ref: RefObject<HTMLElement | null>, phone: boolean) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!phone || !el) return;
+    const view = window.visualViewport;
+    const place = () => {
+      const bottom = view ? view.offsetTop + view.height : window.innerHeight;
+      el.style.transform = `translateY(${Math.round(bottom - el.offsetHeight)}px)`;
+    };
+    place();
+    const watch = new ResizeObserver(place);
+    watch.observe(el);
+    view?.addEventListener("resize", place);
+    view?.addEventListener("scroll", place);
+    return () => {
+      watch.disconnect();
+      view?.removeEventListener("resize", place);
+      view?.removeEventListener("scroll", place);
+      el.style.transform = "";
+    };
+  }, [ref, phone]);
+}
+
 /**
  * 選んだ所にメモを付けて残す欄。PC は選んだ所のそば、スマホは画面の下 (キーボードが出たらその上)。
  * 選んだ所には `data-hl="pick"` を付けておく
@@ -25,6 +49,7 @@ export function ClipSheet({
   byTouch,
   button,
   hint,
+  children,
   onClose,
   onSave,
 }: {
@@ -39,6 +64,8 @@ export function ClipSheet({
   byTouch: boolean;
   button: string;
   hint?: ReactNode;
+  /** メモの上に足す欄 (動画と声の時刻) */
+  children?: ReactNode;
   onClose: () => void;
   /** 残せなかったら理由を返す */
   onSave: () => Promise<string | null>;
@@ -59,27 +86,7 @@ export function ClipSheet({
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  // スマホ: iPhone はキーボードが出ても画面の高さが変わらず、下に固定したものが隠れる。見えている範囲の下端に合わせる
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!phone || !el) return;
-    const view = window.visualViewport;
-    const place = () => {
-      const bottom = view ? view.offsetTop + view.height : window.innerHeight;
-      el.style.transform = `translateY(${Math.round(bottom - el.offsetHeight)}px)`;
-    };
-    place();
-    const watch = new ResizeObserver(place);
-    watch.observe(el);
-    view?.addEventListener("resize", place);
-    view?.addEventListener("scroll", place);
-    return () => {
-      watch.disconnect();
-      view?.removeEventListener("resize", place);
-      view?.removeEventListener("scroll", place);
-      el.style.transform = "";
-    };
-  }, [phone]);
+  useBottomSheet(ref, phone);
 
   // PC: 選んだ所のすぐ下。入らなければ上。スマホ: 選んだ所が欄に隠れたら、その分だけ送る
   useLayoutEffect(() => {
@@ -128,6 +135,7 @@ export function ClipSheet({
           <X size={20} />
         </button>
       </div>
+      {children}
       <div className={styles.formLine}>
         <input ref={input} className="input" aria-label="メモ" placeholder="メモ（なくてもよい）" value={note} enterKeyHint="done" onChange={(e) => onNote(e.target.value)} />
         <button type="submit" className="btn" disabled={pending}>

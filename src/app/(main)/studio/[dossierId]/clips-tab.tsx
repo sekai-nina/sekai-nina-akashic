@@ -123,6 +123,7 @@ export function ClipsTab({
                   </div>
                 )
               )}
+              {c.time && <p className="mt-1 text-xs font-bold tabular-nums text-teal-700">{c.time}</p>}
               <FoldingMaterial assetId={c.asset?.id ?? null} preview={c.preview} excerpt={c.excerpt} note={c.note} dense />
               {editable && c.asset && (
                 <div className="mt-1.5 flex flex-wrap gap-1.5">

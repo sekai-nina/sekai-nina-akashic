@@ -17,12 +17,16 @@ import { useReads, withReads, withTalkReads, type LastRead } from "./read-store"
 /** 最後に触れたトーク。`rows` は、坂井新奈でなければその人の日 */
 export interface LastTalk { who: string; name: string; via: string; rows: TalkDayRow[] | null }
 
+/** 最後に見た・離れた動画。`position` は離れた所 (秒)、終わりまで見たら 0 */
+export interface LastVideo { itemKey: string; position: number; at: string }
+
 export function LookBackHome({
   nina,
   mentions,
   last: saved,
   talks: savedTalks,
   lastTalk,
+  lastVideo,
   viewpoints,
   current,
   canEditViewpoints,
@@ -33,6 +37,7 @@ export function LookBackHome({
   /** 坂井新奈のトークの日 */
   talks: TalkDayRow[];
   lastTalk: LastTalk | null;
+  lastVideo: LastVideo | null;
   viewpoints: Viewpoint[];
   current: string | null;
   canEditViewpoints: boolean;
@@ -82,7 +87,7 @@ export function LookBackHome({
         <div className={styles.resume}>
           <BlogResume last={last} first={arrange(rows, DEFAULT_FILTER)[0]} />
           <TalkResume talks={talks} last={lastTalk} />
-          <VideoResume />
+          <VideoResume last={lastVideo} />
         </div>
       </section>
       <section className="mb-9 max-md:mb-7">
@@ -160,9 +165,10 @@ function TalkResume({ talks, last }: { talks: TalkDayRow[]; last: LastTalk | nul
   );
 }
 
-/** 動画の「続き」は、この端末に残した分だけ */
-function VideoResume() {
-  const watched = useLastWatched()[0];
+/** 動画の「続き」。この端末で最後に開いたものと、サーバーに残した所 (ほかの端末の分も) の、新しい方 */
+function VideoResume({ last }: { last: LastVideo | null }) {
+  const local = useLastWatched()[0];
+  const watched = last && Date.parse(last.at) > (local?.t ?? 0) ? { id: last.itemKey, at: last.position } : local;
   const id = watched?.id;
   const [video, setVideo] = useState<{ id: string; title: string; href: string; meta: string } | null>(null);
   useEffect(() => {
@@ -176,7 +182,7 @@ function VideoResume() {
       stale = true;
     };
   }, [id]);
-  if (!video || video.id !== id) return null;
+  if (!watched || !video || video.id !== id) return null;
   return (
     <Link href={video.href} prefetch={false} className={`card ${styles.resumeCard}`}>
       <span className="meta">{video.meta}</span>

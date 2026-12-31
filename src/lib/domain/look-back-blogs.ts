@@ -16,14 +16,11 @@ import type { TextRange } from "@/lib/text-ranges";
 import { IMG_PLACEHOLDER_RE, toJstDateOnly } from "@/lib/utils";
 import { listArticleReferencesForAsset } from "./articles";
 import { readDoneViewpoints } from "./clip-viewpoints";
-import { excerptOf } from "./clips";
+import { excerptOf, IS_CLIP } from "./clips";
 import { getNinaTerms } from "./coverage-items";
 import { readMarks } from "./reading-marks";
 
 interface Actor { id: string; clearance: string }
-
-/** クリップとして数えるもの (言葉かメモがある)。一覧の数と、本文の色で同じものを見る */
-const IS_CLIP = { kind: "asset_ref", OR: [{ excerpt: { not: "" } }, { note: { not: "" } }] } satisfies Prisma.DossierItemWhereInput;
 
 /** ブログの URL。部分索引 (`SourceRecord_diary_assetId_idx`) の条件と同じ文字列リテラルで書く */
 const IS_BLOG = Prisma.sql`EXISTS (SELECT 1 FROM "SourceRecord" sr WHERE sr."assetId" = a.id AND sr.url LIKE '%/diary/detail/%')`;

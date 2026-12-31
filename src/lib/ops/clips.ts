@@ -1,3 +1,4 @@
+import { rangeText } from "@/lib/look-back/media-time";
 import * as z from "zod";
 import { DossierKind } from "@prisma/client";
 import { withSession } from "@/lib/db";
@@ -33,7 +34,7 @@ const titleOf = (c: Clip) => c.head.asset?.title || c.head.caption || "(題名�
 const excerptOf = (c: Clip) => c.members.map((m) => m.excerpt).filter(Boolean).join(" / ");
 /** カードに出す 1 行。題名が同じクリップを見分けられるように、抜粋かメモを添える */
 const lineOf = (c: Clip) => {
-  const hint = excerptOf(c) || c.head.note;
+  const hint = excerptOf(c) || [rangeText({ start: c.head.mediaStartSec, end: c.head.mediaEndSec }), c.head.note].filter(Boolean).join(" ");
   return `${titleOf(c)}${c.members.length > 1 ? `（${c.members.length} 件のまとまり）` : ""}${hint ? `「${hint.length > 30 ? `${hint.slice(0, 30)}…` : hint}」` : ""}`;
 };
 
@@ -60,6 +61,7 @@ export async function readClips(user: OpUser, seen: Seen, by: { ids: readonly st
       date: c.head.asset!.canonicalDate?.toISOString().slice(0, 10) ?? null,
       ...(c.members.length > 1 ? { bundled: c.members.length } : {}),
       ...(excerptOf(c) ? { excerpt: excerptOf(c).slice(0, excerptChars) } : {}),
+      ...(c.head.mediaStartSec !== null ? { time: rangeText({ start: c.head.mediaStartSec, end: c.head.mediaEndSec }) } : {}),
       ...(note ? { note: note.slice(0, NOTE_CHARS) } : {}),
       ...(note.length > NOTE_CHARS ? { noteCut: true } : {}),
     };

@@ -82,6 +82,11 @@ button.row:hover {
   color: var(--brand-teal-ink);
   font-weight: 700;
 }
+/* 右の欄は画面に付いてくるので、クリップが多いときは中で送る */
+.pc .clips {
+  max-height: 40vh;
+  overflow-y: auto;
+}
 /* 動画の欄が上に開くとき、押した行の位置は自分で直す */
 .list {
   overflow-anchor: none;

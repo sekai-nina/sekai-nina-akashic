@@ -13,8 +13,10 @@ import {
   hasDayMarks, matchesTalkDay, mdLabel, MENTION_TALKS, NINA_TALKS, resumeTalkDay, TALK_STATE_LABELS, talkListHref, talkMonths, talkQuery, talkReadHref,
   type TalkDayRow, type TalkFilter, type TalkState,
 } from "@/lib/look-back/talks";
+import { countDone, stateChoices } from "@/lib/look-back/marks";
 import styles from "../look-back.module.css";
 import { useReads, withTalkReads } from "../read-store";
+import { StateChips } from "../state-chips";
 import own from "./talk.module.css";
 
 export function TalkList({
@@ -53,10 +55,8 @@ export function TalkList({
   const lastSeen = Math.max(now, ...[...talks.values()].map((t) => Date.parse(t.seenAt)));
   const via = talkQuery({ ...filter, at: state === "all" || state === "voice" ? 0 : lastSeen });
   const resume = state === "all" ? resumeTalkDay(rows) : null;
-  const states: { value: TalkState; label: string }[] = [
-    ...(["all", "unread", "noclip", "voice"] as const).map((value) => ({ value, label: TALK_STATE_LABELS[value] })),
-    ...(picked ? [{ value: "undone" as const, label: `「${picked.name}」はまだ` }, { value: "done" as const, label: `「${picked.name}」は済み` }] : []),
-  ];
+  const choices: { value: TalkState; label: string }[] = stateChoices(TALK_STATE_LABELS, picked?.name ?? null);
+  choices.splice(3, 0, { value: "voice", label: TALK_STATE_LABELS.voice });
 
   return (
     <>
@@ -65,27 +65,19 @@ export function TalkList({
           <ViewpointPicker viewpoints={viewpoints} current={viewpoint.id} onChoose={viewpoint.choose} canEdit={canEditViewpoints} />
           {picked && (
             <p className="meta">
-              <b className={styles.count}>{picked.name}</b> {rows.filter((r) => r.done[picked.id]).length} / {rows.length}日
+              <b className={styles.count}>{picked.name}</b> {countDone(rows, picked.id)} / {rows.length}日
             </p>
           )}
         </div>
       )}
-      <div className={styles.chips} role="group" aria-label="絞り込み">
-        {states.map((s) => (
-          <button
-            key={s.value}
-            type="button"
-            className="chip"
-            aria-pressed={state === s.value}
-            onClick={() => {
-              setChosen(s.value);
-              replaceUrl(talkListHref({ ...filter, state: s.value }));
-            }}
-          >
-            {s.label}
-          </button>
-        ))}
-      </div>
+      <StateChips
+        choices={choices}
+        state={state}
+        onPick={(state) => {
+          setChosen(state);
+          replaceUrl(talkListHref({ ...filter, state }));
+        }}
+      />
       <select
         className={`input ${own.who}`}
         aria-label="だれのトーク"

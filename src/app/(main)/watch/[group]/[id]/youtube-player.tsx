@@ -1,19 +1,17 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { loadYouTube, YT_STATE, type YTPlayer } from "@/components/youtube-api";
-import { rememberWatched, watchedAt } from "../../last-watched";
+import { NEARLY_DONE_SEC, placeOf, type PlayerHandle, type PlayerProps } from "./handle";
 
 /** 止めた所を控える間隔 */
 const SAVE_MS = 5000;
-/** 残りがこれより短い所で止めたら、見終わったとみなして次は頭から */
-const NEARLY_DONE_SEC = 10;
 
 /**
  * YouTube の再生。前に止めた所から始め、終わったら知らせる。
  * 動画が替わっても再生画面は作り直さない (作り直すと、スマホでは自動で始まらない)
  */
-export function YouTubePlayer({ assetId, videoId, autoplay, onEnded, onFailed }: { assetId: string; videoId: string; autoplay: boolean; onEnded: () => void; onFailed: () => void }) {
+export function YouTubePlayer({ assetId, videoId, autoplay, startAt, onAt, onEnded, onFailed, handle }: PlayerProps & { videoId: string; handle: RefObject<PlayerHandle | null> }) {
   const box = useRef<HTMLDivElement>(null);
   const player = useRef<YTPlayer | null>(null);
   const ready = useRef(false);
@@ -21,10 +19,35 @@ export function YouTubePlayer({ assetId, videoId, autoplay, onEnded, onFailed }:
   const loaded = useRef("");
   /** その動画が動き始めた。切り替えた直後の位置は、まだ前の動画のもの */
   const moving = useRef(false);
-  const now = useRef({ assetId, videoId, onEnded, onFailed });
+  /** 動き始めるまでの位置 (始める所) */
+  const from = useRef(0);
+  /** 読み込みの前に押された移り先 */
+  const want = useRef<number | null>(null);
+  const now = useRef({ assetId, videoId, startAt, onAt, onEnded, onFailed });
   useEffect(() => {
-    now.current = { assetId, videoId, onEnded, onFailed };
+    now.current = { assetId, videoId, startAt, onAt, onEnded, onFailed };
   });
+
+  useEffect(() => {
+    const isIn = () => ready.current && loaded.current === now.current.videoId;
+    const mine: PlayerHandle = {
+      time: () => (!isIn() ? null : moving.current ? player.current!.getCurrentTime() : from.current),
+      nearlyDone: () => isIn() && moving.current && player.current!.getCurrentTime() > player.current!.getDuration() - NEARLY_DONE_SEC,
+      seek: (sec) => {
+        if (!isIn()) {
+          want.current = sec;
+          return;
+        }
+        from.current = sec;
+        player.current!.seekTo(sec, true);
+        player.current!.playVideo();
+      },
+    };
+    handle.current = mine;
+    return () => {
+      if (handle.current === mine) handle.current = null;
+    };
+  }, [handle]);
 
   useEffect(() => {
     let cancelled = false;
@@ -34,7 +57,7 @@ export function YouTubePlayer({ assetId, videoId, autoplay, onEnded, onFailed }:
       const { assetId: id, videoId: v } = now.current;
       const p = ready.current && moving.current && loaded.current === v ? player.current : null;
       const at = p?.getCurrentTime();
-      if (p && at) rememberWatched(id, at > p.getDuration() - NEARLY_DONE_SEC ? 0 : at);
+      if (p && at) now.current.onAt(id, placeOf(at, p.getDuration()));
     };
     /** 知らせが今の動画のものか。切り替えたあとに、前の動画の「終わった」「再生できない」が遅れて届くことがある */
     const isNow = () => {
@@ -46,25 +69,27 @@ export function YouTubePlayer({ assetId, videoId, autoplay, onEnded, onFailed }:
       .then((YT) => {
         if (cancelled) return;
         loaded.current = start.videoId;
+        from.current = start.startAt(start.assetId);
         player.current = new YT.Player(mount, {
           videoId: start.videoId,
           host: "https://www.youtube-nocookie.com",
           width: "100%",
           height: "100%",
-          playerVars: { playsinline: 1, rel: 0, autoplay: autoplay ? 1 : 0, start: watchedAt(start.assetId) || undefined },
+          playerVars: { playsinline: 1, rel: 0, autoplay: autoplay ? 1 : 0, start: Math.floor(from.current) || undefined },
           events: {
             onReady: () => {
               ready.current = true;
               // 読み込んでいる間に、別の動画へ移っていた
               const { assetId: id, videoId: v } = now.current;
               if (v !== loaded.current) load(v, id);
+              if (want.current !== null) handle.current?.seek(want.current);
+              want.current = null;
             },
             onStateChange: (e: { data: number }) => {
               if (!isNow()) return;
               if (e.data === YT_STATE.playing) moving.current = true;
               if (e.data === YT_STATE.paused) save();
               if (e.data !== YT_STATE.ended) return;
-              rememberWatched(now.current.assetId, 0);
               now.current.onEnded();
             },
             onError: () => isNow() && now.current.onFailed(),
@@ -75,7 +100,8 @@ export function YouTubePlayer({ assetId, videoId, autoplay, onEnded, onFailed }:
     const load = (v: string, id: string) => {
       loaded.current = v;
       moving.current = false;
-      player.current?.loadVideoById({ videoId: v, startSeconds: watchedAt(id) });
+      from.current = now.current.startAt(id);
+      player.current?.loadVideoById({ videoId: v, startSeconds: from.current });
     };
     const timer = window.setInterval(save, SAVE_MS);
     return () => {
@@ -95,7 +121,8 @@ export function YouTubePlayer({ assetId, videoId, autoplay, onEnded, onFailed }:
     if (!ready.current || loaded.current === videoId) return;
     loaded.current = videoId;
     moving.current = false;
-    player.current?.loadVideoById({ videoId, startSeconds: watchedAt(assetId) });
+    from.current = now.current.startAt(assetId);
+    player.current?.loadVideoById({ videoId, startSeconds: from.current });
   }, [assetId, videoId]);
 
   return <div ref={box} className="absolute inset-0 [&_iframe]:h-full [&_iframe]:w-full" />;

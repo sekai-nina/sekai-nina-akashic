@@ -1,5 +1,7 @@
 "use client";
 
+import { MomentLink } from "@/components/moment-link";
+import { rangeText } from "@/lib/look-back/media-time";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { Check, FileText, FolderPlus, Loader2, Search, Trash2, X } from "lucide-react";
@@ -26,6 +28,9 @@ export interface ClipCard {
   memberIds: string[];
   excerpt: string;
   note: string;
+  /** 動画・声のクリップの時刻 (秒) */
+  start: number | null;
+  end: number | null;
   located: boolean;
   createdAt: string;
   createdById: string | null;
@@ -111,7 +116,7 @@ export function ClipsBoard({ clips, dossiers, currentUserId, canEdit }: ClipsBoa
       if (mineOnly && c.createdById !== currentUserId) return false;
       if (entityId && !c.asset?.entities.some((e) => e.id === entityId)) return false;
       if (q) {
-        const hay = `${c.excerpt}\n${c.note}\n${c.asset?.title ?? ""}`.toLowerCase();
+        const hay = `${c.excerpt}\n${rangeText(c)}\n${c.note}\n${c.asset?.title ?? ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -394,6 +399,7 @@ function ClipCardView({
         </label>
       )}
       <div className="min-w-0 flex-1">
+        {clip.asset && clip.start !== null && <MomentLink assetId={clip.asset.id} start={clip.start} end={clip.end} className="mb-1 text-sm" />}
         {clip.excerpt && (
           <>
             {/* 引用は記事に写す文字列なので、選択・コピーできる要素で出す (button だと選べない) */}

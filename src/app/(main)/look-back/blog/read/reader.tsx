@@ -17,6 +17,7 @@ import { locateSelection } from "@/lib/text-selection";
 import { cn, formatJpDate } from "@/lib/utils";
 import styles from "../../look-back.module.css";
 import { noteMark, noteRead, settleMarks, useReads, withReads } from "../../read-store";
+import { useToast } from "../../toast";
 import { BlogRowBody } from "../blog-row";
 import { BlogText, type Pick, type TextLine } from "./blog-text";
 import { ClipForm } from "./clip-form";
@@ -27,13 +28,10 @@ const END_MS = 2000;
 const SETTLE_MS = 3000;
 /** 指で範囲を選び終わったとみなすまで */
 const SELECT_MS = 600;
-const TOAST_MS = 6000;
 
 const scroller = () => document.querySelector("main");
 /** 上の余白。この線より下にある最初の行を「読んでいた所」にする */
 const TOP_GAP = 24;
-
-interface Toast { text: string; action?: { label: string; run: () => void } }
 
 function sequence(rows: BlogRow[], filter: BlogFilter, id: string): string[] {
   for (const f of [filter, { ...DEFAULT_FILTER, who: filter.who }]) {
@@ -106,7 +104,7 @@ export function Reader({
   /** 指の選択がまだ生きている。色を付けると本文の要素が作り直され、選択の端がずれるので、消えるまで付けない */
   const [selecting, setSelecting] = useState(false);
   const [memos, setMemos] = useState<Record<string, string>>({});
-  const [toast, setToast] = useState<Toast | null>(null);
+  const [toastBar, setToast] = useToast();
   const [panel, setPanel] = useState<"list" | "clips">("list");
   const [sheet, setSheet] = useState(false);
   const textRef = useRef<HTMLDivElement>(null);
@@ -262,11 +260,6 @@ export function Reader({
     record(true);
     setToast({ text: "この並びは、ここまでです" });
   };
-  useEffect(() => {
-    if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), TOAST_MS);
-    return () => window.clearTimeout(t);
-  }, [toast]);
   // PC の右の並びは、今の 1 本が見える所に
   useLayoutEffect(() => {
     const box = sideRef.current;
@@ -532,16 +525,7 @@ export function Reader({
           {side}
         </DialogContent>
       </Dialog>
-      {toast && (
-        <div className={styles.toast} role="status">
-          <span>{toast.text}</span>
-          {toast.action && (
-            <button type="button" onClick={() => { setToast(null); toast.action!.run(); }}>
-              {toast.action.label}
-            </button>
-          )}
-        </div>
-      )}
+      {toastBar}
     </div>
   );
 }

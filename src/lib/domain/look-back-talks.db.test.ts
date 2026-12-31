@@ -106,7 +106,7 @@ describe.skipIf(!ADMIN_URL)("見返す: トーク (ローカル DB)", () => {
     const { ids } = await clips.createMessageClip(MEMBER, { assetIds: ["t1", "o1"], note: "お弁当の話" });
     const month = await talks.getTalkMonth(MEMBER, "nina", "2026-08");
     const of = (id: string) => month.find((m) => m.id === id)!.clips;
-    expect(of("t1")).toEqual([{ id: expect.any(String), size: 2, note: "お弁当の話" }]);
+    expect(of("t1")).toEqual([{ id: expect.any(String), size: 2, note: "お弁当の話", start: null, end: null }]);
     expect(of("o1")).toEqual(of("t1"));
     expect(of("t3")).toEqual([]);
     expect((await talks.listTalkDays(MEMBER, "nina"))[0]).toMatchObject({ clips: 1, clippedAt: expect.any(String) });

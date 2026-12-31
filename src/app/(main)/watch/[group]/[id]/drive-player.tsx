@@ -10,9 +10,10 @@ const WAIT_MS = 2500;
 
 /**
  * Drive の再生。共有が閉じているファイルは埋め込むとログインを求める画面になるので、先に確かめて「Drive で開く」を出す。
- * Drive は再生の位置を外に教えないので、続きからの再生と、自動で次へ進むことはできない
+ * Drive は再生の位置を外に教えないので、止めた所を自動で覚えることと、自動で次へ進むことはできない。
+ * 始める時刻は渡せるので、別の時刻へ移るときは枠を作り直す (`src` だけ替えると、ブラウザの「戻る」が枠の中で止まる)
  */
-export function DrivePlayer({ video, autoplay }: { video: WatchVideo; autoplay: boolean }) {
+export function DrivePlayer({ video, autoplay, from }: { video: WatchVideo; autoplay: boolean; from: { sec: number; run: number } }) {
   const [open, setOpen] = useState<boolean | null>(null);
   useEffect(() => {
     const stop = new AbortController();
@@ -27,7 +28,7 @@ export function DrivePlayer({ video, autoplay }: { video: WatchVideo; autoplay: 
     };
   }, [video.id]);
 
-  if (open) return <DriveFrame src={drivePreviewHref(video.drive!, autoplay)} title={video.title} />;
+  if (open) return <DriveFrame key={from.run} src={drivePreviewHref(video.drive!, autoplay || from.run > 0, from.sec)} title={video.title} />;
   return (
     <>
       {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -45,12 +45,21 @@ export async function listSongClips(user: ActingUser, liveId: string): Promise<L
 }
 
 /** 一覧と曲名の検索に出す、動画のある曲 (URL は付けない) */
-export async function listSongClipPlaces(user: ActingUser): Promise<{ liveId: string; date: string; label: string; position: number; title: string }[]> {
+export async function listSongClipPlaces(user: ActingUser): Promise<{ liveId: string; date: string; label: string; position: number; title: string; videoAssetId: string | null }[]> {
   if (!canSee(user)) return [];
   const rows = await withClearance(user.clearance, (tx) =>
-    tx.liveSongClip.findMany({ select: { liveId: true, date: true, label: true, position: true, title: true, song: { select: { title: true } } } })
+    tx.liveSongClip.findMany({ select: { liveId: true, date: true, label: true, position: true, title: true, videoAssetId: true, song: { select: { title: true } } } })
   );
   return rows.map(({ song, ...r }) => ({ ...r, title: song?.title ?? r.title }));
+}
+
+/** 元の全編の動画 → どのライブのどの公演か */
+export async function liveOfRecording(user: ActingUser, assetId: string): Promise<{ id: string; name: string; date: string; label: string } | null> {
+  if (!canSee(user)) return null;
+  const row = await withClearance(user.clearance, (tx) =>
+    tx.liveSongClip.findFirst({ where: { videoAssetId: assetId }, select: { date: true, label: true, live: { select: { id: true, name: true } } } })
+  );
+  return row && { ...row.live, date: row.date, label: row.label };
 }
 
 /** 端末に保存するための期限つきの URL。押したときに 1 曲ずつ作る。動画は R2 からブラウザが直接取る */

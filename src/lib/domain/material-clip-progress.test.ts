@@ -187,7 +187,7 @@ describe("素材のクリップ進捗の保存", () => {
 
 it("アセット詳細も同じ JST 日付で状態を逆引きする", async () => {
   mocks.tx.dataSource.findMany.mockResolvedValue([{ ...source, key: "talk", itemRule: "talk_date" }]);
-  mocks.tx.materialClipStatus.findMany.mockResolvedValue([{ itemKey: "2026-10-16", updatedAt: new Date("2026-10-17T00:00:00Z") }]);
+  mocks.tx.materialClipStatus.findMany.mockResolvedValue([{ dataSourceKey: "talk", itemKey: "2026-10-16", updatedAt: new Date("2026-10-17T00:00:00Z") }]);
   expect(await findMaterialClipProgressForAsset("a1", "internal")).toMatchObject([
     { sourceKey: "talk", itemKey: "2026-10-16", done: { material: "2026-10-17T00:00:00.000Z" } },
   ]);
@@ -296,7 +296,7 @@ describe("URL 系の素材は本文アセットごとに数える (#429)", () =>
     expect((await listMaterialClipProgress(user, "blog", { author: "self" })).items.map((i) => i.itemKey)).toEqual(["asset:self"]);
   });
   it("アセット詳細もボタンは 1 つ", async () => {
-    mocks.tx.materialClipStatus.findMany.mockResolvedValue([{ itemKey: "asset:t1", updatedAt: new Date("2026-10-17T00:00:00Z") }]);
+    mocks.tx.materialClipStatus.findMany.mockResolvedValue([{ dataSourceKey: "magazine", itemKey: "asset:t1", updatedAt: new Date("2026-10-17T00:00:00Z") }]);
     expect(await findMaterialClipProgressForAsset("t1", "internal")).toEqual([
       { sourceKey: "magazine", itemKey: "asset:t1", itemDate: null, itemTitle: "EX大衆 2026年7月号", done: { material: "2026-10-17T00:00:00.000Z" } },
     ]);

@@ -18,8 +18,8 @@ export interface WatchVideo {
   thumb: string | null;
   yt: string | null;
   drive: string | null;
-  /** この画面で何を使って再生するか。非公開になって手元の写しも無いものは null */
-  by: "youtube" | "drive" | null;
+  /** この画面で何を使って再生するか。`file` は R2 の再生用コピー。非公開になって手元の写しも無いものは null */
+  by: "youtube" | "file" | "drive" | null;
   /** ショート・1 分ほどの動画 */
   clip: boolean;
   /** 同じ動画なので並べなかった素材の番号 */
@@ -47,14 +47,24 @@ export function metaText(v: WatchVideo, thisYear: string, withGroup = false): st
     .join("　");
 }
 
-export const videoHref = (v: Pick<WatchVideo, "group" | "id">): string => `/watch/${v.group}/${v.id}`;
-export const groupHref = (key: WatchGroupKey, clip = false): string => `/watch/${key}${clip ? "?clip=1" : ""}`;
+/** `via` は絞り込み (`videoQuery`)。続きの並びもそのまま送れる */
+export const videoHref = (v: Pick<WatchVideo, "group" | "id">, via = ""): string => `/watch/${v.group}/${v.id}${via ? `?${via}` : ""}`;
+export const groupHref = (key: WatchGroupKey, clip = false, via = ""): string => {
+  const q = [clip && "clip=1", via].filter(Boolean).join("&");
+  return `/watch/${key}${q ? `?${q}` : ""}`;
+};
+/** 素材の番号と時刻だけから開く。番組・ライブのどの画面かは、開いたときに決まる */
+export const momentHref = (assetId: string, sec: number): string => `/watch/open?id=${encodeURIComponent(assetId)}&t=${sec}`;
 
 /** 元の置き場所で開く先 */
 export const youtubeHref = (yt: string): string => `https://www.youtube.com/watch?v=${yt}`;
 export const driveHref = (drive: string): string => `https://drive.google.com/file/d/${encodeURIComponent(drive)}/view`;
 /** 埋め込む再生画面。`DriveFrame` で出す */
-export const drivePreviewHref = (drive: string, autoplay = false): string => `https://drive.google.com/file/d/${encodeURIComponent(drive)}/preview${autoplay ? "?autoplay=1" : ""}`;
+export const drivePreviewHref = (drive: string, autoplay = false, sec = 0): string => {
+  // Drive は再生の位置を外に教えないが、開くときの時刻は受け取る (2027-01-01 に確認)
+  const q = [autoplay && "autoplay=1", sec > 0 && `t=${Math.floor(sec)}`].filter(Boolean).join("&");
+  return `https://drive.google.com/file/d/${encodeURIComponent(drive)}/preview${q ? `?${q}` : ""}`;
+};
 
 const norm = (s: string) => s.normalize("NFKC").toLowerCase();
 

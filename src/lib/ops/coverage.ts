@@ -62,6 +62,8 @@ export const COVERAGE: Record<string, FileCoverage> = {
   // --- クリップ・企画 ---
   "app/(main)/clips/actions.ts": {
     op: { createClipAction: "clip.create", createMessageClipAction: "clip.create", moveClipsAction: "clip.move", updateClipNoteAction: "clip.editNote", deleteClipsAction: "clip.delete" },
+    // 動画を見ている画面で、時刻を直す
+    undo: "updateMediaClipAction",
   },
   "app/(main)/dossiers/actions.ts": {
     op: {
@@ -99,12 +101,12 @@ export const COVERAGE: Record<string, FileCoverage> = {
     confirm: "studioAssistAction",
   },
   "app/(main)/quotes/actions.ts": { undo: "setQuoteSelectionsAction" },
-  "app/(main)/progress/material-actions.ts": { op: { setMaterialClipProgressAction: "progress.set" } },
+  "app/(main)/progress/material-actions.ts": { op: { setMaterialClipProgressAction: "progress.set" }, undo: "setVideoClipProgressAction" },
   // 観点の名前はオーナーが決め、「今の観点」は端末ごと。印の付け外し (progress.set) は「記事の素材」だけを渡している
   "app/(main)/look-back/viewpoint-actions.ts": { never: "chooseViewpointAction createViewpointAction renameViewpointAction archiveViewpointAction" },
   // 本人が読んだときに画面が付ける記録
   "app/api/look-back/read/route.ts": { never: "POST" },
-  // 読む画面の保存。中身はクリップ・進捗の Server Action と同じ関数で、頼む入口はそちらの操作
+  // 読む・見る画面の保存。中身はクリップ・進捗の Server Action と同じ関数で、頼む入口はそちらの操作
   "app/api/look-back/write/route.ts": { never: "POST" },
   "app/(main)/progress/show-actions.ts": { op: { setShowProgressAction: "progress.set", addShowListRowAction: "progress.listRow" } },
   "app/(main)/progress/blog/actions.ts": { op: { startBlogQuoteAction: "progress.quote", setBlogQuoteExcludedAction: "progress.set" } },
