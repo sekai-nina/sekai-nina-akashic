@@ -6,8 +6,18 @@ import { Play, Search } from "lucide-react";
 import { normalizeSongTitle } from "@/lib/songs/normalize";
 import { frameDay } from "@/lib/live/frames";
 import { watchHref } from "@/lib/live/watch";
+import { replaceUrl } from "@/components/use-page-back";
+import { useReturnState } from "@/components/use-return-state";
+import { useViewpoint } from "@/components/viewpoint/use-viewpoint";
+import { ViewpointPicker } from "@/components/viewpoint/viewpoint-picker";
+import type { Viewpoint } from "@/lib/look-back/blogs";
+import { countDone, countRead, needsViewpoint, stateChoices, type MarkState } from "@/lib/look-back/marks";
+import { matchesAny, NO_VIDEO_MARK, VIDEO_STATE_LABELS, type VideoMark } from "@/lib/watch/marks";
 import { cn } from "@/lib/utils";
 import type { LiveThumbView } from "@/lib/live/thumbs";
+import look from "../look-back/look-back.module.css";
+import { useReads, withVideoReads } from "../look-back/read-store";
+import { StateChips } from "../look-back/state-chips";
 import styles from "../watch/watch.module.css";
 import { requestPlay } from "./play-request";
 import { SketchImage } from "@/components/sketch-image";
@@ -22,6 +32,8 @@ export interface LiveListRow {
   days: string;
   venue: string;
   performances: { name: string; date: string; label: string; songs: { title: string; video: boolean }[] }[];
+  /** 曲ごとの動画のある公演の、元の全編の動画 */
+  recordings: string[];
   /** 一覧に出す 1 枚。無ければ日付の入った無地の枠 */
   cover: LiveThumbView | null;
   /** 衣装の絵。`cover` が無いときだけ出す */
@@ -40,17 +52,64 @@ function videoText(l: LiveListRow): string {
 }
 
 /** ライブの一覧と、ライブ名・曲名の検索。どちらも手元の一覧から探すので、打つたびの問い合わせは無い */
-export function LiveList({ rows, canSeeVideo }: { rows: LiveListRow[]; canSeeVideo: boolean }) {
+export function LiveList({
+  rows,
+  marks: saved,
+  state: initial,
+  viewpoints,
+  current,
+  canSeeVideo,
+  canEditViewpoints,
+}: {
+  rows: LiveListRow[];
+  /** 公演 (元の全編の動画) ごとの印 */
+  marks: Record<string, VideoMark>;
+  state: MarkState;
+  viewpoints: Viewpoint[];
+  current: string | null;
+  canSeeVideo: boolean;
+  canEditViewpoints: boolean;
+}) {
   const [text, setText] = useState("");
+  const [chosen, setChosen] = useReturnState("/lives", "state", initial);
+  const { videos: reads, marks: done } = useReads();
+  const marks = useMemo(() => withVideoReads(saved, { videos: reads, marks: done }), [saved, reads, done]);
+  const viewpoint = useViewpoint(current);
+  const picked = viewpoints.find((v) => v.id === viewpoint.id && !v.archived) ?? null;
+  // 観点なしでは「まだ / 済み」を決められない
+  const state: MarkState = !picked && needsViewpoint(chosen) ? "all" : chosen;
+  const marksOf = (l: LiveListRow) => l.recordings.map((id) => marks[id] ?? NO_VIDEO_MARK);
+  const shows = Object.values(marks);
+  const pick = (state: MarkState) => {
+    setChosen(state);
+    replaceUrl(state === "all" ? "/lives" : `/lives?state=${state}`);
+  };
   const query = useDeferredValue(text.trim());
   const q = query && normalizeSongTitle(query);
   const songs = useMemo(() => (q ? findSongs(rows, q) : []), [rows, q]);
-  const lives = q ? rows.filter((l) => normalizeSongTitle(l.name).includes(q)) : rows;
+  const lives = rows.filter((l) => (!q || normalizeSongTitle(l.name).includes(q)) && matchesAny(marksOf(l), { state, viewpoint: picked?.id ?? "", at: 0 }));
   const years = [...new Set(lives.map((l) => l.year))];
 
   return (
     <>
-      <label className="search-box mb-8 max-w-[600px]">
+      {shows.length > 0 && (
+        <>
+          <div className={look.lead}>
+            <ViewpointPicker viewpoints={viewpoints} current={viewpoint.id} onChoose={viewpoint.choose} canEdit={canEditViewpoints} />
+            <p className="meta">
+              {picked && (
+                <>
+                  <b className={look.count}>{picked.name}</b> {countDone(shows, picked.id)} / {shows.length}公演
+                  <span className="mx-2">・</span>
+                </>
+              )}
+              見た {countRead(shows)} / {shows.length}公演
+            </p>
+          </div>
+          <StateChips choices={stateChoices(VIDEO_STATE_LABELS, picked?.name ?? null)} state={state} onPick={pick} />
+        </>
+      )}
+      <label className="search-box mb-8 mt-4 max-w-[600px]">
         <Search size={20} strokeWidth={1.8} aria-hidden />
         <span className="sr-only">ライブ名・曲名でさがす</span>
         <input type="search" placeholder="ライブ名・曲名でさがす" value={text} onChange={(e) => setText(e.target.value)} className="pr-4" />
@@ -102,6 +161,7 @@ export function LiveList({ rows, canSeeVideo }: { rows: LiveListRow[]; canSeeVid
                         <span className={cn(styles.title, "!line-clamp-none")}>{l.name}</span>
                         <span className={styles.meta}>{[l.days, l.venue].filter(Boolean).join("　")}</span>
                         {video && <span className={styles.meta}>{video}</span>}
+                        <LiveMarks marks={marksOf(l)} viewpoint={picked} />
                       </span>
                       {!l.cover && l.images.length > 0 && (
                         <span className="flex shrink-0 gap-1">
@@ -119,8 +179,24 @@ export function LiveList({ rows, canSeeVideo }: { rows: LiveListRow[]; canSeeVid
         </section>
       ))}
 
-      {rows.length === 0 ? <p className="empty">ライブはまだありません。</p> : q && songs.length === 0 && lives.length === 0 && <p className="empty">「{query}」は見つかりません。</p>}
+      {rows.length === 0 ? <p className="empty">ライブはまだありません。</p> : lives.length === 0 && (!q || songs.length === 0) && <p className="empty">{q ? `「${query}」は見つかりません。` : "当てはまるライブはありません。"}</p>}
     </>
+  );
+}
+
+/** 1 本のライブの、公演をまとめた印。何も無ければ行を足さない */
+function LiveMarks({ marks, viewpoint }: { marks: VideoMark[]; viewpoint: { id: string; name: string } | null }) {
+  const of = (n: number) => (marks.length > 1 ? ` ${n} / ${marks.length}公演` : "");
+  const [seen, clips, done] = [countRead(marks), marks.reduce((n, m) => n + m.clips, 0), viewpoint ? countDone(marks, viewpoint.id) : 0];
+  const partway = marks.some((m) => m.position > 0);
+  if (!seen && !clips && !done && !partway) return null;
+  return (
+    <span className={styles.marks}>
+      {partway && <b className={styles.partway}>途中</b>}
+      {seen > 0 && <span>見た{of(seen)}</span>}
+      {clips > 0 && <b>クリップ {clips}</b>}
+      {done > 0 && <b>✓ {viewpoint!.name}{of(done)}</b>}
+    </span>
   );
 }
 

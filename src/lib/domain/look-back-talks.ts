@@ -156,7 +156,7 @@ export async function getTalkMonth(user: Actor, who: string, ym: string): Promis
         texts: { where: { textType: { in: ["message_body", "transcript"] } }, orderBy: { createdAt: "asc" }, select: { textType: true, content: true } },
       },
     });
-    const select = { id: true, assetId: true, note: true, clipGroupId: true, sortOrder: true } as const;
+    const select = { id: true, assetId: true, note: true, clipGroupId: true, sortOrder: true, mediaStartSec: true, mediaEndSec: true } as const;
     const items = await tx.dossierItem.findMany({ where: { assetId: { in: ids }, kind: "asset_ref" }, orderBy: { createdAt: "asc" }, select });
     const groups = [...new Set(items.flatMap((i) => (i.clipGroupId ? [i.clipGroupId] : [])))];
     // まとめたクリップの残りが別の月・別の人のトークにあっても、メモと件数は全部の行で決める
@@ -174,7 +174,7 @@ export async function getTalkMonth(user: Actor, who: string, ym: string): Promis
     const src = media ? await signPlaybackUrl(a.playbackKey) : null;
     const views = (clipsOf.get(a.id) ?? []).map((i) => {
       const g = groupOf.get(i.id);
-      return { id: i.clipGroupId ?? i.id, size: g?.members.length ?? 1, note: (g?.head.note ?? i.note).trim() };
+      return { id: i.clipGroupId ?? i.id, size: g?.members.length ?? 1, note: (g?.head.note ?? i.note).trim(), start: i.mediaStartSec, end: i.mediaEndSec };
     });
     return {
       id: a.id,

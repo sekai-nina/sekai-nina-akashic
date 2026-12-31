@@ -5,6 +5,7 @@ import Link from "next/link";
 import { FileText, FolderSearch, Loader2, Scissors, Trash2, X } from "lucide-react";
 import { deleteClipsAction } from "@/app/(main)/clips/actions";
 import { removeAssetFromDossierAction } from "@/app/(main)/dossiers/actions";
+import { MomentLink } from "@/components/moment-link";
 import type { ArticleReferenceForAsset } from "@/lib/articles/asset-references";
 import { ARTICLE_SOURCE_STATUS_LABELS, ASSET_KIND_LABELS, formatDate } from "@/lib/utils";
 
@@ -23,6 +24,10 @@ interface ClipView {
   /** 子アセットのクリップ (#405) なら、その子アセット。このアセット自身のものは null */
   owner: { id: string; title: string; position: number } | null;
   note: string;
+  /** 付いている素材と、動画・声のときの時刻 (秒) */
+  assetId: string;
+  start: number | null;
+  end: number | null;
   excerpt: string;
   /** 本文上に色が付いているか (= 位置が今の本文と一致している) */
   located: boolean;
@@ -229,6 +234,7 @@ function ClipRow({ clip, canEdit }: { clip: ClipView; canEdit: boolean }) {
           {clip.owner.title || "(無題)"}
         </Link>
       )}
+      {clip.start !== null && <MomentLink assetId={clip.assetId} start={clip.start} end={clip.end} className="mb-1" />}
       {clip.excerpt && (
         <>
           <blockquote className="text-slate-700 whitespace-pre-wrap line-clamp-4">{clip.excerpt}</blockquote>

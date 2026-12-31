@@ -2,21 +2,36 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { Maximize, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { Lightbox } from "@/components/lightbox";
+import { useViewpoint } from "@/components/viewpoint/use-viewpoint";
 import { SetlistBlock, SongCells, songRowClass } from "@/components/live/setlist-block";
 import { LEAD_IN_SEC, PRE_ROLL_SEC, type LiveSongClipView } from "@/lib/live/song-clips";
 import { MERGE_SHOWS, clock, countText, isPlayable, nextTake, pickTake, rowOfTake, showName, watchGroups, watchHref, watchRows, type WatchLive, type WatchRow, type WatchTake, type WornSong } from "@/lib/live/watch";
+import { momentOf, pressedSec, songAt, songClock } from "@/lib/live/moments";
 import { thumbsByClip, type LiveThumbView } from "@/lib/live/thumbs";
 import { normalizeSongTitle } from "@/lib/songs/normalize";
+import type { Viewpoint } from "@/lib/look-back/blogs";
+import type { MediaClipView } from "@/lib/look-back/media-time";
 import { cn, formatJpDateRange } from "@/lib/utils";
+import { NO_VIDEO_MARK, resumeAt, type VideoMark } from "@/lib/watch/marks";
+import { usePhone } from "../../../look-back/clip-sheet";
+import { ClipNowButton } from "../../../look-back/media/clip-now-button";
+import { PLAIN } from "../../../look-back/media/times";
+import { useClipForm } from "../../../look-back/media/use-clip-form";
+import { useKeepPlace } from "../../../look-back/media/use-keep-place";
+import { useMediaClips } from "../../../look-back/media/use-media-clips";
+import { useVideoReads } from "../../../look-back/media/use-video-reads";
+import { useToast } from "../../../look-back/toast";
+import { lastWatchedOf } from "../../../watch/last-watched";
 import { LiveThumbImage } from "../../live-thumb-image";
 import { requestPlay, takePlayRequest } from "../../play-request";
 import css from "./live-watch.module.css";
 import { RangeEditor } from "./range-editor";
 import { SaveVideo } from "./save-video";
 import { SeekBar } from "./seek-bar";
+import { ShowMarks } from "./show-marks";
 import { ThumbPicker } from "./thumb-picker";
 
 /** 同じ曲を披露した、ほかのライブの動画 */
@@ -34,14 +49,24 @@ interface Props {
   thumbs: LiveThumbView[];
   /** 曲名 (`normalizeSongTitle`) ごと */
   elsewhere: Record<string, Elsewhere[]>;
+  /** 元の全編の動画 (1 公演に 1 本) ごとの、時刻つきのクリップと印 */
+  moments: Record<string, MediaClipView[]>;
+  marks: Record<string, VideoMark>;
+  viewpoints: Viewpoint[];
+  current: string | null;
   canEdit: boolean;
+  canEditViewpoints: boolean;
 }
+
+const NO_CLIPS: MediaClipView[] = [];
+/** 止めた所を、この端末に控える間隔 (秒) */
+const REMEMBER_SEC = 5;
 
 /**
  * 1 本のライブのセトリと、曲ごとの動画。動画の要素は 1 つだけで、曲を替えるときは中身 (src) を替える。
  * 開いただけでは読み込まず、押したその場で `play()` を呼ぶ (iPhone は、押した直後でないと音つきで再生できない)
  */
-export function LiveWatch({ live, worn, clips, thumbs, elsewhere, canEdit }: Props) {
+export function LiveWatch({ live, worn, clips, thumbs, elsewhere, moments: savedMoments, marks: savedMarks, viewpoints, current, canEdit, canEditViewpoints }: Props) {
   const { performances, outfits } = live;
   const router = useRouter();
   const merged = performances.length <= MERGE_SHOWS;
@@ -63,6 +88,7 @@ export function LiveWatch({ live, worn, clips, thumbs, elsewhere, canEdit }: Pro
   const [state, setState] = useState<"stopped" | "loading" | "playing" | "failed">("stopped");
   const [refreshing, refresh] = useTransition();
   const retry = useRef<number | null>(null);
+  const positionRef = useRef((): number => 0);
   /** 初めて動画の欄を開いたときの、押した行の位置 */
   const pressed = useRef<{ key: string; top: number } | null>(null);
 
@@ -89,6 +115,73 @@ export function LiveWatch({ live, worn, clips, thumbs, elsewhere, canEdit }: Pro
   const thumbOf = (r: WatchRow) => [pick(r), ...r.takes].map((t) => t?.clip && songThumbs[t.clip.id]).find(Boolean);
   const anyThumb = rows.some(thumbOf);
 
+  // ---------- クリップ・見た・続きから。1 公演 = 元の全編の動画 1 本 ----------
+  const [toastBar, say] = useToast();
+  const phone = usePhone();
+  /** 公演ごとの、曲と動画。まとめていないときも、ほかの日の分を持つ */
+  const takesByShow = useMemo(() => performances.map((_, i) => watchRows(performances, [i], worn, clips).flatMap((r) => r.takes)), [performances, worn, clips]);
+  const recordingOf = (show: number) => takesByShow[show]?.find((t) => t.clip?.videoAssetId)?.clip!.videoAssetId ?? null;
+  const takesOf = (recording: string) => takesByShow[performances.findIndex((_, i) => recordingOf(i) === recording)] ?? [];
+  const { marks, save: saveRead, noteDone, onWrote } = useVideoReads(savedMarks, { via: "", say });
+  const { clips: moments, add, edit, remove } = useMediaClips(savedMoments, {
+    say,
+    onWrote,
+    time: (recording, range) => {
+      const m = momentOf(takesOf(recording), recording, range);
+      return m.song ? `「${m.song}」${m.time}` : m.time;
+    },
+  });
+  const viewpoint = useViewpoint(current);
+  /** 今の所 (全編の頭からの秒)。まとめた画面で、選んだ日に無い曲だけ別の日の動画が流れている間は、その日の続きを替えない */
+  const moment = () => {
+    const c = now.current?.show === day ? now.current.clip : null;
+    return c?.videoAssetId && video.current ? { id: c.videoAssetId, at: c.startSec + position(), nearlyDone: false } : null;
+  };
+  const { begin, finish: finishShow, tell, remember: keepHere, leave } = useKeepPlace(moment, saveRead);
+  /** いま押したら入る、全編の中の秒 */
+  const clipSec = useCallback(() => (now.current?.clip && video.current ? pressedSec(now.current.clip, positionRef.current()) : null), []);
+  const remembered = useRef({ id: "", at: 0 });
+  function remember() {
+    const m = moment();
+    if (!m || (m.id === remembered.current.id && Math.abs(m.at - remembered.current.at) < REMEMBER_SEC)) return;
+    remembered.current = m;
+    keepHere(m.id, m.at);
+  }
+
+  const base = take?.show ?? day;
+  const [chosenShow, setChosenShow] = useState<{ show: number; base: number } | null>(null);
+  const markShow = chosenShow?.base === base ? chosenShow.show : base;
+  const recording = recordingOf(markShow);
+  const clipForm = useClipForm<{ id: string; song: string }>({ add, edit, remove });
+  function openForm(clip: MediaClipView | null) {
+    const id = clip ? recording : now.current?.clip?.videoAssetId;
+    if (!id) return;
+    const range = clip ?? { start: clipSec(), end: null };
+    const song = range.start === null ? null : clip ? songAt(takesOf(id), id, range.start)?.clip : now.current!.clip;
+    clipForm.open({ id, song: song?.title ?? "" }, clip, range, song ? songClock(song) : PLAIN);
+  }
+  /** 全編の中の時刻へ。その曲の動画で開く */
+  function goTo(recording: string, sec: number) {
+    const t = songAt(takesOf(recording), recording, sec);
+    if (!isPlayable(t ?? undefined)) return;
+    if (!cur) pressed.current = { key: rows.find((r) => r.takes.some((x) => x.show === t!.show && x.no === t!.no))?.key ?? "", top: 0 };
+    start(t!, { from: Math.max(0, sec - t!.clip.startSec) });
+  }
+  const card = clipForm.card({
+    hint: clipForm.target?.song ? `「${clipForm.target.song}」の頭からの時刻です` : undefined,
+    now: clipForm.target && clipForm.target.id === take?.clip?.videoAssetId ? clipSec : undefined,
+  });
+  /** 曲の行に出す、クリップの数 */
+  const clipCounts = useMemo(() => {
+    const out = new Map<string, number>();
+    for (const [id, all] of Object.entries(moments))
+      for (const c of all) {
+        const t = c.start === null ? null : songAt(takesByShow.find((ts) => ts.some((x) => x.clip?.videoAssetId === id)) ?? [], id, c.start);
+        if (t) out.set(t.clip.id, (out.get(t.clip.id) ?? 0) + 1);
+      }
+    return out;
+  }, [moments, takesByShow]);
+
   function play() {
     setState("loading");
     video.current!.play().catch((e: unknown) => {
@@ -98,10 +191,19 @@ export function LiveWatch({ live, worn, clips, thumbs, elsewhere, canEdit }: Pro
     });
   }
 
-  function start(t: WatchTake, opts: { from?: number; paused?: boolean; editing?: boolean } = {}) {
+  /** 前の曲から、同じ公演のまま続けて流れてきた */
+  const flowed = useRef(false);
+  function start(t: WatchTake, opts: { from?: number; paused?: boolean; editing?: boolean; flow?: boolean } = {}) {
     if (!isPlayable(t)) return;
+    flowed.current = !!opts.flow && now.current?.show === t.show;
     const v = video.current!;
     const from = opts.from ?? Math.max(0, t.clip.headSec - PRE_ROLL_SEC);
+    // 同じ公演の中で曲を替えるだけなら残さない (1 曲ごとに送らない)
+    const recording = t.clip.videoAssetId;
+    if (now.current?.clip?.videoAssetId !== recording) {
+      leave();
+      if (recording) begin(recording, t.clip.startSec + from);
+    }
     now.current = t;
     want.current = from;
     // 始める所は onLoadedMetadata で決める。URL に #t= を付けると、読み込み中に位置を動かしたときに Safari が元へ戻す
@@ -142,8 +244,12 @@ export function LiveWatch({ live, worn, clips, thumbs, elsewhere, canEdit }: Pro
     if (editing) return;
     // 描き直しの前に来ることがあるので、いま再生しているものから数える
     const next = nextTake(rows, rowOfTake(rows, now.current), 1, day, only);
-    if (next) start(next);
-    else video.current!.pause();
+    const t = now.current;
+    // 選んだ日の、動画のある最後の曲まで続けて見たら、その公演は「見た」。最後の曲だけを押したとき・出た曲だけを通したときは付けない
+    const last = t && takesByShow[t.show].findLast(isPlayable);
+    if (t?.clip?.videoAssetId && !only && flowed.current && t.show === day && last?.no === t.no) finishShow(t.clip.videoAssetId);
+    if (next) return start(next, { flow: true });
+    video.current!.pause();
   }
 
   function seek(sec: number) {
@@ -155,6 +261,7 @@ export function LiveWatch({ live, worn, clips, thumbs, elsewhere, canEdit }: Pro
 
   /** いまの所。まだ読み込んでいなければ、始める予定の所 */
   const position = () => (video.current!.readyState >= 1 ? video.current!.currentTime : want.current);
+  positionRef.current = position;
 
   function listen(from: number, to: number) {
     if (state === "failed") return reload();
@@ -184,7 +291,7 @@ export function LiveWatch({ live, worn, clips, thumbs, elsewhere, canEdit }: Pro
     if (refreshing || retry.current === null) return;
     const from = retry.current;
     retry.current = null;
-    if (take) start(take, { from, editing });
+    if (take) start(take, { from, editing, flow: flowed.current });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshing]);
 
@@ -221,6 +328,20 @@ export function LiveWatch({ live, worn, clips, thumbs, elsewhere, canEdit }: Pro
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
+    // クリップの時刻から来たとき。時刻が無ければ、前に離れた所から
+    const search = new URLSearchParams(window.location.search);
+    const from = search.get("v");
+    if (from) {
+      const playing = takePlayRequest();
+      const show = performances.findIndex((_, i) => recordingOf(i) === from);
+      const sec = search.has("t") ? Number(search.get("t")) : resumeAt(marks[from], lastWatchedOf(from));
+      const t = songAt(takesOf(from), from, sec) ?? takesOf(from).find(isPlayable);
+      if (show < 0 || !isPlayable(t)) return;
+      setDay(show);
+      const into = sec - t.clip.startSec;
+      start(t, { paused: !playing, ...(into >= 0 && into < t.clip.durationSec && { from: into }) });
+      return;
+    }
     const q = new URLSearchParams(window.location.hash.slice(1));
     const show = performances.findIndex((p) => p.date === q.get("d") && p.label === (q.get("l") ?? ""));
     const asked = takePlayRequest();
@@ -234,6 +355,7 @@ export function LiveWatch({ live, worn, clips, thumbs, elsewhere, canEdit }: Pro
   }, []);
 
   function changeDay(i: number) {
+    leave();
     now.current = null;
     video.current!.pause();
     video.current!.removeAttribute("src");
@@ -244,6 +366,10 @@ export function LiveWatch({ live, worn, clips, thumbs, elsewhere, canEdit }: Pro
     window.history.replaceState(null, "", watchHref(live.id));
   }
 
+  const clipNote = (r: WatchRow) => {
+    const n = r.takes.reduce((sum, t) => sum + (t.clip ? (clipCounts.get(t.clip.id) ?? 0) : 0), 0);
+    return n > 0 ? `クリップ ${n}` : "";
+  };
   const others = row ? (elsewhere[normalizeSongTitle(row.title)] ?? []) : [];
   const otherList = others.length > 0 && row && (
     <>
@@ -263,9 +389,33 @@ export function LiveWatch({ live, worn, clips, thumbs, elsewhere, canEdit }: Pro
   const first = performances[0];
   const venues = [...new Set(shows.map((i) => performances[i].venue).filter(Boolean))].join("、");
   const sameSongs = row?.takes.filter(isPlayable) ?? [];
+  const mark = recording ? (marks[recording] ?? NO_VIDEO_MARK) : NO_VIDEO_MARK;
+  const showMarks = canEdit && recording && (
+    <ShowMarks
+      recording={recording}
+      takes={takesByShow[markShow]}
+      shows={(merged ? shows : [markShow]).filter((i) => recordingOf(i)).map((index) => ({ index, name: performances.length > 1 ? showName(performances, index) : "" }))}
+      current={markShow}
+      onShow={(show) => setChosenShow({ show, base })}
+      mark={mark}
+      clips={moments[recording] ?? NO_CLIPS}
+      watching={take?.clip?.videoAssetId === recording}
+      viewpoints={viewpoints}
+      viewpoint={viewpoint}
+      canEditViewpoints={canEditViewpoints}
+      onSeek={(sec) => goTo(recording, sec)}
+      onEdit={openForm}
+      onSeen={(seen) => {
+        saveRead(recording, seen ? { read: true } : { unread: true });
+        tell(recording, seen);
+      }}
+      onMark={(viewpointId, done) => noteDone(recording, viewpointId, done)}
+      onFailed={() => say({ text: "「クリップし切った」を保存できませんでした" })}
+    />
+  );
 
   return (
-    <div className={cn(css.root, row && css.has)}>
+    <div className={cn("tap-scope", css.root, row && css.has)} onPointerDownCapture={clipForm.onPointerDownCapture}>
       <div className="page-header">
         {first && (
           <p className="kicker">
@@ -300,10 +450,14 @@ export function LiveWatch({ live, worn, clips, thumbs, elsewhere, canEdit }: Pro
               onPlay={() => setState("loading")}
               onPlaying={() => setState("playing")}
               onWaiting={() => setState((s) => (s === "playing" ? "loading" : s))}
-              onPause={() => setState((s) => (s === "failed" ? s : "stopped"))}
+              onPause={() => {
+                setState((s) => (s === "failed" ? s : "stopped"));
+                remember();
+              }}
               onTimeUpdate={(e) => {
                 const v = e.currentTarget;
                 if (v.paused || v.seeking) return;
+                remember();
                 // Safari は、頭へ移ったあとに playing を知らせないことがある
                 if (v.readyState >= 3) setState("playing");
                 if (stopAt.current !== null && v.currentTime >= stopAt.current) {
@@ -374,6 +528,7 @@ export function LiveWatch({ live, worn, clips, thumbs, elsewhere, canEdit }: Pro
                 />
               ) : (
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                {canEdit && take.clip.videoAssetId && <ClipNowButton key={take.clip.id} read={clipSec} format={songClock(take.clip).format} onPress={() => openForm(null)} />}
                 {sameSongs.length > 1 ? (
                   sameSongs.map((t) => (
                     <button
@@ -414,6 +569,8 @@ export function LiveWatch({ live, worn, clips, thumbs, elsewhere, canEdit }: Pro
               )}
             </>
           )}
+          {!phone && card}
+          {showMarks && <div className={cn(css.pc, "mt-4")}>{showMarks}</div>}
           {otherList && <div className={cn(css.pc, "mt-4 border-t border-slate-200 pt-3")}>{otherList}</div>}
         </section>
 
@@ -468,7 +625,7 @@ export function LiveWatch({ live, worn, clips, thumbs, elsewhere, canEdit }: Pro
                   >
                     {g.rows.map((i) => (
                       <li key={rows[i].key}>
-                        <SongRow row={rows[i]} thumb={anyThumb ? (thumbOf(rows[i]) ?? null) : undefined} take={pick(rows[i])} current={i === at} onPress={() => press(rows[i])} note={rowNote(rows[i], shows.filter((s) => performances[s].setlist.length > 0).length > 1, (s) => showName(performances, s))} missing={canEdit && anyVideo} />
+                        <SongRow row={rows[i]} thumb={anyThumb ? (thumbOf(rows[i]) ?? null) : undefined} take={pick(rows[i])} current={i === at} onPress={() => press(rows[i])} note={[rowNote(rows[i], shows.filter((s) => performances[s].setlist.length > 0).length > 1, (s) => showName(performances, s)), clipNote(rows[i])].filter(Boolean).join("　")} missing={canEdit && anyVideo} />
                       </li>
                     ))}
                   </SetlistBlock>
@@ -476,6 +633,7 @@ export function LiveWatch({ live, worn, clips, thumbs, elsewhere, canEdit }: Pro
               })}
             </>
           )}
+          {showMarks && <div className={cn(row && css.sp, "mt-6")}>{showMarks}</div>}
           {otherList && <div className={cn(css.sp, "mt-4")}>{otherList}</div>}
           {take?.clip && !take.clip.needsCheck && !editing && (
             <p className="mt-4">
@@ -494,6 +652,8 @@ export function LiveWatch({ live, worn, clips, thumbs, elsewhere, canEdit }: Pro
           )}
         </section>
       </div>
+      {phone && card}
+      {toastBar}
       <Lightbox src={big?.src ?? null} alt={big?.alt ?? ""} onClose={() => setBig(null)} />
     </div>
   );

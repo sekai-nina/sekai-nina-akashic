@@ -11,7 +11,9 @@ import { withClearance } from "@/lib/db";
 import { SHOWS } from "@/lib/progress/shows";
 import { toJstDateOnly, toJstDateTimeLocal } from "@/lib/utils";
 import { CHANNELS, placeVideo, SITE_PUBLISHER, TAGGED_GROUPS, WATCH_GROUPS, youtubeOf, type WatchGroupKey, type WatchSource } from "@/lib/watch/groups";
-import type { WatchVideo } from "@/lib/watch/video";
+import { videoHref, type WatchVideo } from "@/lib/watch/video";
+import { signPlaybackUrl } from "@/lib/r2/videos";
+import { liveOfRecording } from "./live-song-clips";
 
 /** Drive に写した YouTube の動画の、出典の名前。並べずに、非公開になった動画の代わりと長さに使う */
 const COPY_PUBLISHER = "YouTube";
@@ -25,6 +27,7 @@ interface Row {
   createdAt: Date;
   durationSec: number | null;
   storageKey: string | null;
+  playbackKey: string | null;
   thumbnailUrl: string | null;
   tags: string[] | null;
   sources: WatchSource[] | null;
@@ -58,7 +61,7 @@ export const listWatchVideos = cache(async (clearance: string): Promise<WatchVid
         SELECT a.id FROM "Asset" a JOIN "SourceRecord" s ON s."assetId" = a.id
         WHERE a.title &@ 'メイキング' AND s.publisher = ${SITE_PUBLISHER}
       )
-      SELECT a.id, a.title, a."canonicalDate", a."createdAt", a."durationSec", a."thumbnailUrl",
+      SELECT a.id, a.title, a."canonicalDate", a."createdAt", a."durationSec", a."thumbnailUrl", a."playbackKey",
         CASE WHEN a."storageProvider" = 'gdrive' THEN a."storageKey" END AS "storageKey",
         (SELECT array_agg(e."canonicalName") FROM "AssetEntity" ae JOIN "Entity" e ON e.id = ae."entityId"
           WHERE ae."assetId" = a.id AND e.type = 'tag') AS tags,
@@ -102,7 +105,7 @@ export function arrange(rows: Row[]): WatchVideo[] {
       yt,
       drive,
       // 公式の動画は YouTube で見る (続きから・自動で次へが効く)。ほかは手元の Drive
-      by: yt && !gone && (official || !drive) ? "youtube" : drive ? "drive" : null,
+      by: yt && !gone && (official || !drive) ? "youtube" : r.playbackKey && drive ? "file" : drive ? "drive" : null,
       clip: place.clip,
     };
     // 日付の無いものは、日付のあるものの後ろに、入れた順で
@@ -170,6 +173,21 @@ export async function watchDriveFile(clearance: string, assetId: string): Promis
   if (asset.storageProvider === "gdrive" && asset.storageKey) return asset.storageKey;
   // 非公開になった YouTube の動画。手元の写しは、一覧と同じ規則で探す
   return youtubeOf(asset.sourceRecords.map((s) => ({ ...s, publisher: null }))) ? ((await listWatchVideos(clearance)).find((v) => v.id === assetId)?.drive ?? null) : null;
+}
+
+/** R2 の再生用コピーの期限つき URL。動画はブラウザが R2 から直接取る。無い・見えないものは null */
+export async function watchFileUrl(clearance: string, assetId: string): Promise<string | null> {
+  const asset = await withClearance(clearance, (tx) => tx.asset.findUnique({ where: { id: assetId }, select: { kind: true, playbackKey: true } }));
+  return asset?.kind === "video" ? signPlaybackUrl(asset.playbackKey) : null;
+}
+
+/** 素材の番号から、見る画面の URL。番組などの動画か、ライブの元の動画。どちらでもなければ素材の画面 */
+export async function momentTarget(user: { id: string; role: string; clearance: string }, assetId: string, sec: number | null): Promise<string> {
+  const t = sec === null ? "" : `t=${sec}`;
+  const video = (await listWatchVideos(user.clearance)).find((v) => v.id === assetId || v.same?.includes(assetId));
+  if (video) return videoHref(video, t);
+  const live = await liveOfRecording(user, assetId);
+  return live ? `/lives/${live.id}/watch?v=${encodeURIComponent(assetId)}${t && `&${t}`}` : `/assets/${encodeURIComponent(assetId)}`;
 }
 
 /** 共有が開いているか。共有はオーナーが変えることがあるので、10 分だけ覚える */

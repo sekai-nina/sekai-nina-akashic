@@ -1,0 +1,92 @@
+/* 動画を見ながらクリップする欄と、残したクリップ (docs/look-back-design.md「動画」) */
+.card {
+  margin-top: 0.9rem;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-solid);
+}
+.cardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.times {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+.time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.timeName {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-label);
+}
+.timeInput {
+  flex: 0 1 6.5rem;
+  width: 6.5rem;
+  min-width: 4.5rem;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.time button {
+  flex: none;
+  padding-inline: 0.8rem;
+  white-space: nowrap;
+}
+.addEnd {
+  justify-self: start;
+}
+.clipRow {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+}
+.clip {
+  display: flex;
+  flex: 1;
+  gap: 0.75rem;
+  align-items: baseline;
+  min-width: 0;
+  min-height: 48px;
+  padding: 10px 6px;
+  text-align: left;
+}
+button.clip:hover .clipTime {
+  text-decoration: underline;
+}
+.clipTime {
+  flex: none;
+  color: var(--brand-teal-ink);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+.edit {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  color: var(--muted);
+}
+.edit:hover {
+  color: var(--brand-teal-ink);
+}
+.moved {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-label);
+}
+.seen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}

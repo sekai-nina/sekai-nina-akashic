@@ -20,6 +20,8 @@ function item(id: string, over: { kind?: string; title?: string; date?: string; 
   const excerpt = over.excerpt ?? "";
   return {
     id: `i-${id}`, kind: "asset_ref", caption: "", note: over.note ?? "", excerpt, excerptType: null, excerptStart: null, excerptEnd: null,
+  mediaStartSec: null,
+  mediaEndSec: null,
     externalUrl: null, imageUrl: null, fullImageUrl: null, tweets: [], preview: previewFor(over.talk ?? false, over.texts ?? [], excerpt),
     asset: { id, kind: over.kind ?? "text", title: over.title ?? `題 ${id}`, date: over.date ?? null, thumbnailUrl: null, watchable: over.watchable },
   };

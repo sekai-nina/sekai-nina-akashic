@@ -5,7 +5,7 @@ import { arrange } from "./watch-videos";
 
 type Row = Parameters<typeof arrange>[0][number];
 const row = (id: string, title: string, over: Partial<Row> = {}): Row => ({
-  id, title, canonicalDate: new Date("2026-12-28T00:00:00Z"), createdAt: new Date("2026-12-29T00:00:00Z"), durationSec: 1500, storageKey: `drive-${id}`, thumbnailUrl: null, tags: null, sources: null, ...over,
+  id, title, canonicalDate: new Date("2026-12-28T00:00:00Z"), createdAt: new Date("2026-12-29T00:00:00Z"), durationSec: 1500, storageKey: `drive-${id}`, playbackKey: null, thumbnailUrl: null, tags: null, sources: null, ...over,
 });
 const yt = (id: string, publisher: string, metadata = {}) => [{ url: `https://www.youtube.com/watch?v=${id}`, publisher, metadata }];
 

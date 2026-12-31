@@ -19,11 +19,12 @@ export default async function LookBackPage() {
   const user = session.user;
   const lastPromise = lastMark(user, "blog");
   const ninaPromise = listBlogRows(user, NINA_BLOGS);
-  const [nina, writers, viewpoints, talks, lastTalk, last] = await Promise.all([
+  const [nina, writers, viewpoints, talks, lastVideo, lastTalk, last] = await Promise.all([
     ninaPromise,
     listBlogWriters(user.clearance),
     listViewpoints(user.clearance),
     listTalkDays(user, NINA_TALKS),
+    lastMark(user, "video"),
     lastMark(user, "talk").then(async (mark): Promise<LastTalk | null> => {
       const key = mark && parseTalkMarkKey(mark.itemKey);
       if (!key) return null;
@@ -46,7 +47,7 @@ export default async function LookBackPage() {
   return (
     <div className="measure-page tap-scope">
       <LookBackTabs current="home" />
-      <LookBackHome nina={nina} mentions={writers.mention} last={last} talks={talks} lastTalk={lastTalk} viewpoints={viewpoints} current={await currentViewpoint(viewpoints)} canEditViewpoints={user.role === "admin"} />
+      <LookBackHome nina={nina} mentions={writers.mention} last={last} talks={talks} lastTalk={lastTalk} lastVideo={lastVideo} viewpoints={viewpoints} current={await currentViewpoint(viewpoints)} canEditViewpoints={user.role === "admin"} />
     </div>
   );
 }

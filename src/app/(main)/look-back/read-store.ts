@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import type { BlogRow } from "@/lib/look-back/blogs";
 import { talkMarkKey, type TalkDayRow } from "@/lib/look-back/talks";
+import type { VideoMark } from "@/lib/watch/marks";
 
 /**
  * この画面を開いてから読んだ分。Next は前に開いた画面を 5 分ほど手元から出す (`staleTimes`) ので、
@@ -23,10 +24,12 @@ export interface LastRead {
 type Marks = ReadonlyMap<string, Record<string, boolean>>;
 /** トークの 1 日 (`talkMarkKey`) → 読んだ・離れた所と、その日時 */
 export interface TalkRead { readAt: string | null; position: number; seenAt: string; via: string }
-interface State { reads: ReadonlyMap<string, Read>; marks: Marks; last: LastRead | null; talks: ReadonlyMap<string, TalkRead> }
+/** 動画 (assetId) → 見た・離れた所と、その日時 */
+type VideoRead = Pick<VideoMark, "readAt" | "position"> & { seenAt: string };
+interface State { reads: ReadonlyMap<string, Read>; marks: Marks; last: LastRead | null; talks: ReadonlyMap<string, TalkRead>; videos: ReadonlyMap<string, VideoRead> }
 
 const SETTLE_MS = 10_000;
-const NONE: State = { reads: new Map(), marks: new Map(), last: null, talks: new Map() };
+const NONE: State = { reads: new Map(), marks: new Map(), last: null, talks: new Map(), videos: new Map() };
 let state = NONE;
 const listeners = new Set<() => void>();
 const subscribe = (l: () => void) => {
@@ -47,7 +50,21 @@ export function noteTalkRead(key: string, position: number, read: boolean, via: 
   set({ ...state, talks: new Map(state.talks).set(key, { readAt: read ? seenAt : (state.talks.get(key)?.readAt ?? null), position, seenAt, via }) });
 }
 
-/** 印の `id` は、ブログなら assetId、トークなら日 */
+/** 返すのは、保存できなかったときに元へ戻す操作 (そのあとに別の記録が付いていたら何もしない) */
+export function noteVideo(id: string, { readAt, position }: Pick<VideoMark, "readAt" | "position">): () => void {
+  const before = state.videos.get(id);
+  const mine = { readAt, position, seenAt: new Date().toISOString() };
+  set({ ...state, videos: new Map(state.videos).set(id, mine) });
+  return () => {
+    if (state.videos.get(id) !== mine) return;
+    const videos = new Map(state.videos);
+    if (before) videos.set(id, before);
+    else videos.delete(id);
+    set({ ...state, videos });
+  };
+}
+
+/** 印の `id` は、ブログと動画なら assetId、トークなら日 */
 export function noteMark(id: string, viewpoint: string, done: boolean) {
   set({ ...state, marks: new Map(state.marks).set(id, { ...state.marks.get(id), [viewpoint]: done }) });
 }
@@ -84,6 +101,17 @@ export function withTalkReads(rows: TalkDayRow[], who: string, { talks, marks }:
     if (!mine || mine.seenAt <= (r.seenAt ?? "")) return r;
     return { ...r, position: mine.position, seenAt: mine.seenAt, readAt: mine.readAt ?? r.readAt };
   });
+}
+
+export function withVideoReads(saved: Record<string, VideoMark>, { videos, marks }: Pick<State, "videos" | "marks">): Record<string, VideoMark> {
+  if (videos.size === 0 && marks.size === 0) return saved;
+  return Object.fromEntries(
+    Object.entries(saved).map(([id, m]) => {
+      const mine = videos.get(id);
+      const r = marks.has(id) ? { ...m, done: withMarks(m.done, marks.get(id)!) } : m;
+      return [id, mine && mine.seenAt > (r.seenAt ?? "") ? { ...r, ...mine } : r];
+    })
+  );
 }
 
 function withMarks(done: Record<string, string>, marks: Record<string, boolean>): Record<string, string> {

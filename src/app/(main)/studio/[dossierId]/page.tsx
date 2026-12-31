@@ -137,6 +137,8 @@ export default async function StudioPage({ params, searchParams }: Props) {
     excerptType: i.excerptType,
     excerptStart: i.excerptStart,
     excerptEnd: i.excerptEnd,
+    mediaStartSec: i.asset ? i.mediaStartSec : null,
+    mediaEndSec: i.asset ? i.mediaEndSec : null,
     externalUrl: i.externalUrl,
     imageUrl: i.externalImageThumbKey
       ? getR2PublicUrl(i.externalImageThumbKey)

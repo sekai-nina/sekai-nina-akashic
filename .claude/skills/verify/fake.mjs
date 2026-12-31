@@ -8,6 +8,7 @@ import { createHash, generateKeyPairSync, randomUUID, sign, verify } from "node:
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
@@ -282,12 +283,12 @@ const frameSvg = (n, full) => {
     : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300" width="660" height="990"><rect width="200" height="300" fill="#334"/>${doll}</svg>`;
 };
 
-/** 見本の曲の動画。40 秒の、秒数の出る色の帯と小さい音。早送りできるように、範囲の頼みにも答える。ffmpeg が無ければ 404 */
+/** 見本の曲の動画。40 秒の、秒数の出る色の帯と小さい音。早送りできるように、範囲の頼みにも答える。ffmpeg は依存に入っているものを使う (CI には無いため) */
 let songBytes;
 function sendVideo(q, r) {
   if (!songBytes) {
     const dir = mkdtempSync(join(tmpdir(), "akashic-mihon-"));
-    spawnSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc=s=640x360:r=15:d=40", "-f", "lavfi", "-i", "sine=f=330:d=40", "-af", "volume=0.05", "-pix_fmt", "yuv420p", "-g", "15", "-shortest", "-movflags", "+faststart", join(dir, "song.mp4")]);
+    spawnSync(createRequire(import.meta.url)("ffmpeg-static"), ["-v", "error", "-f", "lavfi", "-i", "testsrc=s=640x360:r=15:d=40", "-f", "lavfi", "-i", "sine=f=330:d=40", "-af", "volume=0.05", "-pix_fmt", "yuv420p", "-g", "15", "-shortest", "-movflags", "+faststart", join(dir, "song.mp4")]);
     songBytes = existsSync(join(dir, "song.mp4")) ? readFileSync(join(dir, "song.mp4")) : null;
     rmSync(dir, { recursive: true });
   }
@@ -316,7 +317,7 @@ async function r2(path, q, r) {
   if (frame) return r.writeHead(200, { "content-type": "image/svg+xml", ...CORS }).end(frameSvg(Number(frame[1]), frame[2] === "full"));
   const thumb = path.match(/\/live-thumbs\/mihon\/(\d+)\.webp$/);
   if (thumb) return r.writeHead(200, { "content-type": "image/svg+xml", ...CORS }).end(frameSvg(Number(thumb[1]), true));
-  if (/\/(live-songs|talks)\/mihon\/\w+\.mp4$/.test(path)) return q.method === "HEAD" ? r.writeHead(200, { "content-length": 900_000 }).end() : sendVideo(q, r);
+  if (/\/(live-songs|talks|videos)\/mihon\/\w+\.mp4$/.test(path)) return q.method === "HEAD" ? r.writeHead(200, { "content-length": 900_000 }).end() : sendVideo(q, r);
   const o = objects.get(path);
   return o ? r.writeHead(200, { "content-type": o.type, ...CORS }).end(o.bytes) : r.writeHead(404).end();
 }

@@ -10,6 +10,7 @@ import {
   deleteClips,
   moveClips,
   updateClipNote,
+  updateMediaClip,
   type MoveClipsTarget,
 } from "@/lib/domain/clips";
 import { toTextType } from "@/lib/utils";
@@ -47,6 +48,8 @@ export async function createClipAction(input: {
   excerptType?: string;
   excerptStart?: number;
   excerptEnd?: number;
+  startSec?: number | null;
+  endSec?: number | null;
 }): Promise<ClipActionResult<{ id: string; located: boolean }>> {
   const user = await requireRole(["admin", "member"]);
   const result = await guard(async () => {
@@ -57,6 +60,8 @@ export async function createClipAction(input: {
       excerptType: toTextType(input.excerptType),
       excerptStart: Number.isInteger(input.excerptStart) ? input.excerptStart : undefined,
       excerptEnd: Number.isInteger(input.excerptEnd) ? input.excerptEnd : undefined,
+      startSec: input.startSec,
+      endSec: input.endSec,
     });
     return { id: item.id, located: item.excerptStart != null };
   });
@@ -68,6 +73,8 @@ export async function createClipAction(input: {
 export async function createMessageClipAction(input: {
   assetIds: string[];
   note?: string;
+  startSec?: number | null;
+  endSec?: number | null;
 }): Promise<ClipActionResult<{ ids: string[]; clipGroupId: string | null }>> {
   const user = await requireRole(["admin", "member"]);
   const result = await guard(() => createMessageClip(user, input));
@@ -102,6 +109,17 @@ export async function updateClipNoteAction(itemId: string, note: string): Promis
   const user = await requireRole(["admin", "member"]);
   const result = await guard(async () => {
     await updateClipNote(user, itemId, note);
+    return {};
+  });
+  if (result.ok) revalidateClips();
+  return result;
+}
+
+/** 動画・音声のクリップの時刻とメモを直す (見ている画面から) */
+export async function updateMediaClipAction(itemId: string, input: { note: string; startSec: number | null; endSec: number | null }): Promise<ClipActionResult> {
+  const user = await requireRole(["admin", "member"]);
+  const result = await guard(async () => {
+    await updateMediaClip(user, itemId, input);
     return {};
   });
   if (result.ok) revalidateClips();

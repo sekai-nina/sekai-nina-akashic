@@ -197,8 +197,9 @@
   overflow: hidden;
   border-radius: 14px;
 }
+/* Drive の声の再生画面は、低くするとボタンが切れる */
 .voiceFrame {
-  height: 120px;
+  height: 220px;
   aspect-ratio: auto;
 }
 .media {
@@ -249,6 +250,12 @@
 .picked .photo,
 .picked .media {
   outline: 3px solid var(--brand-sun);
+}
+.noteTime {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .note {
   margin-top: 3px;

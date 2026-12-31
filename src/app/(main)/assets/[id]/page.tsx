@@ -792,6 +792,9 @@ export default async function AssetDetailPage({
                 // 子アセットのクリップ (#405) はどの子のものかを出す
                 owner: c.assetId === asset.id ? null : (childOwnerById.get(c.assetId!) ?? null),
                 note: c.note,
+                assetId: c.assetId!,
+                start: c.mediaStartSec,
+                end: c.mediaEndSec,
                 excerpt: c.excerpt,
                 located: locatedClipIds.has(c.id),
                 createdAt: c.createdAt.toISOString(),

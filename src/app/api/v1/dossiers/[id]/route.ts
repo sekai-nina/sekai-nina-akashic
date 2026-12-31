@@ -52,6 +52,9 @@ export async function GET(
         excerptType: item.excerptType,
         excerptStart: item.excerptStart,
         excerptEnd: item.excerptEnd,
+        // 見えないアセットのものは出さない
+        mediaStartSec: asset ? item.mediaStartSec : null,
+        mediaEndSec: asset ? item.mediaEndSec : null,
         sortOrder: item.sortOrder,
         externalUrl: item.externalUrl,
         externalUrls: (item.externalUrl ?? "")

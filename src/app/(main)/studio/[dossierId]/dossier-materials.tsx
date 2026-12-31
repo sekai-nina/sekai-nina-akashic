@@ -1,5 +1,7 @@
 "use client";
 
+import { MomentLink } from "@/components/moment-link";
+import { rangeText } from "@/lib/look-back/media-time";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronsDownUp, ChevronsUpDown, ExternalLink, FileText, Image as ImageIcon, Link2, Loader2, Play, Plus, Search } from "lucide-react";
@@ -314,8 +316,18 @@ function MaterialContent({
   const { asset } = item;
   const urls = linkUrls(item.externalUrl);
   const tweetByUrl = new Map(item.tweets.map((t) => [tweetIdOf(t.url), t]));
+  const { mediaStartSec: start, mediaEndSec: end } = item;
   return (
     <>
+      {asset &&
+        start !== null &&
+        (onSeek ? (
+          <button type="button" onClick={() => onSeek(start)} title="この時刻から見る" className="mt-1 inline-flex min-h-6 items-center gap-1 text-xs font-bold tabular-nums text-teal-700 hover:underline">
+            <Play size={10} fill="currentColor" aria-hidden /> {rangeText({ start, end })}
+          </button>
+        ) : (
+          <MomentLink assetId={asset.id} start={start} end={end} className="mt-1 text-xs" />
+        ))}
       <MaterialBody
         assetId={asset?.id ?? null}
         preview={item.preview}

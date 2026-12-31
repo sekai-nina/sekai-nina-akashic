@@ -33,3 +33,4 @@ export function useViewpoint(saved: string | null) {
   };
   return { id: mine === undefined ? saved : mine, choose };
 }
+export type UseViewpoint = ReturnType<typeof useViewpoint>;

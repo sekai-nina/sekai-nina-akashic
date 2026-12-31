@@ -25,6 +25,7 @@ import { logAudit } from "./audit";
 import { entityClearanceWhere } from "./entities";
 import { nextSortOrder, requireEditAccess, updateDossierItem } from "./dossiers";
 import { ClipAssetNotFoundError, ClipForbiddenError, ClipInputError } from "@/lib/clips/errors";
+import { byTime, rangeProblem, type MediaClipView, type MediaRange } from "@/lib/look-back/media-time";
 
 interface ActingUser {
   id: string;
@@ -110,12 +111,15 @@ export interface CreateClipInput {
   excerptType?: TextType;
   excerptStart?: number;
   excerptEnd?: number;
+  /** 動画・音声の時刻 (元の動画の頭からの秒)。終わりは無くてもよい */
+  startSec?: number | null;
+  endSec?: number | null;
   /** 監査ログに足す情報 (API 経由で、返信した人の Discord 名など) */
   auditMetadata?: Record<string, string>;
 }
 
 /**
- * クリップを 1 件作る。メモか引用のどちらかは必須 (「何をクリップしたか」が無いと意味がない)。
+ * クリップを 1 件作る。メモ・引用・動画の時刻のどれかは必須 (「何をクリップしたか」が無いと意味がない)。
  *
  * 引用の位置は必ず本文と突き合わせる:
  * - 範囲選択由来 (type + start/end あり) でも、本文のその範囲が引用と一致するときだけ採用する
@@ -129,7 +133,9 @@ export interface CreateClipInput {
 export async function createClip(user: ActingUser, input: CreateClipInput) {
   const note = (input.note ?? "").trim();
   const quote = (input.excerpt ?? "").trim();
-  if (!note && !quote) throw new ClipInputError("メモか引用のどちらかを入れてください");
+  const range = { start: input.startSec ?? null, end: input.endSec ?? null };
+  const timed = range.start !== null || range.end !== null;
+  if (!note && !quote && !timed) throw new ClipInputError("メモか引用のどちらかを入れてください");
 
   const pool = await ensureClipPool(user);
   if (!canEditDossier(user, pool)) throw new ClipForbiddenError("クリップを作る権限がありません");
@@ -142,6 +148,8 @@ export async function createClip(user: ActingUser, input: CreateClipInput) {
       select: {
         title: true,
         classification: true,
+        kind: true,
+        durationSec: true,
         texts: quote
           ? { orderBy: { createdAt: "asc" }, select: { textType: true, content: true } }
           : false,
@@ -151,6 +159,8 @@ export async function createClip(user: ActingUser, input: CreateClipInput) {
     if (isAboveClearance(asset.classification, pool.classification)) {
       throw new ClipInputError("このアセットの機密レベルはクリップのプールより上なので入れられません");
     }
+
+    if (timed) checkRange(range, asset);
 
     const located = quote && asset.texts ? locateQuote(asset.texts, quote, input) : null;
     const sortOrder = await nextSortOrder(tx, pool.id);
@@ -165,6 +175,8 @@ export async function createClip(user: ActingUser, input: CreateClipInput) {
         excerptType: located?.excerptType ?? null,
         excerptStart: located?.start ?? null,
         excerptEnd: located?.end ?? null,
+        mediaStartSec: range.start,
+        mediaEndSec: range.end,
         createdById: user.id,
         sortOrder,
       },
@@ -182,6 +194,11 @@ export async function createClip(user: ActingUser, input: CreateClipInput) {
   return item;
 }
 
+function checkRange(range: MediaRange, asset: { kind: string; durationSec: number | null }) {
+  const problem = asset.kind === "video" || asset.kind === "audio" ? rangeProblem(range, asset.durationSec) : "時刻を付けられるのは動画と音声だけです";
+  if (problem) throw new ClipInputError(problem);
+}
+
 /** まとめてクリップできるメッセージ数の上限 */
 const MAX_MESSAGES_PER_CLIP = 50;
 
@@ -192,11 +209,12 @@ const MAX_MESSAGES_PER_CLIP = 50;
  * 2 件以上なら `clipGroupId` で束ねて 1 つのクリップにする。出典はメッセージごとに要るので
  * 行は分けたままにし、メモは先頭の行にだけ持たせる (全行に持たせると記事の素材で重複する)。
  *
+ * 時刻は、動画か音声を 1 件だけ選んだときに付けられる。
  * 渡された順に並べる。プールより上の機密が 1 件でもあれば、全体を作らない。
  */
 export async function createMessageClip(
   user: ActingUser,
-  input: { assetIds: string[]; note?: string; auditMetadata?: Record<string, string> },
+  input: { assetIds: string[]; note?: string; startSec?: number | null; endSec?: number | null; auditMetadata?: Record<string, string> },
 ) {
   const assetIds = [...new Set(input.assetIds)];
   if (assetIds.length === 0) throw new ClipInputError("メッセージが選ばれていません");
@@ -204,6 +222,9 @@ export async function createMessageClip(
     throw new ClipInputError(`一度にまとめられるのは ${MAX_MESSAGES_PER_CLIP} 件までです`);
   }
   const note = (input.note ?? "").trim();
+  const range = { start: input.startSec ?? null, end: input.endSec ?? null };
+  const timed = range.start !== null || range.end !== null;
+  if (timed && assetIds.length > 1) throw new ClipInputError("時刻を付けられるのは、1 件だけ選んだときです");
 
   const pool = await ensureClipPool(user);
   if (!canEditDossier(user, pool)) throw new ClipForbiddenError("クリップを作る権限がありません");
@@ -216,6 +237,8 @@ export async function createMessageClip(
         id: true,
         title: true,
         classification: true,
+        kind: true,
+        durationSec: true,
         texts: { where: { textType: "message_body" }, orderBy: { createdAt: "asc" }, select: { textType: true, content: true } },
       },
     });
@@ -227,6 +250,7 @@ export async function createMessageClip(
       if (isAboveClearance(asset.classification, pool.classification)) {
         throw new ClipInputError("このアセットの機密レベルはクリップのプールより上なので入れられません");
       }
+      if (timed) checkRange(range, asset);
       const body = asset.texts.find((t) => t.content.trim() !== "");
       const located = body ? locateQuote([body], body.content.trim(), {}) : null;
       return {
@@ -239,6 +263,8 @@ export async function createMessageClip(
         excerptType: located?.excerptType ?? null,
         excerptStart: located?.start ?? null,
         excerptEnd: located?.end ?? null,
+        mediaStartSec: range.start,
+        mediaEndSec: range.end,
         clipGroupId,
         createdById: user.id,
         sortOrder: sortOrder + i,
@@ -334,6 +360,8 @@ const CLIP_SELECT = (clearance: string) =>
     excerptType: true,
     excerptStart: true,
     excerptEnd: true,
+    mediaStartSec: true,
+    mediaEndSec: true,
     caption: true,
     clipGroupId: true,
     sortOrder: true,
@@ -399,11 +427,33 @@ export async function listClipsForAsset(user: ActingUser, assetIds: string | str
         excerptType: true,
         excerptStart: true,
         excerptEnd: true,
+        mediaStartSec: true,
+        mediaEndSec: true,
         createdAt: true,
         createdBy: { select: { id: true, name: true } },
       },
     })
   );
+}
+
+/** クリップとして数えるもの (言葉・メモ・時刻のどれかがある)。企画に移したものも数える */
+export const IS_CLIP = { kind: "asset_ref", OR: [{ excerpt: { not: "" } }, { note: { not: "" } }, { mediaStartSec: { not: null } }] } satisfies Prisma.DossierItemWhereInput;
+
+/** 動画・音声に付いたクリップ。企画に移したものも含む (人に見せていない企画の分は RLS で出ない)。時刻の順 */
+export async function listMediaClips(user: Pick<ActingUser, "id" | "clearance">, assetIds: string[]): Promise<Map<string, MediaClipView[]>> {
+  if (assetIds.length === 0) return new Map();
+  const rows = await withSession(user, (tx) =>
+    tx.dossierItem.findMany({
+      where: { assetId: { in: assetIds }, ...IS_CLIP },
+      select: { id: true, assetId: true, asset: { select: { id: true } }, note: true, excerpt: true, mediaStartSec: true, mediaEndSec: true, createdAt: true, dossier: { select: { kind: true } } },
+    })
+  );
+  // DossierItem の RLS は企画しか見ないので、見えない素材の分をここで外す
+  const views = rows.filter((r) => r.asset).map((r) => ({
+    assetId: r.assetId!,
+    view: { id: r.id, start: r.mediaStartSec, end: r.mediaEndSec, note: r.note.trim(), text: r.excerpt, at: r.createdAt.toISOString(), editable: r.dossier.kind === DossierKind.clips } satisfies MediaClipView,
+  }));
+  return new Map([...Map.groupBy(views, (v) => v.assetId)].map(([id, list]) => [id, list.map((v) => v.view).sort(byTime)]));
 }
 
 // ============================================================
@@ -588,4 +638,19 @@ export async function updateClipNote(user: ActingUser, itemId: string, note: str
   );
   if (!item) throw new ClipInputError("クリップが見つかりません (消されたか、移動済みです)");
   await updateDossierItem(user, itemId, { note: note.trim() });
+}
+
+/** 動画・音声のクリップの時刻とメモを直す。対象は `updateClipNote` と同じで、まだプールにあるものだけ */
+export async function updateMediaClip(user: ActingUser, itemId: string, input: { note: string; startSec: number | null; endSec: number | null }) {
+  const note = input.note.trim();
+  const pool = await findClipPool(user);
+  if (!pool || !canEditDossier(user, pool)) throw new ClipForbiddenError("クリップを直す権限がありません");
+  await withSession(user, async (tx) => {
+    const item = await tx.dossierItem.findFirst({ where: { id: itemId, dossierId: pool.id }, select: { excerpt: true, asset: { select: { kind: true, durationSec: true } } } });
+    if (!item?.asset) throw new ClipInputError("クリップが見つかりません (消されたか、移動済みです)");
+    if (!note && !item.excerpt && input.startSec === null) throw new ClipInputError("時刻かメモのどちらかを入れてください");
+    checkRange({ start: input.startSec, end: input.endSec }, item.asset);
+    await tx.dossierItem.update({ where: { id: itemId }, data: { note, mediaStartSec: input.startSec, mediaEndSec: input.endSec } });
+  });
+  await logAudit({ actorId: user.id, action: "clip.update", targetType: "DossierItem", targetId: itemId });
 }

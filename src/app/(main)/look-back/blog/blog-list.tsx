@@ -12,8 +12,10 @@ import {
   arrange, BLOG_ORDERS, countDone, countRead, filterQuery, listHref, MENTION_BLOGS, monthsOf, NINA_BLOGS, ORDER_LABELS, readHref, STATE_LABELS, ymLabel,
   type BlogFilter, type BlogOrder, type BlogRow, type BlogState, type Viewpoint,
 } from "@/lib/look-back/blogs";
+import { stateChoices } from "@/lib/look-back/marks";
 import styles from "../look-back.module.css";
 import { useReads, withReads } from "../read-store";
+import { StateChips } from "../state-chips";
 import { BlogRowBody } from "./blog-row";
 
 const STEP = 60;
@@ -58,13 +60,6 @@ export function BlogList({
   const list = arrange(rows, filter);
   // 前に開いた一覧が手元から出たときも、いま見えている並びで読み始める
   const via = filterQuery({ ...filter, at: Math.max(now, last ? Date.parse(last.at) : 0) });
-  const states: { value: BlogState; label: string }[] = [
-    { value: "all", label: STATE_LABELS.all },
-    { value: "unread", label: STATE_LABELS.unread },
-    { value: "noclip", label: STATE_LABELS.noclip },
-    ...(picked ? [{ value: "undone" as const, label: `「${picked.name}」はまだ` }, { value: "done" as const, label: `「${picked.name}」は済み` }] : []),
-  ];
-
   return (
     <>
       <div className={styles.lead}>
@@ -112,13 +107,7 @@ export function BlogList({
           ))}
         </select>
       </div>
-      <div className={styles.chips} role="group" aria-label="絞り込み">
-        {states.map((s) => (
-          <button key={s.value} type="button" className="chip" aria-pressed={state === s.value} onClick={() => change({ state: s.value })}>
-            {s.label}
-          </button>
-        ))}
-      </div>
+      <StateChips choices={stateChoices(STATE_LABELS, picked?.name ?? null)} state={state} onPick={(state) => change({ state })} />
       <div className={moving ? "opacity-50" : undefined} aria-busy={moving}>
         <p className={styles.listHead}>
           <span className="meta">{list.length}本</span>

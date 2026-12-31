@@ -9,7 +9,7 @@ import { readDoneViewpoints } from "./clip-viewpoints";
 import { MATERIAL_VIEWPOINT } from "@/lib/look-back/blogs";
 import {
   MATERIAL_SOURCE_KEYS, deriveRadioItems, isMaterialSourceKey, isRelevantMaterial, itemKeysForAsset, mergeUrlItems,
-  radioItemMatchesAsset, textAssetIdOfKey, textAssetKey, type MaterialAsset, type MaterialItem, type UrlMaterial,
+  radioItemMatchesAsset, textAssetIdOfKey, textAssetKey, type MaterialAsset, type MaterialItem, type MaterialSourceKey, type UrlMaterial,
 } from "@/lib/clip-progress/material-items";
 
 interface Actor { id: string; clearance: string }
@@ -317,8 +317,9 @@ export async function setMaterialClipProgress(
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify([sourceKey, itemKey])}, 0))`;
     const items = source.key === "radio" ? await radioItems(tx) : await deriveMaterialsByKeys(tx, source, [itemKey]);
     const item = items.find((i) => i.itemKey === itemKey);
-    if (!item) throw new MaterialProgressInputError("素材が見つかりません。一覧を更新してください");
-    const assets = (await assetsForItems(tx, source, [item])).get(itemKey) ?? [];
+    const loose = item ? null : await looseVideo(tx, sourceKey, itemKey);
+    if (!item && !loose) throw new MaterialProgressInputError("素材が見つかりません。一覧を更新してください");
+    const assets = item ? ((await assetsForItems(tx, source, [item])).get(itemKey) ?? []) : [loose!];
     let classification = source.classification;
     for (const asset of assets) {
       if (isAboveClearance(asset.classification, classification)) classification = asset.classification;
@@ -346,6 +347,52 @@ export async function setMaterialClipProgress(
     throw error;
   });
   await logAudit({ actorId: user.id, action: "material.clip-progress", targetType: viewpointId === MATERIAL_VIEWPOINT ? "MaterialClipStatus" : "ClipViewpointMark", targetId: result.id, metadata: { sourceKey, itemKey, viewpointId, ...change } });
+}
+
+// ---------- 動画 (docs/look-back-design.md) ----------
+
+/**
+ * どの収集元の素材にも当たらない動画 (MV・Blu-ray・出典の無い録画など) の印の置き場所。
+ * 印の表は収集元を必ず持つので、キー `asset:<動画の id>` を借りて置く。この収集元の URL を持たないので、進捗の一覧と数には出ない
+ */
+const LOOSE_VIDEO_SOURCE: MaterialSourceKey = "official_ch";
+
+async function looseVideo(tx: TransactionClient, sourceKey: string, itemKey: string) {
+  const id = sourceKey === LOOSE_VIDEO_SOURCE ? textAssetIdOfKey(itemKey) : null;
+  return id ? tx.asset.findFirst({ where: { id, kind: "video" }, select: { id: true, classification: true } }) : null;
+}
+
+export interface VideoMaterial { sourceKey: string; itemKey: string }
+
+/**
+ * 動画 → 印のキー。収集元の素材に当たるものは進捗の画面と同じキーなので、どちらで付けた印も両方に出る。
+ * 見えない動画は返さない
+ */
+export async function videoMaterials(tx: TransactionClient, assetIds: string[]): Promise<Map<string, VideoMaterial>> {
+  if (assetIds.length === 0) return new Map();
+  const assets = await tx.asset.findMany({
+    where: { id: { in: assetIds }, kind: "video" },
+    // 出典が 2 つある動画でも、いつも同じキーになるように並べる
+    select: { id: true, kind: true, title: true, canonicalDate: true, classification: true, sourceRecords: { select: { url: true, title: true, publisher: true }, orderBy: { url: "asc" } } },
+  });
+  const sources = await tx.dataSource.findMany({ where: { key: { in: MATERIAL_SOURCE_KEYS.filter((k) => k !== "radio") }, itemRule: { not: "talk_date" } }, orderBy: { sortOrder: "asc" } });
+  const out = new Map<string, VideoMaterial>();
+  let left = assets;
+  for (const source of sources) {
+    const urlOf = new Map(left.flatMap((a) => { const url = itemKeysForAsset(source, a)[0]; return url ? [[a.id, url] as const] : []; }));
+    if (urlOf.size === 0) continue;
+    const byUrl = await urlMaterials(tx, source, [...new Set(urlOf.values())]);
+    for (const [id, url] of urlOf) out.set(id, { sourceKey: source.key, itemKey: byUrl.get(url)?.key ?? url });
+    left = left.filter((a) => !urlOf.has(a.id));
+  }
+  for (const a of left) out.set(a.id, { sourceKey: LOOSE_VIDEO_SOURCE, itemKey: textAssetKey(a.id) });
+  return out;
+}
+
+export async function setVideoClipProgress(user: Actor, assetId: string, done: boolean, viewpointId: string) {
+  const at = (await withClearance(user.clearance, (tx) => videoMaterials(tx, [assetId]))).get(assetId);
+  if (!at) throw new MaterialProgressInputError("動画が見つかりません。画面を読み込み直してください");
+  await setMaterialClipProgress(user, at.sourceKey, at.itemKey, { done }, viewpointId);
 }
 
 /** 行がある = 済み。外すときに消えるのは、自分に見えている行だけ */

@@ -3,6 +3,7 @@
  * 1 日が、読んだ記録と「クリップし切った」の単位。月は 1 本の流れで読む単位
  */
 import { isTalkDayKey } from "@/lib/clip-progress/talk-day";
+import { matchesMark, needsViewpoint, parseMarkFilter, putMarkFilter, type Marked, type MarkState } from "./marks";
 
 /** 坂井新奈のトーク / 新奈の話が出るほかのメンバーのトーク。それ以外はメンバーの entityId */
 export const NINA_TALKS = "nina";
@@ -11,28 +12,20 @@ export const MENTION_TALKS = "mention";
 /** 「クリップし切った」は 1 日に 1 つで、坂井新奈と、新奈の話が出るトークのもの。ほかのメンバーの 1 日には付けない */
 export const hasDayMarks = (who: string) => who === NINA_TALKS || who === MENTION_TALKS;
 
-export interface TalkDayRow {
+export interface TalkDayRow extends Marked {
   /** JST の "YYYY-MM-DD" */
   day: string;
   text: number;
   image: number;
   video: number;
   audio: number;
-  /** その日のトークのクリップの数と、最初に付けた日時 */
-  clips: number;
-  clippedAt: string | null;
-  /** 読み終えた最後の日時 (自分だけ) */
-  readAt: string | null;
   /** 途中で離れた所 (その日の秒 + 1)。0 は無し */
   position: number;
   /** 読んだ・離れたのどちらかを最後に記録した日時 */
   seenAt: string | null;
-  /** クリップし切った観点 → 付けた日時 */
-  done: Record<string, string>;
 }
 
-export const TALK_STATES = ["all", "unread", "noclip", "voice", "undone", "done"] as const;
-export type TalkState = (typeof TALK_STATES)[number];
+export type TalkState = MarkState | "voice";
 export const TALK_STATE_LABELS: Record<TalkState, string> = {
   all: "全部",
   unread: "まだ読んでいない日",
@@ -57,24 +50,16 @@ const ID = /^[a-zA-Z0-9_-]{1,40}$/;
 export function parseTalkFilter(q: Record<string, string | string[] | undefined>): TalkFilter {
   const text = (k: string) => (typeof q[k] === "string" ? (q[k] as string) : "");
   const who = ID.test(text("who")) ? text("who") : NINA_TALKS;
-  const viewpoint = ID.test(text("vp")) ? text("vp") : "";
-  const state = TALK_STATES.find((s) => s === q.state) ?? "all";
-  const at = Number(text("at"));
-  return {
-    who,
-    state: (state === "undone" || state === "done") && (!viewpoint || !hasDayMarks(who)) ? "all" : state,
-    viewpoint,
-    at: Number.isSafeInteger(at) && at > 0 ? at : 0,
-  };
+  const f = parseMarkFilter(q);
+  return { ...f, who, state: q.state === "voice" ? "voice" : needsViewpoint(f.state) && !hasDayMarks(who) ? "all" : f.state };
 }
 
 /** 既定と同じものは書かない。`via` にも残すので短く */
 export function talkQuery(f: TalkFilter): string {
   const p = new URLSearchParams();
   if (f.who !== NINA_TALKS) p.set("who", f.who);
-  if (f.state !== "all") p.set("state", f.state);
-  if (f.viewpoint && (f.state === "undone" || f.state === "done")) p.set("vp", f.viewpoint);
-  if (f.at) p.set("at", String(f.at));
+  if (f.state === "voice") p.set("state", "voice");
+  putMarkFilter(p, f.state === "voice" ? { ...f, state: "all" } : { ...f, state: f.state });
   return p.toString();
 }
 
@@ -97,15 +82,8 @@ export function parseTalkMarkKey(key: string): { who: string; day: string } | nu
   return i > 0 && ID.test(who) && isTalkDayKey(day) ? { who, day } : null;
 }
 
-const before = (iso: string | null | undefined, at: number) => !!iso && (!at || Date.parse(iso) <= at);
-
 export function matchesTalkDay(r: TalkDayRow, f: TalkFilter): boolean {
-  if (f.state === "unread") return !before(r.readAt, f.at);
-  if (f.state === "noclip") return r.clips === 0 || !before(r.clippedAt, f.at);
-  if (f.state === "voice") return r.audio > 0;
-  if (f.state === "undone") return !before(r.done[f.viewpoint], f.at);
-  if (f.state === "done") return !!r.done[f.viewpoint];
-  return true;
+  return f.state === "voice" ? r.audio > 0 : matchesMark(r, { ...f, state: f.state });
 }
 
 export const talkCount = (r: TalkDayRow) => r.text + r.image + r.video + r.audio;
@@ -164,6 +142,9 @@ export interface TalkClipView {
   /** まとめた件数 */
   size: number;
   note: string;
+  /** 動画と声の 1 件に付けた時刻 (秒) */
+  start: number | null;
+  end: number | null;
 }
 
 export interface TalkMessageView {

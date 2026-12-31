@@ -3,9 +3,10 @@ import { auth } from "@/lib/auth";
 import { saveReadingMark } from "@/lib/domain/reading-marks";
 
 const Body = z.object({
-  shelf: z.enum(["blog", "talk"]),
+  shelf: z.enum(["blog", "talk", "video"]),
   itemKey: z.string().min(1).max(64),
   read: z.boolean(),
+  unread: z.boolean().optional(),
   position: z.number().int().min(0).max(1_000_000),
   via: z.string().max(200),
 });

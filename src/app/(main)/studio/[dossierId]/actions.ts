@@ -1,5 +1,6 @@
 "use server";
 
+import { rangeText } from "@/lib/look-back/media-time";
 import { requireRole } from "@/lib/auth/require-role";
 import { search } from "@/lib/search";
 import { listClips } from "@/lib/domain/clips";
@@ -155,6 +156,8 @@ export interface StudioClipCard {
   memberIds: string[];
   excerpt: string;
   note: string;
+  /** 動画・声のクリップの時刻。無ければ空 */
+  time: string;
   mine: boolean;
   createdBy: string | null;
   asset: { id: string; title: string; kind: string; date: string | null; thumbnailUrl: string | null } | null;
@@ -185,6 +188,7 @@ export async function studioClipsAction(): Promise<{ clips: StudioClipCard[]; ha
       memberIds: members.map((m) => m.id),
       excerpt: members.map((m) => m.excerpt).filter(Boolean).join("\n\n"),
       note: c.note,
+      time: c.asset ? rangeText({ start: c.mediaStartSec, end: c.mediaEndSec }) : "",
       mine: c.createdById === user.id,
       createdBy: c.createdBy?.name ?? null,
       asset: c.asset
