@@ -203,6 +203,7 @@ export async function setSiteVisibilityAction(shortId: string, hidden: boolean, 
   if (!r.ok && (r.stops || r.imageStops)) return r;
   revalidatePath("/articles", "layout");
   revalidatePath("/studio", "layout");
+  revalidatePath("/quotes", "layout");
   if (!r.ok) return r;
   return { ok: true, message: hidden ? "サイトから隠しました（数分でサイトに反映されます）" : "サイトに公開しました（数分でサイトに反映されます）" };
 }
