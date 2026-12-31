@@ -5,14 +5,15 @@ import Link from "next/link";
 import { FileText, FolderSearch, Loader2, Scissors, Trash2, X } from "lucide-react";
 import { deleteClipsAction } from "@/app/(main)/clips/actions";
 import { removeAssetFromDossierAction } from "@/app/(main)/dossiers/actions";
-import type { ArticleReferenceForAsset } from "@/lib/domain/articles";
-import { ARTICLE_SOURCE_STATUS_LABELS, formatDate } from "@/lib/utils";
+import type { ArticleReferenceForAsset } from "@/lib/articles/asset-references";
+import { ARTICLE_SOURCE_STATUS_LABELS, ASSET_KIND_LABELS, formatDate } from "@/lib/utils";
 
 /**
  * アセット詳細の「記事での参照」「含まれているドシエ」「クリップ」(#41)。
  *
  * - 記事での参照: このアセットを出典にしている記事と、その記述 (本文で ^[n] を含む段落)。
- *   「ここはもう記事 X に書いた」を、記事を開かずに分からせる
+ *   「ここはもう記事 X に書いた」を、記事を開かずに分からせる。子アセット (ブログの写真など) に付いた
+ *   出典も出し、「画像 2」のようにどの子かを付ける
  * - 含まれているドシエ: このアセットが入っているドシエ (見えるもの全部)。編集できるものは外せる
  * - クリップ: プールに入っているこのアセットの抜粋。本文上のハイライトと対になる
  */
@@ -56,23 +57,19 @@ export function AssetReferencesPanel({ assetId, references, dossiers, clips, can
           </h2>
           <ul className="space-y-2.5">
             {references.map((r) => (
-              <li key={r.sourceId} className="text-sm">
+              <li key={r.article.shortId} className="text-sm">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <Link
                     href={`/articles/${r.article.shortId}`}
-                    className="tap font-medium text-indigo-700 hover:underline break-words"
+                    className="tap min-w-0 font-medium text-indigo-700 hover:underline break-words"
                   >
                     {r.article.title || r.article.path}
                   </Link>
-                  {r.status === "applied" && r.sourceNo != null ? (
-                    <span className="text-[0.72rem] text-slate-400">[{r.sourceNo}]</span>
-                  ) : (
-                    <span className="text-[0.72rem] px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">
-                      {ARTICLE_SOURCE_STATUS_LABELS[r.status] ?? r.status}
-                    </span>
-                  )}
+                  {r.sources.map((s) => (
+                    <SourceMark key={s.id} source={s} />
+                  ))}
                 </div>
-                {r.paragraphs.length > 0 ? (
+                {r.paragraphs.length > 0 && (
                   <ul className="mt-1 space-y-1">
                     {r.paragraphs.map((p, i) => (
                       <li
@@ -83,13 +80,15 @@ export function AssetReferencesPanel({ assetId, references, dossiers, clips, can
                       </li>
                     ))}
                   </ul>
-                ) : r.status === "applied" ? (
-                  <p className="mt-1 text-[0.72rem] text-slate-400">本文にまだ ^[{r.sourceNo}] がありません</p>
-                ) : r.excerpt ? (
-                  <p className="mt-1 text-xs text-slate-500 border-l-2 border-slate-200 pl-2 line-clamp-3">
-                    {r.excerpt}
+                )}
+                {r.pendingExcerpts.map((e, i) => (
+                  <p key={i} className="mt-1 text-xs text-slate-500 border-l-2 border-slate-200 pl-2 line-clamp-3">
+                    {e}
                   </p>
-                ) : null}
+                ))}
+                {r.paragraphs.length === 0 && r.sources.some((s) => s.status === "applied") && (
+                  <p className="mt-1 text-[0.72rem] text-slate-400">本文にまだ脚注がありません</p>
+                )}
               </li>
             ))}
           </ul>
@@ -129,6 +128,29 @@ export function AssetReferencesPanel({ assetId, references, dossiers, clips, can
         </section>
       )}
     </div>
+  );
+}
+
+/** 出典の番号 (`[3]`) か状態。子アセットに付いたものは「画像 2 [3]」の形で、その子へのリンクにする */
+function SourceMark({ source: { status, sourceNo, child } }: { source: ArticleReferenceForAsset["sources"][number] }) {
+  const mark =
+    status === "applied" && sourceNo != null ? (
+      <span>[{sourceNo}]</span>
+    ) : (
+      <span className="px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">
+        {ARTICLE_SOURCE_STATUS_LABELS[status] ?? status}
+      </span>
+    );
+  if (!child) return <span className="text-[0.72rem] text-slate-400">{mark}</span>;
+  // 番号もリンクに入れる。外に出すと、スマホで広がる押せる幅のぶん離れて、次の印の番号に見える
+  return (
+    <Link
+      href={`/assets/${child.id}`}
+      title={child.title || "(無題)"}
+      className="tap gap-1 whitespace-nowrap text-[0.72rem] text-slate-500 hover:text-indigo-600 hover:underline"
+    >
+      {ASSET_KIND_LABELS[child.kind] ?? child.kind} {child.position} {mark}
+    </Link>
   );
 }
 

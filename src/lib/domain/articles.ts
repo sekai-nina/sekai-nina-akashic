@@ -4,7 +4,8 @@ import { logAudit } from "@/lib/domain/audit";
 import { createDossier, deleteDossier } from "@/lib/domain/dossiers";
 import { afterArticleSourcesAdded, afterArticleSourcesRemoved } from "@/lib/domain/article-dossier-sync";
 import { nextSortOrder, nextSourceNo } from "@/lib/articles/apply";
-import { paragraphsCiting, unreferencedSourceIds } from "@/lib/articles/footnotes";
+import { unreferencedSourceIds } from "@/lib/articles/footnotes";
+import { articleIdsNeedingBody, groupAssetReferences, type ArticleReferenceForAsset, type ReferencedChild } from "@/lib/articles/asset-references";
 import type { WikiLinkCandidate } from "@/lib/articles/wiki-link-complete";
 import { articleSourceUrl, WEB_SOURCE_NOTE, type ReservedArticleSource } from "@/lib/articles/source-article";
 import type { NumberedSource } from "@/lib/articles/source-numbering";
@@ -267,33 +268,30 @@ export async function getArticleTitleIndex(): Promise<Map<string, string>> {
   return map;
 }
 
-export interface ArticleReferenceForAsset {
-  sourceId: string;
-  status: ArticleSourceStatus;
-  sourceNo: number | null;
-  excerpt: string;
-  article: { shortId: string; title: string; path: string };
-  /** 本文でこの出典を参照している段落 (applied のみ。まだ本文に ^[n] が無ければ空) */
-  paragraphs: string[];
-}
-
 /**
- * あるアセットを出典にしている記事と、その記述 (#41)。
+ * あるアセットを出典にしている記事と、その記述 (#41)。記事 1 本 = 1 件。
  *
  * アセット詳細に出して「ここはもう記事 X に書いた」を分からせ、同じ箇所を重ねて
  * クリップしないようにする。ArticleSource は保護テーブルなので RLS 下で引く
  * (見えない紐づけは出ない)。unresolved は assetId が無いのでここには来ない。
+ *
+ * `children` は子アセット (ブログの写真・雑誌のページ)。出典が本体でなく先頭の写真に付いている記事が
+ * 多い (`classifyMaterials` は本文の無い素材だと先頭の画像を出典にする) ので、親の画面では一緒に出す。
+ * 公開の記事の出典は、指すアセットが機密でも public で読める。`asset` でも絞り、見えない子の分を落とす
  */
 export async function listArticleReferencesForAsset(
   assetId: string,
+  children: readonly ReferencedChild[],
   clearance: string
 ): Promise<ArticleReferenceForAsset[]> {
+  const ids = [assetId, ...children.map((c) => c.id)];
   const rows = await withClearance(clearance, (tx) =>
     tx.articleSource.findMany({
-      where: { assetId },
+      where: { assetId: { in: ids }, asset: { id: { in: ids } } },
       orderBy: [{ article: { title: "asc" } }, { sourceNo: "asc" }, { createdAt: "asc" }],
       select: {
         id: true,
+        assetId: true,
         status: true,
         sourceNo: true,
         excerpt: true,
@@ -303,29 +301,11 @@ export async function listArticleReferencesForAsset(
   );
   // 本文は段落を切り出す applied の記事だけ、記事ごとに 1 回引く (行ごとに body を運ばない)。
   // Article は非保護なので素の prisma でよい
-  const bodyIds = [
-    ...new Set(
-      rows.filter((r) => r.status === ArticleSourceStatus.applied && r.sourceNo != null).map((r) => r.article.id)
-    ),
-  ];
-  const bodies = new Map(
-    bodyIds.length
-      ? (await prisma.article.findMany({ where: { id: { in: bodyIds } }, select: { id: true, body: true } })).map(
-          (a) => [a.id, a.body] as const
-        )
-      : []
-  );
-  return rows.map((r) => ({
-    sourceId: r.id,
-    status: r.status,
-    sourceNo: r.sourceNo,
-    excerpt: r.excerpt,
-    article: { shortId: r.article.shortId, title: r.article.title, path: r.article.path },
-    paragraphs:
-      r.status === ArticleSourceStatus.applied && r.sourceNo != null
-        ? paragraphsCiting(bodies.get(r.article.id) ?? "", r.sourceNo)
-        : [],
-  }));
+  const bodyIds = articleIdsNeedingBody(rows);
+  const bodies = bodyIds.length
+    ? await prisma.article.findMany({ where: { id: { in: bodyIds } }, select: { id: true, body: true } })
+    : [];
+  return groupAssetReferences(rows, children, new Map(bodies.map((a) => [a.id, a.body])));
 }
 
 // ============================================================
