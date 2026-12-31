@@ -48,6 +48,18 @@ describe.skipIf(!ADMIN_URL)("記事での参照 (ローカル DB)", () => {
     expect(await titles("public")).toEqual([]);
   });
 
+  it("写真が 1 枚だけのブログ (写真の題が本体と同じ) でも、親子の関係から出る", async () => {
+    await f.db.asset.create({ data: { id: "one", kind: "text", title: "坂井新奈ブログ「見本」", classification: "internal" } });
+    await f.db.asset.create({ data: { id: "one1", kind: "image", title: "坂井新奈ブログ「見本」", classification: "internal" } });
+    await f.db.assetRelation.create({ data: { sourceId: "one", targetId: "one1", relationType: "parent_child" } });
+    await f.db.articleSource.create({ data: { articleId: "a1", assetId: "one1", status: "applied", sourceNo: 2, classification: "public" } });
+    const { getAssetRelations } = await import("./relations");
+    const { asSource } = await getAssetRelations("one", "internal");
+    const children = asSource.map(({ target: t }, i) => ({ id: t.id, title: t.title, kind: t.kind, position: i + 1 }));
+    const refs = await list("one", children, "internal");
+    expect(refs.map((r) => [r.article.title, r.sources.map((s) => s.child?.position)])).toEqual([["a1", [1]]]);
+  });
+
   it("写真の画面では、その写真に付いたものだけ", async () => {
     expect((await list("open", [], "confidential")).map((r) => r.article.title)).toEqual(["a1"]);
     expect(await list("blog", [], "confidential")).toEqual([]);
