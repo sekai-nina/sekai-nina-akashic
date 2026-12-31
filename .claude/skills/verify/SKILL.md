@@ -49,6 +49,16 @@ node .claude/skills/verify/verify.mjs sideways /search /studio/kikaku_item
 
 4 つの幅で、画面の端を越えた要素と、指で横に動く入れ物を探す。見た目を変えた画面は必ず通す (決まりと直し方は `docs/mobile-width.md`)。
 
+### 押したあとに位置が飛ばないか・「保存中…」のまま止まらないか
+
+```bash
+node .claude/skills/verify/verify.mjs down
+node .claude/skills/verify/verify.mjs up --prod        # 本番と同じ組み立て (next build → next start)。1〜2 分
+node .claude/skills/verify/verify.mjs after-save       # --webkit で iPhone と同じ種類のブラウザー
+```
+
+長いブログ (`nagaiblog`) で、クリップを作る・消す、「クリップし切った」を付ける・外す、通信の失敗を押し、位置・骨組み・終わるまでの時間を見る。**この 2 つの不具合は `next dev` では出ない** (`docs/performance.md` の 7)。Next の版を上げたとき・保存のあとの描き直しを変えたときに通す。`--prod` ではコードを直しても画面に反映されないので、直したら `down` → `up --prod`。
+
 ### 押す・書くところまで見るとき
 
 スクリプトを `status` に出る置き場所 (リポジトリの外) に書き、**別のコマンドで、実際のパスを書いて**動かす。
@@ -97,6 +107,7 @@ try {
 | 記事 | `/articles` `/articles/kiji` | 非公開・未 push の印、出典の番号 |
 | 記事の関連メディア | `/articles/kanren` (下のほう)、`/articles/kanren/edit` の「プレビュー」 | 行の頭に種類の印 (画像・動画・音声・テキスト)。印の行に点が出ない。長い題名が印の下に回り込まない。【ブログ】【SHOWROOM】は文字のまま |
 | 写真に付いた出典 | `/assets/mihonblog2` | 「記事での参照 (1)」に `shashin` が 1 件だけ出て、`[2]`「画像 1 [3]」「画像 2 [1]」が並ぶ。写真の `/assets/mihonphoto1` では `[3]` だけ |
+| 長いブログ | `/assets/nagaiblog` (入口は `/progress/materials/blog`) | 120 段落。下のほうでクリップを作る・消す、「クリップし切った」を押しても位置が動かない (`after-save`) |
 | 公開サイトに合わせた変換 | `/articles/site`、`/articles/site/edit` の「プレビュー」 | 番号のリンクを押すと出典の吹き出し。表の下に注記。中央寄せ。Google マップの枠 (外への通信を止めているので、中の地図は出ない)。アプリ「ミトレル」の紹介カード (スマホは画像の列だけ横に送れて、ページは動かない) |
 | push | `/articles/push` | 送れる 2・非公開 6 (うち未確認 1 と、タグが空のスナップ 2 は選べない)・衝突 1。`utsushi` (トークと同じ文) を選んで押すと、1 本も送らずに「直す / それでも出す」が出る。`kiji` と `kokoa` は番号が 7 字でないので、選んでもこの画面からは送れない。admin だけ (ほかの人は `/articles` へ移る) |
 | タグが空のスナップ | `/articles/snapmi1` `/articles/snapmi2/edit` (作業台へ移る) | 「公開する」が押せず、理由と「タグを付ける」が出る。押すとタグの欄へ移り、付けて保存すると公開できる |

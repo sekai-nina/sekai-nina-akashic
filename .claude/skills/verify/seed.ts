@@ -341,6 +341,13 @@ async function main() {
   await db.asset.create({ data: { id: "mihonblog3", kind: "text", title: "坂井新奈ブログ「冬の手袋」", classification: "public", canonicalDate: day(18), mentionsNina: true } });
   await db.assetEntity.create({ data: { assetId: "mihonblog3", entityId: "taghakken" } });
   await db.discoveryDraftAttempt.create({ data: { assetId: "mihonblog3", attempts: 3, lastError: "AI の返事が読めませんでした" } });
+  // 長いブログ。下のほうでクリップを作っても、位置が動かないかを見る (after-save.mjs)。一覧から開けるように収集元も置く
+  await db.dataSource.create({ data: { key: "blog", name: "見本のブログ", kind: "blog", itemRule: "blog_url", publisherPattern: "坂井新奈", classification: "public" } });
+  await db.asset.create({ data: { id: "nagaiblog", kind: "text", title: "坂井新奈ブログ「長い一日」", classification: "public", canonicalDate: day(8) } });
+  const long = Array.from({ length: 120 }, (_, i) => `長い段落 ${i + 1} です。スマホでもパソコンでも、何画面ぶんも下へ送れるように書いた作り物の文です。`).join("\n\n");
+  await db.assetText.create({ data: { assetId: "nagaiblog", textType: "body", content: long, normalizedContent: normalizeText(long) } });
+  await db.assetEntity.create({ data: { assetId: "nagaiblog", entityId: NINA, roleLabel: "author" } });
+  await db.sourceRecord.create({ data: { assetId: "nagaiblog", sourceKind: "url", title: "長い一日", url: `${BLOG}8`, publisher: "坂井新奈", publishedAt: day(8) } });
   await db.$disconnect();
 }
 

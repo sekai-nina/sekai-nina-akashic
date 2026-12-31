@@ -80,6 +80,15 @@ Next 16 では、Server Action の中で `revalidatePath()` / `updateTag()` / `r
 - `<Link prefetch>` を一覧の全リンクに付けない。プリフェッチは 1 本ごとにサーバーで描画が走り、接続プールを食う (`src/components/sidebar.tsx` の `NavLink` の方針)
 - **並べて見せるスケッチは `SketchImage` (`src/components/sketch-image.tsx`) で出す。** 原本の PNG は 1 枚 1〜2.4MB。長辺 960px の WebP (約 60KB。`….png` の隣の `…-s.webp`) を読み、無ければ原本に戻る。スケッチを R2 に置く経路は `uploadSketch` を通す。原本は、作り直しの参照・公開サイト・大きく見る画面で使うので残す
 
+### 7. 押したあとに画面を作り直させない (Next の版)
+
+保存のボタンを押したあと、「骨組みが一瞬出て一番上に戻る」「『保存中…』のまま変わらない」の 2 つが、Next 16.1.6 の不具合として本番だけで起きた (2026-12-31)。どちらも画面側の書き方ではなく、Action の応答の当て方の不具合で、サーバーは 2 秒ほどで正常に返していた。
+
+- 先読みしたリンクから開いた画面では、描き直しの応答で画面の本体が作り直され、`<main>` の高さが縮んで位置が 0 になった (16.2 で直った)
+- 応答が届いても画面に当たらず、別の操作をするまで古い表示のまま残った (16.2.12 でも出る。16.5.3 では出ない)
+- **`next dev` では出ない。** 保存・画面の遷移の不具合と、Next の版上げは、本番ビルドで確かめる: `node .claude/skills/verify/verify.mjs up --prod` → `node .claude/skills/verify/verify.mjs after-save` (CI の「押したあとの画面」が WebKit で同じものを回す。16.1.6 では Chrome でも WebKit でも落ちる)
+- 見た目だけ先に変えて隠さない。`useTransition` の `pending` が戻らないときは、まずここを疑う
+
 ## 計り方
 
 勘で直さず、直す前と後に計る。

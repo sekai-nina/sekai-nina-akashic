@@ -69,6 +69,7 @@ export function ClipDialog({ assetId, hasTexts, open, onOpenChange, draft, onCre
     setError(null);
     startTransition(async () => {
       const usePosition = keepPosition && draft?.excerptStart != null && draft?.excerptEnd != null;
+      // 通信が切れたときなどは throw される。受けないと画面ごとエラー表示に替わり、書いたメモも消える
       const result = await createClipAction({
         assetId,
         note,
@@ -76,7 +77,7 @@ export function ClipDialog({ assetId, hasTexts, open, onOpenChange, draft, onCre
         excerptType: usePosition ? draft?.excerptType : undefined,
         excerptStart: usePosition ? draft?.excerptStart : undefined,
         excerptEnd: usePosition ? draft?.excerptEnd : undefined,
-      });
+      }).catch(() => ({ ok: false as const, error: "クリップできませんでした。もう一度押しても直らないときは、画面を読み込み直してください" }));
       if (!result.ok) {
         setError(result.error);
         return;

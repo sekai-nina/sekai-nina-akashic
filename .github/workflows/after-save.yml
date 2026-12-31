@@ -1,0 +1,54 @@
+name: 押したあとの画面
+
+# 保存のボタンを押したあと、画面が骨組みに戻って上に飛ばないか・「保存中…」のまま止まらないかを見る (docs/performance.md)。
+# Next の版を上げたときに壊れうる所で、本番ビルドでしか出ない。使い捨ての DB と見本データだけを使う
+on:
+  pull_request:
+    paths:
+      - "src/app/(main)/assets/**"
+      - "src/app/(main)/clips/**"
+      - "src/app/(main)/progress/**"
+      - "src/app/(main)/*.tsx"
+      - "src/components/clip-dialog.tsx"
+      - "src/components/scroll-keeper.tsx"
+      - ".claude/skills/verify/**"
+      - ".github/workflows/after-save.yml"
+      - "next.config.ts"
+      - "package.json"
+      - "pnpm-lock.yaml"
+
+concurrency:
+  group: after-save-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  after-save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:generate
+      - run: |
+          npm i --prefix ~/.cache/akashic-verify --no-audit --no-fund --silent playwright-core@1
+          cd ~/.cache/akashic-verify
+          npx playwright-core install --with-deps webkit > /dev/null
+      - run: node .claude/skills/verify/verify.mjs up --prod
+      - run: node .claude/skills/verify/verify.mjs after-save --webkit
+      # 見本データの画面だけなので、公開のリポジトリに置いてよい
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: after-save
+          path: |
+            /tmp/akashic-verify/*/shots
+            /tmp/akashic-verify/*/*.log
+          retention-days: 7

@@ -27,6 +27,8 @@ const FFMPEG_FILES = [
 ];
 
 const nextConfig: NextConfig = {
+  // next dev が AGENTS.md を書き足さないようにする (決まりは CLAUDE.md に書いている)
+  agentRules: false,
   async headers() {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },
@@ -59,6 +61,8 @@ const nextConfig: NextConfig = {
     ),
   },
   experimental: {
+    // 版上げの催促も AGENTS.md に書かせない
+    agentUpgrade: false,
     staleTimes: {
       dynamic: 300, // 動的ページのクライアントキャッシュを5分保持
       static: 600,
