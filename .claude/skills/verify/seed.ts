@@ -208,6 +208,7 @@ async function main() {
   await yt("ytof1", "見本の公式の動画", 10, "https://www.youtube.com/watch?v=mihonof0001", "日向坂46公式チャンネル");
   await yt("ytgone", "見本の非公開になった配信", 9, "https://www.youtube.com/watch?v=mihonof0002", "日向坂46公式チャンネル", { metadata: { youtubeGone: true } });
   await yt("ytmv1", "日向坂46『見本の曲』MUSIC VIDEO", 8, "https://www.youtube.com/watch?v=mihonmv0001", "日向坂46公式チャンネル");
+  await db.asset.create({ data: { id: "ytmvsaved", kind: "video", title: "日向坂46『見本の長い版』MUSIC VIDEO", canonicalDate: day(6), durationSec: 427, storageProvider: "gdrive", storageKey: "ytmvsaved", sourceRecords: { create: { sourceKind: "url", title: "見本の長い版", url: "https://www.youtube.com/watch?v=mihonmv0002", publisher: "日向坂46公式チャンネル", metadata: { playSaved: true } } } } });
   const tagTv = await db.entity.create({ data: { id: "tagtv", type: "tag", canonicalName: "外番組", normalizedName: "外番組" } });
   const tagBd = await db.entity.create({ data: { id: "tagbd", type: "tag", canonicalName: "BD", normalizedName: "bd" } });
   const tagTalk = await db.entity.create({ data: { id: "tagtalkv", type: "tag", canonicalName: "ひなこい", normalizedName: "ひなこい" } });

@@ -20,6 +20,8 @@ export interface WatchVideo {
   drive: string | null;
   /** この画面で何を使って再生するか。`file` は R2 の再生用コピー。非公開になって手元の写しも無いものは null */
   by: "youtube" | "file" | "drive" | null;
+  /** YouTube でも見られるが、手元に保存した版を流す (`pnpm cli:watch-marks --saved`) */
+  saved?: true;
   /** ショート・1 分ほどの動画 */
   clip: boolean;
   /** 同じ動画なので並べなかった素材の番号 */

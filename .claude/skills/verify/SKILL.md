@@ -108,7 +108,7 @@ try {
 |---|---|---|
 | 検索 | `/search?q=見本` | admin は 35 件。member には「見本の機密の写真」「見本の限定の写真」が出ない |
 | 検索の結果の見え方 | `/search?kind=image,video` | 初めは写真の中。「小・中・大」を押すとその場で並びが変わり、検索し直さない。途中まで送って押しても、見ていた件が残る。写真を開いて戻っても、読み込み直しても、選んだ大きさのまま。「一覧」も次に開いたときに残る |
-| 動画 | `/watch` `/watch/hinaai` `/watch/hinachan` `/watch/hinaai/bangumi400` `/watch/official/ytgone` | 新しい回 3 本と、まとまりごとに 2 本。member のまだまだは #400（admin は機密の #401）。トーク・「見本のゲームのSHOWROOM」・30 秒の hinatazaka46 は出ない。再生の画面は、右（スマホは下）の一覧で切り替えると URL も変わり、「前に開いた回」に残る。`ytgone` は「YouTube で開く」。外への通信を止めているので、再生画面の中は空 |
+| 動画 | `/watch` `/watch/hinaai` `/watch/hinachan` `/watch/hinaai/bangumi400` `/watch/official/ytgone` | 新しい回 3 本と、まとまりごとに 2 本。member のまだまだは #400（admin は機密の #401）。トーク・「見本のゲームのSHOWROOM」・30 秒の hinatazaka46 は出ない。再生の画面は、右（スマホは下）の一覧で切り替えると URL も変わり、「前に開いた回」に残る。`ytgone` は「YouTube で開く」。`/watch/mv/ytmvsaved` は、YouTube でなく保存した版 (Drive) を流し、題の下に案内と YouTube へのリンクが出る。外への通信を止めているので、再生画面の中は空 |
 | 動画のページに入れる | `/assets/mihonradio` の「動画のページ」 | 「外番組」を押すと入り、「動画のページで見る」が出る。もう一度押すと外れる。viewer には出ない |
 | 作業台の一覧 | `/studio` | 企画のカード、上のタブ |
 | 入れていない素材 | `/studio?filter=pending` → `/studio/ireru_mg` `ireru_it` `ireru_sn` `ireru_no` | カードに素材の名前とボタン。企画を開くと、本文の上に帯。「入れない」はすぐ保存され、その場と「AI・準備」で戻せる。`mg` は「記事に入れる」で行が足され、「サイトに出す」が出る。`it` は行だけ足し、抜粋とメモは見ながら書く。`sn` は AI を使う (押す前に費用が出る。偽の AI では案まで出ない)。`no` は帯の中で種類を選ぶ。`ireru_li` (ライブ) は「直したセトリ・衣装も一緒に入る」と確かめてから保存する |
