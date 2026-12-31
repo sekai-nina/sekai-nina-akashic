@@ -47,6 +47,13 @@ describe("記事の書きかけ", () => {
     expect(isArticlePatchSaved({ values: { body: "別" } }, now)).toBe(false);
     expect(isArticlePatchSaved({ numbered: [{ id: "s2", sourceNo: 3 }] }, now)).toBe(false);
   });
+  it("著者は、直したときだけ控え、「なし」も控える", () => {
+    expect(articlePatch({ ...none, author: null }, saved)).toEqual({});
+    expect(articlePatch({ ...none, author: "" }, saved)).toEqual({ author: "" });
+    const now = { ...saved, author: "ただ", hitokoto: null, sources: [], needsReview: false };
+    expect(isArticlePatchSaved({ author: "ただ " }, now)).toBe(true);
+    expect(isArticlePatchSaved({ author: "" }, now)).toBe(false);
+  });
   it("前の形の控えを引き継ぐ", () => {
     localStorage.setItem("akashic:studio-draft:abc", JSON.stringify({ body: "前の", at: 5, numbered: [] }));
     moveOldArticleDraft("abc");

@@ -148,6 +148,7 @@ export default async function ArticlePushPage() {
               needsTag: untagged.has(i.article.shortId),
             }))}
             drafts={publishable.map((i) => ({
+              noAuthor: i.article.noAuthor,
               shortId: i.article.shortId,
               title: i.article.title,
               path: i.article.path,

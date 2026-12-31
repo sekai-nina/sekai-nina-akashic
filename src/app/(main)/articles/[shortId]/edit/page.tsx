@@ -2,11 +2,13 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import {
   getArticleByShortId,
+  listArticleAuthors,
   listArticleBacklinks,
   listArticleLinkCandidates,
   listArticleTags,
 } from "@/lib/domain/articles";
 import { canEditDossierInStudio } from "@/lib/domain/dossiers";
+import { readAuthor } from "@/lib/articles/author";
 import { readRelated } from "@/lib/articles/related";
 import { readArticleLive } from "@/lib/live/site-setlist";
 import { listArticlePlaces } from "@/lib/domain/article-places";
@@ -28,6 +30,7 @@ import "katex/dist/katex.min.css";
  * akashic の中だけの紐づけになり、push の locations には出ない。
  *
  * 関連記事 (`frontmatterExtra.related`) は記事パネルで編集する (#319)。
+ * コラムの著者 (`author` / `author_icon`) は「著者」の欄で編集する。
  * それ以外の `frontmatterExtra` (featured_quotes / 座標直書きの locations / dossier 等) と出典 (ArticleSource) は
  * ここでは触らせない。前者は push 時にそのまま復元され、後者は pending → applied の遷移と
  * 一緒に別の画面 (PR3) で扱う。
@@ -51,7 +54,7 @@ export default async function ArticleEditPage({
   if (!["admin", "member"].includes(session.user.role)) redirect(`/articles/${shortId}`);
 
   // 記事を先に見て作業台へ転送するか決める。ほかの読み取りは待たずに走らせておく
-  const rest = Promise.all([listArticleTags(), listPlaces(session.user.clearance), listArticleLinkCandidates(shortId)]);
+  const rest = Promise.all([listArticleTags(), listPlaces(session.user.clearance), listArticleLinkCandidates(shortId), listArticleAuthors()]);
   rest.catch(() => {});
   const article = await getArticleByShortId(shortId, session.user.clearance);
   if (!article) notFound();
@@ -61,7 +64,7 @@ export default async function ArticleEditPage({
     const focus = (await searchParams).focus === "tags" ? "&focus=tags" : "";
     redirect(`/studio/${article.dossierId}?article=${article.id}${focus}`);
   }
-  const [tagOptions, places, linkCandidates] = await rest;
+  const [tagOptions, places, linkCandidates, authorOptions] = await rest;
   const [articlePlaces, backlinks] = await Promise.all([
     listArticlePlaces(article.id, session.user.clearance),
     listArticleBacklinks(article, session.user.clearance),
@@ -110,6 +113,8 @@ export default async function ArticleEditPage({
         backlinks={backlinks}
         needsReview={article.needsReview}
         live={readArticleLive(article.frontmatterExtra)}
+        initialAuthor={readAuthor(article.frontmatterExtra)}
+        authorOptions={authorOptions}
         initialHitokoto={{ hitokoto: article.hitokoto, hitokotoBodyHash: article.hitokotoBodyHash }}
       />
     </div>

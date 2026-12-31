@@ -56,6 +56,19 @@ describe("サイトに公開する", () => {
     }
   });
 
+  it("著者が空のコラムは、公開の確認で知らせるだけで、押せる", async () => {
+    const go = () => [...box.querySelectorAll("button")].find((b) => b.textContent?.includes("push する"))!;
+    show({ untaggedSnap: false, noAuthor: true });
+    await act(async () => button().click());
+    expect(box.textContent).toContain("著者が空です");
+    expect(go().disabled).toBe(false);
+    act(() => root.render(null));
+    // 隠すときは言わない
+    show({ untaggedSnap: false, noAuthor: true, draft: false, pushed: true });
+    await act(async () => button().click());
+    expect(box.textContent).not.toContain("著者");
+  });
+
   it("「サイトに出す」は、公開中の記事の直しだけを送るよう頼む (開いたあとで隠した記事を公開し直さない)", async () => {
     save.mockResolvedValue({ ok: false, error: "今サイトに出ていません" });
     show({ draft: false, pushed: true, untaggedSnap: false, update: true });

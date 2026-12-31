@@ -9,12 +9,14 @@ import { suggestTemplate } from "@/lib/domain/dossier-article";
 import { getTemplate, selectableTemplates } from "@/lib/article-workflow/templates";
 import {
   getArticleByShortId,
+  listArticleAuthors,
   listArticleBacklinks,
   listArticleLinkCandidates,
   listArticleTags,
 } from "@/lib/domain/articles";
 import { listArticlePlaces } from "@/lib/domain/article-places";
 import { listPlaces } from "@/lib/domain/places";
+import { isColumnWithoutAuthor, readAuthor } from "@/lib/articles/author";
 import { readRelated } from "@/lib/articles/related";
 import { isPublishablePlace } from "@/lib/articles/frontmatter";
 import { frontmatterExtraKeys, toArticleEditFormValues, toArticleEditValues } from "@/lib/articles/edit";
@@ -108,9 +110,9 @@ export default async function StudioPage({ params, searchParams }: Props) {
   const editing = !!target && !!articleId && !needsChoice;
 
   // 記事がまだ無ければ、記事の形の案内に出す今の準備を読む (灰色の行のある種類だけ)
-  const [article, linkCandidates, facts] = editing
-    ? await Promise.all([getArticleByShortId(target.shortId, user.clearance), listArticleLinkCandidates(target.shortId), null])
-    : [null, [], !target && !needsChoice && current && hasMachineRows(current) ? await loadGuideFacts(user, workflow) : null];
+  const [article, linkCandidates, facts, authorOptions] = editing
+    ? await Promise.all([getArticleByShortId(target.shortId, user.clearance), listArticleLinkCandidates(target.shortId), null, listArticleAuthors()])
+    : [null, [], !target && !needsChoice && current && hasMachineRows(current) ? await loadGuideFacts(user, workflow) : null, []];
   if (editing && !article) notFound();
   const [articlePlaces, backlinks] = article
     ? await Promise.all([listArticlePlaces(article.id, user.clearance), listArticleBacklinks(article, user.clearance)])
@@ -192,6 +194,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
             dirty={article.dirty}
             needsReview={article.needsReview}
             untaggedSnap={isUntaggedSnap(article)}
+            noAuthor={isColumnWithoutAuthor(article)}
             canPush={user.role === "admin"}
             ask={open === "publish" && article.draft}
           />
@@ -388,6 +391,8 @@ export default async function StudioPage({ params, searchParams }: Props) {
           backlinks={backlinks}
           needsReview={article.needsReview}
           live={container?.kind === "live" ? readArticleLive(article.frontmatterExtra) : null}
+          initialAuthor={readAuthor(article.frontmatterExtra)}
+          authorOptions={authorOptions}
           initialHitokoto={{ hitokoto: article.hitokoto, hitokotoBodyHash: article.hitokotoBodyHash }}
           studio={{
             dossierId,

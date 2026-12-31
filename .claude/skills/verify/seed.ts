@@ -237,6 +237,16 @@ async function main() {
     { dossierId: "ireru_sn", assetId: "mihonblog2", excerpt: "見本の抜粋の二つ目です。" },
     { dossierId: "ireru_no", assetId: "mihonphoto2" },
   ] });
+  // コラムの著者: 著者つきの公開中 2 本 (欄の選択肢になる) と、著者が空の非公開 1 本
+  const column = { ...base, type: "column" as const, tags: ["見本"], publishedAt: day(18) };
+  await db.dossier.create({ data: { id: "kikaku_chosha", ownerId: "admin", title: "見本のコラム (著者なし)", articleTemplate: "column" } });
+  await db.article.createMany({
+    data: [
+      { ...column, id: "a_chosha1", shortId: "chosha1", path: "column/chosha1.md", title: "見本のコラム 1", dirty: false, githubSha: blobSha("old"), frontmatterExtra: { author: "見本の筆者", author_icon: "/mihon.webp" } },
+      { ...column, id: "a_chosha2", shortId: "chosha2", path: "column/chosha2.md", title: "見本のコラム 2", dirty: false, githubSha: blobSha("old"), frontmatterExtra: { author: "見本の別の筆者", author_icon: "/mihon2.webp" } },
+      { ...column, id: "a_chosha3", shortId: "chosha3", path: "column/chosha3.md", title: "見本のコラム (著者なし)", draft: true, dossierId: "kikaku_chosha", frontmatterExtra: { og_image: "/og.png", related: ["見本のコラム 1"] } },
+    ],
+  });
   // 店を聖地にする前に公開した記事。企画の候補を「限定」で聖地にすると、GitHub のファイルから店が消える
   await db.article.create({ data: { id: "a_basho", shortId: "bashomi", path: "event/basho.md", title: "見本の記事 (場所つき)", type: "event", dirty: false, dossierId: "kikaku_basho", githubSha: blobSha(PLACE_FILE), body: PLACE_BODY, frontmatterExtra: { locations: [PLACE_LOCATION] } } });
   await db.article.create({ data: { id: "a_ichiran", shortId: "ichiran", path: "list/ichiran.md", title: "【8年目】日向坂で会いましょう出演一覧", date: day(1), dirty: false, githubSha: blobSha("old"), publishedAt: day(1), body: "| # | 放送日 | タイトル | 言動 | 補足 |\n|---|---|---|---|---|\n| 399 | 2026/11/5 | 前の回 | ○ |  |\n" } });

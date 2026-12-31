@@ -1,5 +1,6 @@
 import * as z from "zod";
 import { prisma, withSession } from "@/lib/db";
+import { isColumnWithoutAuthor } from "@/lib/articles/author";
 import { publishableHitokoto } from "@/lib/articles/hitokoto";
 import { PUSH_CONFLICT_LABELS, type PushPlan } from "@/lib/articles/push";
 import { planArticlesAs, previewArticlePush, PushChangedError, type ExpectedPush, type PushedArticleItem } from "@/lib/domain/articles";
@@ -7,7 +8,7 @@ import { runPush, runSiteVisibility, type PushRunState } from "@/lib/domain/arti
 import { willTweet } from "@/lib/domain/article-tweets";
 import { findTalkStops, TalkCheckFailedError, type TalkStop } from "@/lib/domain/article-talk-stop";
 import { GithubApiError } from "@/lib/github/client";
-import { ARTICLE_REVIEW_LABELS, ARTICLE_TAG_STOP_LABELS, articleTagsHref, formatDate } from "@/lib/utils";
+import { ARTICLE_AUTHOR_LABELS, ARTICLE_REVIEW_LABELS, ARTICLE_TAG_STOP_LABELS, articleTagsHref, formatDate } from "@/lib/utils";
 import { assertSeen, CardStale, defineOp, OpError, type CardDraft, type CardResult, type CardRow, type OpContext } from "./define";
 
 /**
@@ -22,7 +23,7 @@ const PRESS_NOTE = "外に出ると「元に戻す」はできません。";
 
 const SELECT = {
   shortId: true, title: true, path: true, body: true, draft: true, dirty: true, unlisted: true, needsReview: true, dossierId: true, updatedAt: true,
-  type: true, hitokoto: true, hitokotoBodyHash: true,
+  type: true, frontmatterExtra: true, hitokoto: true, hitokotoBodyHash: true,
   tweet: { select: { status: true, lastError: true } },
 } as const;
 
@@ -220,6 +221,9 @@ export const pushArticlesOp = defineOp({
     });
     rows.push(...(await checkedRows(ctx, sending, undefined, stops)));
     if (stops.length) rows.push({ label: "トークと同じ文", lines: [one ? "この記事にあります。直すか、それでも出すかを選んでください" : `${stops.length} 本にあります。選ばなければ、その記事を外して送ります`], warn: true });
+
+    const noAuthor = sending.filter((a) => a.draft && isColumnWithoutAuthor(a));
+    if (noAuthor.length) rows.push({ label: "著者", lines: one ? [ARTICLE_AUTHOR_LABELS.empty] : noAuthor.map((a) => `${titleOf(a)}: ${ARTICLE_AUTHOR_LABELS.empty}`), warn: true });
 
     const publishes = state.publish.length > 0;
     return {
