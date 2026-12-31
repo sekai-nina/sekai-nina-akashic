@@ -27,6 +27,7 @@
 
 - **大きいファイルを Vercel の関数で中継しない。** 関数が返したバイトは Fast Origin Transfer として課金される (約 $0.27/GB)。sekai などのワーカーには Drive のファイル ID を渡し、自分の `drive.readonly` の認証で直接取らせる (場面の元動画 #454・顔の元ファイル #465)。毎日 `/api/cron/vercel-transfer` が見張り、Vercel の支出上限は $50
 - Server Action で `revalidatePath` しているなら、クライアントで `router.refresh()` を重ねない (同じ画面を 2 回描く)。`invalidate*()` (タグの `"max"`) だけなら描き直しは返らないので、Action の中で `updateTag` (保存した値をすぐ見せる) か `refresh()` (`next/cache`) を呼ぶ
+- Next の版を上げるとき・「押したあと画面が飛ぶ / 止まる」を調べるときは、本番ビルドで見る (`verify.mjs up --prod` → `after-save`)。`next dev` では出ない
 - `withClearance` / `withSession` を `await` で縦に並べない・ループの中で `await` しない。独立なら `Promise.all`、まとめられるなら 1 トランザクション・`in` / `createMany` / `updateMany`
 - RLS 越しに大きな表を `_count` / `count` / `groupBy` しない。`prismaInternal` + `classificationFilterSql` + `unstable_cache`
 - 脇のパネルは `<Suspense>` で後から出す。詳細ページには自前の `loading.tsx`

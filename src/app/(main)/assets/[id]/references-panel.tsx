@@ -209,7 +209,7 @@ function ClipRow({ clip, canEdit }: { clip: ClipView; canEdit: boolean }) {
     if (!confirm("このクリップを削除しますか？")) return;
     setError(null);
     startTransition(async () => {
-      const result = await deleteClipsAction([clip.id]);
+      const result = await deleteClipsAction([clip.id]).catch(() => ({ ok: false as const, error: "削除できませんでした。もう一度押しても直らないときは、画面を読み込み直してください" }));
       if (!result.ok) {
         setError(result.error);
         return;
