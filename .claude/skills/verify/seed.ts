@@ -343,11 +343,30 @@ async function main() {
   await db.discoveryDraftAttempt.create({ data: { assetId: "mihonblog3", attempts: 3, lastError: "AI の返事が読めませんでした" } });
   // 長いブログ。下のほうでクリップを作っても、位置が動かないかを見る (after-save.mjs)。一覧から開けるように収集元も置く
   await db.dataSource.create({ data: { key: "blog", name: "見本のブログ", kind: "blog", itemRule: "blog_url", publisherPattern: "坂井新奈", classification: "public" } });
-  await db.asset.create({ data: { id: "nagaiblog", kind: "text", title: "坂井新奈ブログ「長い一日」", classification: "public", canonicalDate: day(8) } });
+  await db.asset.create({ data: { id: "nagaiblog", kind: "text", sourceType: "web", title: "坂井新奈ブログ「長い一日」", classification: "public", canonicalDate: day(8) } });
   const long = Array.from({ length: 120 }, (_, i) => `長い段落 ${i + 1} です。スマホでもパソコンでも、何画面ぶんも下へ送れるように書いた作り物の文です。`).join("\n\n");
   await db.assetText.create({ data: { assetId: "nagaiblog", textType: "body", content: long, normalizedContent: normalizeText(long) } });
   await db.assetEntity.create({ data: { assetId: "nagaiblog", entityId: NINA, roleLabel: "author" } });
   await db.sourceRecord.create({ data: { assetId: "nagaiblog", sourceKind: "url", title: "長い一日", url: `${BLOG}8`, publisher: "坂井新奈", publishedAt: day(8) } });
+  // クリップのメモを本文の上に出す所と、付いてくる右の欄 (clip-memo.mjs)。重なり・メモなし・長いメモ・右の欄が画面より長い
+  await db.asset.create({ data: { id: "memoblog", kind: "text", sourceType: "web", title: "坂井新奈ブログ「メモのある日」", classification: "public", canonicalDate: day(7) } });
+  const memoText = Array.from({ length: 60 }, (_, i) => `メモの段落 ${i + 1} です。クリップの色に乗せたとき、メモが読めるかを確かめるための作り物の文です。`).join("\n\n");
+  await db.assetText.create({ data: { assetId: "memoblog", textType: "body", content: memoText, normalizedContent: normalizeText(memoText) } });
+  // 前後の素材のリンクも出す (右の欄が押し上げられないかを見る)
+  await db.assetEntity.create({ data: { assetId: "memoblog", entityId: NINA, roleLabel: "author" } });
+  const memo = (id: string, from: string, to: string, note: string) => {
+    const start = memoText.indexOf(from, memoText.indexOf("メモの段落 2 です")), end = memoText.indexOf(to, start) + to.length;
+    return { dossierId: "clips", createdById: "admin", id, assetId: "memoblog", note, excerpt: memoText.slice(start, end), excerptType: "body" as const, excerptStart: start, excerptEnd: end };
+  };
+  await db.dossierItem.createMany({
+    data: [
+      memo("memo1", "メモの段落 2 です", "メモが読めるか", "2 段落目のメモ"),
+      memo("memo2", "乗せたとき、メモが読めるか", "作り物の文", "重なったところのメモ"),
+      memo("memo3", "メモの段落 4 です", "メモの段落 4 です", ""),
+      memo("memo4", "メモの段落 5 です", "メモの段落 5 です", Array.from({ length: 12 }, (_, i) => `長いメモの ${i + 1} 行目。折り返しても読めるように、少し長めに書いておく。`).join("\n")),
+      ...Array.from({ length: 12 }, (_, i) => memo(`memo${i + 5}`, `メモの段落 ${30 + i} です`, `メモの段落 ${30 + i} です`, `${30 + i} 段落目のメモ`)),
+    ],
+  });
   await db.$disconnect();
 }
 

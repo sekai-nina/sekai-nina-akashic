@@ -23,7 +23,7 @@ import {
   TRUST_LEVEL_LABELS,
   ENTITY_TYPE_LABELS,
   RELATION_TYPE_LABELS,
-  formatDate, formatDateJa,
+  cn, formatDate, formatDateJa,
 } from "@/lib/utils";
 import { getAssetRelations, getAssetGraph } from "@/lib/domain/relations";
 import { getClipMedia } from "@/lib/domain/nina-appearance";
@@ -347,7 +347,7 @@ export default async function AssetDetailPage({
       (t) => t.assetId === c.assetId && t.textType === excerptType && excerptOf(t.content, start, end) === c.excerpt
     );
     if (!text) continue;
-    (clipRanges[text.id] ??= []).push({ id: c.id, start, end });
+    (clipRanges[text.id] ??= []).push({ id: c.id, start, end, note: c.note.trim() });
     locatedClipIds.add(c.id);
   }
 
@@ -466,7 +466,7 @@ export default async function AssetDetailPage({
       )}
 
       {/* ===== Two-column body ===== */}
-      <div className="mt-9 grid grid-cols-1 gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_17rem]">
+      <div className={cn("mt-9 grid grid-cols-1 gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_17rem]", (prevAsset || nextAsset) && "lg:grid-rows-[auto_1fr]")}>
 
         {/* === Left column (2/3) === */}
         <div className="min-w-0 space-y-10">
@@ -722,7 +722,10 @@ export default async function AssetDetailPage({
         </div>
 
         {/* === Right column (sidebar 1/3) === */}
-        <div className="space-y-5 lg:pt-1">
+        {/* PC では本文を送っても付いてくる。画面より長いときは、この欄だけを中で送る。
+            欄の幅は変えず、左右に 8px 広げて、押した印の輪が端で切れないようにする。
+            高さの 5rem は、上の余白 1rem + main の下の余白 4rem (足りないと、一番下で先頭がメニューに隠れる) */}
+        <div className={cn("side-follow space-y-5 lg:sticky lg:top-4 lg:-mx-2 lg:max-h-[calc(100dvh-5rem-var(--site-header))] lg:self-start lg:overflow-y-auto lg:px-2 lg:pb-2 lg:pt-1", (prevAsset || nextAsset) && "lg:row-span-2")}>
 
           {/* Status */}
           <StatusWorkflow assetId={id} initialStatus={asset.status} />
@@ -878,24 +881,25 @@ export default async function AssetDetailPage({
           </div>
 
         </div>
-      </div>
 
-      {(prevAsset || nextAsset) && (
-        <nav aria-label="前後の素材" className="mt-12 grid gap-x-8 border-t border-slate-200 sm:grid-cols-2">
-          {([["前", prevAsset], ["次", nextAsset]] as const).map(([label, a]) =>
-            a ? (
-              <Link key={label} href={`/assets/${a.id}`} className="group block min-w-0 border-b border-slate-200 py-3 sm:border-0">
-                <span className="meta block">
-                  {label}の素材{a.canonicalDate ? ` · ${formatDateJa(a.canonicalDate)}` : ""}
-                </span>
-                <span className="line-clamp-2 font-bold group-hover:text-teal-600 group-hover:underline">{a.title || "(無題)"}</span>
-              </Link>
-            ) : (
-              <span key={label} className="max-sm:hidden" />
-            ),
-          )}
-        </nav>
-      )}
+        {/* PC では本文の列に置く。欄の下に置くと、一番下まで送ったとき右の欄が押し上げられてメニューに隠れる */}
+        {(prevAsset || nextAsset) && (
+          <nav aria-label="前後の素材" className="mt-2 grid gap-x-8 border-t border-slate-200 sm:grid-cols-2 lg:col-start-1 lg:self-start">
+            {([["前", prevAsset], ["次", nextAsset]] as const).map(([label, a]) =>
+              a ? (
+                <Link key={label} href={`/assets/${a.id}`} className="group block min-w-0 border-b border-slate-200 py-3 sm:border-0">
+                  <span className="meta block">
+                    {label}の素材{a.canonicalDate ? ` · ${formatDateJa(a.canonicalDate)}` : ""}
+                  </span>
+                  <span className="line-clamp-2 font-bold group-hover:text-teal-600 group-hover:underline">{a.title || "(無題)"}</span>
+                </Link>
+              ) : (
+                <span key={label} className="max-sm:hidden" />
+              ),
+            )}
+          </nav>
+        )}
+      </div>
     </div>
   );
 }

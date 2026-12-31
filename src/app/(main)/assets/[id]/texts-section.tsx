@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, useTransition, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import type { TextType } from "@prisma/client";
 import { Quote, Check, ExternalLink, Scissors, Loader2, Plus } from "lucide-react";
@@ -11,6 +11,7 @@ import { ClipDialog, type ClipDraft } from "@/components/clip-dialog";
 import { IMG_PLACEHOLDER_RE } from "@/lib/utils";
 import { locateSelection } from "@/lib/text-selection";
 import { rememberScroll, useRestoreScroll } from "./scroll-return";
+import { ClipMemo } from "./clip-memo";
 import { TextRevisions, type TextRevision } from "./text-revisions";
 
 const TEXT_TYPE_LABELS: Record<string, string> = {
@@ -57,6 +58,8 @@ export interface TextRange {
   id: string;
   start: number;
   end: number;
+  /** クリップのメモ。色に乗せる・触れると出す。空なら出さない */
+  note: string;
 }
 
 interface TextsSectionProps {
@@ -127,6 +130,11 @@ export function TextsSection({
   // 本文の欄と取り合いになり、戻り先を先に消費してしまう)
   const hasOwners = texts.some((t) => t.owner);
   useRestoreScroll(hasOwners ? null : assetId, containerRef);
+
+  const notes = useMemo(
+    () => new Map(Object.values(clipRanges).flat().filter((r) => r.note).map((r) => [r.id, r.note])),
+    [clipRanges]
+  );
 
   useEffect(() => {
     if (!canClip && editableDossiers.length === 0 && articles.length === 0) return;
@@ -257,6 +265,8 @@ export function TextsSection({
           })}
         </ul>
       </div>
+
+      <ClipMemo containerRef={containerRef} notes={notes} />
 
       {/* 版の履歴は選択範囲 (containerRef) の外に置く。旧版の文字列をクリップできないように */}
       {texts.some((t) => (revisions[t.id]?.length ?? 0) > 1) && (
@@ -391,24 +401,24 @@ function highlightNodes(text: string, terms: string[], keyBase: string): ReactNo
 
 /**
  * 範囲 (クリップ済みの抜粋) で本文を切り分ける。重なりは境界で分割し、どれかに含まれて
- * いれば色付けする。境界は content の添字。返す配列は隙間なく content を覆う
+ * いれば色付けする (covered はかかっているクリップ)。境界は content の添字。返す配列は隙間なく content を覆う
  */
 function splitByRanges(
   partStart: number,
   partEnd: number,
   ranges: TextRange[]
-): { start: number; end: number; covered: boolean }[] {
+): { start: number; end: number; covered: TextRange[] }[] {
   const bounds = new Set<number>([partStart, partEnd]);
   for (const r of ranges) {
     if (r.start > partStart && r.start < partEnd) bounds.add(r.start);
     if (r.end > partStart && r.end < partEnd) bounds.add(r.end);
   }
   const sorted = [...bounds].sort((a, b) => a - b);
-  const out: { start: number; end: number; covered: boolean }[] = [];
+  const out: { start: number; end: number; covered: TextRange[] }[] = [];
   for (let i = 0; i < sorted.length - 1; i++) {
     const start = sorted[i];
     const end = sorted[i + 1];
-    out.push({ start, end, covered: ranges.some((r) => r.start < end && r.end > start) });
+    out.push({ start, end, covered: ranges.filter((r) => r.start < end && r.end > start) });
   }
   return out;
 }
@@ -469,7 +479,7 @@ function RichTextContent({
         }
         const partStart = offsets[i];
         const segments = splitByRanges(partStart, partStart + part.length, ranges);
-        if (segments.length <= 1 && !segments[0]?.covered) {
+        if (segments.length <= 1 && !segments[0]?.covered.length) {
           return <span key={i}>{highlightNodes(part, highlightTerms, `hl-${i}`)}</span>;
         }
         return (
@@ -477,11 +487,13 @@ function RichTextContent({
             {segments.map((seg) => {
               const text = content.slice(seg.start, seg.end);
               const nodes = highlightNodes(text, highlightTerms, `hl-${i}-${seg.start}`);
-              return seg.covered ? (
+              const withNote = seg.covered.filter((r) => r.note);
+              return seg.covered.length ? (
                 <mark
                   key={seg.start}
                   data-hl="clip"
-                  title="クリップ済み"
+                  // メモがあれば ClipMemo が出す。無ければブラウザーの小さな説明だけ
+                  {...(withNote.length ? { "data-clips": withNote.map((r) => r.id).join(" "), tabIndex: 0 } : { title: "クリップ済み" })}
                   className="bg-sky-100 text-slate-900 rounded-sm box-decoration-clone"
                 >
                   {nodes}

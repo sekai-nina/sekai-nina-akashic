@@ -7,7 +7,7 @@ export const WIDTHS = [320, 375, 390, 430];
 /** 主な画面。見本データ (seed.ts) の番号 */
 export const PATHS = [
   "/search", "/search?q=見本&entityIds=tagnagai", "/search?q=見本&view=gallery", "/gallery", "/assets", "/assets/new",
-  "/assets/mihonphoto5", "/assets/mihonphoto5/edit", "/assets/mihonvideo2", "/assets/mihonblog1", "/inbox", "/clips",
+  "/assets/mihonphoto5", "/assets/mihonphoto5/edit", "/assets/mihonvideo2", "/assets/mihonblog1", "/assets/memoblog", "/inbox", "/clips",
   "/entities", "/entities/entcafe", "/faces", "/places", "/places/new", "/places/cafe",
   "/anniversaries", "/anniversaries/new", "/anniversaries/kinenbi1", "/announcements", "/announcements/new", "/announcements/oshirase1",
   "/studio", "/studio/new", "/studio/kikaku_column", "/dossiers/new", "/studio/kikaku_item", "/studio/kikaku_kiji", "/studio/kikaku_sozai", "/studio/kikaku_outing/materials",
