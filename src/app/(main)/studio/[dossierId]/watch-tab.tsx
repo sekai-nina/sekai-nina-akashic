@@ -15,7 +15,7 @@ import type { WatchNoteView } from "@/lib/domain/watch-notes";
 import { studioWatchAction, type StudioWatch } from "./actions";
 import type { WatchNotesStore } from "./use-watch-notes";
 
-/** 見返す動画 (素材・検索の「▶ 見返す」、メモの「▶ 12:34 から見る」から渡る) */
+/** 見る動画 (素材・検索の「▶ 動画を見る」、メモの「▶ 12:34 から見る」から渡る) */
 export interface WatchTarget {
   assetId: string;
   title: string;
@@ -44,8 +44,8 @@ interface Draft {
 }
 
 /**
- * 作業台の「見返す」タブ (`docs/article-studio-design.md` の「見返しメモ」)。
- * 1. 素材・検索の「▶ 見返す」でここに来る。YouTube は埋め込み、Drive の動画は再生用コピーで、作業台を出ずに再生する
+ * 作業台の「動画を見る」タブ (`docs/article-studio-design.md` の「見返しメモ」)。
+ * 1. 素材・検索の「▶ 動画を見る」でここに来る。YouTube は埋め込み、Drive の動画は再生用コピーで、作業台を出ずに再生する
  * 2. 気になった所で「✎ ここでメモ（止めて書く）」→ 動画が止まり、その時刻でメモの欄が開く。
  *    字幕の文は参考に添えるだけで、メモは自分の言葉で書く →「メモを残して再生に戻る」
  * 3. メモは企画に残る (DB)。企画の「メモ」タブに並び、そこから本文に脚注・引用で入れる・「AI に頼む」に渡す
@@ -196,10 +196,10 @@ export function WatchTab({
     <div className="@container space-y-2">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <div className="text-[0.72rem] text-slate-400">見返す{info?.date ? ` · ${info.date.slice(0, 10)}` : ""}</div>
+          <div className="text-[0.72rem] text-slate-400">動画を見る{info?.date ? ` · ${info.date.slice(0, 10)}` : ""}</div>
           <h2 className="text-xs font-semibold text-slate-800 line-clamp-2 break-all">{title}</h2>
         </div>
-        <button type="button" onClick={onClose} aria-label="見返すを閉じる" className="shrink-0 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+        <button type="button" onClick={onClose} aria-label="動画を閉じる" className="shrink-0 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
           <X size={14} />
         </button>
       </div>

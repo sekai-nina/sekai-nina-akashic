@@ -27,11 +27,11 @@ const SERVER: WatchNoteActions = {
   importMarks: studioImportWatchNotesAction,
 };
 
-/** 以前の「見返す」が端末に置いていた印のキー */
+/** 以前の「動画を見る」が端末に置いていた印のキー */
 const legacyKey = (dossierId: string, assetId: string) => `studio-watch:${dossierId}:${assetId}`;
 
 /**
- * 企画の見返しメモ (「見返す」と「メモ」のタブが同じ一覧を見る)。
+ * 企画の見返しメモ (「動画を見る」と「メモ」のタブが同じ一覧を見る)。
  * 開いたときに 1 回読み、書いたら手元の一覧を直す (作業台は描き直さない)
  */
 export function useWatchNotes(dossierId: string, opts: { enabled: boolean; editable: boolean; actions?: Partial<WatchNoteActions> }) {
@@ -101,8 +101,8 @@ export function useWatchNotes(dossierId: string, opts: { enabled: boolean; edita
   }
 
   /**
-   * 以前の「見返す」がこの端末に残した印を企画へ移す (移せたら端末から消す)。
-   * 本人の端末で、その動画を見返すを開いたときだけ呼ぶ
+   * 以前の「動画を見る」がこの端末に残した印を企画へ移す (移せたら端末から消す)。
+   * 本人の端末で、その動画の「動画を見る」を開いたときだけ呼ぶ
    */
   const importLegacy = useCallback(
     async (assetId: string) => {

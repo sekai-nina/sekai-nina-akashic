@@ -1,0 +1,163 @@
+/* 観点を選ぶ所と「クリップし切った」のボタン (docs/look-back-design.md) */
+.picker {
+  position: relative;
+  min-width: 0;
+}
+.opener {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+  min-height: 2.75rem;
+  padding: 0.3rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-solid);
+  font-size: var(--fs-sm);
+}
+.opener:hover {
+  border-color: var(--brand-teal);
+}
+.opener svg {
+  flex: none;
+  color: var(--muted);
+}
+.key {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-label);
+}
+.name {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 35;
+  width: min(20rem, calc(100vw - 2rem));
+  padding: 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-solid);
+  box-shadow: var(--shadow-md);
+}
+.up {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+.option {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 8px;
+  text-align: left;
+  font-size: var(--fs-sm);
+}
+.option:hover {
+  background: var(--color-teal-50);
+}
+.option[aria-pressed="true"] {
+  font-weight: 700;
+}
+.optionName {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.state {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-label);
+  font-weight: 600;
+}
+.radio {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--color-slate-300);
+  border-radius: 50%;
+  background: #fff;
+}
+.option[aria-pressed="true"] .radio {
+  border: 5px solid var(--brand-teal-ink);
+}
+.edit {
+  width: 100%;
+  min-height: 2.75rem;
+  margin-top: 0.3rem;
+  padding: 0 0.6rem;
+  border-top: 1px solid var(--border);
+  color: var(--brand-teal-ink);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  text-align: left;
+}
+.editor {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.4rem;
+}
+.editor .edit {
+  margin: 0;
+  padding: 0;
+}
+.editor ul {
+  display: grid;
+  gap: 0.5rem;
+}
+.line {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.line input {
+  flex: 1;
+  min-width: 0;
+}
+.line button {
+  flex: none;
+  padding-inline: 0.9rem;
+}
+.mark {
+  display: grid;
+  justify-items: start;
+  gap: 0.25rem;
+}
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 2.75rem;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-align: left;
+}
+.check {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--color-slate-300);
+  border-radius: 50%;
+  background: #fff;
+  color: transparent;
+}
+.toggle:hover .check {
+  border-color: var(--brand-teal);
+}
+.toggle[aria-pressed="true"] .check {
+  border-color: var(--brand-teal-ink);
+  background: var(--brand-teal-ink);
+  color: #fff;
+}
+.toggle[disabled] {
+  opacity: 0.6;
+}

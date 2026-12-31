@@ -787,7 +787,7 @@ export const MATERIAL_SOURCE_LABELS: Record<string, string> = {
 };
 export const MATERIAL_PROGRESS_LABELS = {
   title: "素材のクリップ・記事化の進捗", clipProgress: "クリップ進捗", articleProgress: "記事化の進捗",
-  markDone: "済にする", done: "クリップ済", unfinished: "未クリップ", finish: "この素材はクリップし切った", undo: "クリップ済を解除",
+  markDone: "済にする", done: "クリップ済", unfinished: "未クリップ",
   exclude: "手動対象を解除",
   description: "本人著・本文で言及ありの素材と、アセット詳細でクリップ済にした素材が分母です。割合とクリップ数は閲覧できる範囲で集計し、移動先の企画も含めます。共有進捗を更新できない場合は、保存時にお知らせします。",
   clips: "クリップ", empty: "素材はありません", manual: "手動対象", noAssets: "アセット未登録",

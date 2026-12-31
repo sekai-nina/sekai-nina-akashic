@@ -142,7 +142,7 @@ withSession({ id, clearance }, tx => …)    // 上記 + app.user_id — Dossier
 
 ### 保護テーブル
 
-`Asset`, `AssetText`, `AssetTextRevision`, `AssetEntity`, `AssetRelation`, `SourceRecord`, `Annotation`, `Testimonial`, `Dossier`, `DossierItem`, `DossierPlaceCandidate`, `Place`, `RepoCollection`, `RepoTweet`, `RepoTweetMedia`, `RepoQueryPreset`, `Lens`, `DataSource`, `Coverage`, `LensItemCheck`, `ArticleSource`, `ArticlePlace`, `MeetGreet`, `InstaWatchTarget`, `InstaAccount`, `InstaStoryJob`, `SketchSetting`, `ArticlePromptSetting`, `Anniversary`, `XMentionWatch`, `XMentionSetting`, `XMentionHit`, `Live`, `LivePerformance`, `LiveSong`, `LiveSetlistItem`, `LiveFrame`, `LiveOutfit`, `LiveOutfitSong`, `LiveSongClip`, `LiveThumb`, `TiktokWatchTarget`, `TiktokVideo`, `ArticleProgress`, `MaterialClipStatus`, `FaceDetection`, `FaceScan`, `Discovery`, `DiscoveryDraftAttempt`, `VideoCaption`, `DossierWatchNote`, `WordCandidate`, `DictionaryEntry`, `DictionaryExample`, `FitanThread`, `FitanMessage`, `FitanRun`, `FitanOperation`, `FitanLedger`, `FitanRemote`, `FitanPress`
+`Asset`, `AssetText`, `AssetTextRevision`, `AssetEntity`, `AssetRelation`, `SourceRecord`, `Annotation`, `Testimonial`, `Dossier`, `DossierItem`, `DossierPlaceCandidate`, `Place`, `RepoCollection`, `RepoTweet`, `RepoTweetMedia`, `RepoQueryPreset`, `Lens`, `DataSource`, `Coverage`, `LensItemCheck`, `ArticleSource`, `ArticlePlace`, `MeetGreet`, `InstaWatchTarget`, `InstaAccount`, `InstaStoryJob`, `SketchSetting`, `ArticlePromptSetting`, `Anniversary`, `XMentionWatch`, `XMentionSetting`, `XMentionHit`, `Live`, `LivePerformance`, `LiveSong`, `LiveSetlistItem`, `LiveFrame`, `LiveOutfit`, `LiveOutfitSong`, `LiveSongClip`, `LiveThumb`, `TiktokWatchTarget`, `TiktokVideo`, `ArticleProgress`, `MaterialClipStatus`, `FaceDetection`, `FaceScan`, `Discovery`, `DiscoveryDraftAttempt`, `VideoCaption`, `DossierWatchNote`, `WordCandidate`, `DictionaryEntry`, `DictionaryExample`, `FitanThread`, `FitanMessage`, `FitanRun`, `FitanOperation`, `FitanLedger`, `FitanRemote`, `FitanPress`, `ReadingMark`（本人だけ。`withSession` で触る）, `ClipViewpoint`, `ClipViewpointMark`
 
 RLS は `clearance_rank(classification::text) <= clearance_rank(current_setting('app.clearance', true))`。`clearance_rank()` は未知/未設定を `-1` にして **fail-closed**。全テーブル `ENABLE` + `FORCE ROW LEVEL SECURITY`。
 
@@ -177,7 +177,7 @@ src/
 └── middleware.ts
 ```
 
-主要ページ: `/search`（既定）, `/watch`（動画。番組・YouTube・配信・MV・Blu-ray を見返す。タブで `/lives` と行き来する → `docs/watch-design.md`）, `/gallery`, `/assets`, `/inbox`, `/entities`, `/faces`（顔の確認。顔認識の確認待ちを人が確定・却下）, `/places`（聖地マップ）, `/anniversaries`（記念日）, `/announcements`（お知らせ。公開サイトのトップ / `/news` の正）, `/studio`（記事の作業台の一覧 = 企画の一覧。上のタブ 企画 | 記事 | 進捗 で `/articles`・`/progress` と行き来する。上のメニューとスマホの下のタブに入口）, `/studio/new`（白紙から記事を書く。最初の保存で企画と記事を裏で作る）, `/studio/[dossierId]`（記事の作業台。企画の素材・本文・出典・AI を 1 画面で。ミーグリ・ライブも。企画のアイテム整理・共有設定は `/studio/[dossierId]/materials`。旧 `/dossiers`・`/dossiers/[id]`・企画の記事化・企画のある記事の編集画面はここへ転送 → `docs/article-studio-design.md`）, `/testimonials`, `/repo`, `/mentions`（X 言及監視）, `/meetgreets`（ミーグリ記事ワークフロー）, `/lives`（ライブを曲ごとに見返す。1 本のライブは `/lives/[id]/watch` → `docs/live-songs.md`）, `/lives/work`（ライブ記事ワークフロー。準備画面は `/lives/[id]`）, `/progress`（記事化の進捗。ブログ → 言葉記事・ひなあい・まだまだ・ひななり）, `/quotes`（名言の下書き。1 本ずつ、名言集に載せる所を選んでそのまま公開する）, `/songs`（曲マスタ）, `/discoveries`（今日の発見。Claude の下書きを人が確かめて直す・材料名と分類の整理）, `/dictionary`（坂井新奈辞典。週 1 回 sekai が出す候補を採る・外す、項目の意味・使用例を書く → `docs/nina-dictionary-design.md`）, `/coverage`, `/graph`, `/analysis`, `/dashboard`, `/status`（パイプライン監視）, `/costs`（LLM コスト・admin のみ）, `/admin`（設定。admin の管理ページの一覧。「すべてのページ」の一番下の ⚙）, `/admin/*`（`/admin/article-prompts` は企画 → 記事の AI のルール文、`/admin/discord` は Discord からの公開・削除の 6 桁の登録・再開・記録）
+主要ページ: `/search`（既定）, `/look-back`（見返す。続き・ブログ・トーク・番組・ライブ・ほか。ブログを順に読みながらクリップし、観点ごとに「クリップし切った」を付ける → `docs/look-back-design.md`）, `/watch`（動画。番組・YouTube・配信・MV・Blu-ray を見返す。タブで `/lives` と行き来する → `docs/watch-design.md`）, `/gallery`, `/assets`, `/inbox`, `/entities`, `/faces`（顔の確認。顔認識の確認待ちを人が確定・却下）, `/places`（聖地マップ）, `/anniversaries`（記念日）, `/announcements`（お知らせ。公開サイトのトップ / `/news` の正）, `/studio`（記事の作業台の一覧 = 企画の一覧。上のタブ 企画 | 記事 | 進捗 で `/articles`・`/progress` と行き来する。上のメニューとスマホの下のタブに入口）, `/studio/new`（白紙から記事を書く。最初の保存で企画と記事を裏で作る）, `/studio/[dossierId]`（記事の作業台。企画の素材・本文・出典・AI を 1 画面で。ミーグリ・ライブも。企画のアイテム整理・共有設定は `/studio/[dossierId]/materials`。旧 `/dossiers`・`/dossiers/[id]`・企画の記事化・企画のある記事の編集画面はここへ転送 → `docs/article-studio-design.md`）, `/testimonials`, `/repo`, `/mentions`（X 言及監視）, `/meetgreets`（ミーグリ記事ワークフロー）, `/lives`（ライブを曲ごとに見返す。1 本のライブは `/lives/[id]/watch` → `docs/live-songs.md`）, `/lives/work`（ライブ記事ワークフロー。準備画面は `/lives/[id]`）, `/progress`（記事化の進捗。ブログ → 言葉記事・ひなあい・まだまだ・ひななり）, `/quotes`（名言の下書き。1 本ずつ、名言集に載せる所を選んでそのまま公開する）, `/songs`（曲マスタ）, `/discoveries`（今日の発見。Claude の下書きを人が確かめて直す・材料名と分類の整理）, `/dictionary`（坂井新奈辞典。週 1 回 sekai が出す候補を採る・外す、項目の意味・使用例を書く → `docs/nina-dictionary-design.md`）, `/coverage`, `/graph`, `/analysis`, `/dashboard`, `/status`（パイプライン監視）, `/costs`（LLM コスト・admin のみ）, `/admin`（設定。admin の管理ページの一覧。「すべてのページ」の一番下の ⚙）, `/admin/*`（`/admin/article-prompts` は企画 → 記事の AI のルール文、`/admin/discord` は Discord からの公開・削除の 6 桁の登録・再開・記録）
 
 ## コード規約
 
@@ -193,7 +193,7 @@ src/
 
 ## データモデル
 
-`prisma/schema.prisma`（49 モデル）。`Asset` がハブ。
+`prisma/schema.prisma`（86 モデル）。`Asset` がハブ。
 
 - `Entity` は `type`（person/place/source/event/tag）で 1 テーブル統合、`@@unique([type, canonicalName])`
 - `DossierItem` は `kind` で `asset_ref` / `external_link` / `external_image` の多態。**意図的に `@@unique([dossierId, assetId])` を持たない**（同一アセットを抜粋ごとに複数回追加できる）
@@ -252,6 +252,7 @@ src/
 | `docs/ipad-instagram-worker.md` | Instagram story を iPad（Pushcut + Shortcuts）で取る仕組みと、ラッパー Shortcut の作り方 |
 | `docs/transcribe-design.md` | 音声・動画の文字起こし（OpenAI gpt-transcribe・15 分 cron・アセット詳細のボタン・機密は送らない）設計書 |
 | `docs/ocr-design.md` | 画像の OCR（Claude・15 分 cron・アセット詳細のボタン・子アセットの子アセット一覧の「選択して OCR」・機密は送らない）設計書 |
+| `docs/look-back-design.md` | **見返す** (`/look-back`・読んだ記録は本人だけ・観点ごとの「クリップし切った」は共有で、「記事の素材」だけは `MaterialClipStatus` を使う) 設計書 |
 | `docs/watch-design.md` | **動画のページ** (`/watch`・まとまりの決まり・Drive の埋め込みは `DriveFrame` を使う・`pnpm cli:watch-marks`) 設計書 |
 | `docs/video-playback-design.md` | 動画のビューア内再生（720p のコピーを非公開 R2 に置き署名付き URL で直接再生・100 MB 以下だけ・`pnpm cli:video-playback`）設計書 |
 | `docs/live-outfits.md` | ライブの衣装ごとの絵（縦長）と着ていた曲（作業台の「スケッチ」・確かめた衣装だけ記事の `live.outfits` に出る）の設計と、公開サイトへ渡す形 |

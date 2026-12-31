@@ -236,6 +236,7 @@ model User {
   instaStoryJobs InstaStoryJob[] @relation("InstaStoryJobRequestedBy")
   tiktokWatchTargets TiktokWatchTarget[] @relation("TiktokWatchTargetUpdatedBy")
   faceReviews        FaceDetection[]     @relation("FaceReviewedBy")
+  readingMarks ReadingMark[]
 }
 
 model Asset {
@@ -902,6 +903,7 @@ model DataSource {
   clipStatuses     MaterialClipStatus[]
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
+  viewpointMarks ClipViewpointMark[]
 
   @@index([classification])
 }
@@ -2429,6 +2431,62 @@ model MaterialClipStatus {
   updatedAt      DateTime       @updatedAt
 
   @@unique([dataSourceKey, itemKey])
+  @@index([classification])
+}
+
+/// 見返す画面で読んだ記録 (docs/look-back-design.md)。1 人・1 素材に 1 行。
+/// 保護テーブル。本人 (userId = app.user_id) の行だけが見える。読んだだけで付くので、人には見せない
+model ReadingMark {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// blog (トーク・動画の段で足す)
+  shelf      String
+  /// ブログは本文アセットの id
+  itemKey    String
+  /// 最後に終わりまで読んだ日時。途中で離れただけなら null のまま
+  lastReadAt DateTime?
+  /// 途中で離れた所 (本文の文字の位置)。終わりまで読んだら 0
+  position   Int       @default(0)
+  /// どの並びから開いたか (一覧の絞り込みの query)。続きから開くと、同じ並びに戻る
+  via        String    @default("")
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([userId, shelf, itemKey])
+  @@index([userId, updatedAt])
+}
+
+/// クリップの観点 (名言・辞典の言葉 など)。オーナーが画面で足す・直す・使わなくする (消さない)。
+/// id = material (記事の素材) の印は MaterialClipStatus.done がそのまま持つ (docs/look-back-design.md)。保護テーブル
+model ClipViewpoint {
+  id             String              @id @default(cuid())
+  name           String              @unique
+  sortOrder      Int                 @default(0)
+  /// 使わなくした日時。印は残る
+  archivedAt     DateTime?
+  classification ClearanceLevel      @default(internal)
+  createdById    String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  marks          ClipViewpointMark[]
+
+  @@index([classification])
+}
+
+/// 「この観点ではクリップし切った」の印。行がある = 済み。素材のキーは MaterialClipStatus と同じ。保護テーブル
+model ClipViewpointMark {
+  id             String         @id @default(cuid())
+  viewpointId    String
+  viewpoint      ClipViewpoint  @relation(fields: [viewpointId], references: [id], onDelete: Cascade)
+  dataSourceKey  String
+  dataSource     DataSource     @relation(fields: [dataSourceKey], references: [key], onDelete: Cascade)
+  itemKey        String
+  classification ClearanceLevel @default(internal)
+  markedById     String?
+  createdAt      DateTime       @default(now())
+
+  @@unique([viewpointId, dataSourceKey, itemKey])
+  @@index([dataSourceKey, itemKey])
   @@index([classification])
 }
 

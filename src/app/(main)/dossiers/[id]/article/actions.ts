@@ -153,7 +153,7 @@ export async function saveDossierArticleAction(
   aiDraft?: AiDraft | null,
   /** 作業台で人が読んで直した下書き (確認済みで作る) */
   reviewed = false,
-  /** 作る前の本文で足した出典 (作業台の「メモ」「見返す」の動画など)。本文の ^[no] はこの番号で書かれている */
+  /** 作る前の本文で足した出典 (作業台の「メモ」「動画を見る」の動画など)。本文の ^[no] はこの番号で書かれている */
   extraSources: ExtraSourceInput[] = [],
   /** おでかけの場所のカード: 画面で見せた場所と、人が「入れない」にした場所 */
   placeCards?: PlaceCardChoice

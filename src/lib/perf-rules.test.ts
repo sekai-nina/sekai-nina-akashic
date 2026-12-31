@@ -14,6 +14,7 @@ import { describe, expect, it } from "vitest";
  * `refresh()` (next/cache) を呼べないか考える。
  */
 const ROUTER_REFRESH_ALLOWED: Record<string, string> = {
+  "src/app/(main)/look-back/blog/read/reader.tsx": "読みながらの保存は fetch で行い、離れるときに 1 回だけ (docs/look-back-design.md)",
   "src/app/(auth)/login/page.tsx": "ログイン直後に cookie を読み直す",
   "src/app/(auth)/mfa/setup/page.tsx": "MFA 登録直後に cookie を読み直す",
   "src/app/(auth)/mfa/verify/page.tsx": "MFA 検証直後に cookie を読み直す",

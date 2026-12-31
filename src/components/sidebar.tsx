@@ -13,7 +13,7 @@ import {
   SEARCH_ITEM,
   SETTINGS_ITEM,
   STUDIO_ITEM,
-  WATCH_ITEM,
+  LOOK_BACK_ITEM,
   isActive,
   navGroupsFor,
   pageTitleFor,
@@ -102,8 +102,8 @@ export function Sidebar({ user, clipCount = 0, fitan = false }: SidebarProps) {
 
   const { title, nested, parent } = pageTitleFor(pathname, user.role);
   const goBack = usePageBack(parent, user.role);
-  // 作業台の中は自前の下のタブ (素材 / 本文 / 出典・AI) があるので、全体のタブは隠す
-  const hideTabs = /^\/studio\/[^/]+/.test(pathname);
+  // 作業台の中 (素材 / 本文 / 出典・AI) とブログを読む画面 (前へ / 次へ) は自前の下の帯があるので、全体のタブは隠す
+  const hideTabs = /^\/(studio\/[^/]+|look-back\/blog\/read$)/.test(pathname);
   const bar = BAR_ITEMS.filter((i) => canCreate || (i !== STUDIO_ITEM && i.badge !== "clips"));
   const inBar = [SEARCH_ITEM, ...bar].some((i) => isActive(i, pathname));
 
@@ -202,7 +202,7 @@ export function Sidebar({ user, clipCount = 0, fitan = false }: SidebarProps) {
         <nav aria-label="メイン" className="site-tabs md:hidden">
           <TabLink item={SEARCH_ITEM} pathname={pathname} />
           <TabLink item={GALLERY_ITEM} pathname={pathname} />
-          <TabLink item={WATCH_ITEM} pathname={pathname} />
+          <TabLink item={LOOK_BACK_ITEM} pathname={pathname} />
           {canCreate && <TabLink item={STUDIO_ITEM} pathname={pathname} />}
           {canCreate && <QuickCreateModal variant="tab" />}
         </nav>

@@ -1,5 +1,5 @@
 /**
- * 企画の見返しメモ (DossierWatchNote)。作業台の「見返す」で動画を止めて書いた、時刻つきのメモ。
+ * 企画の見返しメモ (DossierWatchNote)。作業台の「動画を見る」で動画を止めて書いた、時刻つきのメモ。
  * `docs/article-studio-design.md` の「見返しメモ」
  *
  * - 企画に残る (端末ではなく DB)。企画を見られる人に見え、編集できる人が書ける (RLS も同じ)
@@ -180,8 +180,8 @@ export async function removeWatchNote(user: ActingUser, id: string): Promise<voi
 }
 
 /**
- * この端末に残っていた印 (以前の「見返す」は localStorage に置いていた) を企画のメモに移す。
- * 本人の端末で見返すを開いたときに画面が送る。同じ時刻のメモが既にあれば足さない (2 回送っても増えない)
+ * この端末に残っていた印 (以前の「動画を見る」は localStorage に置いていた) を企画のメモに移す。
+ * 本人の端末で「動画を見る」を開いたときに画面が送る。同じ時刻のメモが既にあれば足さない (2 回送っても増えない)
  */
 export async function importWatchNotes(
   user: ActingUser,

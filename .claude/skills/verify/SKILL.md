@@ -67,6 +67,14 @@ node .claude/skills/verify/verify.mjs clip-memo        # --webkit で iPhone と
 
 `/assets/memoblog` で、色に乗せる・触れる・Tab で移るとメモが出て、離れる・外を触る・Esc で消えるか、記事に引用済みの下線と「引用済み」の知らせが出るか、右の欄が付いてきて一番下まで届くかを見る。`next dev` のままでよい。
 
+### 見返す画面
+
+```bash
+node .claude/skills/verify/verify.mjs look-back        # --webkit で iPhone と同じ種類のブラウザー
+```
+
+PC (admin) とスマホ (member) で、観点を選ぶ・印を付ける・前後に動く・途中で離れて続きから・その場でクリップして元に戻す・絞り込みを押し、観点を足す・直す・使わなくするも見る。印とクリップが変わるので、もう一度きれいに見たいときは `down` → `up`。
+
 ### 押す・書くところまで見るとき
 
 スクリプトを `status` に出る置き場所 (リポジトリの外) に書き、**別のコマンドで、実際のパスを書いて**動かす。
@@ -118,6 +126,7 @@ try {
 | 記事の関連メディア | `/articles/kanren` (下のほう)、`/articles/kanren/edit` の「プレビュー」 | 行の頭に種類の印 (画像・動画・音声・テキスト)。印の行に点が出ない。長い題名が印の下に回り込まない。【ブログ】【SHOWROOM】は文字のまま |
 | 写真に付いた出典 | `/assets/mihonblog2` | 「記事での参照 (1)」に `shashin` が 1 件だけ出て、`[2]`「画像 1 [3]」「画像 2 [1]」が並ぶ。写真の `/assets/mihonphoto1` では `[3]` だけ |
 | 長いブログ | `/assets/nagaiblog` (入口は `/progress/materials/blog`) | 120 段落。下のほうでクリップを作る・消す、「クリップし切った」を押しても位置が動かない (`after-save`) |
+| 見返す | `/look-back` `/look-back/blog` `/look-back/blog/read?id=yomublog1` `/look-back/blog/read?id=yomublog4&who=mention` | 坂井新奈のブログ 4 本。`yomublog1` は写真入りで admin が読んだもの、`yomublog2` は member が読んだもので「名言」の印つき、`yomublog3` は長い題と 40 行、`yomublog4` はほかのメンバーで新奈の話が出る所に印。viewer には観点が出ない (`look-back`) |
 | クリップのメモ | `/assets/memoblog` | 色に乗せるとメモ。2 段落目の重なりは 2 つ、4 段落目 (メモなし) は出ない、5 段落目は長くて中で送る。右の欄は画面より長く、下へ送っても付いてくる (`clip-memo`) |
 | 記事に引用済みの所 | `/assets/memoblog` | 3・6・40 段落目に紫の下線 (6 は下書きの記事、40 はクリップと重なる)。乗せる・押すと記事の題とリンク。下線の所を選ぶと「引用済み」と出るが、クリップは押せる。右の欄には、本文に見つからない言葉も出る (`clip-memo`) |
 | 公開サイトに合わせた変換 | `/articles/site`、`/articles/site/edit` の「プレビュー」 | 番号のリンクを押すと出典の吹き出し。表の下に注記。中央寄せ。Google マップの枠 (外への通信を止めているので、中の地図は出ない)。アプリ「ミトレル」の紹介カード (スマホは画像の列だけ横に送れて、ページは動かない) |

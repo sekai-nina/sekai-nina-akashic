@@ -223,7 +223,7 @@ function Conversation({ chat, pathname, selected, clips, role, elapsed, onCard }
   /** カードの「企画に入れる」で選んだ 1 件。画面で見ているものより先に使う */
   const [picked, setPicked] = useState<{ id: string; title: string } | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const { studio, compose, discoveryBlog } = useFitan();
+  const { studio, compose, openBlog } = useFitan();
   /** 本文で選んだ所を渡さない (選び直したら、また渡す) */
   const [ignored, setIgnored] = useState<string | null>(null);
   const selectionKey = studio?.selection ? `${studio.selection.from}-${studio.selection.to}` : null;
@@ -231,8 +231,8 @@ function Conversation({ chat, pathname, selected, clips, role, elapsed, onCard }
   const log = useRef<HTMLDivElement>(null);
   const { messages, operations, run, budget } = chat;
 
-  const now = picked ? { viewing: { kind: "asset" as const, id: picked.id }, label: `「${picked.title}」` } : viewingOf(pathname, selected, studio && noSelection ? { ...studio, selection: null } : studio, clips, discoveryBlog);
-  const key = `${pathname}|${selected.join()}|${clips.join()}|${discoveryBlog ?? ""}|${picked?.id ?? ""}`;
+  const now = picked ? { viewing: { kind: "asset" as const, id: picked.id }, label: `「${picked.title}」` } : viewingOf(pathname, selected, studio && noSelection ? { ...studio, selection: null } : studio, clips, openBlog);
+  const key = `${pathname}|${selected.join()}|${clips.join()}|${openBlog ?? ""}|${picked?.id ?? ""}`;
   const attached = detached !== key;
   const writing = attached && now.viewing.kind === "studio";
   const screen = pageTitleFor(pathname, role).title;

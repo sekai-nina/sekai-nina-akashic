@@ -8,10 +8,13 @@ on:
       - "src/app/(main)/assets/**"
       - "src/app/(main)/clips/**"
       - "src/app/(main)/progress/**"
+      - "src/app/(main)/look-back/**"
+      - "src/app/api/look-back/**"
       - "src/app/(main)/*.tsx"
       - "src/app/*.css"
       - "src/lib/text-selection.ts"
       - "src/components/clip-dialog.tsx"
+      - "src/components/viewpoint/**"
       - "src/components/scroll-keeper.tsx"
       - ".claude/skills/verify/**"
       - ".github/workflows/after-save.yml"
@@ -47,6 +50,8 @@ jobs:
       - run: node .claude/skills/verify/verify.mjs after-save --webkit
       # クリップの色に出るメモと、付いてくる右の欄
       - run: node .claude/skills/verify/verify.mjs clip-memo --webkit
+      # 見返す画面 (読む・クリップ・観点・続きから)
+      - run: node .claude/skills/verify/verify.mjs look-back --webkit
       # 見本データの画面だけなので、公開のリポジトリに置いてよい
       - if: failure()
         uses: actions/upload-artifact@v4

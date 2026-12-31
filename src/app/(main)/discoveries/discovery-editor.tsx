@@ -92,8 +92,8 @@ export function DiscoveryEditor({ blog, mode, canEdit }: { blog: EditorBlog; mod
 
   // ふぃたんに「このブログ」と頼めるようにする
   useEffect(() => {
-    fitanActions.openDiscoveryBlog(blog.assetId);
-    return () => fitanActions.openDiscoveryBlog(null);
+    fitanActions.setOpenBlog(blog.assetId);
+    return () => fitanActions.setOpenBlog(null);
   }, [blog.assetId]);
 
   const update = (i: number, patch: Partial<Draft>) =>

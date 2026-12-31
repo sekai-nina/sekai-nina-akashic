@@ -44,7 +44,7 @@ import { listBlogQuoteProgress, QuoteInputError, startBlogQuoteDossier } from "@
  * 候補を反映する ミーグリ / ライブの `applyMaterialsAction`)。
  * 例外は言葉記事の「抜粋」タブの `studioAddExcerptAction` と「次のブログへ」の `studioNextBlogAction`、
  * 「AI に頼む」の `studioAssistAction` (記事には書かないが、AI の費用がかかる)。
- * 「見返す」の `studioWatchAction` は読むだけ (再生の出どころを返す)
+ * 「動画を見る」の `studioWatchAction` は読むだけ (再生の出どころを返す)
  */
 
 export interface StudioSearchItem {
@@ -375,7 +375,7 @@ export type StudioWatch =
   | { ok: false; error: string };
 
 /**
- * 「見返す」: アセットを作業台の中で再生する出どころ。YouTube → 再生用コピー → Drive の順に選ぶ。
+ * 「動画を見る」: アセットを作業台の中で再生する出どころ。YouTube → 再生用コピー → Drive の順に選ぶ。
  * **動画を Vercel の関数で中継しない** (`docs/performance.md`)。どれもブラウザが直接読む
  */
 export async function studioWatchAction(assetId: string): Promise<StudioWatch> {
@@ -458,7 +458,7 @@ export async function studioRemoveWatchNoteAction(id: string): Promise<NoteResul
   }, "メモを消せませんでした");
 }
 
-/** この端末に残っていた以前の「印」を企画のメモに移す (本人の端末で見返すを開いたとき) */
+/** この端末に残っていた以前の「印」を企画のメモに移す (本人の端末で「動画を見る」を開いたとき) */
 export async function studioImportWatchNotesAction(
   dossierId: string,
   assetId: string,
