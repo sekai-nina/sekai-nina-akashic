@@ -87,6 +87,8 @@ export function ClipMemo({ containerRef, memos }: { containerRef: RefObject<HTML
       const mark = markOf(e.target);
       if (!mark || selecting()) return close();
       const line = lineAt(mark, e.clientX, e.clientY);
+      // 直前に別の所へ触れた分の「少ししたら閉じる」を取り消す (残すと、開いた直後に閉じる)
+      window.clearTimeout(timer);
       setOpen((now) => (now?.mark === mark ? null : { mark, line }));
     };
     const onFocus = (e: FocusEvent) => {

@@ -98,6 +98,19 @@ describe("ClipMemo", () => {
     fire("none", "pointerdown", "touch");
     expect(memo()).toBeNull();
   });
+  it("前に触れた所の「少ししたら閉じる」が残っていても、開いたばかりのものは閉じない", () => {
+    const now = (id: string, type: string, pointerType: string) =>
+      act(() => {
+        const e = new MouseEvent(type, { bubbles: true });
+        Object.defineProperty(e, "pointerType", { value: pointerType });
+        document.getElementById(id)!.dispatchEvent(e);
+      });
+    now("none", "pointerover", "mouse");
+    now("one", "pointerdown", "touch");
+    now("one", "click", "");
+    act(() => void vi.advanceTimersByTime(500));
+    expect(memo()?.textContent).toBe("一つ目");
+  });
   it("引用済みの所は記事の題とリンクを出し、重なったクリップのメモも並べる", () => {
     fire("quoted", "pointerover", "mouse");
     const box = document.querySelector("[role=dialog]")!;
