@@ -27,7 +27,7 @@ async function session(size, as, engine) {
   const s = await open({ size, as, engine });
   s.page.setDefaultTimeout(15_000);
   // 止めたままの枠 (エラーの画面) があると、スマホ幅ではその下が押せない
-  await s.page.route("https://drive.google.com/**", (r) => r.fulfill({ contentType: "text/html", body: '<body style="background:#111;color:#fff">偽の Drive</body>' }));
+  await s.page.route("https://drive.google.com/**", (r) => r.fulfill({ contentType: "text/html; charset=utf-8", body: '<body style="background:#111;color:#fff">偽の Drive</body>' }));
   await s.page.route("https://www.youtube.com/iframe_api", (r) => r.fulfill({ contentType: "text/javascript", body: FAKE_YT }));
   const reads = [];
   let refreshes = 0;
@@ -249,6 +249,7 @@ async function live(size, as, engine) {
   const seen = (l) => l.filter({ visible: true }).first();
   return guard(s, "ライブ", async () => {
     await page.goto("/lives");
+    await page.getByRole("searchbox").first().waitFor();
     await shoot("video-lives");
     await page.goto("/lives/mihonlive2/watch");
     await page.locator('[data-row="0-1"]').click();
