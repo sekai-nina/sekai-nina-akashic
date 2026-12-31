@@ -47,6 +47,7 @@ async function main() {
     ...Array.from({ length: 12 }, (_, i) => ({ id: `mihonphoto${i + 1}`, kind: "image" as const, title: `見本の写真 ${i + 1}`, thumbnailUrl: img(i + 1), classification: i < 3 ? ("public" as const) : ("internal" as const), canonicalDate: day(i + 1), ...(i === 5 ? { storageProvider: "gdrive" as const, storageKey: "mihon" } : {}) })),
     { id: "mihonvideo1", kind: "video", title: "見本の動画 1", thumbnailUrl: img(21), durationSec: 1800, canonicalDate: day(14) },
     { id: "mihonvideo2", kind: "video", title: "見本の動画 2", thumbnailUrl: img(22), durationSec: 145, storageProvider: "gdrive", storageKey: "mihon", canonicalDate: day(15) },
+    { id: "mihonvideo3", kind: "video", title: "見本の動画 3", thumbnailUrl: img(25), durationSec: 145, storageProvider: "gdrive", storageKey: "mihon3", canonicalDate: day(15) },
     { id: "mihonblog1", kind: "text", title: "坂井新奈ブログ「見本の帽子」", classification: "public", canonicalDate: day(16), mentionsNina: true },
     { id: "mihonblog2", kind: "text", title: "坂井新奈ブログ「見本の散歩」", classification: "public", canonicalDate: day(17), mentionsNina: true },
     { id: "mihontalk1", kind: "text", title: "見本のトーク", canonicalDate: day(18), messageBodyPreview: "見本のトークの文" },
@@ -175,7 +176,7 @@ async function main() {
   await db.liveSetlistItem.createMany({ data: setlist.map(({ performanceId, songId, position, d }) => ({ liveId: "mihonlive2", performanceId, songId, position, section: songId === "kyokuen" ? "アンコール" : "", participated: songId !== "kyokunazo" && !(songId === "kyoku2" && d === 0), center: songId === "kyoku1" })) });
   await db.liveSongClip.createMany({
     data: setlist.filter((x) => x.songId !== "kyokunazo").map((x, i) => ({
-      liveId: "mihonlive2", date: x.date, position: x.position, songId: x.songId, title: x.title, videoAssetId: "mihonvideo2", startMs: i * 40_000, key: `live-songs/mihon/${i + 1}.mp4`, sizeBytes: 900_000, durationMs: 40_000,
+      liveId: "mihonlive2", date: x.date, position: x.position, songId: x.songId, title: x.title, videoAssetId: x.d === 0 ? "mihonvideo2" : "mihonvideo3", startMs: (x.d === 0 ? i : i - 4) * 40_000, key: `live-songs/mihon/${i + 1}.mp4`, sizeBytes: 900_000, durationMs: 40_000,
       headMs: x.songId === "kyokunagai" ? 24_000 : 4_000, endMs: 38_000, unsure: x.songId === "kyokunagai",
     })),
   });
@@ -214,6 +215,8 @@ async function main() {
     db.asset.create({ data: { id, kind: "video", title, canonicalDate: day(d), durationSec, storageProvider: "gdrive", storageKey: id, entities: tag ? { create: { entityId: tag.id } } : undefined } });
   await drv("hinanari1", "日向坂になりましょう【見本の回】#1", 6, 1800);
   await drv("tv1", "見本の音楽番組", 6, 1800, tagTv);
+  await drv("tv2", "見本の短い外番組", 7, 40, tagTv);
+  await db.asset.update({ where: { id: "tv2" }, data: { playbackKey: "videos/mihon/tv2.mp4" } });
   await drv("showroom1", "見本のSHOWROOM", 5, 3600);
   await drv("insta1", "hinatazaka46 video 2026-11-04T20:00", 4, 1500);
   await drv("instashort", "hinatazaka46 video 2026-11-05T20:00", 5, 30);
@@ -398,6 +401,16 @@ async function main() {
   await db.readingMark.createMany({ data: [{ userId: "admin", shelf: "blog", itemKey: "yomublog1", lastReadAt: day(20), updatedAt: day(20) }, { userId: "member", shelf: "blog", itemKey: "yomublog2", lastReadAt: day(21), updatedAt: day(21) }] });
   await db.materialClipStatus.create({ data: { dataSourceKey: "blog", itemKey: "asset:yomublog1", done: true, included: true, updatedById: "admin" } });
   await db.clipViewpointMark.create({ data: { viewpointId: "vpmeigen", dataSourceKey: "blog", itemKey: "asset:yomublog2", markedById: "admin" } });
+  // 動画を見ながらのクリップ (/watch・/lives/mihonlive2/watch)。見た・途中・時刻つきのクリップ・観点の印
+  await db.dataSource.create({ data: { key: "official_ch", name: "見本の公式チャンネル", kind: "youtube", itemRule: "source_url", publisherPattern: "日向坂46公式チャンネル", classification: "public" } });
+  const seen = (userId: string, itemKey: string, d: number, position = 0) => ({ userId, shelf: "video", itemKey, position, lastReadAt: position ? null : day(d), updatedAt: day(d) });
+  await db.readingMark.createMany({ data: [seen("admin", "bangumi399", 20), seen("admin", "bangumi398", 21, 754), seen("member", "bangumi399", 20), seen("admin", "mihonvideo3", 19)] });
+  await db.clipViewpointMark.create({ data: { viewpointId: "vpmeigen", dataSourceKey: "official_ch", itemKey: "asset:bangumi399", classification: "internal", markedById: "admin" } });
+  await db.dossierItem.createMany({ data: [
+    { assetId: "bangumi399", mediaStartSec: 520, mediaEndSec: 550, note: "見本の企画で帽子をかぶる所" },
+    { assetId: "bangumi399", mediaStartSec: 1475, note: "" },
+    { assetId: "mihonvideo2", mediaStartSec: 14, mediaEndSec: 20, note: "最初の曲の振り付け" },
+  ].map((c, i) => ({ dossierId: "clips", kind: "asset_ref" as const, caption: "", createdById: "admin", sortOrder: 900 + i, ...c })) });
   // クリップのメモを本文の上に出す所と、付いてくる右の欄 (clip-memo.mjs)。重なり・メモなし・長いメモ・右の欄が画面より長い
   await db.asset.create({ data: { id: "memoblog", kind: "text", sourceType: "web", title: "坂井新奈ブログ「メモのある日」", classification: "public", canonicalDate: day(7) } });
   const memoText = Array.from({ length: 60 }, (_, i) => `メモの段落 ${i + 1} です。クリップの色に乗せたとき、メモが読めるかを確かめるための作り物の文です。`).join("\n\n");

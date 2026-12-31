@@ -10,6 +10,8 @@ on:
       - "src/app/(main)/progress/**"
       - "src/app/(main)/look-back/**"
       - "src/app/api/look-back/**"
+      - "src/app/(main)/watch/**"
+      - "src/app/(main)/lives/**"
       - "src/app/(main)/*.tsx"
       - "src/app/*.css"
       - "src/lib/text-selection.ts"
@@ -32,7 +34,7 @@ permissions:
 jobs:
   after-save:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -52,6 +54,8 @@ jobs:
       - run: node .claude/skills/verify/verify.mjs clip-memo --webkit
       # 見返す画面 (読む・クリップ・観点・続きから)
       - run: node .claude/skills/verify/verify.mjs look-back --webkit
+      # 動画を見ながらのクリップ (再生が止まらない・頭へ戻らない)
+      - run: node .claude/skills/verify/verify.mjs look-back-video --webkit
       # 見本データの画面だけなので、公開のリポジトリに置いてよい
       - if: failure()
         uses: actions/upload-artifact@v4
