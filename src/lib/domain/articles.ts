@@ -16,6 +16,7 @@ import {
   withRelated,
   type ArticleBacklink,
 } from "@/lib/articles/related";
+import { cleanAuthor, collectAuthors, isColumnWithoutAuthor, readAuthor, withAuthor, type ArticleAuthor } from "@/lib/articles/author";
 import {
   deriveArticlePath,
   generateShortId,
@@ -938,6 +939,12 @@ export async function listArticleTags(): Promise<string[]> {
     .map(([tag]) => tag);
 }
 
+/** これまでのコラムの著者 (多い順)。著者の欄の選択肢と、保存のときのアイコン。Article は非保護なので素の prisma */
+export async function listArticleAuthors(): Promise<ArticleAuthor[]> {
+  const rows = await prisma.article.findMany({ where: { type: "column" }, orderBy: { createdAt: "asc" }, select: { frontmatterExtra: true } });
+  return collectAuthors(rows.map((r) => r.frontmatterExtra));
+}
+
 export type UpdateArticleResult =
   | { ok: true; changed: ArticleEditField[]; previousTitle: string; updatedAt: Date }
   | { ok: false; reason: "not_found" }
@@ -1551,6 +1558,33 @@ export async function saveArticleRelated(
 }
 
 /**
+ * コラムの著者を保存する。`frontmatterExtra` の `author` / `author_icon` だけを変え、ほかの値は残す。空は「なし」。
+ * アイコンは、これまでのコラムで同じ名前に付いているもの。楽観ロックと、変わらなければ書かないのは関連記事と同じ。
+ */
+export async function saveArticleAuthor(shortId: string, expectedUpdatedAt: Date, name: string, actor: ArticleActor): Promise<SaveArticleRelatedResult> {
+  const [current, authors] = await Promise.all([
+    prisma.article.findUnique({ where: { shortId }, select: { frontmatterExtra: true, updatedAt: true } }),
+    listArticleAuthors(),
+  ]);
+  if (!current) return { ok: false, reason: "not_found" };
+  if (current.updatedAt.getTime() !== expectedUpdatedAt.getTime()) return { ok: false, reason: "conflict" };
+
+  const before = readAuthor(current.frontmatterExtra);
+  const clean = cleanAuthor(name);
+  if (clean === (before?.name ?? "")) return { ok: true, changed: false, updatedAt: current.updatedAt };
+  const after = clean ? { name: clean, icon: authors.find((a) => a.name === clean)?.icon ?? null } : null;
+
+  const [row] = await prisma.article.updateManyAndReturn({
+    where: { shortId, updatedAt: expectedUpdatedAt },
+    data: { frontmatterExtra: withAuthor(current.frontmatterExtra, after) as Prisma.InputJsonObject, dirty: true, editedAt: new Date() },
+    select: { updatedAt: true },
+  });
+  if (!row) return { ok: false, reason: "conflict" };
+  await auditArticle(actor, { action: "article.author.update", targetType: "Article", targetId: shortId, metadata: { before, after } });
+  return { ok: true, changed: true, updatedAt: row.updatedAt };
+}
+
+/**
  * 記事出典の予約 (#320) を、本文などを保存する前に確かめる。保存後に断ると本文の `^[n]` だけが
  * 宛先の無いまま残るので、先に分かる理由 (参照先が無い・番号が埋まっている) はここで返す。
  * 確定 (`saveArticleSourceArticles`) でも同じ検査を楽観ロックの下でやり直す
@@ -1994,7 +2028,7 @@ export async function renderArticlesForPush(
     if (blocked.length) {
       throw new Error(`RLS を通過した非 public の ArticleSource があります (${article.path})`);
     }
-    return { ...base, ok: true as const, markdown, blobSha: gitBlobSha(markdown), body: article.body, hitokoto: publishableHitokoto(article), draft, untaggedSnap: isUntaggedSnap(article) };
+    return { ...base, ok: true as const, markdown, blobSha: gitBlobSha(markdown), body: article.body, hitokoto: publishableHitokoto(article), draft, untaggedSnap: isUntaggedSnap(article), noAuthor: isColumnWithoutAuthor(article) };
   });
 }
 

@@ -8,7 +8,7 @@ import { TalkStopChoices } from "@/components/talk-stop";
 import { ImageCheckList, imagesReady } from "@/components/image-check";
 import type { CheckedImage, ImageAnswers } from "@/lib/domain/article-image-stop";
 import { useStudio } from "@/app/(main)/studio/studio-context";
-import { ARTICLE_REVIEW_LABELS, ARTICLE_TAG_STOP_LABELS, ARTICLE_VISIBILITY_LABELS, articleTagsHref } from "@/lib/utils";
+import { ARTICLE_AUTHOR_LABELS, ARTICLE_REVIEW_LABELS, ARTICLE_TAG_STOP_LABELS, ARTICLE_VISIBILITY_LABELS, articleTagsHref } from "@/lib/utils";
 
 /**
  * 記事がサイトに出ているかと、その切り替え (#327)。押すと確認を挟んで、その 1 本だけをすぐ push する。
@@ -21,6 +21,7 @@ export function SiteVisibility({
   dirty,
   needsReview,
   untaggedSnap,
+  noAuthor = false,
   canPush,
   ask = false,
   update = false,
@@ -34,6 +35,8 @@ export function SiteVisibility({
   needsReview: boolean;
   /** タグが空のスナップか (`isUntaggedSnap`)。公開できない */
   untaggedSnap: boolean;
+  /** 著者が空のコラムか。公開の確認で知らせる (止めない) */
+  noAuthor?: boolean;
   /** admin だけが切り替えられる (push と同じ) */
   canPush: boolean;
   /** 開いたときに確認を出す (白紙の画面で「公開する」を押したとき) */
@@ -164,6 +167,7 @@ export function SiteVisibility({
             {dirty && !update && " 未 push の編集も一緒に push されます。"}
             この記事 1 本だけをすぐ push します。
           </p>
+          {!hide && !update && noAuthor && <p className="text-xs text-amber-800">{ARTICLE_AUTHOR_LABELS.emptyOnPublish}</p>}
           {!hide && studio?.editor?.sending && <p className="text-xs text-amber-800">画像を送っています。終わるまで待ってください</p>}
           {!hide && images === null && <p className="text-xs text-slate-600">本文の画像を確かめています…</p>}
           {images === "failed" && (

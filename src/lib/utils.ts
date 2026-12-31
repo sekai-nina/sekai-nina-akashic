@@ -496,6 +496,16 @@ export const ARTICLE_REVIEW_LABELS = {
   reviewed: "確認済み",
 } as const;
 
+/** コラムの著者の欄 (`AuthorField`) と、公開の確認での知らせ */
+export const ARTICLE_AUTHOR_LABELS = {
+  none: "サイトに筆者を出しません",
+  writeName: "名前を書くまで、著者は変わりません",
+  withIcon: "サイトの題名の下に、アイコンと名前が出ます",
+  withoutIcon: "サイトの題名の下に、名前だけが出ます（アイコンなし）",
+  empty: "著者が空です",
+  emptyOnPublish: "著者が空です。このまま公開もできます。入れるときは「設定」の「著者」で選んで保存してください",
+} as const;
+
 /** スナップのひとことの状態 (`hitokotoState`)。`none` は、確認済みの「なし」 */
 export const HITOKOTO_STATE_LABELS = {
   unset: "まだ書いていません",

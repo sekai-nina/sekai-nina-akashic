@@ -19,7 +19,9 @@ import {
   todayJst,
 } from "@/lib/utils";
 import { hasHitokotoField, hitokotoFingerprint, hitokotoState, type StoredHitokoto } from "@/lib/articles/hitokoto";
+import { cleanAuthor, hasAuthorField, type ArticleAuthor } from "@/lib/articles/author";
 import { ArticleHtml } from "@/components/article-html";
+import { AuthorField } from "@/components/author-field";
 import { HitokotoField } from "@/components/hitokoto-field";
 import { previewArticleAction, suggestHitokotoAction, updateArticleAction, type ArticlePreview, type UpdateArticleState } from "./actions";
 import { FootnoteAuditWarnings } from "../footnote-audit-warnings";
@@ -92,6 +94,7 @@ export function ArticleEditor({
   needsReview,
   studio,
   live,
+  authorOptions = [],
   ...loaded
 }: {
   shortId: string;
@@ -116,6 +119,10 @@ export function ArticleEditor({
   needsReview: boolean;
   /** スナップのひとこと (スナップ以外では出さない) */
   initialHitokoto: StoredHitokoto;
+  /** コラムの著者 (コラム以外では欄を出さず、保存でも触らない) */
+  initialAuthor?: ArticleAuthor | null;
+  /** これまでのコラムの著者 */
+  authorOptions?: ArticleAuthor[];
   /** ライブの記事のセットリストと衣装 (設定欄。本文には無い)。ほかの記事は null */
   live?: LiveInfo | null;
   /** 作業台から開いたとき */
@@ -134,7 +141,7 @@ export function ArticleEditor({
 }) {
   // 開いたときの保存済みの中身。画面の裏で読み直されても (ふぃたんの操作など) 動かさない。
   // updatedAt だけ新しくなると、そのあいだに入った別の保存を、古い本文で黙って上書きしてしまう
-  const [{ updatedAt: openedAt, initial, initialPlaces, initialRelated, initialHitokoto }] = useState(loaded);
+  const [{ updatedAt: openedAt, initial, initialPlaces, initialRelated, initialHitokoto, initialAuthor }] = useState(loaded);
   const studioCtx = useStudio();
   const writing = !!studio?.writing;
   const activeNo = studio ? (studioCtx?.activeNo ?? null) : null;
@@ -202,6 +209,13 @@ export function ArticleEditor({
   );
   /** 確認を待っているひとことがある。「確認済みにする」で一緒に確認する */
   const hitokotoWaits = isSnap && (hitokotoNow === "unconfirmed" || hitokotoNow === "stale");
+  /** コラムの著者。null は、開いてから触っていない */
+  const [author, setAuthor] = useState<string | null>(null);
+  const savedAuthor = initialAuthor?.name ?? "";
+  const isColumn = hasAuthorField(values.type);
+  // 途中まで保存できたあとは、元の著者に戻したときも送る (ひとことと同じ)
+  const authorChanged = isColumn && author !== null && (cleanAuthor(author) !== savedAuthor || partlySaved);
+  const authors = initialAuthor && !authorOptions.some((a) => a.name === initialAuthor.name) ? [initialAuthor, ...authorOptions] : authorOptions;
   /** 記事パネルで予約した記事出典 (#320)。保存で確定する */
   const [reservedSources, setReservedSourcesState] = useState<{ shortId: string; title: string; sourceNo: number }[]>([]);
   const reservedRef = useRef(reservedSources);
@@ -268,6 +282,7 @@ export function ArticleEditor({
     reservedSources.length > 0 ||
     numberedSources.length > 0 ||
     hitokotoChanged ||
+    authorChanged ||
     (reviewed && (needsReview || hitokotoWaits)) ||
     // 途中まで保存できた。元の中身に戻しても、保存済みの中身とは違う
     partlySaved;
@@ -279,18 +294,19 @@ export function ArticleEditor({
     base: updatedAt,
     patch: changed
       ? articlePatch(
-          { values, places, related, hitokoto: hitokotoChanged ? hitokoto : null, reserved: reservedSources, numbered: numberedSources, reviewed },
+          { values, places, related, author: authorChanged ? author : null, hitokoto: hitokotoChanged ? hitokoto : null, reserved: reservedSources, numbered: numberedSources, reviewed },
           // 関連記事は、途中まで保存できたときに入ったか分からないので、いつも控える
           { values: savedValues, places: initialPlaces, related: partlySaved ? null : initialRelated },
         )
       : null,
-    isSaved: (p) => isArticlePatchSaved(p, { values: initial, places: initialPlaces, related: initialRelated, hitokoto: initialHitokoto.hitokoto, sources, needsReview }),
+    isSaved: (p) => isArticlePatchSaved(p, { values: initial, places: initialPlaces, related: initialRelated, author: savedAuthor, hitokoto: initialHitokoto.hitokoto, sources, needsReview }),
   });
   function applyDraft(p: ArticlePatch, stale: boolean) {
     const taken = new Set(sources.map((x) => x.sourceNo));
     setValues({ ...initial, ...p.values });
     setPlaces(p.places ?? initialPlaces);
     setRelated(p.related ?? initialRelated);
+    setAuthor(p.author ?? (partlySaved ? savedAuthor : null));
     // 別の保存が入った中身は、まだ見比べていないので、ひとことも確認を待つ
     setHitokoto(p.hitokoto ? { ...p.hitokoto, by: stale ? null : p.hitokoto.by } : { value: initialHitokoto.hitokoto, by: null });
     // 本文の ^[n] が宛先を失わないよう、付けた番号と予約も戻す (その間に番号が埋まったものは戻さない)
@@ -474,6 +490,8 @@ export function ArticleEditor({
     if (writing && !sideOpen) showSide?.("side");
   }
 
+  /** この画面で触れない frontmatter。著者は、欄があるときは除く */
+  const otherKeys = extraKeys.filter((k) => !isColumn || !(k === "author" || k === "author_icon"));
   const fieldError = (key: keyof ArticleEditFormValues) => state?.fieldErrors?.[key];
   /** 作業台の右の欄のタブ */
   const [studioTab, setStudioTab] = useState<"article" | "ai">("article");
@@ -898,6 +916,13 @@ export function ArticleEditor({
             </>
           )}
 
+          {isColumn && (
+            <>
+              {authorChanged && <input type="hidden" name="author" value={author ?? ""} />}
+              <AuthorField value={author ?? savedAuthor} onChange={setAuthor} options={authors} disabled={locked} labelClassName={LABEL} inputClassName={INPUT} />
+            </>
+          )}
+
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="date" className={LABEL}>
@@ -1023,9 +1048,9 @@ export function ArticleEditor({
               ))}
           </div>
 
-          {extraKeys.length > 0 && (
+          {otherKeys.length > 0 && (
             <p className="text-xs text-slate-400">
-              モデル外の frontmatter: {extraKeys.join(", ")}（ここでは触れません。push 時に復元されます）
+              モデル外の frontmatter: {otherKeys.join(", ")}（ここでは触れません。push 時に復元されます）
             </p>
           )}
         </div>

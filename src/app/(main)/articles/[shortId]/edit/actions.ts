@@ -11,6 +11,7 @@ import {
   markArticleReviewed,
   getArticleByShortId,
   getArticleTitleIndex,
+  saveArticleAuthor,
   saveArticleRelated,
   saveArticleSourceArticles,
   updateArticle,
@@ -28,6 +29,7 @@ import {
 } from "@/lib/articles/edit";
 import { auditFootnotes, type FootnoteAudit } from "@/lib/articles/footnotes";
 import { renderArticleBody } from "@/lib/articles/render";
+import { authorError, cleanAuthor, hasAuthorField } from "@/lib/articles/author";
 import { cleanHitokoto, hitokotoError } from "@/lib/articles/hitokoto";
 import { saveHitokoto } from "@/lib/domain/article-hitokoto";
 import { suggestHitokoto, type HitokotoTarget, type SuggestHitokotoResult } from "@/lib/domain/article-hitokoto-ai";
@@ -59,7 +61,7 @@ export type UpdateArticleState =
  * (楽観ロックの衝突で入力を消したくない)。タイトルを変えたときは `?renamedFrom=` を付けて
  * 飛び、詳細側で `[[旧タイトル]]` の参照元を数えて警告する (ブロックはしない)。
  *
- * 関連記事 (`related`)・記事出典 (`articleSources`、#320)・ひとこと・「確認済みにする」・聖地 (`placeIds`) は本文・frontmatter の保存の後に、
+ * 関連記事 (`related`)・コラムの著者・記事出典 (`articleSources`、#320)・ひとこと・「確認済みにする」・聖地 (`placeIds`) は本文・frontmatter の保存の後に、
  * 返ってきた `updatedAt` でこの順に続けて保存する (同じ楽観ロックに乗せる)。後段だけ失敗したら、前段は保存済みであることを添えて返す。
  */
 export async function updateArticleAction(
@@ -100,6 +102,11 @@ export async function updateArticleAction(
   const hitokoto = formData.get("hitokotoField") === "1" ? { value: text("hitokoto") } : null;
   const hitokotoProblem = hitokoto?.value ? hitokotoError(cleanHitokoto(hitokoto.value)) : null;
   if (hitokotoProblem) return { error: hitokotoProblem };
+
+  // コラムの著者。欄を直したときだけ来る。コラムでない記事では触らない
+  const author = hasAuthorField(parsed.values.type) ? text("author") : null;
+  const authorProblem = author === null ? null : authorError(cleanAuthor(author));
+  if (authorProblem) return { error: authorProblem };
 
   // 楽観ロック用。フォームが読み込んだ時点の updatedAt (ISO)
   const expected = new Date(text("updatedAt") ?? "");
@@ -143,7 +150,7 @@ export async function updateArticleAction(
 
   // 関連記事 (#319)。本文などの保存で進んだ updatedAt で続けて保存する
   let updatedAt = result.updatedAt;
-  let relatedChanged = false;
+  let extraChanged = false;
   if (formData.get("relatedField") === "1") {
     const related = formData.getAll("related").filter((v): v is string => typeof v === "string");
     const saved = await saveArticleRelated(shortId, updatedAt, related, { id: user.id });
@@ -156,7 +163,22 @@ export async function updateArticleAction(
       };
     }
     updatedAt = saved.updatedAt;
-    relatedChanged = saved.changed;
+    extraChanged = saved.changed;
+  }
+
+  // コラムの著者 (frontmatterExtra の author / author_icon だけ)
+  if (author !== null) {
+    const saved = await saveArticleAuthor(shortId, updatedAt, author, { id: user.id });
+    if (!saved.ok) {
+      if (result.changed.length || extraChanged) revalidatePath("/articles", "layout");
+      const why = saved.reason === "conflict" ? "別の保存か取り込みが先に入りました" : "記事が見つかりません";
+      return {
+        error: `著者を保存できませんでした (${why})。${result.changed.length || extraChanged ? "本文などは保存済みです。" : ""}再読み込みしてください`,
+        updatedAt: updatedAt.toISOString(),
+      };
+    }
+    updatedAt = saved.updatedAt;
+    extraChanged ||= saved.changed;
   }
 
   // 記事出典 (#320)。本文 (^[n] 入り) の保存の後に確定する
@@ -165,7 +187,7 @@ export async function updateArticleAction(
   if (reservedSources.length) {
     const saved = await saveArticleSourceArticles(shortId, updatedAt, reservedSources, { id: user.id }, user.clearance);
     if (!saved.ok) {
-      if (result.changed.length || relatedChanged) revalidatePath("/articles", "layout");
+      if (result.changed.length || extraChanged) revalidatePath("/articles", "layout");
       const why =
         saved.reason === "conflict"
           ? "別の保存か取り込みが先に入りました"
@@ -175,7 +197,7 @@ export async function updateArticleAction(
               ? "出典にできない記事が含まれています"
               : "記事が見つかりません";
       return {
-        error: `出典を保存できませんでした (${why})。${result.changed.length || relatedChanged ? "本文などは保存済みです。" : ""}再読み込みしてください`,
+        error: `出典を保存できませんでした (${why})。${result.changed.length || extraChanged ? "本文などは保存済みです。" : ""}再読み込みしてください`,
         updatedAt: updatedAt.toISOString(),
       };
     }
@@ -246,7 +268,7 @@ export async function updateArticleAction(
     );
     const saved = await saveArticlePlaces(shortId, updatedAt, visits, { id: user.id }, user.clearance);
     if (!saved.ok) {
-      if (result.changed.length || relatedChanged || sourcesChanged || numberedChanged || reviewedChanged) revalidatePath("/articles", "layout");
+      if (result.changed.length || extraChanged || sourcesChanged || numberedChanged || reviewedChanged) revalidatePath("/articles", "layout");
       const why =
         saved.reason === "conflict"
           ? "別の保存か取り込みが先に入りました"
@@ -254,7 +276,7 @@ export async function updateArticleAction(
             ? "選べない聖地が含まれています"
             : "記事が見つかりません";
       return {
-        error: `聖地を保存できませんでした (${why})。${result.changed.length || relatedChanged || sourcesChanged || numberedChanged || reviewedChanged ? "本文などは保存済みです。" : ""}再読み込みしてください`,
+        error: `聖地を保存できませんでした (${why})。${result.changed.length || extraChanged || sourcesChanged || numberedChanged || reviewedChanged ? "本文などは保存済みです。" : ""}再読み込みしてください`,
         updatedAt: updatedAt.toISOString(),
         savedSourceNos,
       };
@@ -264,7 +286,7 @@ export async function updateArticleAction(
 
   // 監査ログ (article.update) は domain が書く。一覧・詳細・push 画面の「未 push」表示を
   // まとめて更新する (配下を丸ごと)
-  if (result.changed.length || relatedChanged || sourcesChanged || numberedChanged || placesChanged || reviewedChanged) {
+  if (result.changed.length || extraChanged || sourcesChanged || numberedChanged || placesChanged || reviewedChanged) {
     revalidatePath("/articles", "layout");
   }
   if (placesChanged) revalidatePath("/places", "layout");

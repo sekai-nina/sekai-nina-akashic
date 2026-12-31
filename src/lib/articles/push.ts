@@ -40,6 +40,8 @@ export type RenderedArticle =
       draft: boolean;
       /** タグが空のスナップ。新しくサイトに出すときに止める (`article-tag-stop.ts`) */
       untaggedSnap: boolean;
+      /** 著者が空のコラム。知らせるだけで止めない */
+      noAuthor?: boolean;
     })
   | (RenderedArticleBase & {
       ok: false;

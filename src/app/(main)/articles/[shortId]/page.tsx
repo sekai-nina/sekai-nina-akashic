@@ -23,6 +23,7 @@ import { ApplySource } from "./apply-source";
 import { RemoveSource } from "./remove-source";
 import { RemoveUnreferenced } from "./remove-unreferenced";
 import { UnpushedBadge } from "./unpushed-badge";
+import { isColumnWithoutAuthor } from "@/lib/articles/author";
 import { SiteVisibility } from "./site-visibility";
 import { ArticleDossier } from "./article-dossier";
 import { renderArticleBody } from "@/lib/articles/render";
@@ -154,6 +155,7 @@ export default async function ArticleDetailPage({
           dirty={article.dirty}
           needsReview={article.needsReview}
           untaggedSnap={isUntaggedSnap(article)}
+          noAuthor={isColumnWithoutAuthor(article)}
           canPush={session.user.role === "admin"}
         />
         {renamedFrom && inboundLinks > 0 && (

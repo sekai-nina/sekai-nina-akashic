@@ -10,7 +10,7 @@ import { TalkStopChoices } from "@/components/talk-stop";
 import { ImageCheckList, imagesReady } from "@/components/image-check";
 import type { ImageAnswers, ImageStop } from "@/lib/domain/article-image-stop";
 import type { PushedArticleItem } from "@/lib/domain/articles";
-import { ARTICLE_REVIEW_LABELS, ARTICLE_TAG_STOP_LABELS, articleTagsHref } from "@/lib/utils";
+import { ARTICLE_AUTHOR_LABELS, ARTICLE_REVIEW_LABELS, ARTICLE_TAG_STOP_LABELS, articleTagsHref } from "@/lib/utils";
 
 export interface PushableArticle {
   shortId: string;
@@ -22,6 +22,8 @@ export interface PushableArticle {
   needsReview: boolean;
   /** タグが空で、送ると新しくサイトに出るスナップ。選べない */
   needsTag: boolean;
+  /** 著者が空のコラム (非公開の記事だけ)。知らせるだけで選べる */
+  noAuthor?: boolean;
 }
 
 const canSelect = (a: PushableArticle) => !a.needsReview && !a.needsTag;
@@ -195,6 +197,7 @@ export function PushForm({
           {titleOf(a)}
         </Link>
         <span className="text-xs text-slate-400">{a.path}</span>
+        {a.noAuthor && <span className="text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">{ARTICLE_AUTHOR_LABELS.empty}</span>}
         {a.needsTag && (
           <span className="text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
             {ARTICLE_TAG_STOP_LABELS.badge}・
