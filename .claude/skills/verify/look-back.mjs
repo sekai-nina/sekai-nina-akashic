@@ -238,8 +238,202 @@ async function names(engine) {
   return bad;
 }
 
+const TALK = "/look-back/talk/read";
+const topOf = (page) => page.evaluate(() => document.querySelector("main").scrollTop);
+/** その日の帯が上に来るまで、指で送るのと同じように少しずつ動かす */
+async function scrollBy(page, px, step = 250) {
+  for (let y = 0; y < px; y += step) {
+    await page.evaluate((d) => { document.querySelector("main").scrollTop += d; }, step);
+    await page.waitForTimeout(120);
+  }
+}
+
+/** トークを 1 か月分ずつ読む。PC は admin (まだ何も読んでいない)、スマホは member (8/5 の途中) */
+async function talk(size, as, engine) {
+  const { page, errors, shoot, browser } = await open({ size, as, engine });
+  page.setDefaultTimeout(15_000);
+  let bad = 0;
+  const phone = size === "sp";
+  const say = (ok, name) => { console.log(`${ok ? "○" : "△"} ${size} トーク ${name}`); if (!ok) bad++; };
+  const reads = [];
+  const media = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/look-back/read")) reads.push(JSON.parse(r.postData()));
+    if (r.url().includes("/talks/mihon/")) media.push(r.url());
+  });
+  const day = (d) => page.locator(`[data-day="${d}"]`);
+  const heads = () => page.evaluate(() => {
+    const y = document.querySelector("main").getBoundingClientRect().top;
+    return [...document.querySelectorAll("[data-day]")].filter((e) => e.getBoundingClientRect().top <= y + 2).at(-1)?.dataset.day;
+  });
+  const openDay = async (d) => {
+    if (phone) await page.getByRole("button", { name: /カレンダーを開く/ }).click();
+    await page.getByRole("button", { name: new RegExp(`^8月${d}日（`) }).filter({ visible: true }).click();
+    await page.waitForTimeout(400);
+  };
+  try {
+    // 月の一覧
+    await page.goto("/look-back/talk");
+    await page.getByRole("link", { name: /2026年8月/ }).waitFor();
+    await page.waitForTimeout(800);
+    await opener(page).click();
+    await press(page, page.getByRole("button", { name: /^スナップ/ }));
+    await page.getByRole("button", { name: "「スナップ」はまだ" }).waitFor();
+    await shoot("talk-list");
+    await page.getByRole("button", { name: "声がある日" }).click();
+    say(/3日/.test(await page.locator("main").innerText()), "声がある日だけに絞れる");
+    await page.getByRole("button", { name: "全部", exact: true }).click();
+
+    // 開く
+    await page.getByRole("link", { name: phone ? "8月5日の続きから読む" : "はじめから読む" }).click();
+    await page.waitForURL((u) => u.pathname === TALK);
+    await page.getByRole("heading", { level: 1, name: "2026年8月のトーク" }).waitFor({ state: "attached" });
+    await page.waitForTimeout(600);
+    if (phone) {
+      say((await heads()) === "2026-08-05" && (await page.getByText("ここから続き").isVisible()), "続きの日の、離れた 1 件から出る");
+    } else say((await topOf(page)) === 0, "月の頭から出る");
+    await shoot("talk-open");
+    say(reads.length === 0, "開いただけでは読んだ記録を付けない");
+    say(media.length === 0, "開いただけでは動画と声を読まない");
+
+    // 飛ばした日は読んだことにならない → 送った日は付く
+    await openDay(11);
+    say((await heads()) === "2026-08-11", "カレンダーから日へ動く");
+    say(reads.length === 0, "飛び越した日には、読んだ印を付けない");
+    await page.waitForTimeout(1200);
+    await scrollBy(page, (await day("2026-08-11").evaluate((e) => e.offsetHeight)) + 200);
+    await page.waitForTimeout(500);
+    say(reads.some((r) => r.itemKey === "nina:2026-08-11" && r.read), "下へ送ると、通り過ぎた日が「読んだ」になる");
+    say(reads.filter((r) => r.read).length <= 2, `読んだ記録は 1 日に 1 回 (${reads.length} 回)`);
+
+    // 写真の多い日
+    await openDay(15);
+    await page.waitForTimeout(1000);
+    await shoot("talk-photos");
+    const frame = await day("2026-08-15").locator("img").first().evaluate((e) => { const r = e.parentElement.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
+    say(frame[0] === 230 && Math.abs(frame[1] - 307) <= 1, `写真の枠は、読み込む前から同じ大きさ (${frame})`);
+    const far = await page.evaluate(() => [...document.querySelectorAll("[data-day] img")].filter((i) => i.getBoundingClientRect().top > innerHeight * 6).map((i) => i.complete && i.naturalWidth > 0));
+    say(far.length === 0 || far.some((x) => !x), "遠くの写真は、近づくまで読まない");
+
+    // 声と動画
+    await openDay(13);
+    const voice = day("2026-08-13").getByRole("button", { name: /の声を再生/ });
+    await voice.scrollIntoViewIfNeeded();
+    await voice.click();
+    const plays = (sel) => page.waitForFunction((q) => document.querySelector(q)?.currentTime > 0, sel, { timeout: 12_000 }).then(() => true, () => false);
+    say(await plays("[data-day='2026-08-13'] audio"), "声がその場で流れる");
+    await shoot("talk-voice");
+    await openDay(14);
+    const video = day("2026-08-14").getByRole("button", { name: /の動画を再生/ });
+    await video.scrollIntoViewIfNeeded();
+    await video.click();
+    say((await plays("[data-day='2026-08-14'] video")) && (await page.evaluate(() => document.querySelector("[data-day='2026-08-13'] audio").paused)), "動画を流すと、声は止まる");
+    await shoot("talk-video");
+
+    // 2 件をまとめてクリップ
+    await openDay(20);
+    const cut = day("2026-08-20").getByRole("button", { name: /の 1 件をクリップ/ });
+    await cut.nth(0).click();
+    await form(page).waitFor();
+    await cut.nth(1).click();
+    await form(page).getByText("2件を1つのクリップにします").waitFor();
+    await form(page).getByLabel("メモ").fill("作り物のメモ");
+    await page.waitForTimeout(200);
+    await shoot("talk-clip-form");
+    let y = await topOf(page);
+    await press(page, form(page).getByRole("button", { name: "残す" }));
+    await page.getByText("2件を1つのクリップに残しました").waitFor();
+    await page.waitForTimeout(800);
+    say(Math.abs((await topOf(page)) - y) < 2, "クリップしても画面が動かない");
+    say(await day("2026-08-20").getByText("クリップ済（2件まとめて）　作り物のメモ").isVisible(), "まとめたクリップが 1 つの印で出る");
+    await shoot("talk-clipped");
+    await page.getByRole("button", { name: "元に戻す" }).click();
+    await page.getByText("クリップを取り消しました").waitFor();
+    say((await day("2026-08-20").getByText(/クリップ済/).count()) === 0, "元に戻せる");
+    await cut.nth(0).click();
+    await press(page, form(page).getByRole("button", { name: "残す" }));
+    await page.getByText("クリップを残しました").waitFor();
+
+    // 観点の印
+    const done = day("2026-08-20").getByRole("button", { name: /クリップし切った/ });
+    const before = await done.getAttribute("aria-pressed");
+    y = await topOf(page);
+    await press(page, done);
+    say((await done.getAttribute("aria-pressed")) !== before && Math.abs((await topOf(page)) - y) < 2, "観点の印が 1 日ごとに付き、画面が動かない");
+
+    // ほかのメンバーのトークを外しても、見ていた所が動かない
+    await openDay(24);
+    await page.waitForTimeout(300);
+    const where = () => day("2026-08-24").locator("[data-own]").first().evaluate((e) => Math.round(e.getBoundingClientRect().top));
+    const [height, count] = [await where(), await page.locator("[data-at]").count()];
+    const toggle = page.getByRole("button", { name: /ほかのメンバーのトークも並べる/ });
+    await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/look-back/write")), toggle.evaluate((e) => e.click())]);
+    await page.waitForTimeout(300);
+    say((await page.locator("[data-at]").count()) < count && Math.abs((await where()) - height) < 2, "ほかのメンバーのトークを外しても、見ていた所が動かない");
+    await toggle.evaluate((e) => e.click());
+
+    // 離れて戻る → 残した所から。PC とスマホで同じ記録を見るので、別の画面でも同じ
+    await scrollBy(page, 300, 150);
+    const left = await heads();
+    await page.waitForTimeout(300);
+    const line = await page.evaluate(() => { const t = document.querySelector("main").getBoundingClientRect().top + 56; return [...document.querySelectorAll("[data-at]")].find((e) => e.getBoundingClientRect().bottom > t).dataset.at; });
+    if (phone) await page.getByRole("button", { name: /戻る/ }).first().click();
+    else await page.getByRole("link", { name: "← トークの月の一覧へ" }).evaluate((e) => e.click());
+    await page.waitForURL((u) => u.pathname === "/look-back/talk");
+    await page.waitForTimeout(1200);
+    const other = await open({ size: phone ? "pc" : "sp", as, engine });
+    await other.page.goto("/look-back");
+    await other.page.getByRole("link", { name: /2026年8月のトーク/ }).click();
+    await other.page.getByText("ここから続き").waitFor();
+    await other.page.waitForTimeout(600);
+    const back = await other.page.evaluate(() => { const li = document.querySelector("[data-resume]"); const el = li.matches("section") ? li.querySelector("[data-at]") : li.nextElementSibling; return [el.closest("[data-day]").dataset.day, el.dataset.at]; });
+    say(back[0] === left && back[1] === line, `別の端末でも、離れた 1 件から続く (${back})`);
+    await other.browser.close();
+
+    // 月の終わりから次の月へ
+    await page.goto(`${TALK}?ym=2026-08&day=2026-08-31`);
+    await page.waitForTimeout(500);
+    await toBottom(page);
+    await page.getByRole("button", { name: /^読んだ。2026年9月へ/ }).click();
+    await page.getByRole("heading", { level: 1, name: "2026年9月のトーク" }).waitFor();
+    await page.waitForTimeout(400);
+    say((await topOf(page)) === 0 && reads.some((r) => r.itemKey === "nina:2026-08-31" && r.read), "次の月の頭へ進み、終わりの日が「読んだ」になる");
+    await toBottom(page);
+    await page.waitForTimeout(2600);
+    say(reads.some((r) => r.itemKey === "nina:2026-09-05" && r.read), "いちばん新しい所まで来ると「読んだ」になる");
+    await page.goto("/look-back/talk?state=noclip");
+    await page.waitForTimeout(800);
+    await page.getByRole("link", { name: /2026年8月/ }).click();
+    await page.waitForURL((u) => u.pathname === TALK);
+    await day("2026-08-21").waitFor({ state: "attached" });
+    say((await day("2026-08-20").count()) === 0 && (await day("2026-08-21").count()) === 1, "クリップがまだ無い日だけを読める");
+
+    // ほかのメンバー
+    await page.goto(`${TALK}?ym=2026-08&who=entohana`);
+    await page.waitForTimeout(600);
+    say((await page.getByRole("button", { name: /クリップし切った|並べる/ }).count()) === 0, "ほかのメンバーには、観点の印を出さない");
+    await openDay(2);
+    await shoot("talk-member");
+    if (phone) {
+      await page.getByRole("button", { name: /カレンダーを開く/ }).click();
+      await page.waitForTimeout(300);
+      await shoot("talk-calendar");
+    }
+    const shown = errors.filter((e) => !NOISE.test(e));
+    say(shown.length === 0, `画面のエラーなし ${shown.slice(0, 2).join(" / ")}`);
+  } catch (e) {
+    say(false, `途中で止まった: ${e.message.slice(0, 600)}`);
+    await shoot("talk-stop").catch(() => {});
+  } finally {
+    await browser.close();
+  }
+  return bad;
+}
+
 export async function lookBack(args) {
   const engine = args.includes("--webkit") ? "webkit" : "chrome";
   const bad = await Promise.all([run("pc", "admin", engine), run("sp", "member", engine), names(engine)]);
+  // 5 つ同時に動かすと、CI の小さい機械では待ち切れないことがある
+  bad.push(...(await Promise.all([talk("pc", "admin", engine), talk("sp", "member", engine)])));
   if (bad.some(Boolean)) process.exitCode = 1;
 }
