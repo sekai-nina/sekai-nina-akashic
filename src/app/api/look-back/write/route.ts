@@ -1,8 +1,10 @@
+import { cookies } from "next/headers";
 import { z } from "zod";
-import { createClipAction, deleteClipsAction } from "@/app/(main)/clips/actions";
+import { createClipAction, createMessageClipAction, deleteClipsAction } from "@/app/(main)/clips/actions";
 import { chooseViewpointAction } from "@/app/(main)/look-back/viewpoint-actions";
 import { setMaterialClipProgressAction } from "@/app/(main)/progress/material-actions";
 import { auth } from "@/lib/auth";
+import { MENTIONS_COOKIE } from "@/lib/domain/look-back-talks";
 import type { WriteResult } from "@/lib/look-back/write";
 
 const id = z.string().min(1).max(64);
@@ -16,9 +18,11 @@ const Body = z.discriminatedUnion("kind", [
     excerptStart: z.number().int(),
     excerptEnd: z.number().int(),
   }),
-  z.object({ kind: z.literal("unclip"), id }),
+  z.object({ kind: z.literal("messages"), assetIds: z.array(id).min(1).max(200), note: z.string() }),
+  z.object({ kind: z.literal("unclip"), ids: z.array(id).min(1).max(200) }),
   z.object({ kind: z.literal("mark"), sourceKey: z.string(), itemKey: z.string(), done: z.boolean(), viewpointId: id }),
   z.object({ kind: z.literal("viewpoint"), id: id.nullable() }),
+  z.object({ kind: z.literal("mentions"), on: z.boolean() }),
 ]);
 
 /**
@@ -41,11 +45,16 @@ export async function POST(request: Request) {
     await chooseViewpointAction(body.id);
     return send({ ok: true });
   }
+  if (body.kind === "mentions") {
+    (await cookies()).set(MENTIONS_COOKIE, body.on ? "1" : "0", { path: "/", maxAge: 31_536_000, httpOnly: true, sameSite: "lax" });
+    return send({ ok: true });
+  }
   if (!["admin", "member"].includes(session.user.role)) return send({ ok: false, error: "権限がありません" }, 403);
   if (body.kind === "clip") {
     const { kind: _, ...input } = body;
     return send(await createClipAction(input));
   }
-  if (body.kind === "unclip") return send(await deleteClipsAction([body.id]));
+  if (body.kind === "messages") return send(await createMessageClipAction({ assetIds: body.assetIds, note: body.note }));
+  if (body.kind === "unclip") return send(await deleteClipsAction(body.ids));
   return send(await setMaterialClipProgressAction(body.sourceKey, body.itemKey, "done", body.done, body.viewpointId));
 }

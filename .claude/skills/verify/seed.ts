@@ -369,6 +369,7 @@ async function main() {
   });
   await db.dataSource.create({ data: { key: "mihonzasshi", name: "見本の雑誌", kind: "other", public: true, classification: "public", collectedUntil: new Date("2026-11-01T00:00:00Z") } });
   await db.dataSource.create({ data: { key: "talk", name: "見本のトーク", kind: "talk", itemRule: "talk_date", titlePattern: "Talk", classification: "public" } });
+  await talkMonths(db);
   await db.asset.create({ data: { id: "mihonblog3", kind: "text", title: "坂井新奈ブログ「冬の手袋」", classification: "public", canonicalDate: day(18), mentionsNina: true } });
   await db.assetEntity.create({ data: { assetId: "mihonblog3", entityId: "taghakken" } });
   await db.discoveryDraftAttempt.create({ data: { assetId: "mihonblog3", attempts: 3, lastError: "AI の返事が読めませんでした" } });
@@ -505,6 +506,59 @@ async function seedMaterials(db: PrismaClient) {
   });
   await db.dossierItem.createMany({ data: Array.from({ length: 40 }, (_, i) => ({ dossierId: "kikaku_ooi", assetId: `sozaimany${i + 1}`, sortOrder: i })) });
   await db.dossierWatchNote.create({ data: { dossierId, assetId: "mihonvideo1", sec: 754, note: "ココアの場面のメモ", createdById: "admin" } });
+}
+
+/**
+ * 見返す画面のトーク。2026 年 8 月 (300 件ほど・写真の多い日・声・動画) と 9 月、ほかのメンバーの 8 月。
+ * 文は全部作り物。検索の件数が変わらないように「見本」とは書かない
+ */
+async function talkMonths(db: PrismaClient) {
+  const LINES = ["朝から窓を開けています", "台所でスープをあたためました", "新しいくつをおろしました", "ねむくなってきました", "花屋さんの前を通りました\n名前を聞いたのに、家に着くころには忘れてしまいました", "ノートの新しいページに、今日の空の色を書きました。うすい水色と書いて、少し考えて、白に近い水色と直しました。", "次は紙に書いてもらおうと思います", "おやすみなさい"];
+  type Talk = { id: string; by: string; name: string; at: Date; kind: "text" | "image" | "video" | "audio"; body: string | null; mention?: boolean; drive?: boolean; transcript?: string };
+  const member = "小花ひより"; // 実在しない人
+  await db.entity.create({ data: { id: "entohana", type: "person", canonicalName: member, normalizedName: member, generation: 5, reading: "おばなひより" } });
+  const list: Talk[] = [];
+  const put = (m: number, d: number, minute: number, over: Partial<Talk>) => {
+    const at = new Date(Date.UTC(2026, m - 1, d, -9, minute));
+    list.push({ id: `tk${m}_${d}_${minute}${over.by === "entohana" ? "m" : ""}`, by: NINA, name: "坂井新奈", at, kind: "text", body: null, ...over });
+  };
+  for (let d = 1; d <= 31; d++) {
+    if (d === 18) continue; // 1 件も無い日
+    for (let i = 0; i < 9; i++) put(8, d, 480 + i * 83 + (d % 7), { body: `${LINES[(d + i) % LINES.length]}` });
+    if (d % 3 === 1) put(8, d, 500, { kind: "image", body: d % 2 ? "窓から見えた空です" : null });
+    if (d % 6 === 2) put(8, d, 700, { kind: "video" });
+    if (d % 10 === 3) put(8, d, 900, { kind: "audio", transcript: "声の文字起こしです。帰り道に小さな花屋さんの前を通りました。" });
+    if (d % 4 === 0) put(8, d, 610, { by: "entohana", name: member, body: "坂井新奈ちゃんといっしょに、お弁当を食べました", mention: true });
+  }
+  for (let i = 0; i < 14; i++) put(8, 15, 1240 + i, { kind: "image" }); // 写真の多い日
+  for (const d of [1, 2, 5]) for (let i = 0; i < 6; i++) put(9, d, 540 + i * 90, { body: `9 月の ${i + 1} 通目です` });
+  for (let d = 1; d <= 5; d++) for (let i = 0; i < 4; i++) put(8, d, 600 + i * 50, { by: "entohana", name: member, body: `お弁当の ${i + 1} 段目です` });
+  put(8, 2, 1000, { by: "entohana", name: member, kind: "video", drive: true });
+  put(8, 2, 1010, { by: "entohana", name: member, kind: "audio", drive: true });
+
+  const title = (t: Talk) => {
+    const j = new Date(t.at.getTime() + 9 * 3600_000);
+    return `${t.name}トーク ${j.getUTCFullYear()}.${j.getUTCMonth() + 1}.${j.getUTCDate()} ${j.getUTCHours()}:${String(j.getUTCMinutes()).padStart(2, "0")}`;
+  };
+  await db.asset.createMany({
+    data: list.map((t, i) => ({
+      id: t.id, kind: t.kind, title: title(t), canonicalDate: t.at, classification: "internal" as const, mentionsNina: !!t.mention,
+      thumbnailUrl: t.kind === "image" || t.kind === "video" ? img(100 + (i % 60)) : null,
+      ...(t.kind === "video" || t.kind === "audio" ? (t.drive ? { storageProvider: "gdrive" as const, storageKey: `mihon-${t.id}` } : { playbackKey: `talks/mihon/${t.id}.mp4`, durationSec: t.kind === "video" ? 40 : null }) : {}),
+    })),
+  });
+  await db.assetText.createMany({
+    data: list.flatMap((t) => [
+      ...(t.body ? [{ assetId: t.id, textType: "message_body" as const, content: t.body, normalizedContent: t.body }] : []),
+      ...(t.transcript ? [{ assetId: t.id, textType: "transcript" as const, content: t.transcript, normalizedContent: t.transcript }] : []),
+    ]),
+  });
+  await db.sourceRecord.createMany({ data: list.map((t) => ({ assetId: t.id, sourceKind: "other" as const, title: "Talk" })) });
+  await db.assetEntity.createMany({ data: list.map((t) => ({ assetId: t.id, entityId: t.by, roleLabel: "author" })) });
+  // member は 8/1〜8/4 を読み終え、8/5 の途中。8/1 は「記事の素材」が済み
+  const read = (d: number, position = 0) => ({ userId: "member", shelf: "talk", itemKey: `nina:2026-08-0${d}`, position, lastReadAt: position ? null : day(d), updatedAt: day(d) });
+  await db.readingMark.createMany({ data: [read(1), read(2), read(3), read(4), read(5, 60 * (480 + 3 * 83 + 5) + 1)] });
+  await db.materialClipStatus.create({ data: { dataSourceKey: "talk", itemKey: "2026-08-01", done: true, included: true, updatedById: "admin" } });
 }
 
 main().catch((e) => {

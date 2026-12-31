@@ -27,7 +27,7 @@ describe("メニューの定義", () => {
 
   it("見返す (ブログ・トーク・番組・ライブのタブ) と、ライブの記事作りの一覧は、別の項目として開いている扱い", () => {
     const open = (p: string) => navGroupsFor("member").flatMap((g) => g.items.filter((i) => isActive(i, p)).map((i) => i.label));
-    for (const p of ["/look-back", "/look-back/blog", "/look-back/blog/read", "/look-back/talk", "/look-back/more", "/watch", "/watch/hinaai", "/watch/hinaai/a1", "/lives", "/lives/abc/watch"]) expect(open(p)).toEqual(["見返す"]);
+    for (const p of ["/look-back", "/look-back/blog", "/look-back/blog/read", "/look-back/talk", "/look-back/talk/read", "/look-back/more", "/watch", "/watch/hinaai", "/watch/hinaai/a1", "/lives", "/lives/abc/watch"]) expect(open(p)).toEqual(["見返す"]);
     expect(open("/watching")).toEqual([]);
     for (const p of ["/lives/work", "/lives/new", "/lives/abc", "/lives/abc/frames"]) expect(open(p)).toEqual(["ライブの記事"]);
     expect(pageTitleFor("/lives/abc", "member")).toEqual({ title: "ライブの記事", nested: true, parent: "/lives/work" });
@@ -36,6 +36,7 @@ describe("メニューの定義", () => {
     // タブで行き来する一覧は、どれも「戻る」を出さない
     for (const p of ["/look-back", "/look-back/blog", "/look-back/talk", "/look-back/more", "/watch", "/lives"]) expect(pageTitleFor(p, "member")).toMatchObject({ title: "見返す", nested: false });
     expect(pageTitleFor("/look-back/blog/read", "member")).toEqual({ title: "見返す", nested: true, parent: "/look-back/blog" });
+    expect(pageTitleFor("/look-back/talk/read", "member")).toEqual({ title: "見返す", nested: true, parent: "/look-back/talk" });
     expect(pageTitleFor("/watch/tv/a1", "viewer")).toEqual({ title: "見返す", nested: true, parent: "/watch" });
     expect(navGroupsFor("viewer").flatMap((g) => g.items.map((i) => i.href))).toContain("/look-back");
   });

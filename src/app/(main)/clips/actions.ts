@@ -68,12 +68,9 @@ export async function createClipAction(input: {
 export async function createMessageClipAction(input: {
   assetIds: string[];
   note?: string;
-}): Promise<ClipActionResult<{ ids: string[] }>> {
+}): Promise<ClipActionResult<{ ids: string[]; clipGroupId: string | null }>> {
   const user = await requireRole(["admin", "member"]);
-  const result = await guard(async () => {
-    const { ids } = await createMessageClip(user, input);
-    return { ids };
-  });
+  const result = await guard(() => createMessageClip(user, input));
   if (result.ok) {
     revalidateClips();
     revalidatePath("/progress", "layout");
