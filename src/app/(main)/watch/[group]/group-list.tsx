@@ -71,7 +71,7 @@ export function GroupList({
   return (
     <>
       {videos.length > 0 && (
-        <>
+        <div className="mb-8">
           <div className={look.lead}>
             <ViewpointPicker viewpoints={viewpoints} current={viewpoint.id} onChoose={viewpoint.choose} canEdit={canEditViewpoints} />
             <p className="meta">
@@ -85,14 +85,14 @@ export function GroupList({
             </p>
           </div>
           <StateChips choices={stateChoices(VIDEO_STATE_LABELS, picked?.name ?? null)} state={state} onPick={pick} />
-        </>
-      )}
-      {videos.length >= SEARCH_FROM && (
-        <label className="search-box mb-8 mt-4 max-w-[600px]">
-          <Search size={20} strokeWidth={1.8} aria-hidden />
-          <span className="sr-only">題名・年でさがす</span>
-          <input type="search" placeholder="題名・年でさがす" value={text} onChange={(e) => setText(e.target.value)} className="pr-4" />
-        </label>
+          {videos.length >= SEARCH_FROM && (
+            <label className="search-box mt-4 max-w-[600px]">
+              <Search size={20} strokeWidth={1.8} aria-hidden />
+              <span className="sr-only">題名・年でさがす</span>
+              <input type="search" placeholder="題名・年でさがす" value={text} onChange={(e) => setText(e.target.value)} className="pr-4" />
+            </label>
+          )}
+        </div>
       )}
       <VideoYears videos={found} thisYear={thisYear} marks={marks} viewpoint={picked} via={via} />
       {found.length === 0 && <p className="empty">{query ? `「${query}」は見つかりません。` : videos.length > 0 ? "当てはまる動画はありません。" : "見られる動画はまだありません。"}</p>}
