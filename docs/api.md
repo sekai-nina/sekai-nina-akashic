@@ -1322,6 +1322,7 @@ body は省略可（`subject` を省くと既定のコミットメッセージ�
 
 - `GET /dossiers` は作った新しい順（`createdAt` の降順）
 - **`GET /dossiers` にはクリップのプール（`kind = clips` のドシエ、#41）は出ない。** 記事未定の抜粋の置き場で、画面の `/clips` 専用。`GET /dossiers/:id` は id を直接指定すれば返す（RLS 内なので可視性は変わらない）
+- `GET /dossiers/:id` の `items[].mediaStartSec` / `mediaEndSec` は、動画・音声のどこを抜き出したか（元のファイルの頭からの秒。無ければ `null`。終わりだけ `null` のこともある）
 - `POST /dossiers/:id/external-image` はプールには使えない（400）
 
 ### GET /dossiers/:id/article
