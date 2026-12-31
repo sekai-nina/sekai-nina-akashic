@@ -8,7 +8,7 @@ import type { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { gitBlobSha } from "@/lib/github/blob";
 import { fakeFetch, github, resetGithub } from "@/test/fake-github";
-import { setupRlsDb } from "@/test/rls-db";
+import { setupRlsDb, untilQuiet } from "@/test/rls-db";
 import type { CallModel, ModelReply } from "./model";
 import type { OperationCard, StreamEvent, Viewing } from "./types";
 
@@ -69,6 +69,7 @@ describe.skipIf(!ADMIN_URL)("確認カード (ローカル DB)", () => {
   beforeEach(async () => {
     resetGithub();
     backups.length = 0;
+    await untilQuiet(db);
     await db.$executeRaw`TRUNCATE "User", "Asset", "Dossier", "Article", "Entity", "DictionaryEntry", "WordCandidate", "FitanLedger", "AuditLog", "LlmUsageDaily" CASCADE`;
     await db.user.createMany({ data: [OWNER, ADMIN2, MEMBER].map((u) => ({ id: u.id, email: `${u.id}@example.com`, name: u.id, passwordHash: "", role: u.role as never, clearance: u.clearance as never })) });
     await db.asset.createMany({

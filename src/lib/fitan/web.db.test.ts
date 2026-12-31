@@ -5,7 +5,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { setupRlsDb } from "@/test/rls-db";
+import { setupRlsDb, untilQuiet } from "@/test/rls-db";
 import { MAX_WEB_SEARCHES } from "./config";
 import { callCostMicroUsd, RUN_LIMIT_MICRO_USD, WEB_HOLD_MICRO_USD, WEB_SEARCH_MICRO_USD } from "./cost";
 import { ModelCallError, type CallModel, type ModelReply, type ModelRequest } from "./model";
@@ -70,6 +70,7 @@ describe.skipIf(!ADMIN_URL)("ネット検索 (ローカル DB)", () => {
 
   beforeEach(async () => {
     delete process.env.FITAN_MONTHLY_LIMIT_USD;
+    await untilQuiet(db);
     await db.$executeRaw`TRUNCATE "User", "Asset", "Dossier", "Article", "FitanLedger", "AuditLog", "LlmUsageDaily" CASCADE`;
     await db.user.createMany({ data: [OWNER, MEMBER].map((u) => ({ id: u.id, email: `${u.id}@example.com`, name: u.id, passwordHash: "", role: u.role as never, clearance: u.clearance as never })) });
     await db.asset.createMany({

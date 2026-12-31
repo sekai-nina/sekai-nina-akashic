@@ -9,7 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import type { CallModel, ModelReply } from "@/lib/fitan/model";
 import { placeProposal } from "@/lib/fitan/proposal";
 import type { OperationCard, StreamEvent, Viewing } from "@/lib/fitan/types";
-import { setupRlsDb } from "@/test/rls-db";
+import { setupRlsDb, untilQuiet } from "@/test/rls-db";
 
 vi.mock("next/cache", () => ({ unstable_cache: (f: unknown) => f, revalidateTag: () => {}, revalidatePath: () => {}, updateTag: () => {} }));
 vi.mock("@/lib/drive", () => ({ backupAssetToDrive: async () => {}, backupTextToDrive: async () => {}, isDriveEnabled: () => false }));
@@ -87,6 +87,7 @@ describe.skipIf(!ADMIN_URL)("聖地 (ローカル DB)", () => {
     map.places = new Map([["新江ノ島水族館", [AQUA]], ["カフェみなと", [CAFE_A, CAFE_B]]]);
     map.calls = [];
     map.broken = false;
+    await untilQuiet(db);
     await db.$executeRaw`TRUNCATE "User", "Asset", "Dossier", "Article", "Entity", "FitanLedger", "AuditLog", "LlmUsageDaily" CASCADE`;
     await db.user.createMany({ data: [OWNER, VIEWER].map((u) => ({ id: u.id, email: `${u.id}@example.com`, name: u.id, passwordHash: "", role: u.role as never, clearance: u.clearance as never })) });
     await db.asset.createMany({
