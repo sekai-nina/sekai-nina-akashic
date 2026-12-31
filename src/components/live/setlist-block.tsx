@@ -36,7 +36,7 @@ export function SetlistBlock({
           ))}
         </div>
       )}
-      <div className="min-w-0">
+      <div className={css.songs}>
         {(label || names) && (
           <h3 className="mb-1.5 text-lg font-bold leading-snug">
             {label && <span className="label !mb-0">{label}</span>}
@@ -51,7 +51,7 @@ export function SetlistBlock({
 }
 
 /** 曲番・出た印・曲名・センター・日の注記。押せる行と押せない行で外側の要素が違うので、中身だけ */
-export function SongCells({ no, own, title, center, tag, when }: { no?: number; own: boolean; title: string; center: boolean; tag?: string; when?: string }) {
+export function SongCells({ no, own, title, center, tag, when, thumb }: { no?: number; own: boolean; title: string; center: boolean; tag?: string; when?: string; /** 曲の絵。見返す画面だけ */ thumb?: ReactNode }) {
   return (
     <>
       <span className={css.no}>{no}</span>
@@ -63,6 +63,7 @@ export function SongCells({ no, own, title, center, tag, when }: { no?: number; 
           </>
         )}
       </span>
+      {thumb}
       <span className={css.title}>
         {title}
         {center && <span className="ml-1.5 whitespace-nowrap text-xs font-bold text-teal-600">センター</span>}

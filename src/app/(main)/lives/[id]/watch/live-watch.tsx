@@ -8,13 +8,16 @@ import { Lightbox } from "@/components/lightbox";
 import { SetlistBlock, SongCells, songRowClass } from "@/components/live/setlist-block";
 import { LEAD_IN_SEC, PRE_ROLL_SEC, type LiveSongClipView } from "@/lib/live/song-clips";
 import { MERGE_SHOWS, clock, countText, isPlayable, nextTake, pickTake, rowOfTake, showName, watchGroups, watchHref, watchRows, type WatchLive, type WatchRow, type WatchTake, type WornSong } from "@/lib/live/watch";
+import { thumbsByClip, type LiveThumbView } from "@/lib/live/thumbs";
 import { normalizeSongTitle } from "@/lib/songs/normalize";
 import { cn, formatJpDateRange } from "@/lib/utils";
+import { LiveThumbImage } from "../../live-thumb-image";
 import { requestPlay, takePlayRequest } from "../../play-request";
 import css from "./live-watch.module.css";
 import { RangeEditor } from "./range-editor";
 import { SaveVideo } from "./save-video";
 import { SeekBar } from "./seek-bar";
+import { ThumbPicker } from "./thumb-picker";
 
 /** 同じ曲を披露した、ほかのライブの動画 */
 export interface Elsewhere {
@@ -27,6 +30,8 @@ interface Props {
   live: WatchLive;
   worn: WornSong[];
   clips: LiveSongClipView[];
+  /** ライブの絵。先頭が一覧に出ているもの */
+  thumbs: LiveThumbView[];
   /** 曲名 (`normalizeSongTitle`) ごと */
   elsewhere: Record<string, Elsewhere[]>;
   canEdit: boolean;
@@ -36,7 +41,7 @@ interface Props {
  * 1 本のライブのセトリと、曲ごとの動画。動画の要素は 1 つだけで、曲を替えるときは中身 (src) を替える。
  * 開いただけでは読み込まず、押したその場で `play()` を呼ぶ (iPhone は、押した直後でないと音つきで再生できない)
  */
-export function LiveWatch({ live, worn, clips, elsewhere, canEdit }: Props) {
+export function LiveWatch({ live, worn, clips, thumbs, elsewhere, canEdit }: Props) {
   const { performances, outfits } = live;
   const router = useRouter();
   const merged = performances.length <= MERGE_SHOWS;
@@ -79,6 +84,10 @@ export function LiveWatch({ live, worn, clips, elsewhere, canEdit }: Props) {
   }, [take]);
   const pick = (r: WatchRow) => pickTake(r, day);
   const anyVideo = rows.some((r) => pick(r));
+  const songThumbs = useMemo(() => thumbsByClip(thumbs), [thumbs]);
+  /** 曲の行の絵。その日の絵が無ければ、もう片方の日のもの */
+  const thumbOf = (r: WatchRow) => [pick(r), ...r.takes].map((t) => t?.clip && songThumbs[t.clip.id]).find(Boolean);
+  const anyThumb = rows.some(thumbOf);
 
   function play() {
     setState("loading");
@@ -441,7 +450,7 @@ export function LiveWatch({ live, worn, clips, elsewhere, canEdit }: Props) {
                   )}
                 </div>
               ) : (
-                canEdit && <p className="meta mt-1">{merged ? "このライブの動画はありません。" : "この公演の動画はありません。"}</p>
+                canEdit && <p className="meta mt-1">{thumbs.some((t) => t.fromVideo) && clips.length === 0 ? "曲ごとの動画はまだありません。" : merged ? "このライブの動画はありません。" : "この公演の動画はありません。"}</p>
               )}
               {groups.some((g) => g.outfits.some((o) => o.outfit.imageUrl)) && <p className="meta mt-2">※ 衣装をもとにした、本人の顔を描かないAI生成イラストです。</p>}
               {groups.map((g) => {
@@ -459,7 +468,7 @@ export function LiveWatch({ live, worn, clips, elsewhere, canEdit }: Props) {
                   >
                     {g.rows.map((i) => (
                       <li key={rows[i].key}>
-                        <SongRow row={rows[i]} take={pick(rows[i])} current={i === at} onPress={() => press(rows[i])} note={rowNote(rows[i], shows.filter((s) => performances[s].setlist.length > 0).length > 1, (s) => showName(performances, s))} missing={canEdit && anyVideo} />
+                        <SongRow row={rows[i]} thumb={anyThumb ? (thumbOf(rows[i]) ?? null) : undefined} take={pick(rows[i])} current={i === at} onPress={() => press(rows[i])} note={rowNote(rows[i], shows.filter((s) => performances[s].setlist.length > 0).length > 1, (s) => showName(performances, s))} missing={canEdit && anyVideo} />
                       </li>
                     ))}
                   </SetlistBlock>
@@ -475,6 +484,7 @@ export function LiveWatch({ live, worn, clips, elsewhere, canEdit }: Props) {
               </button>
             </p>
           )}
+          {canEdit && thumbs.length > 1 && <ThumbPicker liveId={live.id} thumbs={thumbs} />}
           {canEdit && (
             <p className="mt-4">
               <Link href={`/lives/${live.id}`} prefetch={false} className="section-link">
@@ -505,10 +515,10 @@ function rowNote(row: WatchRow, two: boolean, name: (show: number) => string): s
   return own.length === 1 ? `坂井新奈は${name(own[0].show)}のみ` : "";
 }
 
-function SongRow({ row, take, current, note, missing, onPress }: { row: WatchRow; take: WatchTake | undefined; current: boolean; note: string; missing: boolean; onPress: () => void }) {
+function SongRow({ row, thumb, take, current, note, missing, onPress }: { row: WatchRow; /** 絵のある曲が 1 つも無い一覧では undefined (絵の分の幅を空けない) */ thumb: LiveThumbView | null | undefined; take: WatchTake | undefined; current: boolean; note: string; missing: boolean; onPress: () => void }) {
   const own = row.takes.some((t) => t.participated);
-  const inner = <SongCells no={row.takes[0].no} own={own} title={row.title} center={row.takes.some((t) => t.center)} when={note} />;
-  const cls = songRowClass(own);
+  const inner = <SongCells no={row.takes[0].no} own={own} title={row.title} center={row.takes.some((t) => t.center)} when={note} thumb={thumb && <LiveThumbImage thumb={thumb} className={css.thumb} />} />;
+  const cls = cn(songRowClass(own), thumb !== undefined && css.withThumb);
   if (!isPlayable(take))
     return (
       <div data-row={row.key} className={cls}>

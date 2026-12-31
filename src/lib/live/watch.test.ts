@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LiveSongClipView } from "./song-clips";
-import { clock, clipsOfShow, countText, nextTake, pickTake, rowOfTake, showName, watchGroups, watchHref, watchRows, type WatchPerformance } from "./watch";
+import { clock, clipsOfShow, countText, daysText, nextTake, pickTake, rowOfTake, showName, venueText, watchGroups, watchHref, watchRows, type WatchPerformance } from "./watch";
 
 const song = (title: string, over = {}) => ({ title, section: "", participated: true, center: false, ...over });
 const show = (date: string, setlist: WatchPerformance["setlist"], label = ""): WatchPerformance => ({ date, label, venue: "", setlist });
@@ -19,6 +19,14 @@ describe("ライブを曲ごとに見返す画面の並べ方", () => {
     ]);
     expect(rows[3].takes.map((t) => t.participated)).toEqual([true, false]);
     expect(new Set(rows.map((r) => r.key)).size).toBe(5);
+  });
+
+  it("会場は、何か所も回ったら初日の会場に「ほか」", () => {
+    expect([venueText(["", ""]), venueText(["A", "A"]), venueText(["", "A", "B", "A"])]).toEqual(["", "A", "A ほか"]);
+  });
+
+  it("一覧の日付は、年をまたぐときだけ年を書く", () => {
+    expect([daysText([]), daysText(["2026-07-15"]), daysText(["2026-07-15", "2026-07-16"]), daysText(["2025-06-02", "2026-02-09"])]).toEqual(["公演未設定", "7/15", "7/15〜7/16", "6/2〜2026/2/9"]);
   });
 
   it("セトリが空・公演が無いライブでも落ちない", () => {

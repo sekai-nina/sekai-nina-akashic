@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { listSongClipPlaces, listSongClips } from "@/lib/domain/live-song-clips";
+import { listLiveThumbs } from "@/lib/domain/live-thumbs";
 import { getWatchLive, listWatchLives } from "@/lib/domain/live-watch";
 import { clipsOfShow, showName, watchHref } from "@/lib/live/watch";
 import { normalizeSongTitle } from "@/lib/songs/normalize";
@@ -10,7 +11,7 @@ import { LiveWatch, type Elsewhere } from "./live-watch";
 export default async function LiveWatchPage({ params }: { params: Promise<{ id: string }> }) {
   const [{ id }, session] = await Promise.all([params, auth()]);
   if (!session?.user) notFound();
-  const [found, clips, places] = await Promise.all([getWatchLive(session.user, id), listSongClips(session.user, id), listSongClipPlaces(session.user)]);
+  const [found, clips, places, thumbs] = await Promise.all([getWatchLive(session.user, id), listSongClips(session.user, id), listSongClipPlaces(session.user), listLiveThumbs(session.user, id)]);
   if (!found) notFound();
 
   // 同じ曲を披露した、ほかのライブの動画。番号と呼び分けは、相手の今のセトリのもの
@@ -25,5 +26,5 @@ export default async function LiveWatchPage({ params }: { params: Promise<{ id: 
       })
     );
 
-  return <LiveWatch live={found.live} worn={found.worn} clips={clips} elsewhere={elsewhere} canEdit={session.user.role !== "viewer"} />;
+  return <LiveWatch live={found.live} worn={found.worn} clips={clips} thumbs={thumbs} elsewhere={elsewhere} canEdit={session.user.role !== "viewer"} />;
 }

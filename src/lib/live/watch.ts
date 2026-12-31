@@ -64,6 +64,20 @@ export function showName(performances: { date: string; label: string }[], i: num
   return alone || !p.label ? frameDay(p.date) : `${frameDay(p.date)} ${p.label}`;
 }
 
+/** 一覧の 1 行に出す会場。何か所も回ったツアーは、初日の会場に「ほか」 */
+export function venueText(venues: string[]): string {
+  const all = [...new Set(venues.filter(Boolean))];
+  return all.length > 1 ? `${all[0]} ほか` : (all[0] ?? "");
+}
+
+/** 一覧の 1 行に出す日付。年は見出しにあるので、年をまたぐときだけ書く。「7/15〜7/16」 */
+export function daysText(dates: string[]): string {
+  const [first, last] = [dates[0], dates[dates.length - 1]];
+  if (!first) return "公演未設定";
+  if (last === first) return frameDay(first);
+  return `${frameDay(first)}〜${last.slice(0, 4) === first.slice(0, 4) ? "" : `${last.slice(0, 4)}/`}${frameDay(last)}`;
+}
+
 /** その公演の分。呼び分けをあとで変えても、その日に 1 公演なら切れないようにする */
 function ofShow<T extends { date: string; label: string }>(performances: WatchPerformance[], show: number, all: T[]): T[] {
   const p = performances[show];
