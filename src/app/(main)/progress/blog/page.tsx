@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { listBlogQuoteProgress } from "@/lib/domain/blog-quotes";
+import { QUOTE_PICK_LABELS } from "@/lib/utils";
 import { BlogQuoteList } from "./blog-quote-list";
 
 /**
@@ -16,7 +18,10 @@ export default async function BlogProgressPage() {
   return (
     <>
       <p className="text-slate-500 text-sm mb-4">
-        本人ブログ 1 本につき言葉記事 1 本。範囲を選んで記事にし、名言集に載せる一節を選ぶ
+        本人ブログ 1 本につき言葉記事 1 本。範囲を選んで記事にし、名言集に載せる一節を選ぶ。
+        <Link href="/quotes" className="tap text-teal-700 hover:underline">
+          {QUOTE_PICK_LABELS.drafts}をまとめて見る →
+        </Link>
       </p>
       <BlogQuoteList rows={rows} editable={editable} />
     </>

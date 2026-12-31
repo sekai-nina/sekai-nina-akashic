@@ -24,7 +24,7 @@
 
 - PC (高さ 900px) で見えるのは上から 20 項目。今日の発見・収集状況・ダッシュボード・ステータスと admin の 8 項目はスクロールしないと見えない
 - スマホは左から出る一覧 (同じ 27 項目)。上のバーに「作業台」、右下に「新規」の丸ボタン
-- メニューに無いページ: `/articles/push` (公開)・`/articles/tweets` (告知ツイート) は `/articles` から、`/quotes` は `/progress/blog` へ転送、`/dossiers` は `/studio` へ転送 (#497)、詳細ページ (`/assets/[id]` など)
+- メニューに無いページ: `/articles/push` (公開)・`/articles/tweets` (告知ツイート) は `/articles` から、`/quotes` は `/progress/blog` へ転送 (今は名言の下書きの一覧)、`/dossiers` は `/studio` へ転送 (#497)、詳細ページ (`/assets/[id]` など)
 
 ### 使われ方 (本番、2026-11-19〜12-18 の 30 日、読み取りのみ)
 
