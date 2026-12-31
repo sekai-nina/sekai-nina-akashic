@@ -149,6 +149,10 @@
 }
 
 @media (max-width: 767px) {
+  /* まとまり 10 個が、幅 375px で 2 段に収まる間隔 */
+  .jump {
+    column-gap: 0.75rem;
+  }
   .fresh {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;

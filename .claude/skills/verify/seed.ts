@@ -205,6 +205,7 @@ async function main() {
   const tagTalk = await db.entity.create({ data: { id: "tagtalkv", type: "tag", canonicalName: "ひなこい", normalizedName: "ひなこい" } });
   const drv = (id: string, title: string, d: number, durationSec: number, tag?: { id: string }) =>
     db.asset.create({ data: { id, kind: "video", title, canonicalDate: day(d), durationSec, storageProvider: "gdrive", storageKey: id, entities: tag ? { create: { entityId: tag.id } } : undefined } });
+  await drv("hinanari1", "日向坂になりましょう【見本の回】#1", 6, 1800);
   await drv("tv1", "見本の音楽番組", 6, 1800, tagTv);
   await drv("showroom1", "見本のSHOWROOM", 5, 3600);
   await drv("insta1", "hinatazaka46 video 2026-11-04T20:00", 4, 1500);
