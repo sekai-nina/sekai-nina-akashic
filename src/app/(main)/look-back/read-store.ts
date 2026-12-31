@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import type { BlogRow } from "@/lib/look-back/blogs";
+import { talkMarkKey, type TalkDayRow } from "@/lib/look-back/talks";
 
 /**
  * この画面を開いてから読んだ分。Next は前に開いた画面を 5 分ほど手元から出す (`staleTimes`) ので、
@@ -20,10 +21,12 @@ export interface LastRead {
 }
 /** 素材 → 観点 → 押した後の状態。描き直しが届く前に前後へ動いても、押した印が見えるように */
 type Marks = ReadonlyMap<string, Record<string, boolean>>;
-interface State { reads: ReadonlyMap<string, Read>; marks: Marks; last: LastRead | null }
+/** トークの 1 日 (`talkMarkKey`) → 読んだ・離れた所と、その日時 */
+export interface TalkRead { readAt: string | null; position: number; seenAt: string; via: string }
+interface State { reads: ReadonlyMap<string, Read>; marks: Marks; last: LastRead | null; talks: ReadonlyMap<string, TalkRead> }
 
 const SETTLE_MS = 10_000;
-const NONE: State = { reads: new Map(), marks: new Map(), last: null };
+const NONE: State = { reads: new Map(), marks: new Map(), last: null, talks: new Map() };
 let state = NONE;
 const listeners = new Set<() => void>();
 const subscribe = (l: () => void) => {
@@ -39,6 +42,12 @@ export function noteRead(last: LastRead, read: boolean) {
   set({ ...state, reads, last });
 }
 
+export function noteTalkRead(key: string, position: number, read: boolean, via: string) {
+  const seenAt = new Date().toISOString();
+  set({ ...state, talks: new Map(state.talks).set(key, { readAt: read ? seenAt : (state.talks.get(key)?.readAt ?? null), position, seenAt, via }) });
+}
+
+/** 印の `id` は、ブログなら assetId、トークなら日 */
 export function noteMark(id: string, viewpoint: string, done: boolean) {
   set({ ...state, marks: new Map(state.marks).set(id, { ...state.marks.get(id), [viewpoint]: done }) });
 }
@@ -64,6 +73,16 @@ export function withReads(rows: BlogRow[], { reads, marks }: Pick<State, "reads"
     const r = marks.has(saved.id) ? { ...saved, done: withMarks(saved.done, marks.get(saved.id)!) } : saved;
     if (!mine) return r;
     return { ...r, position: mine.position, readAt: mine.readAt && mine.readAt > (r.readAt ?? "") ? mine.readAt : r.readAt };
+  });
+}
+
+export function withTalkReads(rows: TalkDayRow[], who: string, { talks, marks }: Pick<State, "talks" | "marks">): TalkDayRow[] {
+  if (talks.size === 0 && marks.size === 0) return rows;
+  return rows.map((saved) => {
+    const mine = talks.get(talkMarkKey(who, saved.day));
+    const r = marks.has(saved.day) ? { ...saved, done: withMarks(saved.done, marks.get(saved.day)!) } : saved;
+    if (!mine || mine.seenAt <= (r.seenAt ?? "")) return r;
+    return { ...r, position: mine.position, seenAt: mine.seenAt, readAt: mine.readAt ?? r.readAt };
   });
 }
 

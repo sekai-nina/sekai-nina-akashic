@@ -2,9 +2,11 @@ import { notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { currentViewpoint, listViewpoints } from "@/lib/domain/clip-viewpoints";
 import { listBlogRows, listBlogWriters } from "@/lib/domain/look-back-blogs";
+import { listTalkDays, listTalkWriters } from "@/lib/domain/look-back-talks";
 import { lastMark } from "@/lib/domain/reading-marks";
 import { arrange, DEFAULT_FILTER, NINA_BLOGS, parseFilter } from "@/lib/look-back/blogs";
-import { LookBackHome } from "./look-back-home";
+import { MENTION_TALKS, NINA_TALKS, parseTalkMarkKey } from "@/lib/look-back/talks";
+import { LookBackHome, type LastTalk } from "./look-back-home";
 import { LookBackTabs } from "./look-back-tabs";
 import type { LastRead } from "./read-store";
 
@@ -17,10 +19,18 @@ export default async function LookBackPage() {
   const user = session.user;
   const lastPromise = lastMark(user, "blog");
   const ninaPromise = listBlogRows(user, NINA_BLOGS);
-  const [nina, writers, viewpoints, last] = await Promise.all([
+  const [nina, writers, viewpoints, talks, lastTalk, last] = await Promise.all([
     ninaPromise,
     listBlogWriters(user.clearance),
     listViewpoints(user.clearance),
+    listTalkDays(user, NINA_TALKS),
+    lastMark(user, "talk").then(async (mark): Promise<LastTalk | null> => {
+      const key = mark && parseTalkMarkKey(mark.itemKey);
+      if (!key) return null;
+      if (key.who === NINA_TALKS) return { who: key.who, name: "", via: mark.via, rows: null };
+      const [rows, people] = await Promise.all([listTalkDays(user, key.who), key.who === MENTION_TALKS ? [] : listTalkWriters(user.clearance)]);
+      return { who: key.who, name: people.find((w) => w.id === key.who)?.name ?? "", via: mark.via, rows };
+    }),
     lastPromise.then(async (mark): Promise<LastRead | null> => {
       if (!mark) return null;
       const filter = parseFilter(Object.fromEntries(new URLSearchParams(mark.via)));
@@ -36,7 +46,7 @@ export default async function LookBackPage() {
   return (
     <div className="measure-page tap-scope">
       <LookBackTabs current="home" />
-      <LookBackHome nina={nina} mentions={writers.mention} last={last} viewpoints={viewpoints} current={await currentViewpoint(viewpoints)} canEditViewpoints={user.role === "admin"} />
+      <LookBackHome nina={nina} mentions={writers.mention} last={last} talks={talks} lastTalk={lastTalk} viewpoints={viewpoints} current={await currentViewpoint(viewpoints)} canEditViewpoints={user.role === "admin"} />
     </div>
   );
 }

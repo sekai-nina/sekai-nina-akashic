@@ -3,25 +3,35 @@
  * 1 本読むごとに多くて 1〜2 回しか書かない (終わりまで読んだとき・途中で離れたとき)。
  */
 import { withSession, type TransactionClient } from "@/lib/db";
+import { parseTalkMarkKey } from "@/lib/look-back/talks";
+import { hasTalkOn } from "./look-back-talks";
 
 interface Actor { id: string; clearance: string }
-export type Shelf = "blog";
+/** ブログは 1 本 (assetId)、トークは人 × 1 日 (`talkMarkKey`) に 1 行 */
+export type Shelf = "blog" | "talk";
 
 export interface ReadingInput {
   shelf: Shelf;
   itemKey: string;
   /** 終わりまで読んだ */
   read: boolean;
-  /** 途中で離れた所 (本文の文字の位置) */
+  /** 途中で離れた所 (ブログは本文の文字の位置、トークはその日の秒 + 1) */
   position: number;
   via: string;
 }
 
-/** 見えない・無い・ブログでない素材には書かない (false)。`read` のときだけ「最後に読んだ」が進む */
+async function exists(tx: TransactionClient, user: Actor, m: ReadingInput): Promise<boolean> {
+  if (m.shelf === "talk") {
+    const key = parseTalkMarkKey(m.itemKey);
+    return !!key && hasTalkOn(tx, user.clearance, key.who, key.day);
+  }
+  return !!(await tx.asset.findFirst({ where: { id: m.itemKey, kind: "text", sourceRecords: { some: { url: { contains: "/diary/detail/" } } } }, select: { id: true } }));
+}
+
+/** 見えない・無い・棚の違う素材には書かない (false)。`read` のときだけ「最後に読んだ」が進む */
 export async function saveReadingMark(user: Actor, m: ReadingInput): Promise<boolean> {
   return withSession(user, async (tx) => {
-    const asset = await tx.asset.findFirst({ where: { id: m.itemKey, kind: "text", sourceRecords: { some: { url: { contains: "/diary/detail/" } } } }, select: { id: true } });
-    if (!asset) return false;
+    if (!(await exists(tx, user, m))) return false;
     const key = { userId: user.id, shelf: m.shelf, itemKey: m.itemKey };
     const data = { position: m.read ? 0 : m.position, via: m.via, ...(m.read ? { lastReadAt: new Date() } : {}) };
     await tx.readingMark.upsert({ where: { userId_shelf_itemKey: key }, create: { ...key, ...data }, update: data, select: { id: true } });

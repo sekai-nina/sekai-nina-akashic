@@ -336,7 +336,7 @@ export function Reader({
       action: {
         label: "元に戻す",
         run: async () => {
-          const r = await write({ kind: "unclip", id: clip.id });
+          const r = await write({ kind: "unclip", ids: [clip.id] });
           if (!r.ok) return setToast({ text: "元に戻せませんでした" });
           setBodies((b) => (b[blogId] ? { ...b, [blogId]: { ...b[blogId], clips: b[blogId].clips.filter((c) => c.id !== clip.id) } } : b));
           setToast({ text: "クリップを取り消しました" });
@@ -429,7 +429,7 @@ export function Reader({
                 <BlogText key={id} body={body} pick={selecting ? null : pick} onTapLine={canClip ? tapLine : undefined} />
                 {pick && (
                   <ClipForm
-                    key={id}
+                    key={`clip ${id}`}
                     body={body}
                     pick={pick}
                     box={textRef}
