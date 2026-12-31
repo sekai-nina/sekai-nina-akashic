@@ -38,7 +38,7 @@ export function SearchTab({
   load?: typeof studioSearchAction;
   /** 既定の絞り込み (おでかけ: 同じ時期・同行者) */
   defaults?: StudioSearchDefaults | null;
-  /** 動画の結果の「▶ 見返す」 */
+  /** 動画の結果の「▶ 動画を見る」 */
   onWatch?: (target: WatchTarget) => void;
   /** 素材が無い企画で開いたら、すぐ打てるように */
   autoFocus?: boolean;
@@ -200,7 +200,7 @@ export function SearchTab({
                   onClick={() => onWatch({ assetId: item.assetId, title: item.title })}
                   className="mt-1.5 inline-flex items-center gap-0.5 rounded-full bg-indigo-600 px-2 py-0.5 text-[0.72rem] text-white hover:bg-indigo-700"
                 >
-                  <Play size={10} /> 見返す
+                  <Play size={10} /> 動画を見る
                 </button>
               )}
               {editable && (

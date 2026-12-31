@@ -5,12 +5,12 @@ import { listSongClipPlaces } from "@/lib/domain/live-song-clips";
 import { listWatchLives } from "@/lib/domain/live-watch";
 import { clipsOfShow, showName, type WatchLive } from "@/lib/live/watch";
 import { formatJpDateRange } from "@/lib/utils";
-import { WatchTabs } from "../watch/watch-tabs";
+import { LookBackTabs } from "../look-back/look-back-tabs";
 import { LiveList, type LiveListRow } from "./live-list";
 
 export const metadata = { title: "ライブ" };
 
-/** 「動画」のライブのタブ。ライブを見返す入口 (docs/live-songs.md)。記事作りの一覧は `/lives/work` */
+/** 「見返す」のライブのタブ。ライブを見返す入口 (docs/live-songs.md)。記事作りの一覧は `/lives/work` */
 export default async function LivesPage() {
   const session = await auth();
   if (!session?.user) notFound();
@@ -35,13 +35,13 @@ export default async function LivesPage() {
 
   return (
     <div className="measure-page">
-      <WatchTabs current="lives">
+      <LookBackTabs current="lives">
         {canEdit && (
           <Link href="/lives/work" prefetch={false} className="section-link">
             ライブの記事を作る
           </Link>
         )}
-      </WatchTabs>
+      </LookBackTabs>
       <LiveList rows={lives.map(row)} canSeeVideo={canEdit} />
     </div>
   );

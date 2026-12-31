@@ -10,6 +10,8 @@ import { SendToStudio } from "@/components/send-to-studio";
 import { MoreActions } from "./more-actions";
 import { ClipButton } from "@/components/clip-dialog";
 import { findMaterialClipProgressForAsset } from "@/lib/domain/material-clip-progress";
+import { currentViewpoint, listViewpoints } from "@/lib/domain/clip-viewpoints";
+import { MATERIAL_VIEWPOINT } from "@/lib/look-back/blogs";
 import { MaterialClipPanel } from "./material-clip-panel";
 import { AssetReferencesPanel } from "./references-panel";
 import {
@@ -51,7 +53,8 @@ import { MeetGreetPreviewButton } from "./meetgreet-preview-button";
 import { listPreviewTargets } from "@/lib/domain/meetgreet-preview";
 import { ParentAssets, ChildAssets } from "./related-assets";
 import { SubGraph } from "./sub-graph";
-import { TextsSection, type TextRange } from "./texts-section";
+import { TextsSection } from "./texts-section";
+import type { TextRange } from "@/lib/text-ranges";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { entityClearanceWhere } from "@/lib/domain/entities";
@@ -276,6 +279,7 @@ export default async function AssetDetailPage({
     childOcr,
     childTexts,
     faces,
+    viewpoints,
   ] = await Promise.all([
     hlNina ? getNinaTerms(userClearance) : Promise.resolve([] as string[]),
     findMaterialClipProgressForAsset(id, userClearance),
@@ -315,7 +319,10 @@ export default async function AssetDetailPage({
       : Promise.resolve([]),
     // 顔認識の顔 (#409)
     asset.kind === "image" || asset.kind === "video" ? listAssetFaces(userClearance, id) : Promise.resolve([]),
+    listViewpoints(userClearance),
   ]);
+  // 観点を選んでいないときは、今までと同じ「記事の素材」に付ける
+  const viewpointNow = (await currentViewpoint(viewpoints)) ?? viewpoints.find((v) => v.id === MATERIAL_VIEWPOINT && !v.archived)?.id ?? null;
   // 顔を直すときのメンバーの選択肢 (期のある人物。卒業生を含む)
   const faceMembers =
     faces.length > 0
@@ -769,7 +776,7 @@ export default async function AssetDetailPage({
           )}
 
           {/* 記事での参照 + 含まれているドシエ + クリップ (#41): 「ここはもう記事に書いた / 取ってある」を見せる */}
-          <MaterialClipPanel items={materialItems} editable={isEditor} />
+          <MaterialClipPanel items={materialItems} viewpoints={viewpoints} current={viewpointNow} editable={isEditor} canEditViewpoints={session.user.role === "admin"} />
           {(articleRefs.length > 0 || containingDossiers.length > 0 || clips.length > 0) && (
             <AssetReferencesPanel
               assetId={asset.id}

@@ -16,7 +16,7 @@ import { WatchNoteCard } from "./watch-tab";
 /**
  * 作業台の「メモ」タブ (`docs/article-studio-design.md` の「見返しメモ」)。
  * 見返しながら残したメモを動画ごと・時刻順に並べ、書くときに使う:
- * - 「▶ 12:34 から見る」: 見返すタブでその時刻から再生する
+ * - 「▶ 12:34 から見る」: 「動画を見る」タブでその時刻から再生する
  * - 「本文に脚注 [n] だけ入れる」/「字幕の文を引用で入れる」: 動画の出典 (1 本につき 1 つ) の番号に時刻を付けて
  *   `^[n@12:34]` を入れる。記事の下の出典は 1 行で、本文で使った時刻がその下に並ぶ
  * - 「AI に渡す」で選び、ふぃたん (使えなければ「AI に頼む」) に渡す (前後 15 秒の字幕もあわせて渡る)
@@ -87,7 +87,7 @@ export function NotesTab({
         </p>
       ) : notes.groups.length === 0 ? (
         <div className="rounded-lg border border-dashed border-slate-300 bg-white p-4 text-center text-xs text-slate-500">
-          まだメモはありません。素材・検索の「▶ 見返す」で動画を開き、気になった所で「ここでメモ（止めて書く）」
+          まだメモはありません。素材・検索の「▶ 動画を見る」で動画を開き、気になった所で「ここでメモ（止めて書く）」
         </div>
       ) : (
         notes.groups.map((g) => (

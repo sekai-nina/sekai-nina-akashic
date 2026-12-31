@@ -4,11 +4,13 @@ import { selectedLines } from "@/lib/fitan/proposal";
 import type { Viewing } from "@/lib/fitan/types";
 import type { StudioLink } from "./store";
 
+/** 見返す画面で読んでいるブログ。前後に動いても path が替わらない (docs/look-back-design.md) */
+export const READING_PATH = "/look-back/blog/read";
 /** 今日の発見の画面で開いているブログ */
 export const DISCOVERY_BLOG = "このブログの発見";
 
 /** いま見ているもの。渡すのは種類と ID だけ (中身はサーバーが権限を見て読み直す)。label が空なら画面の名前だけを渡す */
-export function viewingOf(pathname: string, selected: readonly string[], studio: StudioLink | null = null, clips: readonly string[] = [], discoveryBlog: string | null = null): { viewing: Viewing; label: string } {
+export function viewingOf(pathname: string, selected: readonly string[], studio: StudioLink | null = null, clips: readonly string[] = [], openBlog: string | null = null): { viewing: Viewing; label: string } {
   if (selected.length > 0) return { viewing: { kind: "assets", ids: [...selected] }, label: `選んだ素材 ${selected.length} 件` };
   if (clips.length > 0 && pathname === "/clips") {
     const n = clips.length;
@@ -17,7 +19,8 @@ export function viewingOf(pathname: string, selected: readonly string[], studio:
       : { viewing: { kind: "clips", ids: [...clips] }, label: `選んだクリップ ${n} 件` };
   }
   // 今日の発見の確認は、URL に出ないブログが開いていることがある
-  if (discoveryBlog && pathname === "/discoveries") return { viewing: { kind: "asset", id: discoveryBlog }, label: DISCOVERY_BLOG };
+  if (openBlog && pathname === "/discoveries") return { viewing: { kind: "asset", id: openBlog }, label: DISCOVERY_BLOG };
+  if (openBlog && pathname === READING_PATH) return { viewing: { kind: "asset", id: openBlog }, label: "このブログ" };
   // 作業台の本文を開いているときだけ、保存前の本文も渡す (送る直前に読み直す)
   if (studio && pathname === `/studio/${studio.dossierId}` && studio.body.length <= MAX_BODY_CHARS) {
     const { dossierId, articleId, body, selection } = studio;

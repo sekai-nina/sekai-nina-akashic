@@ -25,18 +25,19 @@ describe("メニューの定義", () => {
     expect(isActive(STUDIO_ITEM, "/studios")).toBe(false);
   });
 
-  it("動画 (番組とライブのタブ) と、ライブの記事作りの一覧は、別の項目として開いている扱い", () => {
+  it("見返す (ブログ・トーク・番組・ライブのタブ) と、ライブの記事作りの一覧は、別の項目として開いている扱い", () => {
     const open = (p: string) => navGroupsFor("member").flatMap((g) => g.items.filter((i) => isActive(i, p)).map((i) => i.label));
-    for (const p of ["/watch", "/watch/hinaai", "/watch/hinaai/a1", "/lives", "/lives/abc/watch"]) expect(open(p)).toEqual(["動画"]);
+    for (const p of ["/look-back", "/look-back/blog", "/look-back/blog/read", "/look-back/talk", "/look-back/more", "/watch", "/watch/hinaai", "/watch/hinaai/a1", "/lives", "/lives/abc/watch"]) expect(open(p)).toEqual(["見返す"]);
     expect(open("/watching")).toEqual([]);
     for (const p of ["/lives/work", "/lives/new", "/lives/abc", "/lives/abc/frames"]) expect(open(p)).toEqual(["ライブの記事"]);
     expect(pageTitleFor("/lives/abc", "member")).toEqual({ title: "ライブの記事", nested: true, parent: "/lives/work" });
-    expect(pageTitleFor("/lives/abc/watch", "member")).toEqual({ title: "動画", nested: true, parent: "/lives" });
+    expect(pageTitleFor("/lives/abc/watch", "member")).toEqual({ title: "見返す", nested: true, parent: "/lives" });
     expect(pageTitleFor("/lives/work", "member")).toMatchObject({ title: "ライブの記事", nested: false });
-    // タブで行き来する 2 つの一覧は、どちらも「戻る」を出さない
-    for (const p of ["/watch", "/lives"]) expect(pageTitleFor(p, "member")).toMatchObject({ title: "動画", nested: false });
-    expect(pageTitleFor("/watch/tv/a1", "viewer")).toEqual({ title: "動画", nested: true, parent: "/watch" });
-    expect(navGroupsFor("viewer").flatMap((g) => g.items.map((i) => i.href))).toContain("/watch");
+    // タブで行き来する一覧は、どれも「戻る」を出さない
+    for (const p of ["/look-back", "/look-back/blog", "/look-back/talk", "/look-back/more", "/watch", "/lives"]) expect(pageTitleFor(p, "member")).toMatchObject({ title: "見返す", nested: false });
+    expect(pageTitleFor("/look-back/blog/read", "member")).toEqual({ title: "見返す", nested: true, parent: "/look-back/blog" });
+    expect(pageTitleFor("/watch/tv/a1", "viewer")).toEqual({ title: "見返す", nested: true, parent: "/watch" });
+    expect(navGroupsFor("viewer").flatMap((g) => g.items.map((i) => i.href))).toContain("/look-back");
   });
 
   it("スマホの上のバーのページ名と戻る", () => {

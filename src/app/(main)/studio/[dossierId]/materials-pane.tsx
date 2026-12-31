@@ -90,12 +90,12 @@ export function MaterialsPane({
   const [tab, setTab] = useState<Tab>(first);
   const [opened, setOpened] = useState<Set<Tab>>(new Set([first]));
   const insert = useStudioInsert(editable ? articleId : null, sources);
-  /** 見返している動画 (「▶ 見返す」で開く。閉じるまで「見返す」のタブが出る) */
+  /** 見返している動画 (「▶ 動画を見る」で開く。閉じるまで「動画を見る」のタブが出る) */
   const [watching, setWatching] = useState<WatchTarget | null>(null);
-  /** 見返しメモ (「見返す」と「メモ」が同じ一覧を見る)。最初から読む (タブの件数を出すため) */
+  /** 見返しメモ (「動画を見る」と「メモ」が同じ一覧を見る)。最初から読む (タブの件数を出すため) */
   const notes = useWatchNotes(dossierId, { enabled: true, editable, actions: loaders?.notes });
   const watchTab: { key: Tab; label: string }[] = [
-    ...(watching ? [{ key: "watch" as const, label: "▶ 見返す" }] : []),
+    ...(watching ? [{ key: "watch" as const, label: "▶ 動画を見る" }] : []),
     ...(watching || notes.count > 0 ? [{ key: "notes" as const, label: `メモ ${notes.count}` }] : []),
   ];
   const tabs: { key: Tab; label: string }[] = container

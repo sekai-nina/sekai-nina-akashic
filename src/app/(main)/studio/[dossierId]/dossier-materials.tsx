@@ -117,7 +117,7 @@ export function DossierMaterials({
                 onClick={() => onWatch({ assetId: item.asset!.id, title: item.caption || item.asset!.title })}
                 className="chip mt-2"
               >
-                <Play size={10} /> 見返す
+                <Play size={10} /> 動画を見る
               </button>
             )}
             {(articleId || insert.unsaved) && item.asset && (
@@ -199,7 +199,7 @@ export function DossierMaterials({
           <Search size={16} className="shrink-0 text-indigo-600" />
           <span className="min-w-0">
             <span className="block font-semibold">覚えている動画や記事を探す</span>
-            <span className="block text-xs text-indigo-800/80">題・日付・うろ覚えの言葉で探し、動画は「▶ 見返す」で作業台の中で再生して、場面を時刻つきの出典にできます</span>
+            <span className="block text-xs text-indigo-800/80">題・日付・うろ覚えの言葉で探し、動画は「▶ 動画を見る」で作業台の中で再生して、場面を時刻つきの出典にできます</span>
           </span>
         </button>
       )}

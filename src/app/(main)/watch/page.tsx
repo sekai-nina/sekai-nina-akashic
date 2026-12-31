@@ -3,9 +3,9 @@ import { auth } from "@/lib/auth";
 import { listWatchVideos } from "@/lib/domain/watch-videos";
 import { todayJst } from "@/lib/utils";
 import { WatchHome } from "./watch-home";
-import { WatchTabs } from "./watch-tabs";
+import { LookBackTabs } from "../look-back/look-back-tabs";
 
-export const metadata = { title: "動画" };
+export const metadata = { title: "番組を見返す" };
 
 /** 番組・YouTube・配信を見返す入口 (docs/watch-design.md)。ライブは `/lives` */
 export default async function WatchPage() {
@@ -14,7 +14,7 @@ export default async function WatchPage() {
   const videos = await listWatchVideos(session.user.clearance);
   return (
     <div className="measure-page">
-      <WatchTabs current="watch" />
+      <LookBackTabs current="watch" />
       {videos.length > 0 ? <WatchHome videos={videos} thisYear={todayJst().slice(0, 4)} /> : <p className="empty">見られる動画はまだありません。</p>}
     </div>
   );

@@ -139,7 +139,7 @@ const TOPICS: Record<Exclude<Topic, "place">, { label: string; words: RegExp; pa
   source: { label: "記事の出典", words: /出典|記事(?:のソース|の候補|の素材)?(?:に|から)/ },
   tweet: { label: "告知ツイート", words: /告知|ツイート|ポスト|投稿/, path: /^\/articles\/tweets/ },
   // 素材の画面で「これを消して」、ほかの画面でも「この写真を消して」
-  asset: { label: "素材", words: /素材|写真|画像|動画|音声|トーク|ブログ|アセット/, path: /^\/(?:assets|gallery|search|video-scenes|inbox)/ },
+  asset: { label: "素材", words: /素材|写真|画像|動画|音声|トーク|ブログ|アセット/, path: /^\/(?:assets|gallery|search|video-scenes|inbox|look-back\/blog\/read)/ },
   clip: { label: "クリップ", words: /クリップ/, path: /^\/clips/ },
   discovery: { label: "今日の発見", words: new RegExp(`発見|食べ物|材料|食材|${INTO_FOOD}`), path: /^\/discoveries/ },
   announcement: { label: "お知らせ", words: /お知らせ/, path: /^\/announcements/ },

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
@@ -6,6 +7,7 @@ import {
   MATERIAL_AUTHOR_FILTERS, MaterialProgressInputError, listMaterialClipProgress, type MaterialAuthorFilter,
 } from "@/lib/domain/material-clip-progress";
 import { MATERIAL_AUTHOR_FILTER_LABELS as AUTHOR_FILTER_LABELS, MATERIAL_PROGRESS_LABELS as L, MATERIAL_SOURCE_LABELS } from "@/lib/utils";
+import { ViewpointNote } from "../viewpoint-note";
 import { MaterialProgressButton, MaterialProgressControls } from "../../material-button";
 
 export default async function MaterialProgressPage({ params, searchParams }: {
@@ -36,6 +38,9 @@ export default async function MaterialProgressPage({ params, searchParams }: {
         <p className="mt-1 text-sm text-slate-500">{progress.done} / {progress.total} 件</p>
         <progress className="mt-2 block h-2 w-full appearance-none overflow-hidden rounded-full bg-slate-200 [&::-moz-progress-bar]:bg-teal-600 [&::-webkit-progress-bar]:bg-slate-200 [&::-webkit-progress-value]:bg-teal-600" value={progress.done} max={Math.max(1, progress.total)} aria-label={L.clipProgress} />
         <p className="mt-2 text-xs text-slate-500">{L.description}</p>
+        <Suspense fallback={<p className="text-xs">&nbsp;</p>}>
+          <ViewpointNote clearance={session.user.clearance} />
+        </Suspense>
       </div>
       {progress.authorTotals && (
         <nav className="flex gap-4 text-sm" aria-label={L.authorFilter}>

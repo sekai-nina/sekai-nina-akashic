@@ -10,6 +10,7 @@ import {
   Activity,
   Archive,
   BookOpen,
+  BookOpenText,
   BarChart3,
   CalendarHeart,
   Clapperboard,
@@ -33,7 +34,6 @@ import {
   Settings,
   Sparkles,
   Tag,
-  Tv,
   Twitter,
 } from "lucide-react";
 import { COVERAGE_LABELS } from "@/lib/utils";
@@ -73,17 +73,23 @@ export const SEARCH_ITEM: NavItem = { href: "/search", label: "検索", icon: Se
 export const GALLERY_ITEM: NavItem = { href: "/gallery", label: "ギャラリー", icon: Image };
 
 /**
- * 動画を見返す画面 (`/watch`) と、その中のタブのライブ (`/lives` と `/lives/[id]/watch`)。
+ * 見返す画面 (docs/look-back-design.md)。続き | ブログ | トーク | 番組 (`/watch`) | ライブ (`/lives` と `/lives/[id]/watch`) | ほか のタブ。
  * ライブの記事作りの一覧と準備画面は「記事をつくる」の「ライブの記事」
  */
-export const WATCH_ITEM: NavItem = { href: "/watch", label: "動画", icon: Tv, also: ["/lives"], match: /^\/(watch(\/|$)|lives(\/[^/]+\/watch)?$)/ };
+export const LOOK_BACK_ITEM: NavItem = {
+  href: "/look-back",
+  label: "見返す",
+  icon: BookOpenText,
+  also: ["/look-back/blog", "/look-back/talk", "/look-back/more", "/watch", "/lives"],
+  match: /^\/(look-back(\/|$)|watch(\/|$)|lives(\/[^/]+\/watch)?$)/,
+};
 
 /** 上の段にいつも出す主なページ。検索と「すべてのページ」を入れて 7 つまで (公開サイトの DESIGN.md I1) */
 export const BAR_ITEMS: NavItem[] = [
   STUDIO_ITEM,
   { href: "/clips", label: "クリップ", icon: Scissors, badge: "clips" },
   GALLERY_ITEM,
-  WATCH_ITEM,
+  LOOK_BACK_ITEM,
   { href: "/discoveries", label: "今日の発見", icon: Lightbulb },
 ];
 
@@ -115,7 +121,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "見る",
     items: [
       GALLERY_ITEM,
-      WATCH_ITEM,
+      LOOK_BACK_ITEM,
       { href: "/video-scenes", label: SCENE_LABELS.title, icon: Clapperboard },
       { href: "/assets", label: "アセット", icon: Archive },
     ],
@@ -172,7 +178,8 @@ export function isActive(item: NavItem, pathname: string): boolean {
 /** この項目を開いているなら、その一覧のパス */
 function prefixOf(item: NavItem, pathname: string): string | undefined {
   if (item.match && !item.match.test(pathname)) return undefined;
-  const list = [item.href, ...(item.also ?? [])].find((p) => pathname === p || pathname.startsWith(`${p}/`));
+  // 一覧どうしが入れ子になるもの (`/look-back` と `/look-back/blog`) は、深い方の一覧
+  const list = [item.href, ...(item.also ?? [])].filter((p) => pathname === p || pathname.startsWith(`${p}/`)).sort((a, b) => b.length - a.length)[0];
   // match で当たったのに一覧の下に無いパス (`/lives/[id]` は「ライブの記事」= `/lives/work`) は、その項目の一覧へ戻る
   return list ?? (item.match ? item.href : undefined);
 }

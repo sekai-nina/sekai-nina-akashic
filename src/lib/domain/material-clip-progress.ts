@@ -1,10 +1,12 @@
 import { unstable_cache } from "next/cache";
-import { Prisma, type DataSource } from "@prisma/client";
+import { Prisma, type ClearanceLevel, type DataSource } from "@prisma/client";
 import { withClearance, withSession, type TransactionClient } from "@/lib/db";
 import { assertClearance, isAboveClearance } from "@/lib/classification";
 import { assetFromSourceSql, deriveItems, getDerivedItems, sourcePatternConds, TALK_DAY_SQL, talkDaysSql, toDateOnlyString, type DerivedItem } from "./coverage";
 import { getSourceAuthorKeys, getSourceMentionKeys } from "./coverage-items";
 import { logAudit } from "./audit";
+import { readDoneViewpoints } from "./clip-viewpoints";
+import { MATERIAL_VIEWPOINT } from "@/lib/look-back/blogs";
 import {
   MATERIAL_SOURCE_KEYS, deriveRadioItems, isMaterialSourceKey, isRelevantMaterial, itemKeysForAsset, mergeUrlItems,
   radioItemMatchesAsset, textAssetIdOfKey, textAssetKey, type MaterialAsset, type MaterialItem, type UrlMaterial,
@@ -301,9 +303,12 @@ export async function listMaterialClipProgress(
   };
 }
 
-/** 保存するキーをその場で導出し直す。クライアントから機密レベルや任意の素材キーを受け取らない。 */
+/**
+ * 保存するキーをその場で導出し直す。クライアントから機密レベルや任意の素材キーを受け取らない。
+ * `viewpointId` を渡すと、その観点の印 (ClipViewpointMark) を付け外しする。省く・「記事の素材」なら MaterialClipStatus。
+ */
 export async function setMaterialClipProgress(
-  user: Actor, sourceKey: string, itemKey: string, change: { done: boolean } | { included: boolean },
+  user: Actor, sourceKey: string, itemKey: string, change: { done: boolean } | { included: boolean }, viewpointId: string = MATERIAL_VIEWPOINT,
 ) {
   const source = await getSource(sourceKey, user.clearance);
   const result = await withClearance(user.clearance, async (tx) => {
@@ -319,6 +324,10 @@ export async function setMaterialClipProgress(
       if (isAboveClearance(asset.classification, classification)) classification = asset.classification;
     }
     assertClearance(user.clearance, classification);
+    if (viewpointId !== MATERIAL_VIEWPOINT) {
+      if (!("done" in change)) throw new MaterialProgressInputError("素材の指定が不正です");
+      return setViewpointMark(tx, user, { viewpointId, dataSourceKey: sourceKey, itemKey }, classification, change.done);
+    }
     const where = { dataSourceKey_itemKey: { dataSourceKey: sourceKey, itemKey } };
     const existing = await tx.materialClipStatus.findUnique({ where });
     if (existing && isAboveClearance(existing.classification, classification)) classification = existing.classification;
@@ -336,10 +345,28 @@ export async function setMaterialClipProgress(
     if (isPermissionConflict(error)) throw new MaterialProgressPermissionError("現在の閲覧範囲では、この素材の共有進捗を更新できません");
     throw error;
   });
-  await logAudit({ actorId: user.id, action: "material.clip-progress", targetType: "MaterialClipStatus", targetId: result.id, metadata: { sourceKey, itemKey, ...change } });
+  await logAudit({ actorId: user.id, action: "material.clip-progress", targetType: viewpointId === MATERIAL_VIEWPOINT ? "MaterialClipStatus" : "ClipViewpointMark", targetId: result.id, metadata: { sourceKey, itemKey, viewpointId, ...change } });
 }
 
-export interface AssetMaterialProgress extends MaterialItem { sourceKey: string; done: boolean }
+/** 行がある = 済み。外すときに消えるのは、自分に見えている行だけ */
+async function setViewpointMark(
+  tx: TransactionClient, user: Actor, key: { viewpointId: string; dataSourceKey: string; itemKey: string }, classification: ClearanceLevel, done: boolean,
+): Promise<{ id: string }> {
+  const viewpoint = await tx.clipViewpoint.findUnique({ where: { id: key.viewpointId }, select: { archivedAt: true } });
+  if (!viewpoint || viewpoint.archivedAt) throw new MaterialProgressInputError("この観点は使えません。画面を読み込み直してください");
+  if (done) {
+    const where = { viewpointId_dataSourceKey_itemKey: key };
+    return tx.clipViewpointMark.upsert({ where, create: { ...key, classification, markedById: user.id }, update: { classification }, select: { id: true } });
+  }
+  await tx.clipViewpointMark.deleteMany({ where: key });
+  return { id: [key.viewpointId, key.dataSourceKey, key.itemKey].join(" ") };
+}
+
+export interface AssetMaterialProgress extends MaterialItem {
+  sourceKey: string;
+  /** クリップし切った観点 → 付けた日時 */
+  done: Record<string, string>;
+}
 
 /** アセット詳細でも同じ素材キーを逆引きする。トークはアセットの種類によらずその日全体。 */
 export async function findMaterialClipProgressForAsset(assetId: string, clearance: string): Promise<AssetMaterialProgress[]> {
@@ -368,10 +395,12 @@ export async function findMaterialClipProgressForAsset(assetId: string, clearanc
         for (const g of groups.values()) found.push({ sourceKey: source.key, itemKey: g.key, itemDate: null, itemTitle: g.title ?? asset.title });
       }
     }
-    const statuses = found.length ? await tx.materialClipStatus.findMany({
-      where: { OR: found.map((i) => ({ dataSourceKey: i.sourceKey, itemKey: i.itemKey })) },
-    }) : [];
-    const done = new Set(statuses.filter((s) => s.done).map((s) => JSON.stringify([s.dataSourceKey, s.itemKey])));
-    return found.map((i) => ({ ...i, done: done.has(JSON.stringify([i.sourceKey, i.itemKey])) }));
+    const out: AssetMaterialProgress[] = [];
+    for (const sourceKey of new Set(found.map((i) => i.sourceKey))) {
+      const items = found.filter((i) => i.sourceKey === sourceKey);
+      const done = await readDoneViewpoints(tx, sourceKey, items.map((i) => i.itemKey));
+      out.push(...items.map((i) => ({ ...i, done: done.get(i.itemKey) ?? {} })));
+    }
+    return out;
   });
 }

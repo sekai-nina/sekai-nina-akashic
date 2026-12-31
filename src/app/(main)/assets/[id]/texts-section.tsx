@@ -10,6 +10,7 @@ import { AddToArticle, type PickerArticle } from "@/components/add-to-article";
 import { ClipDialog, type ClipDraft } from "@/components/clip-dialog";
 import { cn, IMG_PLACEHOLDER_RE } from "@/lib/utils";
 import { locateSelection } from "@/lib/text-selection";
+import { QUOTED_LINE, quotedId, splitByRanges, splitByTerms, type TextRange } from "@/lib/text-ranges";
 import type { QuotedRange } from "@/lib/articles/asset-references";
 import { rememberScroll, useRestoreScroll } from "./scroll-return";
 import { ClipMemo, type Memo } from "./clip-memo";
@@ -52,15 +53,6 @@ interface AssetText {
 interface EditableDossier {
   id: string;
   title: string;
-}
-
-/** 本文上に色付けする範囲 (クリップ済みの抜粋。#41)。位置は content の文字添字 */
-export interface TextRange {
-  id: string;
-  start: number;
-  end: number;
-  /** クリップのメモ。色に乗せる・触れると出す。空なら出さない */
-  note: string;
 }
 
 interface TextsSectionProps {
@@ -393,19 +385,13 @@ function nearestPanel(node: Node): HTMLLIElement | null {
   return el ? (el.closest("li[data-text-id]") as HTMLLIElement | null) : null;
 }
 
-function regexEscape(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 /**
  * テキストを一致語で分割し、一致箇所を <mark data-hl="nina"> に置き換えた React ノード列を返す。
  * dangerouslySetInnerHTML を使わない（XSS 安全）。capture group 付き split のため
  * 奇数インデックスが一致セグメント。terms は長い語が先（「坂井新奈」>「坂井」）。
  */
 function highlightNodes(text: string, terms: string[], keyBase: string): ReactNode {
-  if (terms.length === 0 || !text) return text;
-  const re = new RegExp(`(${terms.map(regexEscape).join("|")})`, "gi");
-  const segs = text.split(re);
+  const segs = splitByTerms(text, terms);
   if (segs.length === 1) return text;
   return segs.map((seg, i) =>
     i % 2 === 1 ? (
@@ -422,40 +408,8 @@ function highlightNodes(text: string, terms: string[], keyBase: string): ReactNo
   );
 }
 
-/** 記事に引用済みの印。クリップは地の色、こちらは下線なので、重なっても両方見える */
-const QUOTED_LINE = "underline decoration-purple-500 decoration-2 underline-offset-[5px]";
 /** 既定値を毎回新しい {} にすると、描き直しのたびに吹き出しの中身を作り直す */
 const NO_QUOTED: Record<string, QuotedRange[]> = {};
-/** 吹き出しに出すときの id。同じ記事の引用が重なっても 1 回だけ出す */
-const quotedId = (r: QuotedRange) => `quoted:${r.article.shortId}`;
-
-/**
- * 範囲 (クリップ済みの抜粋と、記事に引用済みの所) で本文を切り分ける。重なりは境界で分割し、
- * どれかに含まれていれば印を付ける (clips / quoted はかかっているもの)。境界は content の添字。
- * 返す配列は隙間なく content を覆う
- */
-function splitByRanges(
-  partStart: number,
-  partEnd: number,
-  ranges: TextRange[],
-  quoted: QuotedRange[]
-): { start: number; end: number; clips: TextRange[]; quoted: QuotedRange[] }[] {
-  const bounds = new Set<number>([partStart, partEnd]);
-  for (const r of [...ranges, ...quoted]) {
-    if (r.start > partStart && r.start < partEnd) bounds.add(r.start);
-    if (r.end > partStart && r.end < partEnd) bounds.add(r.end);
-  }
-  const sorted = [...bounds].sort((a, b) => a - b);
-  const over = (start: number, end: number) => (r: { start: number; end: number }) => r.start < end && r.end > start;
-  const out: { start: number; end: number; clips: TextRange[]; quoted: QuotedRange[] }[] = [];
-  for (let i = 0; i < sorted.length - 1; i++) {
-    const start = sorted[i];
-    const end = sorted[i + 1];
-    out.push({ start, end, clips: ranges.filter(over(start, end)), quoted: quoted.filter(over(start, end)) });
-  }
-  return out;
-}
-
 function RichTextContent({
   content,
   embeddedImages,

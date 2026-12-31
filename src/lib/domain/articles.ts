@@ -397,7 +397,7 @@ export interface AddAssetToArticleInput {
   excerptStart?: number;
   excerptEnd?: number;
   /**
-   * 出典の URL (frontmatter の `url`)。作業台の「見返す」で、動画の時刻付きの URL (`&t=754s`) を載せるときだけ渡す。
+   * 出典の URL (frontmatter の `url`)。作業台の「動画を見る」で、動画の時刻付きの URL (`&t=754s`) を載せるときだけ渡す。
    * http(s) でなければ捨てる
    */
   url?: string;

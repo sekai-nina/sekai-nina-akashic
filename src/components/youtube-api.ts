@@ -1,4 +1,4 @@
-/** YouTube の IFrame API。動画のページと作業台の「見返す」が使う */
+/** YouTube の IFrame API。動画のページと作業台の「動画を見る」が使う */
 export interface YTPlayer {
   getCurrentTime(): number;
   getDuration(): number;
