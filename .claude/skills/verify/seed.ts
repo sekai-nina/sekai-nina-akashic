@@ -367,6 +367,13 @@ async function main() {
       ...Array.from({ length: 12 }, (_, i) => memo(`memo${i + 5}`, `メモの段落 ${30 + i} です`, `メモの段落 ${30 + i} です`, `${30 + i} 段落目のメモ`)),
     ],
   });
+  // 記事に引用済みの所の下線。名言の記事 (公開中) は 3 段落目と、クリップと重なる 40 段落目。下書きは 6 段落目と、本文に無い言葉
+  const quoteOf = (n: number, mark = "") => `>${mark}メモの段落 ${n} です。  \n>クリップの色に乗せたとき、メモが読めるかを確かめるための作り物の文です。${mark && "{/q}"}`;
+  await db.article.createMany({ data: [
+    { id: "a_meigen", shortId: "meigen1", path: "quote/meigen1.md", title: "ブログ「メモのある日」", type: "quote", dirty: false, githubSha: blobSha("old"), publishedAt: day(18), date: day(7), body: `坂井新奈ブログでの名言を紹介する。\n\n${quoteOf(3, "{q}")}\n\n${quoteOf(40)}\n` },
+    { id: "a_meigen2", shortId: "meigen2", path: "quote/meigen2.md", title: "見本の名言の下書き", type: "quote", draft: true, dirty: false, date: day(7), body: `下書き。\n\n${quoteOf(6)}\n\n> 本文には見つからない、作り物の言葉です。\n` },
+  ] });
+  await db.articleSource.createMany({ data: ["a_meigen", "a_meigen2"].map((articleId) => ({ articleId, assetId: "memoblog", status: "applied" as const, sourceNo: 1, label: "見本", classification: "public" as const })) });
   await db.$disconnect();
 }
 

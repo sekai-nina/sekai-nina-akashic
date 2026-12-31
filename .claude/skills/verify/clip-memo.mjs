@@ -7,12 +7,15 @@ const ASSET = "/assets/memoblog";
 /** Linux の WebKit だけが出す、知らない viewport の項目の知らせ */
 const NOISE = /Viewport argument key .* not recognized/;
 
+/** 記事に引用済みの下線と、その吹き出し (リンクがあるので dialog) */
+const quoted = (page, text) => page.locator("mark[data-memos*='quoted:']", { hasText: text }).first();
+const card = (page) => page.getByRole("dialog", { name: "引用済みの記事とメモ" });
 /** 色のうち、`text` で始まるもの */
 const mark = (page, text) => page.locator("mark[data-hl=clip]", { hasText: text }).first();
 const memo = (page) => page.getByRole("tooltip");
 /** 出たメモが画面の中に収まり、上のメニューに隠れていないか */
 const inside = (page) => page.evaluate(() => {
-  const b = document.querySelector("[role=tooltip]").getBoundingClientRect();
+  const b = document.querySelector("[role=tooltip], [role=dialog][aria-label='引用済みの記事とメモ']").getBoundingClientRect();
   const m = document.querySelector("main").getBoundingClientRect();
   return b.left >= 0 && b.right <= innerWidth && b.top >= m.top && b.bottom <= innerHeight;
 });
@@ -84,7 +87,7 @@ async function pc(engine) {
 
     // キーボード
     await page.locator(".asset-actions a", { hasText: "編集" }).focus();
-    for (let i = 0; i < 5 && !(await page.evaluate(() => document.activeElement?.matches("mark[data-clips]"))); i++) await page.keyboard.press(engine === "webkit" ? "Alt+Tab" : "Tab");
+    for (let i = 0; i < 5 && !(await page.evaluate(() => document.activeElement?.matches("mark[data-memos]"))); i++) await page.keyboard.press(engine === "webkit" ? "Alt+Tab" : "Tab");
     await memo(page).waitFor();
     const described = await page.evaluate(() => document.getElementById(document.activeElement.getAttribute("aria-describedby"))?.getAttribute("role") === "tooltip");
     say(described, "Tab で色に移るとメモが出る (読み上げにもつながる)");
@@ -97,6 +100,65 @@ async function pc(engine) {
     await page.waitForTimeout(500);
     say((await memo(page).count()) === 1 && (await inside(page)) && (await page.evaluate(() => document.querySelector("main").scrollTop)) > 200, "画面の外の色へ Tab で移っても、画面の中に出て残る");
     await page.keyboard.press("Escape");
+
+    // 記事に引用済みの所 (キーボードで印にいる間は乗せても出ないので、先に外す)
+    await page.mouse.click(700, 120);
+    await away();
+    await page.evaluate(() => (document.querySelector("main").scrollTop = 0));
+    say(await page.getByText("もう記事に引用した言葉です").isVisible(), "下線の説明が本文の上にある");
+    const style = await quoted(page, "メモの段落 3 です").evaluate((m) => { const c = getComputedStyle(m); return `${c.textDecorationLine} ${c.backgroundColor}`; });
+    say(style === "underline rgba(0, 0, 0, 0)", `引用済みは下線だけで、色は付かない (${style})`);
+    await quoted(page, "メモの段落 3 です").hover();
+    await card(page).waitFor();
+    say((await card(page).innerText()).trim() === "記事に引用済み: ブログ「メモのある日」" && (await card(page).getByRole("link").getAttribute("href")) === "/articles/meigen1" && (await inside(page)), "引用済みに乗せると、記事の題とリンクが出る");
+    await shoot("quoted-hover");
+    await away();
+    await quoted(page, "メモの段落 6 です").hover();
+    await card(page).waitFor();
+    say((await card(page).innerText()).includes("下書き"), "まだ公開していない記事は「下書き」と出る");
+    await away();
+    const refs = await page.locator(".side-follow section", { hasText: "記事での参照" }).innerText();
+    say(refs.includes("メモの段落 40 です") && refs.includes("本文には見つからない、作り物の言葉です") && !refs.includes("本文にまだ"), "右の欄に、番号の無い引用の言葉が出る");
+    const both40 = quoted(page, "メモの段落 40 です");
+    await both40.scrollIntoViewIfNeeded();
+    await both40.hover();
+    await card(page).waitFor();
+    const lap = await card(page).innerText();
+    const lapStyle = await both40.evaluate((m) => { const c = getComputedStyle(m); return c.textDecorationLine === "underline" && c.backgroundColor !== "rgba(0, 0, 0, 0)"; });
+    say(lap.includes("記事に引用済み") && lap.includes("40 段落目のメモ") && lapStyle, "クリップと重なった所は、色と下線の両方が見え、記事とメモが並ぶ");
+    await shoot("quoted-overlap");
+    await away();
+    await both40.focus();
+    await page.keyboard.press("Shift");
+    await card(page).waitFor();
+    await page.keyboard.press("Enter");
+    say((await page.evaluate(() => document.activeElement?.getAttribute("href"))) === "/articles/meigen1" && (await card(page).isVisible()), "キーボードは Enter で記事のリンクへ移る");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(200);
+    say((await card(page).count()) === 0 && (await page.evaluate(() => document.activeElement?.matches("mark"))), "Esc で印に戻って閉じる");
+
+    // 選んだ所が引用済みなら知らせる。クリップは止めない
+    const pick = async (locator) => {
+      await locator.scrollIntoViewIfNeeded();
+      const b = await locator.boundingBox();
+      await page.mouse.move(b.x + 4, b.y + 12);
+      await page.mouse.down();
+      await page.mouse.move(b.x + 90, b.y + 12, { steps: 5 });
+      await page.mouse.up();
+      await page.locator("[data-excerpt-floater]").waitFor();
+      return page.locator("[data-excerpt-floater]");
+    };
+    await page.evaluate(() => (document.querySelector("main").scrollTop = 0));
+    const floater = await pick(quoted(page, "メモの段落 3 です"));
+    const gap = await page.evaluate(() => getSelection().getRangeAt(0).getBoundingClientRect().top - document.querySelector("[data-excerpt-floater]").getBoundingClientRect().bottom);
+    say((await floater.innerText()).includes("この部分は「ブログ「メモのある日」」で引用済み") && (await floater.getByRole("button", { name: "クリップ" }).isEnabled()) && gap >= 0, `引用済みの所を選ぶと知らせが出て、クリップは押せる (文とのすき間 ${Math.round(gap)}px)`);
+    await shoot("quoted-select");
+    await page.mouse.click(700, 120);
+    await away();
+    const plainFloater = await pick(mark(page, "メモの段落 4 です"));
+    say(!(await plainFloater.innerText()).includes("引用済み"), "引用していない所では知らせは出ない");
+    await page.mouse.click(700, 120);
+    await away();
 
     // 右の欄
     const side = () => page.evaluate(() => {
@@ -162,10 +224,25 @@ async function sp(engine) {
     await mark(page, "メモの段落 4 です").tap();
     await page.waitForTimeout(300);
     say((await memo(page).count()) === 0, "メモが空なら何も出ない");
+    await quoted(page, "メモの段落 3 です").tap({ position: { x: 20, y: 8 } });
+    await card(page).waitFor();
+    say((await card(page).getByRole("link").isVisible()) && (await inside(page)), "引用済みに触れると、記事のリンクが出る");
+    await shoot("quoted-tap");
+    await page.locator("h1").tap();
+    await page.waitForTimeout(200);
+    say((await card(page).count()) === 0, "外を触ると閉じる (引用済み)");
     const side = await page.evaluate(() => { const s = getComputedStyle(document.querySelector(".side-follow")); return `${s.position} ${s.overflowY} ${s.maxHeight}`; });
     say(side === "static visible none", "右の欄は今までどおり本文の下");
     const shown = errors.filter((e) => !NOISE.test(e));
     say(shown.length === 0, `画面のエラーなし ${shown.slice(0, 2).join(" / ")}`);
+    // 画面を移るので最後に見る
+    await quoted(page, "メモの段落 3 です").tap({ position: { x: 20, y: 8 } });
+    const link = card(page).getByRole("link");
+    await link.waitFor();
+    const tall = (await link.boundingBox()).height;
+    await link.tap();
+    await page.waitForURL("**/articles/meigen1", { timeout: 30000 }).catch(() => {});
+    say(page.url().endsWith("/articles/meigen1") && tall >= 44, `記事の題に触れると開く (高さ ${Math.round(tall)}px)`);
   } catch (e) {
     say(false, `途中で止まった: ${e.message.split("\n")[0]}`);
     await shoot("clip-memo-stop").catch(() => {});
