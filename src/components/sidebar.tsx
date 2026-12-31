@@ -13,6 +13,7 @@ import {
   SEARCH_ITEM,
   SETTINGS_ITEM,
   STUDIO_ITEM,
+  WATCH_ITEM,
   isActive,
   navGroupsFor,
   pageTitleFor,
@@ -201,6 +202,7 @@ export function Sidebar({ user, clipCount = 0, fitan = false }: SidebarProps) {
         <nav aria-label="メイン" className="site-tabs md:hidden">
           <TabLink item={SEARCH_ITEM} pathname={pathname} />
           <TabLink item={GALLERY_ITEM} pathname={pathname} />
+          <TabLink item={WATCH_ITEM} pathname={pathname} />
           {canCreate && <TabLink item={STUDIO_ITEM} pathname={pathname} />}
           {canCreate && <QuickCreateModal variant="tab" />}
         </nav>

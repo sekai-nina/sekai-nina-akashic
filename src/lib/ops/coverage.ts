@@ -52,6 +52,7 @@ export const COVERAGE: Record<string, FileCoverage> = {
   "app/(main)/assets/[id]/nina-appearance-actions.ts": { op: { setAssetNinaAppearance: "asset.setNina", markUncheckedChildrenAbsent: "asset.setNina" } },
   "app/(main)/assets/[id]/ocr-actions.ts": { op: { ocrAsset: "asset.recognize", requestChildrenOcrAction: "asset.recognize" } },
   "app/(main)/assets/[id]/transcribe-actions.ts": { op: { transcribeAsset: "asset.recognize" } },
+  "app/(main)/assets/[id]/watch-group-actions.ts": { op: { setAssetWatchGroup: "asset.addTags" } },
   "app/(main)/gallery/actions.ts": { op: { markGalleryNinaAbsent: "asset.setNina", undoGalleryNinaAbsent: "asset.setNina", setGalleryClipNinaAbsent: "scene.setAbsent" } },
   "app/(main)/video-scenes/actions.ts": { op: { generateVideoScenes: "scene.cut", exportVideoScene: "scene.cut" } },
   "app/(main)/faces/actions.ts": { never: "submitFaceReview submitFaceReviewAndNext" },

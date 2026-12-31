@@ -1,3 +1,4 @@
+import { drivePreviewHref } from "@/lib/watch/video";
 import { DossierKind, Prisma, type AssetKind, type DataSource } from "@prisma/client";
 import { withClearance, withSession, type TransactionClient } from "@/lib/db";
 import { groupClipRows } from "@/lib/clips/group";
@@ -220,7 +221,7 @@ export async function getTalkDay(user: Actor, day: string, scope: TalkDayScope):
         transcript: asset.texts.find((t) => t.textType === "transcript")?.content ?? "",
         imageUrl: asset.thumbnailUrl ?? (asset.kind === "image" && fromDrive ? `/api/drive-image/${asset.storageKey}` : null),
         playerUrl: (asset.kind === "video" || asset.kind === "audio") && fromDrive
-          ? `https://drive.google.com/file/d/${encodeURIComponent(asset.storageKey!)}/preview` : null,
+          ? drivePreviewHref(asset.storageKey!) : null,
         clips,
         dossiers: [...new Map(own.filter((i) => i.dossier.kind !== DossierKind.clips).map((i) => [i.dossier.id, { id: i.dossier.id, title: i.dossier.title }])).values()],
       };

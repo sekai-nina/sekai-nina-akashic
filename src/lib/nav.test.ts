@@ -25,15 +25,18 @@ describe("メニューの定義", () => {
     expect(isActive(STUDIO_ITEM, "/studios")).toBe(false);
   });
 
-  it("ライブを見返す画面と、ライブの記事作りの一覧は、別の項目として開いている扱い", () => {
+  it("動画 (番組とライブのタブ) と、ライブの記事作りの一覧は、別の項目として開いている扱い", () => {
     const open = (p: string) => navGroupsFor("member").flatMap((g) => g.items.filter((i) => isActive(i, p)).map((i) => i.label));
-    expect(open("/lives")).toEqual(["ライブ"]);
-    expect(open("/lives/abc/watch")).toEqual(["ライブ"]);
+    for (const p of ["/watch", "/watch/hinaai", "/watch/hinaai/a1", "/lives", "/lives/abc/watch"]) expect(open(p)).toEqual(["動画"]);
+    expect(open("/watching")).toEqual([]);
     for (const p of ["/lives/work", "/lives/new", "/lives/abc", "/lives/abc/frames"]) expect(open(p)).toEqual(["ライブの記事"]);
     expect(pageTitleFor("/lives/abc", "member")).toEqual({ title: "ライブの記事", nested: true, parent: "/lives/work" });
-    expect(pageTitleFor("/lives/abc/watch", "member")).toEqual({ title: "ライブ", nested: true, parent: "/lives" });
+    expect(pageTitleFor("/lives/abc/watch", "member")).toEqual({ title: "動画", nested: true, parent: "/lives" });
     expect(pageTitleFor("/lives/work", "member")).toMatchObject({ title: "ライブの記事", nested: false });
-    expect(navGroupsFor("viewer").flatMap((g) => g.items.map((i) => i.href))).toContain("/lives");
+    // タブで行き来する 2 つの一覧は、どちらも「戻る」を出さない
+    for (const p of ["/watch", "/lives"]) expect(pageTitleFor(p, "member")).toMatchObject({ title: "動画", nested: false });
+    expect(pageTitleFor("/watch/tv/a1", "viewer")).toEqual({ title: "動画", nested: true, parent: "/watch" });
+    expect(navGroupsFor("viewer").flatMap((g) => g.items.map((i) => i.href))).toContain("/watch");
   });
 
   it("スマホの上のバーのページ名と戻る", () => {

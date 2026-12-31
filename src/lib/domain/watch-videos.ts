@@ -1,0 +1,184 @@
+/**
+ * 動画のページ (`/watch`) に並べる動画 (docs/watch-design.md)。
+ *
+ * まとまりの判定は `placeVideo` (純粋関数)。ここは、当たりうる素材を閲覧者の RLS を通して 1 回で引き、
+ * 重なりを除いて並べるだけ。返すのは YouTube と Drive の番号までで、動画も YouTube の画像も Vercel を通らない。
+ */
+import { cache } from "react";
+import { unstable_cache } from "next/cache";
+import { Prisma } from "@prisma/client";
+import { withClearance } from "@/lib/db";
+import { SHOWS } from "@/lib/progress/shows";
+import { toJstDateOnly, toJstDateTimeLocal } from "@/lib/utils";
+import { CHANNELS, placeVideo, SITE_PUBLISHER, TAGGED_GROUPS, WATCH_GROUPS, youtubeOf, type WatchGroupKey, type WatchSource } from "@/lib/watch/groups";
+import type { WatchVideo } from "@/lib/watch/video";
+
+/** Drive に写した YouTube の動画の、出典の名前。並べずに、非公開になった動画の代わりと長さに使う */
+const COPY_PUBLISHER = "YouTube";
+/** 題から探す言葉。LIKE は RLS の下で索引が使えないので、PGroonga の `&@` で引く */
+const WORDS = [...Object.values(SHOWS).map((s) => s.titleMarker), "MUSIC VIDEO", "個人PV", "SHOWROOM", "video 20", "insta_nitan", "インスタライブ", "Instagram Live"];
+
+interface Row {
+  id: string;
+  title: string;
+  canonicalDate: Date | null;
+  createdAt: Date;
+  durationSec: number | null;
+  storageKey: string | null;
+  thumbnailUrl: string | null;
+  tags: string[] | null;
+  sources: WatchSource[] | null;
+}
+
+/** YouTube の側で見られなくなった印 (`pnpm cli:watch-marks` が付ける) */
+const isGone = (sources: WatchSource[]) => sources.some((s) => (s.metadata as { youtubeGone?: unknown } | null)?.youtubeGone === true);
+
+/** 配信の時刻。日付だけのもの (UTC か JST の 0 時ちょうど) には無い */
+function timeOf(d: Date | null): string | null {
+  const time = d && d.getTime() % 86_400_000 !== 0 ? toJstDateTimeLocal(d).slice(11) : null;
+  return time === "00:00" ? null : time;
+}
+
+const byNewest = (a: { at: number }, b: { at: number }) => b.at - a.at;
+
+/** 全部の動画。まとまりごとに、新しい順 (日付の無いものは最後) */
+export const listWatchVideos = cache(async (clearance: string): Promise<WatchVideo[]> => {
+  const tags = [...TAGGED_GROUPS.map((g) => g.tag), ...Object.keys(CHANNELS)];
+  const publishers = [...Object.keys(CHANNELS), COPY_PUBLISHER];
+  const rows = await withClearance(clearance, (tx) =>
+    tx.$queryRaw<Row[]>`
+      WITH hit AS (
+        SELECT id FROM "Asset" WHERE ${Prisma.join(WORDS.map((w) => Prisma.sql`title &@ ${w}`), " OR ")}
+        UNION
+        SELECT ae."assetId" FROM "AssetEntity" ae JOIN "Entity" e ON e.id = ae."entityId"
+        WHERE e.type = 'tag' AND e."canonicalName" IN (${Prisma.join(tags)})
+        UNION
+        SELECT "assetId" FROM "SourceRecord" WHERE publisher IN (${Prisma.join(publishers)})
+        UNION
+        SELECT a.id FROM "Asset" a JOIN "SourceRecord" s ON s."assetId" = a.id
+        WHERE a.title &@ 'メイキング' AND s.publisher = ${SITE_PUBLISHER}
+      )
+      SELECT a.id, a.title, a."canonicalDate", a."createdAt", a."durationSec", a."thumbnailUrl",
+        CASE WHEN a."storageProvider" = 'gdrive' THEN a."storageKey" END AS "storageKey",
+        (SELECT array_agg(e."canonicalName") FROM "AssetEntity" ae JOIN "Entity" e ON e.id = ae."entityId"
+          WHERE ae."assetId" = a.id AND e.type = 'tag') AS tags,
+        (SELECT json_agg(json_build_object('url', s.url, 'publisher', s.publisher, 'metadata', s.metadata)) FROM "SourceRecord" s
+          WHERE s."assetId" = a.id) AS sources
+      FROM hit JOIN "Asset" a ON a.id = hit.id
+      WHERE a.kind = 'video'
+    `
+  );
+  return arrange(rows);
+});
+
+/** 並べる形に直す。テストのために分けてある */
+export function arrange(rows: Row[]): WatchVideo[] {
+  const copies = new Map<string, { drive: string; sec: number | null }>();
+  for (const r of rows) {
+    const yt = r.sources?.some((s) => s.publisher === COPY_PUBLISHER) && r.storageKey ? youtubeOf(r.sources) : null;
+    if (yt) copies.set(yt, { drive: r.storageKey!, sec: r.durationSec });
+  }
+
+  const placed = rows.flatMap((r) => {
+    const sources = r.sources ?? [];
+    const place = placeVideo({ ...r, tags: r.tags ?? [], sources });
+    if (!place) return [];
+    const yt = youtubeOf(sources);
+    const copy = yt ? copies.get(yt) : undefined;
+    const drive = r.storageKey ?? copy?.drive ?? null;
+    const official = place.group === "hinachan" || place.group === "official" || place.group === "mv";
+    const gone = !!yt && isGone(sources);
+    if (!drive && !yt) return [];
+    const video: WatchVideo = {
+      id: r.id,
+      group: place.group,
+      title: place.title,
+      no: place.no,
+      date: toJstDateOnly(r.canonicalDate),
+      time: place.group === "insta" ? timeOf(r.canonicalDate) : null,
+      sec: r.durationSec || copy?.sec || null,
+      disc: place.disc,
+      thumb: r.thumbnailUrl ?? (yt && !gone ? `https://i.ytimg.com/vi/${yt}/hqdefault.jpg` : null),
+      yt,
+      drive,
+      // 公式の動画は YouTube で見る (続きから・自動で次へが効く)。ほかは手元の Drive
+      by: yt && !gone && (official || !drive) ? "youtube" : drive ? "drive" : null,
+      clip: place.clip,
+    };
+    // 日付の無いものは、日付のあるものの後ろに、入れた順で
+    return [{ video, at: r.canonicalDate?.getTime() ?? r.createdAt.getTime() - 1e13, machine: / video \d{4}-/.test(r.title) }];
+  });
+
+  const out: WatchVideo[] = [];
+  for (const { key } of WATCH_GROUPS) {
+    const own = placed.filter((p) => p.video.group === key).sort((a, b) => byNewest(a, b) || (b.video.no ?? 0) - (a.video.no ?? 0) || (a.video.id < b.video.id ? -1 : 1));
+    out.push(...numbered(dropCopies(key, own).map((p) => p.video)));
+  }
+  return out;
+}
+
+/** 録画の日付は、配信した日の前後にずれることがある。無いものは長さだけで比べる */
+const isNear = (a: string | null, b: string | null) => !a || !b || Math.abs(Date.parse(a) - Date.parse(b)) <= 3 * 86_400_000;
+
+/** 同じ動画を 2 回並べない。YouTube は番号で、インスタライブの別の録画は、日が近く長さが同じ (1 秒以内) もの */
+function dropCopies<T extends { video: WatchVideo; machine: boolean }>(group: WatchGroupKey, items: T[]): T[] {
+  const kept: T[] = [];
+  const first = group === "insta" ? [...items].sort((a, b) => Number(b.machine) - Number(a.machine)) : items;
+  for (const p of first) {
+    const same = kept.find(
+      ({ video: v }) => (v.yt && v.yt === p.video.yt) || (group === "insta" && v.sec && p.video.sec && Math.abs(v.sec - p.video.sec) < 1 && isNear(v.date, p.video.date))
+    );
+    if (same) same.video.same = [...(same.video.same ?? []), p.video.id];
+    else kept.push(p);
+  }
+  return items.filter((p) => kept.includes(p));
+}
+
+/** 日も題も同じものが並ぶと選べないので、番号を付ける (1 つの出演を分けて録ったものなど) */
+function numbered(videos: WatchVideo[]): WatchVideo[] {
+  const key = (v: WatchVideo) => `${v.date}\n${v.time}\n${v.title}`;
+  const total = new Map<string, number>();
+  for (const v of videos) total.set(key(v), (total.get(key(v)) ?? 0) + 1);
+  const left = new Map(total);
+  return videos.map((v) => {
+    const k = key(v);
+    if (v.no !== null || total.get(k) === 1) return v;
+    const n = left.get(k)!;
+    left.set(k, n - 1);
+    return { ...v, title: `${v.title}（${n}）` };
+  });
+}
+
+/** Blu-ray の盤 → 同じライブを曲ごとに見返す画面。盤とライブは、同じイベントのエンティティでつながっている */
+export async function livesOfDiscs(clearance: string, assetIds: string[]): Promise<Record<string, string>> {
+  if (assetIds.length === 0) return {};
+  const lives = await withClearance(clearance, (tx) =>
+    tx.live.findMany({
+      where: { entity: { assets: { some: { assetId: { in: assetIds } } } } },
+      select: { id: true, entity: { select: { assets: { where: { assetId: { in: assetIds } }, select: { assetId: true } } } } },
+    })
+  );
+  return Object.fromEntries(lives.flatMap((l) => (l.entity?.assets ?? []).map((a) => [a.assetId, l.id])));
+}
+
+/** 再生する Drive のファイル。動画でない素材・見えない素材は null */
+export async function watchDriveFile(clearance: string, assetId: string): Promise<string | null> {
+  const asset = await withClearance(clearance, (tx) =>
+    tx.asset.findUnique({ where: { id: assetId }, select: { kind: true, storageProvider: true, storageKey: true, sourceRecords: { select: { url: true } } } })
+  );
+  if (asset?.kind !== "video") return null;
+  if (asset.storageProvider === "gdrive" && asset.storageKey) return asset.storageKey;
+  // 非公開になった YouTube の動画。手元の写しは、一覧と同じ規則で探す
+  return youtubeOf(asset.sourceRecords.map((s) => ({ ...s, publisher: null }))) ? ((await listWatchVideos(clearance)).find((v) => v.id === assetId)?.drive ?? null) : null;
+}
+
+/** 共有が開いているか。共有はオーナーが変えることがあるので、10 分だけ覚える */
+export const isDriveOpen = unstable_cache(
+  async (fileId: string): Promise<boolean> => {
+    // 返事の頭だけを見る。確かめられなければ、開いているとして埋め込む
+    const res = await fetch(`https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview`, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(2000) }).catch(() => null);
+    return !res || ![301, 302, 401, 403, 404].includes(res.status);
+  },
+  ["watch-drive-open"],
+  { revalidate: 600 }
+);

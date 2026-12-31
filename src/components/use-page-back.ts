@@ -39,6 +39,12 @@ function onLoad() {
 
 let loaded = false;
 
+/** 画面を移らずに URL だけ替える (動画の画面で別の回に切り替えたときなど)。「戻る」は、切り替える前と同じ所へ行く */
+export function replaceUrl(href: string): void {
+  write(replacePath(read(), href.split(/[?#]/)[0]));
+  window.history.replaceState(null, "", href);
+}
+
 /** スマホの上の帯の「戻る」。行き先の決まりは `src/lib/back-stack.ts` */
 export function usePageBack(parent: string, role: string): () => void {
   const pathname = usePathname();

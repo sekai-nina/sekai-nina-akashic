@@ -1,0 +1,81 @@
+/** 動画のページ (`/watch`) の 1 本と、画面に出す文字 (純粋関数)。並べる中身は `src/lib/domain/watch-videos.ts` */
+import { formatTime } from "@/lib/video/watch";
+import { watchGroup, type WatchGroupKey } from "./groups";
+
+export interface WatchVideo {
+  /** 素材の番号 */
+  id: string;
+  group: WatchGroupKey;
+  title: string;
+  no: number | null;
+  /** 放送・公開の日 (JST の YYYY-MM-DD)。分からないものは null */
+  date: string | null;
+  /** 配信の時刻 (JST の HH:mm) */
+  time: string | null;
+  sec: number | null;
+  /** 盤の名前 (Blu-ray) */
+  disc: string | null;
+  thumb: string | null;
+  yt: string | null;
+  drive: string | null;
+  /** この画面で何を使って再生するか。非公開になって手元の写しも無いものは null */
+  by: "youtube" | "drive" | null;
+  /** ショート・1 分ほどの動画 */
+  clip: boolean;
+  /** 同じ動画なので並べなかった素材の番号 */
+  same?: string[];
+}
+
+export const videoTitle = (v: Pick<WatchVideo, "no" | "title">): string => (v.no !== null ? `#${v.no} ${v.title}` : v.title);
+
+/** 12/28。今年でなければ 2025/12/28 */
+export function dayText(date: string, thisYear: string): string {
+  const [y, m, d] = date.split("-");
+  return `${y === thisYear ? "" : `${y}/`}${Number(m)}/${Number(d)}`;
+}
+
+/** 題の下の 1 行: 番組・日付・長さ */
+export function metaText(v: WatchVideo, thisYear: string, withGroup = false): string {
+  return [
+    withGroup && watchGroup(v.group)!.short,
+    v.date && dayText(v.date, thisYear) + (v.time ? ` ${v.time}` : ""),
+    v.sec && formatTime(v.sec),
+    v.disc,
+    !v.by && "YouTube で非公開",
+  ]
+    .filter(Boolean)
+    .join("　");
+}
+
+export const videoHref = (v: Pick<WatchVideo, "group" | "id">): string => `/watch/${v.group}/${v.id}`;
+export const groupHref = (key: WatchGroupKey, clip = false): string => `/watch/${key}${clip ? "?clip=1" : ""}`;
+
+/** 元の置き場所で開く先 */
+export const youtubeHref = (yt: string): string => `https://www.youtube.com/watch?v=${yt}`;
+export const driveHref = (drive: string): string => `https://drive.google.com/file/d/${encodeURIComponent(drive)}/view`;
+/** 埋め込む再生画面。`DriveFrame` で出す */
+export const drivePreviewHref = (drive: string, autoplay = false): string => `https://drive.google.com/file/d/${encodeURIComponent(drive)}/preview${autoplay ? "?autoplay=1" : ""}`;
+
+const norm = (s: string) => s.normalize("NFKC").toLowerCase();
+
+/** 番組名・題・年・月で探す。空白で区切った言葉を全部含むもの */
+export function findVideos(videos: WatchVideo[], text: string): WatchVideo[] {
+  const words = norm(text).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return videos;
+  return videos.filter((v) => {
+    const g = watchGroup(v.group)!;
+    const [y, m] = v.date?.split("-") ?? [];
+    const all = norm(`${g.name} ${g.short} ${videoTitle(v)} ${v.disc ?? ""}${y ? ` ${y}年${Number(m)}月` : ""}`);
+    return words.every((w) => all.includes(w));
+  });
+}
+
+/** 年ごとの見出しに分ける。並びはそのまま */
+export function byYear(videos: WatchVideo[]): { label: string; videos: WatchVideo[] }[] {
+  const out = new Map<string, WatchVideo[]>();
+  for (const v of videos) {
+    const label = v.date ? `${v.date.slice(0, 4)}年` : "日付なし";
+    out.set(label, [...(out.get(label) ?? []), v]);
+  }
+  return [...out].map(([label, list]) => ({ label, videos: list }));
+}

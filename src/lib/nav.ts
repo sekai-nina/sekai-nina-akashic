@@ -33,6 +33,7 @@ import {
   Settings,
   Sparkles,
   Tag,
+  Tv,
   Twitter,
 } from "lucide-react";
 import { COVERAGE_LABELS } from "@/lib/utils";
@@ -71,15 +72,18 @@ export const SEARCH_ITEM: NavItem = { href: "/search", label: "検索", icon: Se
 
 export const GALLERY_ITEM: NavItem = { href: "/gallery", label: "ギャラリー", icon: Image };
 
-/** ライブを見返す画面 (`/lives` と `/lives/[id]/watch`)。記事作りの一覧と準備画面は「記事をつくる」の「ライブの記事」 */
-export const LIVE_ITEM: NavItem = { href: "/lives", label: "ライブ", icon: Music, match: /^\/lives(\/[^/]+\/watch)?$/ };
+/**
+ * 動画を見返す画面 (`/watch`) と、その中のタブのライブ (`/lives` と `/lives/[id]/watch`)。
+ * ライブの記事作りの一覧と準備画面は「記事をつくる」の「ライブの記事」
+ */
+export const WATCH_ITEM: NavItem = { href: "/watch", label: "動画", icon: Tv, also: ["/lives"], match: /^\/(watch(\/|$)|lives(\/[^/]+\/watch)?$)/ };
 
 /** 上の段にいつも出す主なページ。検索と「すべてのページ」を入れて 7 つまで (公開サイトの DESIGN.md I1) */
 export const BAR_ITEMS: NavItem[] = [
   STUDIO_ITEM,
   { href: "/clips", label: "クリップ", icon: Scissors, badge: "clips" },
   GALLERY_ITEM,
-  LIVE_ITEM,
+  WATCH_ITEM,
   { href: "/discoveries", label: "今日の発見", icon: Lightbulb },
 ];
 
@@ -111,7 +115,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "見る",
     items: [
       GALLERY_ITEM,
-      LIVE_ITEM,
+      WATCH_ITEM,
       { href: "/video-scenes", label: SCENE_LABELS.title, icon: Clapperboard },
       { href: "/assets", label: "アセット", icon: Archive },
     ],
@@ -167,8 +171,10 @@ export function isActive(item: NavItem, pathname: string): boolean {
 
 /** この項目を開いているなら、その一覧のパス */
 function prefixOf(item: NavItem, pathname: string): string | undefined {
-  if (item.match) return item.match.test(pathname) ? item.href : undefined;
-  return [item.href, ...(item.also ?? [])].find((p) => pathname === p || pathname.startsWith(`${p}/`));
+  if (item.match && !item.match.test(pathname)) return undefined;
+  const list = [item.href, ...(item.also ?? [])].find((p) => pathname === p || pathname.startsWith(`${p}/`));
+  // match で当たったのに一覧の下に無いパス (`/lives/[id]` は「ライブの記事」= `/lives/work`) は、その項目の一覧へ戻る
+  return list ?? (item.match ? item.href : undefined);
 }
 
 /** スマホの上のバーに出すページ名と、一覧より深いページ (詳細。左に「戻る」を出す) か */

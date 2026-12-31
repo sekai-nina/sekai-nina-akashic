@@ -181,7 +181,7 @@ async function main() {
   });
   // 進捗: 出演一覧に行が無い回 1 つ
   await db.asset.create({ data: { id: "bangumi400", kind: "video", title: "日向坂で会いましょう【みほんの回】#400", canonicalDate: day(12), thumbnailUrl: img(23), storageProvider: "gdrive", storageKey: "mihon400" } });
-  // 検索の最初の画面の「番組」: 過去の回をたどる分と、まだまだ (仮の題)。限定の回は member に出ない
+  // 動画のページ (/watch) の番組: 過去の回をたどる分と、まだまだ (仮の題)。機密の回は member に出ない
   await db.asset.createMany({
     data: [
       ...Array.from({ length: 24 }, (_, i) => ({ id: `bangumi${399 - i}`, title: `日向坂で会いましょう【前の回 ${399 - i}】#${399 - i}`, canonicalDate: new Date(day(5).getTime() - i * 7 * 86_400_000), storageKey: `mihon${399 - i}` })),
@@ -190,6 +190,29 @@ async function main() {
       { id: "madamada401", title: "まだまだ！日向坂で会いましょう【見せない回】#401", canonicalDate: day(19), storageKey: "madamada401", classification: "confidential" as const },
     ].map((a) => ({ kind: "video" as const, storageProvider: "gdrive" as const, ...a })),
   });
+
+  // 動画のページのほかのまとまり。YouTube・タグ・題名で決まるものと、並べないもの (トーク・短い投稿・ゲーム)
+  const yt = (id: string, title: string, d: number, url: string, publisher: string, more = {}) =>
+    db.asset.create({ data: { id, kind: "video", title, canonicalDate: day(d), durationSec: 754, sourceRecords: { create: { sourceKind: "url", title, url, publisher, ...more } } } });
+  await yt("ytch1", "見本のちゃんねるの動画、題がとても長くて二行に折り返すところを確かめるためのもの", 14, "https://www.youtube.com/watch?v=mihonch0001", "日向坂ちゃんねる");
+  await yt("ytch2", "見本のちゃんねるの前の動画", 7, "https://www.youtube.com/watch?v=mihonch0002", "日向坂ちゃんねる");
+  await yt("ytchs", "見本のショート", 13, "https://www.youtube.com/shorts/mihonch0003", "日向坂ちゃんねる");
+  await yt("ytof1", "見本の公式の動画", 10, "https://www.youtube.com/watch?v=mihonof0001", "日向坂46公式チャンネル");
+  await yt("ytgone", "見本の非公開になった配信", 9, "https://www.youtube.com/watch?v=mihonof0002", "日向坂46公式チャンネル", { metadata: { youtubeGone: true } });
+  await yt("ytmv1", "日向坂46『見本の曲』MUSIC VIDEO", 8, "https://www.youtube.com/watch?v=mihonmv0001", "日向坂46公式チャンネル");
+  const tagTv = await db.entity.create({ data: { id: "tagtv", type: "tag", canonicalName: "外番組", normalizedName: "外番組" } });
+  const tagBd = await db.entity.create({ data: { id: "tagbd", type: "tag", canonicalName: "BD", normalizedName: "bd" } });
+  const tagTalk = await db.entity.create({ data: { id: "tagtalkv", type: "tag", canonicalName: "ひなこい", normalizedName: "ひなこい" } });
+  const drv = (id: string, title: string, d: number, durationSec: number, tag?: { id: string }) =>
+    db.asset.create({ data: { id, kind: "video", title, canonicalDate: day(d), durationSec, storageProvider: "gdrive", storageKey: id, entities: tag ? { create: { entityId: tag.id } } : undefined } });
+  await drv("tv1", "見本の音楽番組", 6, 1800, tagTv);
+  await drv("showroom1", "見本のSHOWROOM", 5, 3600);
+  await drv("insta1", "hinatazaka46 video 2026-11-04T20:00", 4, 1500);
+  await drv("instashort", "hinatazaka46 video 2026-11-05T20:00", 5, 30);
+  await drv("bd1", "見本のライブ Blu-ray DISC1「本編」", 3, 7200, tagBd);
+  await drv("bd2", "見本のライブ Blu-ray DISC2「特典映像」", 3, 1200, tagBd);
+  await drv("gamev", "見本のゲームのSHOWROOM", 5, 3600, tagTalk);
+  await drv("mihonradio", "どこにも入っていない見本の動画", 2, 600);
 
   // 記事: kiji = 非公開で未 push、kokoa = 公開中で直しあり、yukidaruma = GitHub とずれた、mikakunin = AI の書きたて、
   // utsushi = 非公開で、見本のトークと同じ文がある (push が一度止まる)、futsuu1 = 公開中で直しあり、
