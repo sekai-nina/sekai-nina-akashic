@@ -2,7 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { PrismaClient } from "@prisma/client";
 import type { CallModel, ModelReply } from "@/lib/fitan/model";
 import type { OperationCard, StreamEvent, Viewing } from "@/lib/fitan/types";
-import { setupRlsDb } from "./rls-db";
+import { setupRlsDb, untilQuiet } from "./rls-db";
 
 /**
  * ふぃたんの操作を、本番と同じ RLS をかけた使い捨ての DB で確かめる土台。AI は台本どおりに返す偽物。
@@ -47,6 +47,7 @@ export async function openFitanDb(adminUrl: string, name: string) {
     close: () => Promise.all([lib.prisma.$disconnect(), lib.prismaInternal.$disconnect()]),
     /** 全部の表を空にして、利用者 3 人を置く */
     async reset() {
+      await untilQuiet(db);
       await db.$executeRaw`TRUNCATE "User", "Asset", "Dossier", "Article", "Entity", "DictionaryEntry", "WordCandidate", "FitanLedger", "AuditLog", "LlmUsageDaily" CASCADE`;
       await db.user.createMany({ data: [OWNER, ADMIN2, MEMBER].map((u) => ({ id: u.id, email: `${u.id}@example.com`, name: u.id, passwordHash: "", role: u.role as never, clearance: u.clearance as never })) });
     },

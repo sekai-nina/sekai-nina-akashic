@@ -11,12 +11,26 @@
  */
 import type Anthropic from "@anthropic-ai/sdk";
 import type { PrismaClient } from "@prisma/client";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { setupRlsDb } from "@/test/rls-db";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { setupRlsDb, untilQuiet } from "@/test/rls-db";
 import { MAX_ACTIVE_TOTAL } from "./config";
 import { RUN_LIMIT_MICRO_USD, worstCallCostMicroUsd } from "./cost";
 import type { CallModel, ModelReply } from "./model";
 import type { StreamEvent, Viewing } from "./types";
+
+/** 途中経過の保存を遅らせて、終わりを待っているかを見る */
+const steps = vi.hoisted(() => ({ delayMs: 0, saving: 0 }));
+vi.mock("./store", async (original) => {
+  const real = await original<typeof import("./store")>();
+  return {
+    ...real,
+    saveSteps: async (...args: Parameters<typeof real.saveSteps>) => {
+      steps.saving++;
+      await new Promise((r) => setTimeout(r, steps.delayMs));
+      await real.saveSteps(...args).finally(() => steps.saving--);
+    },
+  };
+});
 
 const ADMIN_URL = process.env.FITAN_TEST_DATABASE_URL;
 
@@ -65,7 +79,9 @@ describe.skipIf(!ADMIN_URL)("ふぃたんのペーン (ローカル DB)", () => 
     process.env.DIRECT_URL = ADMIN_URL;
     lib = await import("@/lib/db");
     db = lib.prismaInternal;
-    [service, store, ledger, model] = await Promise.all([import("./service"), import("./store"), import("./ledger"), import("./model")]);
+    // 先に読む。service と一緒に読むと、service に本物の saveSteps が渡る
+    store = await import("./store");
+    [service, ledger, model] = await Promise.all([import("./service"), import("./ledger"), import("./model")]);
   }, 60_000);
 
   afterAll(async () => {
@@ -74,6 +90,7 @@ describe.skipIf(!ADMIN_URL)("ふぃたんのペーン (ローカル DB)", () => 
 
   beforeEach(async () => {
     delete process.env.FITAN_MONTHLY_LIMIT_USD;
+    await untilQuiet(db);
     await db.$executeRaw`TRUNCATE "User", "Asset", "Dossier", "FitanLedger", "AuditLog", "LlmUsageDaily" CASCADE`;
     await db.user.createMany({
       data: [OWNER, MEMBER, VIEWER].map((u) => ({ id: u.id, email: `${u.id}@example.com`, name: u.id, passwordHash: "", role: u.role as never, clearance: u.clearance as never })),
@@ -404,6 +421,22 @@ describe.skipIf(!ADMIN_URL)("ふぃたんのペーン (ローカル DB)", () => 
       const job = await service.ask(OWNER, { threadId: null, text: "x", viewing: null, path: "/search" }, { callModel });
       await job.run(() => {});
       expect(open).toBe(0);
+    });
+
+    it("途中経過の保存が遅くても、答えは待たせず、終わるまでに保存を済ませる", async () => {
+      steps.delayMs = 1_000;
+      try {
+        let savingAtDone = 0;
+        const { callModel } = script([say("はい")]);
+        const job = await service.ask(OWNER, { threadId: null, text: "x", viewing: null, path: "/search" }, { callModel });
+        await job.run((e) => {
+          if (e.t === "done") savingAtDone = steps.saving;
+        });
+        expect(savingAtDone).toBeGreaterThan(0);
+        expect(steps.saving).toBe(0);
+      } finally {
+        steps.delayMs = 0;
+      }
     });
 
     it("「やめる」で、済んだ変更を残して止まる", async () => {
