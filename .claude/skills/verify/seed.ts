@@ -372,6 +372,24 @@ async function main() {
   await db.assetText.create({ data: { assetId: "nagaiblog", textType: "body", content: long, normalizedContent: normalizeText(long) } });
   await db.assetEntity.create({ data: { assetId: "nagaiblog", entityId: NINA, roleLabel: "author" } });
   await db.sourceRecord.create({ data: { assetId: "nagaiblog", sourceKind: "url", title: "長い一日", url: `${BLOG}8`, publisher: "坂井新奈", publishedAt: day(8) } });
+  // 見返す画面 (/look-back)。写真の入ったブログ・短いブログ・ほかのメンバーのブログ・観点・読んだ記録
+  await db.clipViewpoint.createMany({ data: [["material", "記事の素材"], ["vpmeigen", "名言"], ["vpjiten", "辞典の言葉"], ["vpsnap", "スナップ"]].map(([id, name], sortOrder) => ({ id, name, sortOrder })) });
+  await db.entity.create({ data: { id: "entmember", type: "person", canonicalName: "見本メンバー", normalizedName: "見本メンバー", generation: 5, reading: "みほんめんばー" } });
+  const lookBack = [
+    { id: "yomublog1", title: "風の強い日", d: 1, by: NINA, content: `こんにちは。\n\n{{IMG:mihonphoto1}}\n風の強い日は、帽子を押さえて歩きます。\n坂道の上から、海が少しだけ見えました。\n\n{{IMG:mihonphoto2}}\n帰りにパンを買いました。まだ温かかったです。\n\n今日も読んでくれて、ありがとうございます。\n` },
+    { id: "yomublog2", title: "短いお知らせ", d: 2, by: NINA, content: "短いお知らせです。\nあしたも書きます。" },
+    { id: "yomublog3", title: "ノートの最後のページに、今年うれしかったことを順番に書いてみたら思っていたより長くなった日", d: 3, by: NINA, content: Array.from({ length: 40 }, (_, i) => `ノートの ${i + 1} 行目です。うれしかったことを、忘れないうちに書いておきます。`).join("\n\n") },
+    { id: "yomublog4", title: "いっしょに作ったお弁当", d: 4, by: "entmember", content: `きょうはお弁当の話です。\n\n${Array.from({ length: 14 }, (_, i) => `お弁当の ${i + 1} 段目には、たまごやきを入れました。`).join("\n")}\n\n坂井新奈ちゃんといっしょに食べました。\n坂井新奈ちゃんは、たまごやきを最後まで残していました。\n\nまた作ります。` },
+  ];
+  for (const b of lookBack) {
+    await db.asset.create({ data: { id: b.id, kind: "text", sourceType: "web", title: b.title, classification: "public", canonicalDate: day(b.d), mentionsNina: b.by !== NINA } });
+    await db.assetText.create({ data: { assetId: b.id, textType: "body", content: b.content, normalizedContent: normalizeText(b.content) } });
+    await db.assetEntity.create({ data: { assetId: b.id, entityId: b.by, roleLabel: "author" } });
+    await db.sourceRecord.create({ data: { assetId: b.id, sourceKind: "url", title: b.title, url: `${BLOG}7${b.d}`, publisher: "坂井新奈", publishedAt: day(b.d) } });
+  }
+  await db.readingMark.createMany({ data: [{ userId: "admin", shelf: "blog", itemKey: "yomublog1", lastReadAt: day(20), updatedAt: day(20) }, { userId: "member", shelf: "blog", itemKey: "yomublog2", lastReadAt: day(21), updatedAt: day(21) }] });
+  await db.materialClipStatus.create({ data: { dataSourceKey: "blog", itemKey: "asset:yomublog1", done: true, included: true, updatedById: "admin" } });
+  await db.clipViewpointMark.create({ data: { viewpointId: "vpmeigen", dataSourceKey: "blog", itemKey: "asset:yomublog2", markedById: "admin" } });
   // クリップのメモを本文の上に出す所と、付いてくる右の欄 (clip-memo.mjs)。重なり・メモなし・長いメモ・右の欄が画面より長い
   await db.asset.create({ data: { id: "memoblog", kind: "text", sourceType: "web", title: "坂井新奈ブログ「メモのある日」", classification: "public", canonicalDate: day(7) } });
   const memoText = Array.from({ length: 60 }, (_, i) => `メモの段落 ${i + 1} です。クリップの色に乗せたとき、メモが読めるかを確かめるための作り物の文です。`).join("\n\n");

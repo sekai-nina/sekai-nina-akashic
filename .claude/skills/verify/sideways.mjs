@@ -15,6 +15,7 @@ export const PATHS = [
   "/articles", "/articles/kiji", "/articles/site", "/articles/kanren", "/articles/snapode/edit", "/articles/push", "/articles/tweets",
   "/progress/blog", "/progress/hinaai", "/progress/hinanari", "/progress/madamada", "/progress/materials/talk", "/progress/materials/talk/2026-11-12",
   "/meetgreets", "/meetgreets/new", "/meetgreets/import", "/meetgreets/mihonmg", "/lives", "/lives/work", "/lives/new", "/lives/mihonlive/watch", "/lives/mihonlive2/watch", "/lives/mihonlive2/watch#d=2026-11-03&n=2", "/lives/mihonlive", "/lives/mihonlive/frames", "/lives/mihonlive2",
+  "/look-back", "/look-back/blog", "/look-back/blog?who=mention", "/look-back/blog/read?id=yomublog1", "/look-back/blog/read?id=yomublog3&state=unread", "/look-back/blog/read?id=yomublog4&who=mention", "/look-back/talk", "/look-back/more",
   "/watch", "/watch/hinaai", "/watch/hinaai/bangumi400", "/watch/hinachan", "/watch/hinachan/ytch1", "/watch/official/ytgone", "/watch/bluray/bd1", "/assets/tv1",
   "/songs", "/repo", "/repo/sozairepo", "/mentions", "/testimonials", "/quotes", "/video-scenes", "/video-scenes/mihonvideo2",
   "/discoveries", "/discoveries?tab=foods", "/dictionary", "/dictionary/word3", "/coverage", "/graph", "/analysis", "/dashboard", "/status", "/costs", "/ai-questions",

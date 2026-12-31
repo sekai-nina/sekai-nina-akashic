@@ -116,10 +116,10 @@ async function run(size, engine, para) {
     await enter();
     const finish = page.locator("main button", { hasText: /クリップし切った|クリップ済/ }).first();
     for (const name of ["クリップし切ったを押す", "押し直して戻す"]) {
-      const was = await finish.innerText();
+      const was = await finish.getAttribute("aria-pressed");
       await page.evaluate(() => (document.querySelector("main").scrollTop = 1500));
       await check(name, () => finish.evaluate((b) => b.click()),
-        (was) => [...document.querySelectorAll("main button")].some((b) => /クリップし切った|クリップ済/.test(b.textContent) && b.textContent !== was && !b.disabled), was);
+        (was) => [...document.querySelectorAll("main button")].some((b) => /クリップし切った|クリップ済/.test(b.textContent) && b.getAttribute("aria-pressed") !== was && !b.disabled), was);
     }
 
     // 通信が切れたとき。窓の中にエラーを出し、書いたメモを残して、もう一度押せる
