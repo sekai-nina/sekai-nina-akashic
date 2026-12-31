@@ -3,11 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ExternalLink, Loader2, Pencil, Play, Search, SquarePen, Timer, Trash2, X } from "lucide-react";
+import { DriveFrame } from "@/components/drive-frame";
+import { loadYouTube, type YTPlayer } from "@/components/youtube-api";
 import { footnoteMark } from "@/lib/articles/footnotes";
 import { useStudio } from "../studio-context";
 import type { StudioInsert } from "./materials-pane";
 import { captionLineAt, searchSegments, segmentAt, type CaptionSegment } from "@/lib/video/captions";
 import { formatTime, parseTime } from "@/lib/video/watch";
+import { drivePreviewHref } from "@/lib/watch/video";
 import type { WatchNoteView } from "@/lib/domain/watch-notes";
 import { studioWatchAction, type StudioWatch } from "./actions";
 import type { WatchNotesStore } from "./use-watch-notes";
@@ -215,12 +218,9 @@ export function WatchTab({
             ) : info?.playbackUrl ? (
               <FilePlayer src={info.playbackUrl} handleRef={player} />
             ) : info?.driveFileId ? (
-              <iframe
-                src={`https://drive.google.com/file/d/${encodeURIComponent(info.driveFileId)}/preview`}
-                title={info.title}
-                allow="autoplay; fullscreen"
-                className="aspect-video w-full rounded-lg bg-slate-950"
-              />
+              <div className="relative aspect-video overflow-hidden rounded-lg bg-slate-950">
+                <DriveFrame src={drivePreviewHref(info.driveFileId)} title={info.title} />
+              </div>
             ) : null}
             {info && (
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -554,37 +554,6 @@ function FilePlayer({ src, handleRef }: { src: string; handleRef: React.MutableR
   return <video ref={ref} src={src} controls playsInline preload="metadata" className="aspect-video w-full rounded-lg bg-black" />;
 }
 
-interface YTPlayer {
-  getCurrentTime(): number;
-  seekTo(sec: number, allowSeekAhead: boolean): void;
-  playVideo(): void;
-  pauseVideo(): void;
-  destroy(): void;
-}
-interface YTNamespace {
-  Player: new (el: HTMLElement, opts: Record<string, unknown>) => YTPlayer;
-}
-
-let ytReady: Promise<YTNamespace> | null = null;
-/** YouTube の IFrame API を 1 回だけ読む */
-function loadYouTube(): Promise<YTNamespace> {
-  const w = window as unknown as { YT?: YTNamespace & { Player?: unknown }; onYouTubeIframeAPIReady?: () => void };
-  if (w.YT?.Player) return Promise.resolve(w.YT);
-  if (ytReady) return ytReady;
-  ytReady = new Promise((resolve) => {
-    const prev = w.onYouTubeIframeAPIReady;
-    w.onYouTubeIframeAPIReady = () => {
-      prev?.();
-      resolve(w.YT!);
-    };
-    const s = document.createElement("script");
-    s.src = "https://www.youtube.com/iframe_api";
-    s.async = true;
-    document.head.appendChild(s);
-  });
-  return ytReady;
-}
-
 /** YouTube の埋め込み (IFrame API で再生位置を読む・飛ぶ) */
 function YouTubePlayer({ videoId, handleRef }: { videoId: string; handleRef: React.MutableRefObject<PlayerHandle | null> }) {
   const box = useRef<HTMLDivElement>(null);
@@ -624,7 +593,7 @@ function YouTubePlayer({ videoId, handleRef }: { videoId: string; handleRef: Rea
         events: { onReady: () => (ready.current = true) },
       });
       attach();
-    });
+    }).catch((e: unknown) => console.warn(e));
     return () => {
       cancelled = true;
       ready.current = false;

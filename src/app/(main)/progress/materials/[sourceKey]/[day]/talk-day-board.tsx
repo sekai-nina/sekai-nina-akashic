@@ -1,5 +1,6 @@
 "use client";
 
+import { DriveFrame } from "@/components/drive-frame";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -197,8 +198,13 @@ function MessageRow({ message, editable, pending, checked, onCheck, onClip, onRe
         <div className={cn("overflow-hidden rounded-2xl rounded-tl-sm border text-sm",
           checked ? "border-sky-400 ring-1 ring-sky-300" : "border-transparent", message.self ? "bg-sky-50" : "bg-white")}>
           {playing && message.playerUrl ? (
-            <iframe src={message.playerUrl} title={label} allow="autoplay" allowFullScreen
-              className={cn("w-full", message.kind === "audio" ? "h-24" : "aspect-video")} />
+            message.kind === "audio" ? (
+              <iframe src={message.playerUrl} title={label} allow="autoplay" allowFullScreen className="h-24 w-full" />
+            ) : (
+              <div className="relative aspect-video">
+                <DriveFrame src={message.playerUrl} title={label} />
+              </div>
+            )
           ) : message.imageUrl ? (
             <div className="relative">
               {/* eslint-disable-next-line @next/next/no-img-element */}

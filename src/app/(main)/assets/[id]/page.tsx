@@ -35,6 +35,8 @@ import type { ClearanceLevel } from "@prisma/client";
 import { SubmitButton } from "@/components/submit-button";
 import { StatusWorkflow } from "./status-workflow";
 import { NinaAppearancePanel } from "./nina-appearance-panel";
+import { WatchGroupPanel } from "./watch-group-panel";
+import { isNeverListed, placeVideo, youtubeOf } from "@/lib/watch/groups";
 import { FacesPanel } from "./faces-panel";
 import { getCachedEntityList } from "@/lib/cache";
 import { listAssetFaces } from "@/lib/domain/face-review";
@@ -243,6 +245,7 @@ export default async function AssetDetailPage({
 
   // 素材ごとのクリップ済と、必要な場合だけ言及ハイライトを取得する。
   const isEditor = ["admin", "member"].includes(session.user.role);
+  const watchAsset = asset.kind === "video" && { ...asset, sources: asset.sourceRecords, tags: asset.entities.filter((ae) => ae.entity.type === "tag").map((ae) => ae.entity.canonicalName) };
   const canClip = isEditor;
   // 以下はアセット本体が引けてから、互いに依存せずに引ける。順に待つと往復が 6 段重なって
   // 1 秒近くかかっていたので、まとめて並べる (別々のトランザクションなので本当に並列に走る)
@@ -735,6 +738,7 @@ export default async function AssetDetailPage({
           {/* Status */}
           <StatusWorkflow assetId={id} initialStatus={asset.status} />
           <NinaAppearancePanel assetId={asset.id} initial={ninaAppearanceOf(asset)} editable={isEditor} />
+          {isEditor && watchAsset && !isNeverListed(watchAsset) && <WatchGroupPanel assetId={asset.id} placed={placeVideo(watchAsset)} playable={asset.storageProvider === "gdrive" || !!youtubeOf(watchAsset.sources)} />}
           {faces.length > 0 && (
             <FacesPanel
               assetId={asset.kind === "video" && asset.storageProvider === "gdrive" && asset.storageKey ? asset.id : undefined}

@@ -9,8 +9,7 @@ import { isNinaAppearance } from "@/lib/nina";
 import { AddToDossier } from "@/components/add-to-dossier";
 import { FitanPick } from "@/components/fitan/pick";
 import { SendToStudio } from "@/components/send-to-studio";
-import { listWatchEpisodes } from "@/lib/domain/watch-episodes";
-import { ASSET_KIND_LABELS, cn, formatDateJa, todayJst } from "@/lib/utils";
+import { ASSET_KIND_LABELS, cn, formatDateJa } from "@/lib/utils";
 import { listChildThumbnails } from "@/lib/domain/child-thumbnails";
 import { PageIcons } from "./page-icons";
 import { LookSwitch } from "./look-switch";
@@ -18,7 +17,6 @@ import { LOOK_COOKIE, parseLook, resolveView, sizeOf, VISUAL_KINDS, type Look } 
 import { PhotoGrid } from "./photo-grid";
 import { KindLabel, MembershipBadges } from "./result-parts";
 import { SearchForm } from "./search-form";
-import { WatchShows } from "./watch-shows";
 import { LinkPending } from "./link-pending";
 import { SEARCH_PARAM_KEYS } from "./params";
 import Link from "next/link";
@@ -133,31 +131,6 @@ function SearchResultsSkeleton() {
           </div>
         ))}
       </div>
-    </div>
-  );
-}
-
-/** 条件が空のときに出す「番組」。読めなくても検索は使えるように、失敗したら案内の文だけにする */
-async function Watch({ clearance }: { clearance: ClearanceLevel }) {
-  const list = await listWatchEpisodes(clearance).catch((e: unknown) => {
-    console.error("番組の一覧の取得に失敗:", e);
-    return null;
-  });
-  if (!list?.latest.length) {
-    return (
-      <div className="empty">
-        <p>キーワードを入力するか、種別を選択して検索してください</p>
-      </div>
-    );
-  }
-  return <WatchShows list={list} thisYear={todayJst().slice(0, 4)} />;
-}
-
-function WatchSkeleton() {
-  return (
-    <div className="grid grid-cols-2 gap-3 pt-10 animate-pulse sm:gap-4">
-      <div className="h-60 rounded-lg bg-slate-100 sm:h-96" />
-      <div className="h-60 rounded-lg bg-slate-100 sm:h-96" />
     </div>
   );
 }
@@ -451,12 +424,7 @@ export default async function SearchPage({
           </Suspense>
         </div>
       ) : (
-        <>
-          <PageIcons role={session.user.role} />
-          <Suspense fallback={<WatchSkeleton />}>
-            <Watch clearance={userClearance} />
-          </Suspense>
-        </>
+        <PageIcons role={session.user.role} />
       )}
     </div>
   );

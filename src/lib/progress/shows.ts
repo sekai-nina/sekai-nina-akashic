@@ -2,7 +2,7 @@
  * 番組の回ごとの記事化の進捗 (#208 ひなあい / まだまだ / ひななり) の純粋関数。
  *
  * 回は Akashic の動画アセットの題 (`日向坂で会いましょう【…】#383` / `日向坂になりましょう【…】#7`) の
- * 末尾の回番号から拾う。出演一覧の行は「…出演一覧」記事の表の 1 列目 (`| 383 |` / `| 1a |`) で判定する。
+ * 末尾の回番号から拾う。動画のページ (`/watch`) も同じ判定で番組に分ける (`src/lib/watch/groups.ts`)。出演一覧の行は「…出演一覧」記事の表の 1 列目 (`| 383 |` / `| 1a |`) で判定する。
  */
 
 export type ShowKey = "hinaai" | "madamada" | "hinanari";
@@ -14,8 +14,6 @@ export interface Show {
   key: ShowKey;
   /** タブ・見出し */
   label: string;
-  /** 検索の最初の画面の「番組」に並べる番組名。省くと並べない (新しい番組は、ここに足して名前を書けば出る) */
-  watchName?: string;
   /** 動画アセットの題に含まれる番組名 */
   titleMarker: string;
   /** 番組名を含んでも別番組として外す題 (ひなあいから見たまだまだ)。動画・出演一覧の記事の両方に効く */
@@ -41,7 +39,6 @@ export const SHOWS: Record<ShowKey, Show> = {
   hinaai: {
     key: "hinaai",
     label: "ひなあい",
-    watchName: "日向坂で会いましょう",
     titleMarker: "日向坂で会いましょう",
     excludeMarker: MADAMADA_MARKER,
     listTitleSuffix: "日向坂で会いましょう出演一覧",
@@ -53,7 +50,6 @@ export const SHOWS: Record<ShowKey, Show> = {
   madamada: {
     key: "madamada",
     label: "まだまだ",
-    watchName: MADAMADA_MARKER,
     titleMarker: MADAMADA_MARKER,
     listTitleSuffix: "まだまだ！日向坂で会いましょう出演一覧",
     isExtra: () => false,

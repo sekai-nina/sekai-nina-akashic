@@ -1,0 +1,207 @@
+/* 動画のページ。形は、オーナーが見た見本のとおり (docs/watch-design.md)。色と字の段は site-theme.css */
+.jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.1rem;
+  margin-bottom: 1.5rem;
+}
+.thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--color-slate-200);
+  border-radius: 8px;
+}
+.blank {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.name,
+.meta {
+  display: block;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+}
+.title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.open:hover .title,
+.row:hover .title {
+  color: var(--brand-teal-ink);
+}
+
+/* 新しい回 */
+.fresh {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+.open {
+  display: block;
+}
+.text {
+  display: block;
+  min-width: 0;
+  padding-top: 0.6rem;
+}
+.groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 2.5rem;
+}
+
+/* 1 本の行 */
+.row {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 0.9rem;
+  align-items: center;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--border);
+}
+.row .title {
+  font-size: var(--fs-sm);
+}
+.row .meta {
+  font-size: var(--fs-label);
+}
+.off .title {
+  color: var(--muted);
+  font-weight: 400;
+}
+.off .thumb {
+  opacity: 0.5;
+}
+.row[aria-current="true"] {
+  background: rgba(90, 154, 146, 0.14);
+  border-radius: 8px;
+}
+.row[aria-current="true"] .title {
+  color: var(--brand-teal-ink);
+}
+
+/* 再生。右に並べるかは、画面ではなくこの箱の幅で決める (ふぃたんのペーンを開くと狭くなる) */
+.player {
+  container-type: inline-size;
+  max-width: 1180px;
+  margin-inline: auto;
+}
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem 2rem;
+}
+.screen {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #000;
+  border-radius: 10px;
+}
+.poster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0.45;
+}
+.notice {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  padding: 1rem;
+  color: #fff;
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+.side .row {
+  grid-template-columns: 112px minmax(0, 1fr);
+  padding: 0.45rem 0.5rem 0.45rem 0.35rem;
+}
+@container (min-width: 860px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 34%);
+    align-items: start;
+  }
+  .side {
+    max-height: calc(100dvh - var(--site-header) - 4.5rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+}
+
+@media (max-width: 767px) {
+  .fresh {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .fresh > li {
+    padding: 0.6rem 0 0.1rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .open {
+    display: grid;
+    grid-template-columns: 148px minmax(0, 1fr);
+    gap: 0.8rem;
+    align-items: center;
+  }
+  .text {
+    padding: 0;
+  }
+  .all {
+    padding-left: calc(148px + 0.8rem);
+  }
+  .groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .row {
+    grid-template-columns: 112px minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+  /* 画面の端から端まで (page-frame の余白の分を戻す) */
+  .screen {
+    margin: -1.5rem -1rem 0;
+    border-radius: 0;
+  }
+  /* Drive の操作ボタンは、枠が横長だと下が切れるか幕が掛かる (drive-frame.tsx)。少し縦長にする */
+  .drive {
+    aspect-ratio: auto;
+    height: max(400px, calc(100vw + 8px));
+  }
+}
+
+/* スマホを横にしたとき: 映像だけにする。縦に戻すと元の画面 */
+@media (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  /* 古い iOS では、container-type の付いた箱が fixed の基準になる */
+  .player {
+    container-type: normal;
+  }
+  .screen,
+  .drive {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    height: auto;
+    margin: 0;
+    aspect-ratio: auto;
+    border-radius: 0;
+  }
+}
