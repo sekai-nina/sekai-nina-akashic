@@ -8,6 +8,7 @@ import { createHash, generateKeyPairSync, randomUUID, sign, verify } from "node:
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
@@ -282,12 +283,12 @@ const frameSvg = (n, full) => {
     : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 300" width="660" height="990"><rect width="200" height="300" fill="#334"/>${doll}</svg>`;
 };
 
-/** 見本の曲の動画。40 秒の、秒数の出る色の帯と小さい音。早送りできるように、範囲の頼みにも答える。ffmpeg が無ければ 404 */
+/** 見本の曲の動画。40 秒の、秒数の出る色の帯と小さい音。早送りできるように、範囲の頼みにも答える。ffmpeg は依存に入っているものを使う (CI には無いため) */
 let songBytes;
 function sendVideo(q, r) {
   if (!songBytes) {
     const dir = mkdtempSync(join(tmpdir(), "akashic-mihon-"));
-    spawnSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc=s=640x360:r=15:d=40", "-f", "lavfi", "-i", "sine=f=330:d=40", "-af", "volume=0.05", "-pix_fmt", "yuv420p", "-g", "15", "-shortest", "-movflags", "+faststart", join(dir, "song.mp4")]);
+    spawnSync(createRequire(import.meta.url)("ffmpeg-static"), ["-v", "error", "-f", "lavfi", "-i", "testsrc=s=640x360:r=15:d=40", "-f", "lavfi", "-i", "sine=f=330:d=40", "-af", "volume=0.05", "-pix_fmt", "yuv420p", "-g", "15", "-shortest", "-movflags", "+faststart", join(dir, "song.mp4")]);
     songBytes = existsSync(join(dir, "song.mp4")) ? readFileSync(join(dir, "song.mp4")) : null;
     rmSync(dir, { recursive: true });
   }
