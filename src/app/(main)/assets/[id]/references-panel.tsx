@@ -86,8 +86,10 @@ export function AssetReferencesPanel({ assetId, references, dossiers, clips, can
                     {e}
                   </p>
                 ))}
-                {r.paragraphs.length === 0 && r.sources.some((s) => s.status === "applied") && (
-                  <p className="mt-1 text-[0.72rem] text-slate-400">本文にまだ脚注がありません</p>
+                {r.uncitedNos.length > 0 && (
+                  <p className="mt-1 text-[0.72rem] text-slate-400">
+                    本文にまだ {r.uncitedNos.map((no) => `^[${no}]`).join(" ")} がありません
+                  </p>
                 )}
               </li>
             ))}

@@ -29,8 +29,10 @@ export interface ArticleReferenceForAsset {
     /** 子アセットに付いた出典なら、その子。アセット自身なら null */
     child: ReferencedChild | null;
   }[];
-  /** 本文でこれらの出典を参照している段落 (applied のみ。まだ本文に ^[n] が無ければ空) */
+  /** 本文でこれらの出典を参照している段落 (applied のみ)。本文に出てくる順 */
   paragraphs: string[];
+  /** 反映済みなのに、本文にまだ ^[n] が無い番号 */
+  uncitedNos: number[];
   /** 未反映の出典の抜粋 */
   pendingExcerpts: string[];
 }
@@ -45,7 +47,7 @@ export function articleIdsNeedingBody(rows: readonly AssetReferenceRow[]): strin
 
 /**
  * 出典の行を記事ごとにまとめる。同じ記事が本体と写真の両方を出典にしていても 1 件にし、
- * 同じ段落が複数の出典を指していても 1 回だけ出す。記事の並びは `rows` に出てきた順
+ * 1 つの段落が複数の出典を指していても 1 回だけ出す。記事の並びは `rows` に出てきた順
  */
 export function groupAssetReferences(
   rows: readonly AssetReferenceRow[],
@@ -65,12 +67,12 @@ export function groupAssetReferences(
       .map((r) => ({ row: r, child: (r.assetId && childById.get(r.assetId)) || null }))
       .sort((a, b) => (a.child?.position ?? 0) - (b.child?.position ?? 0));
     const body = bodies.get(articleId) ?? "";
+    const nos = sources.flatMap(({ row }) => (isCitable(row) ? [row.sourceNo] : []));
     return {
       article: { shortId, title, path },
       sources: sources.map(({ row, child }) => ({ id: row.id, status: row.status, sourceNo: row.sourceNo, child })),
-      paragraphs: [
-        ...new Set(sources.flatMap(({ row }) => (isCitable(row) ? paragraphsCiting(body, row.sourceNo) : []))),
-      ],
+      paragraphs: paragraphsCiting(body, nos),
+      uncitedNos: nos.filter((no) => paragraphsCiting(body, no).length === 0),
       pendingExcerpts: [
         ...new Set(sources.flatMap(({ row }) => (row.status !== "applied" && row.excerpt ? [row.excerpt] : []))),
       ],

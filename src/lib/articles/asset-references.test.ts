@@ -19,10 +19,16 @@ describe("groupAssetReferences", () => {
 
   it("同じ記事が本体と写真の両方にあれば 1 件にし、本体を先・写真を番号順に並べる", () => {
     const rows = [row("s1", "p2", { sourceNo: 1 }), row("s2", "p1", { sourceNo: 2 }), row("s3", "blog", { sourceNo: 3 })];
-    const out = groupAssetReferences(rows, children, new Map([["a", "全部。^[1]^[2]^[3]\n\n本体だけ。^[3]"]]));
+    const out = groupAssetReferences(rows, children, new Map([["a", "写真だけ。^[1]\n\n本体と写真。^[2]^[3@1:20]"]]));
     expect(out).toHaveLength(1);
     expect(out[0].sources.map((s) => [s.sourceNo, s.child?.position ?? null])).toEqual([[3, null], [2, 1], [1, 2]]);
-    expect(out[0].paragraphs).toEqual(["全部。", "本体だけ。"]);
+    expect(out[0].paragraphs).toEqual(["写真だけ。", "本体と写真。"]);
+  });
+
+  it("一部の出典だけ本文に ^[n] が無ければ、その番号を返す", () => {
+    const [r] = groupAssetReferences([row("s1", "blog", { sourceNo: 3 }), row("s2", "p1")], children, new Map([["a", "写真の話。^[1]^[13]"]]));
+    expect(r.paragraphs).toEqual(["写真の話。"]);
+    expect(r.uncitedNos).toEqual([3]);
   });
 
   it("記事が違えば分け、渡した順を保つ。未反映は本文を見ずに抜粋を出す", () => {
@@ -34,6 +40,6 @@ describe("groupAssetReferences", () => {
     const out = groupAssetReferences(rows, children, new Map());
     expect(out.map((r) => r.article.shortId)).toEqual(["s_b", "s_a"]);
     expect(out[0]).toMatchObject({ paragraphs: [], pendingExcerpts: ["抜粋"] });
-    expect(out[1]).toMatchObject({ paragraphs: [], pendingExcerpts: [] });
+    expect(out[1]).toMatchObject({ paragraphs: [], uncitedNos: [1], pendingExcerpts: [] });
   });
 });

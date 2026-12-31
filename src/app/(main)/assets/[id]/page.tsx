@@ -294,7 +294,7 @@ export default async function AssetDetailPage({
     Promise.all([
       listArticlesForPicker(),
       listClipsForAsset(session.user, [id, ...childIds]),
-      listArticleReferencesForAsset(id, childOwners, userClearance),
+      listArticleReferencesForAsset(id, childOwners.map(({ id, title, kind, position }) => ({ id, title, kind, position })), userClearance),
     ]),
     // 子アセット (雑誌のページ・ブログ画像) の出演。一覧から付け外しする (#377)
     getClipMedia(userClearance, relations.asSource.map((r) => r.targetId)),

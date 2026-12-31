@@ -233,9 +233,11 @@ export function auditFootnotes(
  * 表示用なので Markdown は軽く剥がすだけ: 脚注マーカー、`[[タイトル|表示]]`、
  * 強調、見出しの `#`、画像、リンクの URL 部分。完全な変換は `render.ts` の仕事
  */
-export function paragraphsCiting(body: string, num: number): string[] {
+export function paragraphsCiting(body: string, num: number | readonly number[]): string[] {
+  const nums = [num].flat();
+  if (nums.length === 0) return [];
   // `]` か `@` が続くので `^[1]` が `^[12]` に当たることはない (先読みは不要。付けると `^[1]12月` を落とす)
-  const marker = new RegExp(`\\^\\[${num}(?:@[\\d:]+)?\\]`);
+  const marker = new RegExp(`\\^\\[(?:${nums.join("|")})(?:@[\\d:]+)?\\]`);
   const out: string[] = [];
   // 取り込み直後の CRLF 本文も 1 段落に潰さない
   for (const block of body.split(/\r?\n[ \t]*\r?\n/)) {
