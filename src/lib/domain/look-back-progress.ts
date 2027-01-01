@@ -12,7 +12,7 @@ import { progressRow, VIDEO_ROWS, type ProgressItem, type ProgressRow } from "@/
 import { DEFAULT_TALK_FILTER, talkDayHref, talkListHref, talkQuery, talkReadHref } from "@/lib/look-back/talks";
 import { videoQuery, viewingOrder } from "@/lib/watch/marks";
 import { jstDayString } from "@/lib/utils";
-import { groupHref, videoHref, type WatchVideo } from "@/lib/watch/video";
+import { groupHref, versionsOf, videoHref, type WatchVideo } from "@/lib/watch/video";
 import { doneKey } from "./clip-viewpoints";
 import { IS_CLIP } from "./clips";
 import { listBlogIds } from "./look-back-blogs";
@@ -27,7 +27,7 @@ const MARKED_ROW = { blog: "mention", hinaai: "hinaai", ninarimashou: "hinanari"
 
 interface Actor { id: string; clearance: string }
 
-type CountedVideo = Pick<WatchVideo, "id" | "group" | "clip" | "by"> & VideoMaterial & { assets: string[] };
+type CountedVideo = Pick<WatchVideo, "id" | "group" | "clip" | "by"> & VideoMaterial & { assets: string[]; title?: string; date?: string | null };
 type CountedShow = { id: string; liveId: string } & VideoMaterial;
 
 /** 見る順に並べた、数えるものの全部。人ごとの印は入れない */
@@ -44,11 +44,11 @@ const listCounted = (clearance: string) =>
       const keyOf = await withClearance(clearance, (tx) => videoMaterials(tx, [...videos.map((v) => v.id), ...recordings.map((r) => r.id)]));
       return {
         nina, mention, talks,
-        videos: videos.flatMap((v): CountedVideo[] => { const at = keyOf.get(v.id); return at ? [{ id: v.id, group: v.group, clip: v.clip, by: v.by, ...at, assets: [v.id, ...(v.same ?? [])] }] : []; }),
+        videos: videos.flatMap((v): CountedVideo[] => { const at = keyOf.get(v.id); return at ? [{ id: v.id, group: v.group, clip: v.clip, by: v.by, ...at, assets: versionsOf(v).flatMap((x) => [x.id, ...(x.same ?? [])]), ...(v.group === "teiten" && { title: v.title, date: v.date }) }] : []; }),
         shows: recordings.flatMap((r): CountedShow[] => { const at = keyOf.get(r.id); return at ? [{ ...r, ...at }] : []; }),
       };
     },
-    ["look-back-progress-3", clearance],
+    ["look-back-progress-4", clearance],
     { revalidate: 300 }
   )();
 
@@ -108,7 +108,7 @@ async function collect(user: Viewer, now: number): Promise<{ rows: CountedRow[];
     },
     ...VIDEO_ROWS.map(({ key, name }): CountedRow => ({
       key, name, unit: "本", href: groupHref(key),
-      items: viewingOrder(all.videos.filter((v) => v.group === key)).map((v) => item(v.sourceKey, v.itemKey, v.assets, hasClip(v.assets), (viewpoint) => videoHref(v, videoQuery(undone(viewpoint))))),
+      items: viewingOrder(all.videos.filter((v) => v.group === key)).map((v) => item(v.sourceKey, v.itemKey, v.assets, hasClip(v.assets), (viewpoint) => videoHref(v, videoQuery(undone(viewpoint))), { title: v.title, date: v.date })),
     })),
     {
       key: "live", name: "ライブ", unit: "公演", href: "/lives",

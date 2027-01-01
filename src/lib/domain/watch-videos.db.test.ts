@@ -60,4 +60,34 @@ describe.skipIf(!ADMIN_URL)("動画のページの一覧 (ローカル DB)", () 
     expect(await ids("internal")).not.toContain("w_talk");
     expect(await tag.setWatchGroup(me, "w_restricted", "tv")).toBe(false);
   });
+
+  it("定点: 同じ日の 2 本が 1 行になり、「し切った」はどちらから付けても 1 つ。機密が上の側は混ざらない", async () => {
+    const add = (id: string, title: string, classification: (typeof LEVELS)[number], day = "2026-11-08") =>
+      f.db.asset.create({ data: { id, title, classification, kind: "video", storageProvider: "gdrive", storageKey: `drive-${id}`, canonicalDate: new Date(`${day}T00:00:00+09:00`) } });
+    await add("t_all", "teiten_20261108", "internal");
+    await add("t_secret", "teiten_20261101", "confidential", "2026-11-01");
+    await f.db.dataSource.upsert({ where: { key: "official_ch" }, update: {}, create: { key: "official_ch", name: "公式", kind: "youtube", itemRule: "source_url", classification: "internal" } as never });
+    await f.db.clipViewpoint.upsert({ where: { id: "material" }, update: {}, create: { id: "material", name: "記事の素材" } });
+    const [{ listVideoMarks }, { setVideoClipProgress }, { listProgress }] = await Promise.all([import("./watch-marks"), import("./material-clip-progress"), import("./look-back-progress")]);
+    const me = { id: OWNER.id, clearance: "internal", role: "admin" };
+    const rows = async () => (await watch.listWatchVideos("internal")).filter((v) => v.group === "teiten");
+    const table = async () => (await listProgress(me, 0)).find((r) => r.key === "teiten");
+
+    expect(await rows()).toMatchObject([{ id: "t_all", title: "2026年11月8日 ミーグリの定点", date: "2026-11-08", cut: "全体" }]);
+    await setVideoClipProgress(me, "t_all", true, "material");
+    // あとから「にぃたんの所だけ」が入っても、付けた印はその日に残る
+    await add("t_nina", "nitan_teiten_20261108", "internal");
+    const [row, ...rest] = await rows();
+    expect(rest).toEqual([]);
+    expect(row).toMatchObject({ id: "t_nina", cut: "にぃたんの所だけ", others: [{ id: "t_all", cut: "全体" }] });
+    const { marks } = await listVideoMarks(me, [row]);
+    expect([marks.t_nina.done.material, marks.t_all.done.material].every(Boolean)).toBe(true);
+    expect(await table()).toMatchObject({ total: 1, done: { material: 1 } });
+    await setVideoClipProgress(me, "t_nina", false, "material");
+    expect((await table())?.done).toEqual({});
+    expect(await watch.momentTarget(me, "t_all", 12)).toBe("/watch/teiten/t_all?t=12");
+    await add("t_all2", "日向坂46定点摄像头 261108 [1-6]", "internal");
+    expect((await rows())[0].others?.map((v) => v.cut)).toEqual(["全体（1）", "全体（2）"]);
+    await expect(setVideoClipProgress(me, "t_secret", true, "material")).rejects.toThrow("見つかりません");
+  });
 });

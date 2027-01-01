@@ -1,15 +1,31 @@
 /** 動画の印と絞り込み (docs/look-back-design.md「動画」)。DB を触らない */
 import { matchesMark, putMarkFilter, type Marked, type MarkFilter, type MarkState } from "@/lib/look-back/marks";
 import { watchGroup } from "./groups";
-import type { WatchVideo } from "./video";
+import { versionsOf, type WatchVideo } from "./video";
 
 export interface VideoMark extends Marked {
   /** 続きの時刻 (秒)。0 は無し */
   position: number;
+  /** 続きが、まとめた動画のどれのものか (`WatchVideo.cut`)。1 本だけの行には無い */
+  cut?: string;
   /** 見た・離れたのどちらかを最後に記録した日時 */
   seenAt: string | null;
 }
 export const NO_VIDEO_MARK: VideoMark = { clips: 0, clippedAt: null, readAt: null, done: {}, position: 0, seenAt: null };
+
+/**
+ * 1 行分の印。まとめた動画のどれかを見たら「見た」、続きは最後に見た方、クリップは合わせた数。
+ * 「クリップし切った」は行に 1 つなので、1 つ目の印を使う
+ */
+export function rowMark(v: WatchVideo, marks: Record<string, VideoMark>): VideoMark {
+  const first = marks[v.id] ?? NO_VIDEO_MARK;
+  if (!v.others) return first;
+  const all = versionsOf(v).map((x): VideoMark => ({ ...(marks[x.id] ?? NO_VIDEO_MARK), cut: x.cut }));
+  const last = all.reduce((a, b) => ((b.seenAt ?? "") > (a.seenAt ?? "") ? b : a));
+  const earliest = (key: "readAt" | "clippedAt") => all.flatMap((m) => m[key] ?? []).sort()[0] ?? null;
+  return { clips: all.reduce((n, m) => n + m.clips, 0), clippedAt: earliest("clippedAt"), readAt: earliest("readAt"), done: first.done, position: last.position, seenAt: last.seenAt, ...(last.position > 0 && { cut: last.cut }) };
+}
+export const rowMarks = (videos: WatchVideo[], marks: Record<string, VideoMark>): Record<string, VideoMark> => Object.fromEntries(videos.map((v) => [v.id, rowMark(v, marks)]));
 
 export const VIDEO_STATE_LABELS = { all: "全部", unread: "まだ見ていない", noclip: "クリップがまだ無い" };
 

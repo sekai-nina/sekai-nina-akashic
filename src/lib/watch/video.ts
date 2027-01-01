@@ -26,7 +26,17 @@ export interface WatchVideo {
   clip: boolean;
   /** 同じ動画なので並べなかった素材の番号 */
   same?: string[];
+  /** 同じ日の、切り取り方の呼び名 (定点の「にぃたんの所だけ」「全体」) */
+  cut?: string;
+  /** 1 行にまとめた、同じ日の別の切り取り方。時刻がずれるので、クリップと続きは 1 本ごと */
+  others?: WatchVideo[];
 }
+
+/** 1 行に入っている動画の全部。1 つ目が、最初に流すもの */
+export const versionsOf = <T extends { others?: T[] }>(v: T): T[] => [v, ...(v.others ?? [])];
+
+/** 素材の番号から 1 本を探す。1 行にまとめた中の 2 本目や、並べなかった同じ動画でも見つかる */
+export const findVideo = (videos: WatchVideo[], id: string): WatchVideo | undefined => videos.flatMap(versionsOf).find((v) => v.id === id || v.same?.includes(id));
 
 export const videoTitle = (v: Pick<WatchVideo, "no" | "title">): string => (v.no !== null ? `#${v.no} ${v.title}` : v.title);
 
@@ -36,12 +46,16 @@ export function dayText(date: string, thisYear: string): string {
   return `${y === thisYear ? "" : `${y}/`}${Number(m)}/${Number(d)}`;
 }
 
+/** 呼び名と長さが、行の折り返しで離れないように */
+const NBSP = String.fromCharCode(160);
+
 /** 題の下の 1 行: 番組・日付・長さ */
 export function metaText(v: WatchVideo, thisYear: string, withGroup = false): string {
+  const group = watchGroup(v.group)!;
   return [
-    withGroup && watchGroup(v.group)!.short,
-    v.date && dayText(v.date, thisYear) + (v.time ? ` ${v.time}` : ""),
-    v.sec && formatTime(v.sec),
+    withGroup && group.short,
+    !group.dated && v.date && dayText(v.date, thisYear) + (v.time ? ` ${v.time}` : ""),
+    ...versionsOf(v).map((x) => [x.cut, x.sec && formatTime(x.sec)].filter(Boolean).join(NBSP)),
     v.disc,
     !v.by && "YouTube で非公開",
   ]

@@ -75,6 +75,19 @@ describe.skipIf(!ADMIN_URL)("ミーグリ・ライブ・進捗 (ローカル DB)
     expect(await f.db.materialClipStatus.count()).toBe(0);
   });
 
+  it("クリップの進み具合: 定点は 1 日を 1 件で数え、日付と題で返す", async () => {
+    await f.db.dataSource.create({ data: { key: "official_ch", name: "公式", kind: "youtube", itemRule: "source_url", classification: "internal" } as never });
+    await f.db.asset.createMany({ data: ["nitan_teiten_20261108", "teiten_20261108"].map((title, n) => ({ id: `teiten${n}`, kind: "video" as const, title, classification: "internal" as const, canonicalDate: new Date("2026-11-07T15:00:00Z"), storageProvider: "gdrive" as const, storageKey: `t${n}` })) });
+    const read: Use = ["read_progress", { what: "clips:teiten" }];
+    const list = last(await ask("定点はどこまでクリップし切った？", "/look-back", read));
+    expect(list).toMatchObject({ matched: 1, items: [{ key: "official_ch|teiten:2026-11-08", title: "2026年11月8日 ミーグリの定点", date: "2026-11-08", done: false }] });
+    const r = await ask("11/8 の定点を済みにして", "/look-back", read, ["set_progress", { what: "clips:teiten", keys: [list.items[0].key], status: "done" }]);
+    expect(r.cards[0].status).toBe("done");
+    expect(last(await ask("クリップし切った定点は？", "/look-back", ["read_progress", { what: "clips:teiten", status: "done" }])).matched).toBe(1);
+    await f.undo(r.cards[0]);
+    expect(await f.db.materialClipStatus.count()).toBe(0);
+  });
+
   it("ミーグリ: 一覧と 1 回を読む。機密が上の回は出ない", async () => {
     const list = last(await ask("ミーグリの一覧を見せて", "/search", ["read_meetgreets", {}]));
     expect(list.items.map((m: { id: string }) => m.id)).toEqual(["next", "past"]);

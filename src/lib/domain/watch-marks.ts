@@ -5,6 +5,7 @@
 import { withSession } from "@/lib/db";
 import type { MediaClipView } from "@/lib/look-back/media-time";
 import { NO_VIDEO_MARK, type VideoMark } from "@/lib/watch/marks";
+import { versionsOf } from "@/lib/watch/video";
 import { doneKey, readDoneOf } from "./clip-viewpoints";
 import { listMediaClips } from "./clips";
 import { videoMaterials } from "./material-clip-progress";
@@ -18,8 +19,11 @@ export interface VideoMarks {
   clips: Record<string, MediaClipView[]>;
 }
 
-/** `same` は、同じ動画なので並べなかった素材。そちらに付いたクリップも数える */
-export async function listVideoMarks(user: Actor, videos: { id: string; same?: string[] }[]): Promise<VideoMarks> {
+interface Marked { id: string; same?: string[]; others?: Marked[] }
+
+/** `same` は、同じ動画なので並べなかった素材。そちらに付いたクリップも数える。`others` は 1 本ずつ別に返す */
+export async function listVideoMarks(user: Actor, rows: Marked[]): Promise<VideoMarks> {
+  const videos = rows.flatMap(versionsOf);
   const ids = videos.map((v) => v.id);
   if (ids.length === 0) return { marks: {}, clips: {} };
   const [found, { read, done }] = await Promise.all([

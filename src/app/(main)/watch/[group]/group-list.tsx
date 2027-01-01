@@ -11,7 +11,7 @@ import type { Viewpoint } from "@/lib/look-back/blogs";
 import { countDone, countRead, lastDoneAt, matchesMark, needsViewpoint, stateChoices, type MarkFilter, type MarkState } from "@/lib/look-back/marks";
 import { write } from "@/lib/look-back/write";
 import type { WatchGroupKey } from "@/lib/watch/groups";
-import { NO_VIDEO_MARK, VIDEO_STATE_LABELS, videoQuery, viewingOrder, type VideoMark } from "@/lib/watch/marks";
+import { NO_VIDEO_MARK, rowMarks, VIDEO_STATE_LABELS, videoQuery, viewingOrder, type VideoMark } from "@/lib/watch/marks";
 import { findVideos, groupHref, videoHref, videoTitle, type WatchVideo } from "@/lib/watch/video";
 import { requestPlay } from "../../lives/play-request";
 import { CircleHead, DoneCircle, useListMarks } from "../../look-back/list-marks";
@@ -56,7 +56,7 @@ export function GroupList({
   const [text, setText] = useReturnState(path, "q", "");
   const [chosen, setChosen] = useReturnState(path, "state", initial);
   const { videos: reads, marks: done } = useReads();
-  const marks = useMemo(() => withVideoReads(saved, { videos: reads, marks: done }), [saved, reads, done]);
+  const marks = useMemo(() => rowMarks(videos, withVideoReads(saved, { videos: reads, marks: done })), [videos, saved, reads, done]);
   const viewpoint = useViewpoint(current);
   const picked = viewpoints.find((v) => v.id === viewpoint.id && !v.archived) ?? null;
   // 観点なしでは「まだ / 済み」を決められない

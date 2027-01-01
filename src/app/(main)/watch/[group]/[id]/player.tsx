@@ -15,8 +15,8 @@ import { write } from "@/lib/look-back/write";
 import { cn, formatDateJa } from "@/lib/utils";
 import { formatTime } from "@/lib/video/watch";
 import { watchGroup, type WatchGroupKey } from "@/lib/watch/groups";
-import { NO_VIDEO_MARK, resumeAt, videoQuery, videoSequence, videoStateLabel, type VideoMark } from "@/lib/watch/marks";
-import { driveHref, groupHref, videoHref, videoTitle, youtubeHref, type WatchVideo } from "@/lib/watch/video";
+import { NO_VIDEO_MARK, resumeAt, rowMark, rowMarks, videoQuery, videoSequence, videoStateLabel, type VideoMark } from "@/lib/watch/marks";
+import { driveHref, groupHref, versionsOf, videoHref, videoTitle, youtubeHref, type WatchVideo } from "@/lib/watch/video";
 import { takePlayRequest } from "../../../lives/play-request";
 import { usePhone } from "../../../look-back/clip-sheet";
 import { ClipNowButton } from "../../../look-back/media/clip-now-button";
@@ -76,16 +76,21 @@ export function Player({
   const group = watchGroup(key)!;
   // 並びは開いたときに決めて動かさない (見た印・クリップが付いても、前に戻れる)
   const [narrowed, setNarrowed] = useState(() => {
-    const list = videoSequence(videos, savedMarks, filter, initialId);
+    const first = videos.find((v) => versionsOf(v).some((x) => x.id === initialId))?.id ?? initialId;
+    const list = videoSequence(videos, rowMarks(videos, savedMarks), filter, first);
     return filter.state !== "all" && list !== videos ? { ids: new Set(list.map((v) => v.id)), via: videoQuery(filter) } : null;
   });
   const list = useMemo(() => (narrowed ? videos.filter((v) => narrowed.ids.has(v.id)) : videos), [videos, narrowed]);
   const via = narrowed?.via ?? "";
 
   // 今の 1 本は URL で決める。切り替えると URL も替わる
-  const id = usePathname().split("/").pop();
-  const index = Math.max(0, list.findIndex((v) => v.id === (list.some((x) => x.id === id) ? id : initialId)));
-  const video = list[index];
+  const path = usePathname().split("/").pop();
+  const id = list.some((v) => versionsOf(v).some((x) => x.id === path)) ? path : initialId;
+  const index = Math.max(0, list.findIndex((v) => versionsOf(v).some((x) => x.id === id)));
+  /** 一覧の 1 行。定点は、この中に「にぃたんの所だけ」と「全体」が入る */
+  const row = list[index];
+  const versions = versionsOf(row);
+  const video = versions.find((v) => v.id === id) ?? row;
   const [autoplay, setAutoplay] = useState(false);
   const [started, setStarted] = useState(false);
   /** 再生画面が断った動画 (YouTube で非公開・埋め込み不可、R2 のコピーが読めない)。手元の元のファイルがあればそちらで再生する */
@@ -101,7 +106,10 @@ export function Player({
   const { marks: reads, save: saveRead, noteDone, onWrote } = useVideoReads(savedMarks, { via, say });
   const { clips, add, edit, remove } = useMediaClips(savedClips, { say, onWrote, time: (_, range) => rangeText(range) });
   const markOf = (v: WatchVideo): VideoMark => ({ ...(reads[v.id] ?? NO_VIDEO_MARK), clips: clips[v.id]?.length ?? 0 });
+  const markOfRow = (v: WatchVideo): VideoMark => (v.others ? rowMark(v, Object.fromEntries(versionsOf(v).map((x) => [x.id, markOf(x)]))) : markOf(v));
   const mark = markOf(video);
+  /** 「クリップし切った」は行に 1 つ */
+  const done = markOfRow(row).done;
   const viewpoint = useViewpoint(current);
   const picked = viewpoints.find((v) => v.id === viewpoint.id && !v.archived) ?? null;
 
@@ -194,10 +202,10 @@ export function Player({
   });
 
   const finishAndNext = async (viewpointId: string, to: WatchVideo) => {
-    noteDone(video.id, viewpointId, true);
+    noteDone(row.id, viewpointId, true);
     select(to);
-    if ((await write({ kind: "mark-video", assetId: video.id, done: true, viewpointId })).ok) return;
-    noteDone(video.id, viewpointId, false);
+    if ((await write({ kind: "mark-video", assetId: row.id, done: true, viewpointId })).ok) return;
+    noteDone(row.id, viewpointId, false);
     say({ text: `「${videoTitle(video)}」の印を保存できませんでした` });
   };
 
@@ -261,8 +269,20 @@ export function Player({
             </div>
             <h1 className="mt-3 text-lg font-bold leading-normal md:text-xl">{videoTitle(video)}</h1>
             <p className="meta">
-              {[group.name, video.disc, video.date && formatDateJa(new Date(`${video.date}T00:00:00Z`)) + (video.time ? ` ${video.time}` : ""), video.sec && formatTime(video.sec)].filter(Boolean).join("　")}
+              {[group.name, video.disc, !group.dated && video.date && formatDateJa(new Date(`${video.date}T00:00:00Z`)) + (video.time ? ` ${video.time}` : ""), versions.length === 1 && video.cut, video.sec && formatTime(video.sec)].filter(Boolean).join("　")}
             </p>
+            {versions.length > 1 && (
+              <div role="group" aria-label="見る範囲" className="mt-2 flex flex-wrap gap-1.5">
+                {versions.map((v) => {
+                  const count = clips[v.id]?.length ?? 0;
+                  return (
+                    <button key={v.id} type="button" className="chip" aria-pressed={v === video} onClick={() => v !== video && select(v)}>
+                      {[v.cut, v.sec && formatTime(v.sec), count > 0 && `クリップ ${count}`].filter(Boolean).join("　")}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {video.saved && (
               <p className="meta flex flex-wrap items-center gap-x-3">
                 保存した版を流しています。クリップの時刻も、この版の時刻で付きます。
@@ -315,20 +335,20 @@ export function Player({
                 }}
               />
               <ViewpointMark
-                key={`mark ${video.id}`}
+                key={`mark ${row.id}`}
                 sourceKey="video"
-                itemKey={video.id}
+                itemKey={row.id}
                 viewpoints={viewpoints}
                 current={viewpoint.id}
                 onChoose={viewpoint.choose}
-                done={mark.done}
+                done={done}
                 canMark={canClip}
                 canEdit={canEditViewpoints}
                 save={(_, assetId, done, viewpointId) => write({ kind: "mark-video", assetId, done, viewpointId })}
-                onMark={(viewpointId, done) => noteDone(video.id, viewpointId, done)}
-                onFailed={() => videoRef.current !== video && say({ text: `「${videoTitle(video)}」の印を保存できませんでした` })}
+                onMark={(viewpointId, done) => noteDone(row.id, viewpointId, done)}
+                onFailed={() => !versions.includes(videoRef.current) && say({ text: `「${videoTitle(video)}」の印を保存できませんでした` })}
               />
-              {picked && canClip && next && !mark.done[picked.id] && <NextButton label="済みにして次へ" title={videoTitle(next)} onClick={() => finishAndNext(picked.id, next)} />}
+              {picked && canClip && next && !done[picked.id] && <NextButton label="済みにして次へ" title={videoTitle(next)} onClick={() => finishAndNext(picked.id, next)} />}
             </div>
             <div className="mt-3 flex flex-wrap gap-x-6">
               <Link href={`/assets/${video.id}`} prefetch={false} className="section-link tap">
@@ -378,7 +398,7 @@ export function Player({
             )}
             <ul>
               {list.slice(above).map((v) => (
-                <VideoRow key={v.id} video={v} thisYear={thisYear} current={v === video} mark={markOf(v)} viewpoint={picked} via={via} onSelect={select} />
+                <VideoRow key={v.id} video={v} thisYear={thisYear} current={v === row} mark={markOfRow(v)} viewpoint={picked} via={via} onSelect={(v) => (v === row ? screen.current?.scrollIntoView({ block: "nearest" }) : select(v))} />
               ))}
             </ul>
           </div>

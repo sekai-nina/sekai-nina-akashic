@@ -57,7 +57,7 @@ describe("placeVideo", () => {
     expect(placeVideo(asset("SHOWROOM", { sources: [{ url: null, publisher: null, metadata: { talk_message_id: 1 } }] }))).toBeNull();
     for (const p of ["ひなこい", "UNI'S ON AIR"]) expect(placeVideo(asset("日向坂46『x』MUSIC VIDEO", { sources: from(p) }))).toBeNull();
     expect(placeVideo(asset("坂井新奈　2025.10.25 4部 [abcdefghijk]", { sources: from("YouTube", YT) }))).toBeNull();
-    for (const t of ["3部5枚", "teiten_20261018", "2026-07-16 五期生LIVE"]) expect(placeVideo(asset(t))).toBeNull();
+    for (const t of ["3部5枚", "2026-07-16 五期生LIVE"]) expect(placeVideo(asset(t))).toBeNull();
   });
 
   it("TikTok は、坂井新奈が出るか言及のあるものだけを並べる。題で MV や SHOWROOM には入れない", () => {
