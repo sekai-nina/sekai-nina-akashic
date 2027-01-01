@@ -3,7 +3,7 @@
 import { useImperativeHandle, useRef, useState, type Ref } from "react";
 import { flushSync } from "react-dom";
 import { Pause, Play } from "lucide-react";
-import { DriveFrame } from "@/components/drive-frame";
+import { DriveFrame, useDriveWide } from "@/components/drive-frame";
 import { formatTime } from "@/lib/video/watch";
 import type { Piece } from "@/lib/look-back/talks";
 import own from "../talk.module.css";
@@ -59,12 +59,16 @@ function Original({ m, drive, playFrom }: { m: Media; drive: string; playFrom: R
   const [open, setOpen] = useState<{ sec: number; run: number } | null>(null);
   useImperativeHandle(playFrom, () => (sec) => setOpen((o) => ({ sec, run: (o?.run ?? 0) + 1 })), []);
   const show = () => setOpen({ sec: 0, run: 0 });
+  const full = useDriveWide("section-link tap inline-flex items-center gap-1");
   const label = m.kind === "video" ? "動画" : "声";
   if (open) {
     return (
-      <div className={m.kind === "video" ? own.frame : own.voiceFrame}>
-        <DriveFrame key={open.run} src={open.sec > 0 ? `${drive}${drive.includes("?") ? "&" : "?"}t=${open.sec}` : drive} title={`${m.time} の${label}`} />
-      </div>
+      <>
+        <div className={m.kind === "video" ? own.frame : own.voiceFrame}>
+          <DriveFrame key={open.run} src={open.sec > 0 ? `${drive}${drive.includes("?") ? "&" : "?"}t=${open.sec}` : drive} title={`${m.time} の${label}`} wide={full.wide} turn={false} onClose={full.close} />
+        </div>
+        {m.kind === "video" && full.button}
+      </>
     );
   }
   return m.kind === "video" ? (

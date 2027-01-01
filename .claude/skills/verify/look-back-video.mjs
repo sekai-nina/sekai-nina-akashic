@@ -28,6 +28,8 @@ async function session(size, as, engine) {
   s.page.setDefaultTimeout(15_000);
   // 止めたままの枠 (エラーの画面) があると、スマホ幅ではその下が押せない
   await s.page.route("https://drive.google.com/**", (r) => r.fulfill({ contentType: "text/html; charset=utf-8", body: '<body style="background:#111;color:#fff">偽の Drive</body>' }));
+  // スマホは iPhone と同じく、動画でない要素を全画面にできないことにする
+  if (size === "sp") await s.page.addInitScript(() => Object.defineProperty(Document.prototype, "fullscreenEnabled", { get: () => false, configurable: true }));
   await s.page.route("https://www.youtube.com/iframe_api", (r) => r.fulfill({ contentType: "text/javascript", body: FAKE_YT }));
   const reads = [];
   let refreshes = 0;
@@ -211,6 +213,20 @@ async function watch(size, as, engine) {
     await press(clips.getByRole("button", { name: new RegExp(`${s.tag} 入場`) }));
     say(await until(async () => /[?&]t=754/.test(await page.locator("main iframe").getAttribute("src"))), "Drive も、クリップの時刻から出し直せる");
     await page.getByText("12:34 から出しています").waitFor(); // 1 行足されて、下がずれる
+    // Drive が全画面のボタンを出さない所 (iPhone) でだけ、自前の「全画面」が出る
+    const full = page.getByRole("button", { name: "全画面", exact: true });
+    say((await full.count()) === (phone ? 1 : 0), "「全画面」は、iPhone と同じ条件のときだけ出る");
+    if (phone) {
+      await page.frameLocator("main iframe").locator("body").evaluate(() => { window.__same = true; });
+      await press(full);
+      const wide = await page.locator("[data-wide]").boundingBox();
+      const view = page.viewportSize();
+      const hit = await page.evaluate(() => [[5, 5], [5, innerHeight - 5], [innerWidth - 5, 5], [innerWidth / 2, innerHeight - 20]].every(([x, y]) => document.elementFromPoint(x, y)?.closest("[data-wide]")));
+      say(Math.abs(wide.width - view.width) < 2 && Math.abs(wide.height - view.height) < 2 && hit, "押すと、画面いっぱいに広がり、ほかの部品が上に出ない");
+      await shoot("video-drive-wide");
+      await page.getByRole("button", { name: "全画面を閉じる" }).tap();
+      say((await page.locator("[data-wide]").count()) === 0 && (await page.frameLocator("main iframe").locator("body").evaluate(() => window.__same === true)), "閉じると元に戻り、再生画面は作り直さない");
+    }
     await press(page.getByRole("button", { name: "途中で止めた時刻を残す" }));
     await page.getByLabel("止めた時刻", { exact: true }).last().fill("2010");
     await press(page.getByRole("form", { name: "止めた時刻" }).getByRole("button", { name: "残す" }));
@@ -248,11 +264,16 @@ async function live(size, as, engine) {
   const phone = size === "sp";
   const at = () => page.locator("main video").evaluate((v) => v.currentTime);
   const seen = (l) => l.filter({ visible: true }).first();
+  // 画面の準備が終わる前に押すと、何も起きない
+  const openWatch = async () => {
+    await page.goto("/lives/mihonlive2/watch");
+    await page.waitForFunction(() => Object.keys(document.querySelector('[data-row="0-1"]') ?? {}).some((k) => k.startsWith("__reactProps")));
+  };
   return guard(s, "ライブ", async () => {
     await page.goto("/lives");
     await page.getByRole("searchbox").first().waitFor();
     await shoot("video-lives");
-    await page.goto("/lives/mihonlive2/watch");
+    await openWatch();
     await page.locator('[data-row="0-1"]').click();
     await page.waitForFunction(() => document.querySelector("main video")?.currentTime > 4.5);
     await page.locator("main video").evaluate((v) => { v.currentTime = 20; });
@@ -290,7 +311,7 @@ async function live(size, as, engine) {
     await page.waitForURL((u) => u.pathname === "/lives/mihonlive2");
     const left = () => reads.findLast((r) => r.itemKey === "mihonvideo2");
     const kept60 = await until(() => Math.abs(left()?.position - 60) < 8);
-    await page.goto("/lives/mihonlive2/watch");
+    await openWatch();
     const resume = seen(page.getByRole("button", { name: /^続きから/ }));
     await resume.waitFor();
     say(kept60, `離れた所が残り、「${(await resume.innerText()).trim()}」が出る`);
@@ -349,6 +370,12 @@ export async function lookBackVideo(args) {
   // 名前を渡すと、その部分だけ (watch / live / talk)。無ければ全部を順に
   const named = args.filter((a) => !a.startsWith("--"));
   const bad = [];
-  for (const [name, part] of Object.entries({ watch, live, talk })) if (!named.length || named.includes(name)) bad.push(...(await Promise.all([part("pc", "admin", engine), part("sp", "member", engine)])));
+  for (const [name, part] of Object.entries({ watch, live, talk })) {
+    if (named.length && !named.includes(name)) continue;
+    const sizes = [() => part("pc", "admin", engine), () => part("sp", "member", engine)];
+    // ライブは、CI の遅い機械で 2 つの動画を同時に流すと、再生が進まなくなることがある。1 つずつ見る
+    if (name === "live") for (const run of sizes) bad.push(await run());
+    else bad.push(...(await Promise.all(sizes.map((run) => run()))));
+  }
   if (bad.some(Boolean)) process.exitCode = 1;
 }

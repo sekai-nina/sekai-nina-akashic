@@ -1,0 +1,63 @@
+.frame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #000;
+}
+.box {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* 画面いっぱい。閉じるボタンは、映像に重ならないように右に 1 列とる */
+.wide {
+  --near: env(safe-area-inset-left, 0px);
+  --far: env(safe-area-inset-right, 0px);
+  --base: env(safe-area-inset-bottom, 0px);
+  --over: 0px;
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  touch-action: none;
+}
+.wide .box {
+  inset: var(--over) calc(var(--far) + 48px) var(--base) var(--near);
+}
+.close {
+  position: absolute;
+  top: 50%;
+  right: calc(var(--far) + 2px);
+  display: flex;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  margin-top: -22px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+
+@media (orientation: portrait) {
+  /* 縦に持ったまま横長で見る。回すと、画面の上が左、下が右になる */
+  .turn {
+    --near: env(safe-area-inset-top, 0px);
+    --far: env(safe-area-inset-bottom, 0px);
+    --base: 0px;
+    inset: 0 auto auto 0;
+    width: 100vh;
+    width: 100dvh;
+    height: 100vw;
+    transform: translateX(100vw) rotate(90deg);
+    transform-origin: top left;
+  }
+  /* 縦長の映像は回さない。閉じるボタンは上に 1 段 */
+  .wide:not(.turn) .box {
+    inset: calc(env(safe-area-inset-top, 0px) + 48px) 0 var(--base);
+  }
+  .wide:not(.turn) .close {
+    top: calc(env(safe-area-inset-top, 0px) + 2px);
+    margin-top: 0;
+  }
+}

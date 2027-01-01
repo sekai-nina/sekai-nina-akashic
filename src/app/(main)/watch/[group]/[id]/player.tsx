@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useDriveWide } from "@/components/drive-frame";
 import { PageBackLink } from "@/components/page-back-link";
 import { replaceUrl } from "@/components/use-page-back";
 import { useViewpoint } from "@/components/viewpoint/use-viewpoint";
@@ -94,6 +95,7 @@ export function Player({
   const side = useRef<HTMLDivElement>(null);
   const [toastBar, say] = useToast();
   const phone = usePhone();
+  const drive = useDriveWide("btn-secondary max-md:flex-1");
 
   // 見ながらの保存では描き直しを返さない (再生が止まるため)。離れるときに 1 回だけ、手元に残っているほかの画面ごと新しくする
   const { marks: reads, save: saveRead, noteDone, onWrote } = useVideoReads(savedMarks, { via, say });
@@ -247,7 +249,7 @@ export function Player({
                   handle={handle}
                 />
               )}
-              {started && by === "drive" && <DrivePlayer key={video.id} video={video} autoplay={autoplay} from={driveFrom} />}
+              {started && by === "drive" && <DrivePlayer key={video.id} video={video} autoplay={autoplay} from={driveFrom} wide={drive.wide} onClose={drive.close} />}
               {!by && (
                 <div className={styles.notice}>
                   <p>{video.by ? "YouTube の再生画面を出せませんでした。非公開になったか、埋め込みが止められているかもしれません。" : "YouTube で非公開になっているので、ここでは再生できません。"}</p>
@@ -285,6 +287,7 @@ export function Player({
               )}
               {stepButton(prev, `前の${unit}`)}
               {stepButton(next, `次の${unit}`)}
+              {by === "drive" && drive.button}
             </div>
             {!phone && card}
 
