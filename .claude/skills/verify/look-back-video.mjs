@@ -407,7 +407,7 @@ async function teiten(size, as, engine) {
   });
 }
 
-/** ミニライブの全編の映像。「ライブ」から開き、「ふつうの映像」と「定点カメラ」を切り替える。「クリップし切った」も 1 本ずつ */
+/** ミニライブの全編の映像。「ライブ」から開き、「ふつうの映像」「定点カメラ」「解説付き」を切り替える。「クリップし切った」も 1 本ずつ */
 async function mini(size, as, engine) {
   const s = await session(size, as, engine);
   const { page, say, shoot } = s;
@@ -416,14 +416,14 @@ async function mini(size, as, engine) {
     await page.goto("/lives");
     const row = page.getByRole("link", { name: /18thシングル「あおぞら」ミニライブ/ });
     await row.waitFor();
-    say(/ふつうの映像・定点カメラ/.test(await row.innerText()) && (await page.getByRole("link", { name: /17枚目シングルのミニライブ/ }).getAttribute("href")) === "/watch/minilive/teitenlive", "ライブの一覧に、どの映像があるかが出る。登録のまだ無いミニライブも並ぶ");
+    say(/ふつうの映像・定点カメラ・解説付き/.test(await row.innerText()) && (await page.getByRole("link", { name: /17枚目シングルのミニライブ/ }).getAttribute("href")) === "/watch/minilive/teitenlive", "ライブの一覧に、どの映像があるかが出る。登録のまだ無いミニライブも並ぶ");
     await row.scrollIntoViewIfNeeded();
     await shoot("mini-lives");
     await row.click();
     await page.waitForURL("**/lives/minilive18/watch");
     const whole = page.getByRole("group", { name: "全編を見る" }).getByRole("link");
     await whole.first().waitFor();
-    say((await whole.count()) === 2, "1 本のライブの画面から、どちらの映像も開ける");
+    say((await whole.count()) === 3, "1 本のライブの画面から、3 つの映像を開ける");
     await shoot("mini-live");
     await whole.filter({ hasText: "定点カメラ" }).click();
     await page.waitForURL("**/watch/minilive/minifixed**");
@@ -445,15 +445,15 @@ async function mini(size, as, engine) {
     await page.waitForURL("**/watch/minilive/minifull**");
     say((await src("minifull")) && (await done.getAttribute("aria-pressed")) === "false" && (await page.getByText(`${s.tag} 手を振る`).count()) === 0, "ふつうの映像に切り替わり、クリップも「し切った」も混ざらない");
     await shoot("mini-full");
-    // 定点カメラは済み・17 枚目より新しい回は無いので、ここでは進む先が無い。定点カメラの印を外すと、そちらへ進む
+    // 定点カメラは済みなので飛ばして、解説付きへ。その次は無い (18 枚目より新しい回が無い)
     const go = page.getByRole("button", { name: /^済みにして次へ/ });
-    const none = (await go.count()) === 0;
-    await press(cut(/定点カメラ/));
-    await page.waitForURL("**/watch/minilive/minifixed**");
-    await write(page, () => press(done));
-    await press(go);
+    await write(page, () => press(go));
+    await page.waitForURL("**/watch/minilive/minitalk**");
+    say((await src("minitalk")) && (await cut(/解説付き/).getAttribute("aria-pressed")) === "true" && (await go.count()) === 0, "「済みにして次へ」は、同じミニライブの残りの映像を先に出す");
+    await shoot("mini-talk");
+    await press(cut(/ふつうの映像/));
     await page.waitForURL("**/watch/minilive/minifull**");
-    say(none && (await go.count()) === 0, "「済みにして次へ」は、同じミニライブの残りの映像を先に出す");
+    await write(page, () => press(done));
     // 前の URL と、クリップの時刻のリンク
     await page.goto("/watch/teiten/minifixed?t=754");
     await page.waitForURL("**/watch/minilive/minifixed?t=754");

@@ -234,9 +234,10 @@ async function main() {
       { id: "teitenall3", title: "teiten_20261025", canonicalDate: jst("2026-10-25"), durationSec: 3876, thumbnailUrl: img(24) },
       { id: "teitennina3", title: "nitan_teiten_20261025", canonicalDate: jst("2026-10-25"), durationSec: 524 },
       { id: "teitenlive", title: "2026-08-14 応募者全員当選！17thシングル「Kind of love」ミニライブ・アーカイブ配信（定点）", canonicalDate: jst("2026-08-14"), durationSec: 3959 },
-      // ミニライブ。18 枚目は 11/1 (ミーグリの定点もある日) のライブで、定点の配信は 11/8 (同じくミーグリの定点もある日)。17 枚目 (teitenlive) はライブの登録がまだ無い
+      // ミニライブ。18 枚目は 11/1 (ミーグリの定点もある日) のライブで、定点の配信は 11/8 (同じくミーグリの定点もある日)、解説付きは 11/15。17 枚目 (teitenlive) はライブの登録がまだ無い
       { id: "minifull", title: "2026-11-01 応募者全員当選！18thシングル「あおぞら」ミニライブ", canonicalDate: jst("2026-11-01"), durationSec: 5062, thumbnailUrl: img(26) },
       { id: "minifixed", title: "2026-11-08 応募者全員当選！18thシングル「あおぞら」ミニライブ・アーカイブ配信（定点）", canonicalDate: jst("2026-11-08"), durationSec: 3959 },
+      { id: "minitalk", title: "2026-11-15 応募者全員当選！18thシングル「あおぞら」ミニライブ・メンバー解説付き配信", canonicalDate: jst("2026-11-15"), durationSec: 4682 },
       { id: "teitenkikan", title: "クリフハンガー期間のミーグリの定点カメラ", canonicalDate: jst("2026-02-14") },
     ].map((a) => ({ kind: "video" as const, storageProvider: "gdrive" as const, storageKey: a.id, ...a })),
   });
