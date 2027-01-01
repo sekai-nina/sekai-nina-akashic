@@ -264,11 +264,16 @@ async function live(size, as, engine) {
   const phone = size === "sp";
   const at = () => page.locator("main video").evaluate((v) => v.currentTime);
   const seen = (l) => l.filter({ visible: true }).first();
+  // 画面の準備が終わる前に押すと、何も起きない
+  const openWatch = async () => {
+    await page.goto("/lives/mihonlive2/watch");
+    await page.waitForFunction(() => Object.keys(document.querySelector('[data-row="0-1"]') ?? {}).some((k) => k.startsWith("__reactProps")));
+  };
   return guard(s, "ライブ", async () => {
     await page.goto("/lives");
     await page.getByRole("searchbox").first().waitFor();
     await shoot("video-lives");
-    await page.goto("/lives/mihonlive2/watch");
+    await openWatch();
     await page.locator('[data-row="0-1"]').click();
     await page.waitForFunction(() => document.querySelector("main video")?.currentTime > 4.5);
     await page.locator("main video").evaluate((v) => { v.currentTime = 20; });
@@ -306,7 +311,7 @@ async function live(size, as, engine) {
     await page.waitForURL((u) => u.pathname === "/lives/mihonlive2");
     const left = () => reads.findLast((r) => r.itemKey === "mihonvideo2");
     const kept60 = await until(() => Math.abs(left()?.position - 60) < 8);
-    await page.goto("/lives/mihonlive2/watch");
+    await openWatch();
     const resume = seen(page.getByRole("button", { name: /^続きから/ }));
     await resume.waitFor();
     say(kept60, `離れた所が残り、「${(await resume.innerText()).trim()}」が出る`);
@@ -365,6 +370,12 @@ export async function lookBackVideo(args) {
   // 名前を渡すと、その部分だけ (watch / live / talk)。無ければ全部を順に
   const named = args.filter((a) => !a.startsWith("--"));
   const bad = [];
-  for (const [name, part] of Object.entries({ watch, live, talk })) if (!named.length || named.includes(name)) bad.push(...(await Promise.all([part("pc", "admin", engine), part("sp", "member", engine)])));
+  for (const [name, part] of Object.entries({ watch, live, talk })) {
+    if (named.length && !named.includes(name)) continue;
+    const sizes = [() => part("pc", "admin", engine), () => part("sp", "member", engine)];
+    // ライブは、CI の遅い機械で 2 つの動画を同時に流すと、再生が進まなくなることがある。1 つずつ見る
+    if (name === "live") for (const run of sizes) bad.push(await run());
+    else bad.push(...(await Promise.all(sizes.map((run) => run()))));
+  }
   if (bad.some(Boolean)) process.exitCode = 1;
 }
