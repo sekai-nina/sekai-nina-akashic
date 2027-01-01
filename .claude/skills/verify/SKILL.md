@@ -76,7 +76,7 @@ node .claude/skills/verify/verify.mjs look-back        # --webkit で iPhone と
 PC (admin) とスマホ (member) で、観点を選ぶ・印を付ける・前後に動く・途中で離れて続きから・その場でクリップして元に戻す・絞り込みを押し、観点を足す・直す・使わなくするも見る。「どこまで済んだか」の表・一覧の丸・「済みにして次へ」も見る（`table` を付けると、その部分だけ）。雑誌・ラジオ・Instagram は `more`（付けた印とクリップは自分で戻すので、続けて動かせる）。トークは、送った日が読んだになる・飛び越した日にはならない・声と動画・まとめたクリップ・次の月へ、も見る。印とクリップが変わるので、もう一度きれいに見たいときは `down` → `up`。
 
 ```bash
-node .claude/skills/verify/verify.mjs look-back-video        # --webkit も。watch / live / talk を付けると、その部分だけ
+node .claude/skills/verify/verify.mjs look-back-video        # --webkit も。watch / teiten / live / talk を付けると、その部分だけ
 ```
 
 番組・ライブ・トークの声で、再生しながらクリップしても止まらない・戻らないこと、時刻の直し、その時刻へ戻る、続きから、見た、観点の印、絞り込みを押す。YouTube と Drive の再生画面は偽物。やり直すときは `down` → `up` (印が残っていると、押して外してしまう)。
@@ -144,6 +144,7 @@ try {
 | コラムの著者 | `/studio/kikaku_chosha` の「設定」 | タグの下に「著者」。「見本の筆者」を選ぶとアイコンも出ると書かれ、「新しい名前を書く」で欄が開く。空のまま「公開する」を押すと「著者が空です」と出るが、押せる。コラム以外の `/studio/kikaku_kiji` には欄が無い |
 | 聖地の公開範囲 | `/studio/kikaku_basho/materials` の「見本食堂」を「限定」で聖地にしてから、その聖地の画面 | 「サイトから消しました（記事 1 本）」と、文章に名前が残っている記事の知らせ。GitHub が失敗すると赤い枠 |
 | 辞典 | `/dictionary` `/dictionary/word1` `/dictionary/word3` | 候補 1、項目 3。`word3` は②の語釈・補説・品詞などをひととおり持つ。「見え方を確かめる」に、トークの使用例は出ない |
+| 定点 | `/watch/teiten` `/watch/teiten/teitennina1` | 5 本。11/8 と 10/25 は 1 行に「にぃたんの所だけ」と「全体」が入り、再生の画面で切り替わる。クリップと続きは 1 本ごと、「クリップし切った」はその日に 1 つ (`look-back-video teiten`) |
 | 見返す（動画） | `/watch/hinaai` `/watch/hinaai/bangumi399` `/watch/hinachan/ytch1` `/watch/tv/tv2` `/lives/mihonlive2/watch` | `bangumi399` は見た・クリップ 2 つ・「名言」の印つき、`398` は admin が 12:34 まで見た (どちらも Drive なので、時刻は手で入れる)。`ytch1` は YouTube、`tv2` は再生用のコピー (40 秒)。ライブは 11/3 にクリップ 1 つ、11/4 は admin が見た。viewer にはクリップのボタンも観点も出ない (`look-back-video`) |
 | クリップ | `/clips` | 23 枚 (うち 16 枚は `memoblog` のもの。1 枚は 2 件のまとまり) |
 | ギャラリー | `/gallery` | 見本の番号の付いた画像。admin は 14 枚。member には 99 番が出ない |

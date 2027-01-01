@@ -8,8 +8,9 @@
 import { instaAccountName } from "@/lib/insta/account-names";
 import { displaySubtitle, episodeOf, SHOWS } from "@/lib/progress/shows";
 import { youtubeId } from "@/lib/video/watch";
+import { teitenOf } from "./teiten";
 
-export type WatchGroupKey = "hinaai" | "madamada" | "hinachan" | "hinanari" | "official" | "tv" | "showroom" | "insta" | "mv" | "bluray" | "tiktok";
+export type WatchGroupKey = "hinaai" | "madamada" | "hinachan" | "hinanari" | "official" | "tv" | "teiten" | "showroom" | "insta" | "mv" | "bluray" | "tiktok";
 
 export interface WatchGroup {
   key: WatchGroupKey;
@@ -22,6 +23,8 @@ export interface WatchGroup {
   tag?: string;
   /** 短い動画を分けて出すときの呼び名 */
   clips?: string;
+  /** 題に日付が入っている。題の下には、日付の代わりに種類ごとの長さを出す */
+  dated?: boolean;
   /** 前編・中編・後編のように上から順に見る。「次」は一覧の下の 1 本 (ほかは、新しい方の 1 本) */
   downward?: boolean;
 }
@@ -34,6 +37,7 @@ export const WATCH_GROUPS: WatchGroup[] = [
   { key: "hinanari", name: "日向坂になりましょう", short: "ひななり" },
   { key: "official", name: "公式チャンネル", short: "公式", clips: "ショート" },
   { key: "tv", name: "外番組", short: "外番組", tag: "外番組" },
+  { key: "teiten", name: "定点", short: "定点", dated: true },
   { key: "showroom", name: "SHOWROOM", short: "SHOWROOM", tag: "SHOWROOM" },
   { key: "insta", name: "インスタライブ", short: "インスタ", tag: "インスタライブ" },
   { key: "mv", name: "MV・メイキング・個人PV", short: "MV・PV", tag: "MV・メイキング・個人PV", clips: "1分ほどの動画" },
@@ -75,6 +79,7 @@ export interface WatchSource {
 /** 判定に要る素材の中身 */
 export interface WatchAsset {
   title: string;
+  canonicalDate?: Date | null;
   durationSec: number | null;
   storageKey: string | null;
   tags: string[];
@@ -153,6 +158,8 @@ export function placeVideo(a: WatchAsset): Placed | null {
   // 公式チャンネルにもある MV は、MV の側にだけ出す
   if (/^日向坂46.*MUSIC VIDEO/.test(title) || title === "個人PV" || making) return put("mv");
   if (channel && youtubeOf(a.sources)) return put(CHANNELS[channel], { clip: a.sources.some((s) => /\/shorts\//.test(s.url ?? "")) });
+  const teiten = teitenOf(title, a.canonicalDate);
+  if (teiten) return put("teiten", { title: teiten.title });
   if (title.includes("SHOWROOM")) return put("showroom");
   if ((INSTA_TITLE.test(title) || /^insta_nitan_|インスタライブ|Instagram Live/.test(title)) && (a.durationSec ?? 0) >= LIVE_MIN_SEC) return put("insta");
   return null;

@@ -5,7 +5,7 @@ import { useDeferredValue, useMemo } from "react";
 import { Search } from "lucide-react";
 import { useReturnState } from "@/components/use-return-state";
 import { WATCH_GROUPS, type WatchGroupKey } from "@/lib/watch/groups";
-import { findVideos, groupHref, metaText, videoHref, videoTitle, type WatchVideo } from "@/lib/watch/video";
+import { findVideos, groupHref, metaText, versionsOf, videoHref, videoTitle, type WatchVideo } from "@/lib/watch/video";
 import { requestPlay } from "../lives/play-request";
 import { useLastWatched } from "./last-watched";
 import { Thumb, VideoRow } from "./video-row";
@@ -23,7 +23,7 @@ export function WatchHome({ videos, thisYear }: { videos: WatchVideo[]; thisYear
   const query = useDeferredValue(text.trim());
   const found = useMemo(() => (query ? findVideos(videos, query) : []), [videos, query]);
   const watched = useLastWatched();
-  const byId = useMemo(() => new Map(videos.map((v) => [v.id, v])), [videos]);
+  const byId = useMemo(() => new Map(videos.flatMap(versionsOf).map((v) => [v.id, v])), [videos]);
   // 見えなくなったもの (消した・機密を上げた) は、番号が端末に残っていても出さない
   const recent = watched.flatMap((w) => (byId.has(w.id) ? [{ video: byId.get(w.id)!, at: w.at }] : [])).slice(0, RECENT);
   const groups = WATCH_GROUPS.map((g) => ({ ...g, videos: videos.filter((v) => v.group === g.key && !v.clip) })).filter((g) => g.videos.length > 0);

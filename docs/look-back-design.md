@@ -29,7 +29,7 @@
 
 - **今の観点を 1 つ選んで読む。** 読み終わりのボタンは、今の観点の 1 つだけ。ほかの観点の印は、観点を選ぶ所を開いたときに見える。**観点を並べて全部に付けさせる形に戻さない**（前の `Lens` × `LensItemCheck` は細かすぎて使われなくなった）
 - 選んだ観点は端末ごとに覚える（Cookie `akashic-viewpoint`）。観点なしでも読める
-- 印の単位は `MaterialClipStatus` と同じ（ブログ 1 本・トーク 1 日・番組 1 回）で、`dataSourceKey` + `itemKey`。トークと動画の段でも、同じ部品（`src/components/viewpoint/`）と表を使う。動画は `asset:<素材の番号>` で、`dataSourceKey` は収集元（`DataSource.itemRule`）から決まる。どの収集元にも当たらない動画は `official_ch` に入れる（`videoMaterials`）
+- 印の単位は `MaterialClipStatus` と同じ（ブログ 1 本・トーク 1 日・番組 1 回）で、`dataSourceKey` + `itemKey`。トークと動画の段でも、同じ部品（`src/components/viewpoint/`）と表を使う。動画は `asset:<素材の番号>` で、`dataSourceKey` は収集元（`DataSource.itemRule`）から決まる。どの収集元にも当たらない動画は `official_ch` に入れる（`videoMaterials`）。定点だけは `teiten:<日>`
 - **「記事の素材」（id = `material`）だけは `MaterialClipStatus.done` を読み書きする。** 今までの「クリップし切った」がこれ。`ClipViewpointMark` に写すと食い違う 2 つの印ができるので、写さない。書く所は `setMaterialClipProgress`（`src/lib/domain/material-clip-progress.ts`）の 1 か所
 - 前の `Lens` の表は使わない。公開 API などに古い印が残っていて、混ざると古い印が今の印に見えるため
 
@@ -41,7 +41,7 @@
 |---|---|
 | 坂井新奈のブログ / 新奈の話が出るブログ | 本文の素材 1 本。著者が坂井新奈か、ほかのメンバーで本文に新奈の話が出るもの（`Asset.mentionsNina`） |
 | トーク | 坂井新奈のトークがある 1 日（JST）。ほかのメンバーのトークだけの日は、印が付いている間だけ数える |
-| 番組・公式の動画・TikTok など | `/watch` のまとまりに並ぶ 1 本（同じ回の別のファイルは 1 本）。TikTok は坂井新奈に関わるものだけ |
+| 番組・公式の動画・TikTok など | `/watch` のまとまりに並ぶ 1 本（同じ回の別のファイルは 1 本。定点は 1 日を 1 本）。TikTok は坂井新奈に関わるものだけ |
 | ライブ | 映像のある 1 公演（viewer には出さない） |
 | 雑誌・ラジオ・Instagram・X 公式 | 収集元から導いた 1 冊・1 回・1 件（Instagram は 1 つの出典の URL。ストーリーズは 1 人分が 1 件）。手で足したものは、印が付いている間だけ数える |
 

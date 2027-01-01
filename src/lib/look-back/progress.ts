@@ -12,6 +12,7 @@ export const VIDEO_ROWS = [
   { key: "hinachan", name: "日向坂ちゃんねる" },
   { key: "official", name: "公式チャンネル" },
   { key: "tv", name: "外番組" },
+  { key: "teiten", name: "定点" },
   { key: "showroom", name: "SHOWROOM" },
   { key: "insta", name: "インスタライブ" },
   { key: "mv", name: "MV・メイキング・個人PV" },

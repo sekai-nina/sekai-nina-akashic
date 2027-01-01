@@ -224,6 +224,19 @@ async function main() {
   await drv("bd1", "見本のライブ Blu-ray DISC1「本編」", 3, 7200, tagBd);
   await drv("bd2", "見本のライブ Blu-ray DISC2「特典映像」", 3, 1200, tagBd);
   await drv("gamev", "見本のゲームのSHOWROOM", 5, 3600, tagTalk);
+  // 定点。題はファイル名のままで、データの日付は UTC で見ると前の日。11/8 と 10/25 は両方、11/1 は全体だけ、2/14 は題に日付が無い
+  const jst = (d: string) => new Date(`${d}T00:00:00+09:00`);
+  await db.asset.createMany({
+    data: [
+      { id: "teitennina1", title: "nitan_teiten_20261108", canonicalDate: jst("2026-11-08"), durationSec: 96, thumbnailUrl: img(22) },
+      { id: "teitenall1", title: "teiten_20261108", canonicalDate: jst("2026-11-08"), durationSec: 2260 },
+      { id: "teitenall2", title: "teiten_20261101", canonicalDate: jst("2026-11-01"), durationSec: 3676 },
+      { id: "teitenall3", title: "teiten_20261025", canonicalDate: jst("2026-10-25"), durationSec: 3876, thumbnailUrl: img(24) },
+      { id: "teitennina3", title: "nitan_teiten_20261025", canonicalDate: jst("2026-10-25"), durationSec: 524 },
+      { id: "teitenlive", title: "2026-08-14 応募者全員当選！17thシングル「Kind of love」ミニライブ・アーカイブ配信（定点）", canonicalDate: jst("2026-08-14"), durationSec: 3959 },
+      { id: "teitenkikan", title: "クリフハンガー期間のミーグリの定点カメラ", canonicalDate: jst("2026-02-14") },
+    ].map((a) => ({ kind: "video" as const, storageProvider: "gdrive" as const, storageKey: a.id, ...a })),
+  });
   await drv("mihonradio", "どこにも入っていない見本の動画", 2, 600);
 
   // 記事: kiji = 非公開で未 push、kokoa = 公開中で直しあり、yukidaruma = GitHub とずれた、mikakunin = AI の書きたて、

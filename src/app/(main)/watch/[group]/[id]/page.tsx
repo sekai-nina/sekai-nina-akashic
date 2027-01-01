@@ -6,7 +6,7 @@ import { listWatchVideos, livesOfDiscs } from "@/lib/domain/watch-videos";
 import { parseMarkFilter } from "@/lib/look-back/marks";
 import { todayJst } from "@/lib/utils";
 import { videoQuery } from "@/lib/watch/marks";
-import { videoHref } from "@/lib/watch/video";
+import { findVideo, videoHref } from "@/lib/watch/video";
 import { Player } from "./player";
 
 export const metadata = { title: "動画" };
@@ -19,7 +19,7 @@ export default async function WatchVideoPage({ params, searchParams }: { params:
   const filter = parseMarkFilter(sp);
   const from = typeof sp.t === "string" && /^\d{1,5}$/.test(sp.t) ? Number(sp.t) : null;
   const all = await listWatchVideos(user.clearance);
-  const video = all.find((v) => v.id === id || v.same?.includes(id));
+  const video = findVideo(all, id);
   if (!video) notFound();
   // タグを付けて別のまとまりに移ったあとの前の URL と、同じ動画の別の素材の URL
   if (video.group !== group || video.id !== id) redirect(videoHref(video, [videoQuery(filter), from !== null && `t=${from}`].filter(Boolean).join("&")));

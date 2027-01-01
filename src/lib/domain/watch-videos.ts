@@ -12,14 +12,15 @@ import { NINA_ENTITY_ID } from "@/lib/nina";
 import { SHOWS } from "@/lib/progress/shows";
 import { toJstDateOnly, toJstDateTimeLocal } from "@/lib/utils";
 import { CHANNELS, placeVideo, SITE_PUBLISHER, TAGGED_GROUPS, TIKTOK, WATCH_GROUPS, youtubeOf, type WatchGroupKey, type WatchSource } from "@/lib/watch/groups";
-import { videoHref, type WatchVideo } from "@/lib/watch/video";
+import { TEITEN_CUTS, TEITEN_WORDS, teitenOf } from "@/lib/watch/teiten";
+import { findVideo, versionsOf, videoHref, type WatchVideo } from "@/lib/watch/video";
 import { signPlaybackUrl } from "@/lib/r2/videos";
 import { liveOfRecording } from "./live-song-clips";
 
 /** Drive に写した YouTube の動画の、出典の名前。並べずに、非公開になった動画の代わりと長さに使う */
 const COPY_PUBLISHER = "YouTube";
 /** 題から探す言葉。LIKE は RLS の下で索引が使えないので、PGroonga の `&@` で引く */
-const WORDS = [...Object.values(SHOWS).map((s) => s.titleMarker), "MUSIC VIDEO", "個人PV", "SHOWROOM", "video 20", "insta_nitan", "インスタライブ", "Instagram Live"];
+const WORDS = [...Object.values(SHOWS).map((s) => s.titleMarker), "MUSIC VIDEO", "個人PV", "SHOWROOM", "video 20", "insta_nitan", "インスタライブ", "Instagram Live", ...TEITEN_WORDS];
 
 interface Row {
   id: string;
@@ -100,13 +101,14 @@ export function arrange(rows: Row[]): WatchVideo[] {
     const official = place.group === "hinachan" || place.group === "official" || place.group === "mv";
     const gone = !!yt && isGone(sources);
     if (!drive && !yt) return [];
+    const teiten = place.group === "teiten" ? teitenOf(r.title, r.canonicalDate) : null;
     const saved = !!yt && !gone && !!drive && playsSaved(sources);
     const video: WatchVideo = {
       id: r.id,
       group: place.group,
       title: place.title,
       no: place.no,
-      date: toJstDateOnly(r.canonicalDate),
+      date: teiten?.date ?? toJstDateOnly(r.canonicalDate),
       time: place.group === "insta" ? timeOf(r.canonicalDate) : null,
       sec: r.durationSec || copy?.sec || null,
       disc: place.disc,
@@ -117,15 +119,17 @@ export function arrange(rows: Row[]): WatchVideo[] {
       by: yt && !gone && !saved && (official || !drive) ? "youtube" : r.playbackKey && drive ? "file" : drive ? "drive" : null,
       ...(saved && { saved }),
       clip: place.clip,
+      ...(teiten && { cut: TEITEN_CUTS[teiten.cut] }),
     };
     // 日付の無いものは、日付のあるものの後ろに、入れた順で
-    return [{ video, at: r.canonicalDate?.getTime() ?? r.createdAt.getTime() - 1e13, machine: / video \d{4}-/.test(r.title) }];
+    const at = teiten ? Date.parse(teiten.date) : (r.canonicalDate?.getTime() ?? r.createdAt.getTime() - 1e13);
+    return [{ video, day: teiten?.key ?? null, at, machine: / video \d{4}-/.test(r.title) }];
   });
 
   const out: WatchVideo[] = [];
   for (const { key } of WATCH_GROUPS) {
     const own = placed.filter((p) => p.video.group === key).sort((a, b) => byNewest(a, b) || (b.video.no ?? 0) - (a.video.no ?? 0) || (a.video.id < b.video.id ? -1 : 1));
-    out.push(...numbered(dropCopies(key, own).map((p) => p.video)));
+    out.push(...numbered(byDay(dropCopies(key, own)).map((p) => p.video)));
   }
   return out;
 }
@@ -145,6 +149,26 @@ function dropCopies<T extends { video: WatchVideo; machine: boolean }>(group: Wa
     else kept.push(p);
   }
   return items.filter((p) => kept.includes(p));
+}
+
+const CUTS = Object.values(TEITEN_CUTS);
+/** 定点は 1 日を 1 行に。「にぃたんの所だけ」を先にし、ほかは `others` に入れる */
+function byDay<T extends { video: WatchVideo; day: string | null }>(items: T[]): T[] {
+  const days = Map.groupBy(items.filter((p) => p.day), (p) => p.day!);
+  return items.flatMap((p) => {
+    if (!p.day) return [p];
+    const all = days.get(p.day)!;
+    if (all[0] !== p) return [];
+    const [first, ...others] = all.map((x) => x.video).sort((a, b) => CUTS.indexOf(a.cut!) - CUTS.indexOf(b.cut!));
+    // 同じ切り取り方が 2 本あれば、選べるように番号を付ける
+    for (const cut of CUTS) {
+      const same = [first, ...others].filter((v) => v.cut === cut);
+      if (same.length > 1) same.forEach((v, i) => (v.cut = `${cut}（${i + 1}）`));
+    }
+    // 絵の無い方でも、同じ日の絵を出す
+    const thumb = first.thumb ?? others.find((v) => v.thumb)?.thumb ?? null;
+    return [{ ...p, video: others.length > 0 ? { ...first, thumb, others } : first }];
+  });
 }
 
 /** 日も題も同じものが並ぶと選べないので、番号を付ける (1 つの出演を分けて録ったものなど) */
@@ -182,7 +206,7 @@ export async function watchDriveFile(clearance: string, assetId: string): Promis
   if (asset?.kind !== "video") return null;
   if (asset.storageProvider === "gdrive" && asset.storageKey) return asset.storageKey;
   // 非公開になった YouTube の動画。手元の写しは、一覧と同じ規則で探す
-  return youtubeOf(asset.sourceRecords.map((s) => ({ ...s, publisher: null }))) ? ((await listWatchVideos(clearance)).find((v) => v.id === assetId)?.drive ?? null) : null;
+  return youtubeOf(asset.sourceRecords.map((s) => ({ ...s, publisher: null }))) ? ((await listWatchVideos(clearance)).flatMap(versionsOf).find((v) => v.id === assetId)?.drive ?? null) : null;
 }
 
 /** R2 の再生用コピーの期限つき URL。動画はブラウザが R2 から直接取る。無い・見えないものは null */
@@ -194,7 +218,7 @@ export async function watchFileUrl(clearance: string, assetId: string): Promise<
 /** 素材の番号から、見る画面の URL。番組などの動画か、ライブの元の動画。どちらでもなければ素材の画面 */
 export async function momentTarget(user: { id: string; role: string; clearance: string }, assetId: string, sec: number | null): Promise<string> {
   const t = sec === null ? "" : `t=${sec}`;
-  const video = (await listWatchVideos(user.clearance)).find((v) => v.id === assetId || v.same?.includes(assetId));
+  const video = findVideo(await listWatchVideos(user.clearance), assetId);
   if (video) return videoHref(video, t);
   const live = await liveOfRecording(user, assetId);
   return live ? `/lives/${live.id}/watch?v=${encodeURIComponent(assetId)}${t && `&${t}`}` : `/assets/${encodeURIComponent(assetId)}`;

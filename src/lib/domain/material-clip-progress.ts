@@ -11,6 +11,7 @@ import {
   MATERIAL_SOURCE_KEYS, deriveRadioItems, isMaterialSourceKey, itemKeysForAsset, mergeUrlItems,
   radioItemMatchesAsset, textAssetIdOfKey, textAssetKey, type MaterialAsset, type MaterialItem, type MaterialSourceKey, type UrlMaterial,
 } from "@/lib/clip-progress/material-items";
+import { isTeitenKey, TEITEN_WORDS, teitenOf } from "@/lib/watch/teiten";
 
 interface Actor { id: string; clearance: string }
 export class MaterialProgressInputError extends Error {}
@@ -245,9 +246,9 @@ export async function setMaterialClipProgress(
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify([sourceKey, itemKey])}, 0))`;
     const items = source.key === "radio" ? await radioItems(tx) : await deriveMaterialsByKeys(tx, source, [itemKey]);
     const item = items.find((i) => i.itemKey === itemKey);
-    const loose = item ? null : await looseVideo(tx, sourceKey, itemKey);
-    if (!item && !loose) throw new MaterialProgressInputError("素材が見つかりません。一覧を更新してください");
-    const assets = item ? ((await assetsForItems(tx, source, [item])).get(itemKey) ?? []) : [loose!];
+    const loose = item ? [] : await looseVideos(tx, sourceKey, itemKey);
+    if (!item && loose.length === 0) throw new MaterialProgressInputError("素材が見つかりません。一覧を更新してください");
+    const assets = item ? ((await assetsForItems(tx, source, [item])).get(itemKey) ?? []) : loose;
     let classification = source.classification;
     for (const asset of assets) {
       if (isAboveClearance(asset.classification, classification)) classification = asset.classification;
@@ -277,13 +278,22 @@ export async function setMaterialClipProgress(
 
 /**
  * どの収集元の素材にも当たらない動画 (MV・Blu-ray・出典の無い録画など) の印の置き場所。
- * 印の表は収集元を必ず持つので、キー `asset:<動画の id>` を借りて置く。この収集元の URL を持たない
+ * 印の表は収集元を必ず持つので、キー `asset:<動画の id>` を借りて置く。この収集元の URL を持たない。
+ * 定点だけは `teiten:<日>` で、同じ日の「にぃたんの所だけ」と「全体」が 1 つの印になる (あとから片方が増えても変わらない)
  */
 const LOOSE_VIDEO_SOURCE: MaterialSourceKey = "official_ch";
 
-async function looseVideo(tx: TransactionClient, sourceKey: string, itemKey: string) {
-  const id = sourceKey === LOOSE_VIDEO_SOURCE ? textAssetIdOfKey(itemKey) : null;
-  return id ? tx.asset.findFirst({ where: { id, kind: "video" }, select: { id: true, classification: true } }) : null;
+async function looseVideos(tx: TransactionClient, sourceKey: string, itemKey: string): Promise<{ id: string; classification: ClearanceLevel }[]> {
+  if (sourceKey !== LOOSE_VIDEO_SOURCE) return [];
+  if (isTeitenKey(itemKey)) {
+    const rows = await tx.$queryRaw<{ id: string; title: string; canonicalDate: Date | null; classification: ClearanceLevel }[]>`
+      SELECT id, title, "canonicalDate", classification FROM "Asset"
+      WHERE (${Prisma.join(TEITEN_WORDS.map((w) => Prisma.sql`title &@ ${w}`), " OR ")}) AND kind = 'video'
+    `;
+    return rows.filter((r) => teitenOf(r.title, r.canonicalDate)?.key === itemKey);
+  }
+  const id = textAssetIdOfKey(itemKey);
+  return id ? tx.asset.findMany({ where: { id, kind: "video" }, select: { id: true, classification: true } }) : [];
 }
 
 export interface VideoMaterial { sourceKey: string; itemKey: string }
@@ -309,7 +319,7 @@ export async function videoMaterials(tx: TransactionClient, assetIds: string[]):
     for (const [id, url] of urlOf) out.set(id, { sourceKey: source.key, itemKey: byUrl.get(url)?.key ?? url });
     left = left.filter((a) => !urlOf.has(a.id));
   }
-  for (const a of left) out.set(a.id, { sourceKey: LOOSE_VIDEO_SOURCE, itemKey: textAssetKey(a.id) });
+  for (const a of left) out.set(a.id, { sourceKey: LOOSE_VIDEO_SOURCE, itemKey: teitenOf(a.title, a.canonicalDate)?.key ?? textAssetKey(a.id) });
   return out;
 }
 

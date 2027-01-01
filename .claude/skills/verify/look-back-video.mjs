@@ -336,6 +336,77 @@ async function live(size, as, engine) {
   });
 }
 
+/** 定点。1 日を 1 行にまとめ、「にぃたんの所だけ」と「全体」を中で切り替える */
+async function teiten(size, as, engine) {
+  const s = await session(size, as, engine);
+  const { page, say, shoot } = s;
+  const phone = size === "sp";
+  return guard(s, "定点", async () => {
+    await page.goto("/watch/teiten");
+    const row = page.getByRole("link", { name: /2026年11月8日 ミーグリの定点/ });
+    await row.waitFor();
+    const text = await page.locator("main").innerText();
+    say(/5本/.test(text) && (await row.count()) === 1 && /にぃたんの所だけ\s1:36\s+全体\s37:40/.test(await row.innerText()), "同じ日の 2 本が 1 行になり、長さが両方出る");
+    say(/2026年8月14日 17枚目シングルのミニライブの定点/.test(text) && /2026年2月14日 ミーグリの定点/.test(text) && !/teiten_|期間のミーグリ/.test(text), "題は日本語で、日付は題の数字");
+    await shoot("teiten-list");
+    await row.click();
+    await page.waitForURL("**/watch/teiten/teitennina1**");
+    const cut = (name) => page.getByRole("group", { name: "見る範囲" }).getByRole("button", { name });
+    const src = (id) => page.locator(`main iframe[src*="/d/${id}/"]`).waitFor({ state: "attached" }).then(() => true);
+    say((await src("teitennina1")) && (await cut(/にぃたんの所だけ/).getAttribute("aria-pressed")) === "true", "最初に流れるのは「にぃたんの所だけ」");
+    const clip = async (time, memo) => {
+      await press(page.getByRole("button", { name: "時刻を入れてクリップ" }));
+      await start(page).fill(time);
+      await form(page).getByLabel("メモ").fill(memo);
+      await write(page, () => press(form(page).getByRole("button", { name: "残す" })));
+      await form(page).waitFor({ state: "detached" });
+    };
+    await clip("12", `${s.tag} 手を振る`);
+    await shoot("teiten-nina");
+    await press(cut(/全体/));
+    await page.waitForURL("**/watch/teiten/teitenall1**");
+    say((await src("teitenall1")) && (await page.getByText(`${s.tag} 手を振る`).count()) === 0, "「全体」に切り替わり、もう一方のクリップは混ざらない");
+    await clip("1234", `${s.tag} 全体の側`);
+    await shoot("teiten-whole");
+    await press(page.getByRole("button", { name: /途中で止めた時刻を残す|まで見た（直す）/ }));
+    await page.getByLabel("止めた時刻", { exact: true }).last().fill("2010");
+    await press(page.getByRole("form", { name: "止めた時刻" }).getByRole("button", { name: "残す" }));
+    await page.getByText("全体 20:10 まで見た").first().waitFor();
+    await row.click();
+    await page.waitForTimeout(300);
+    say(page.url().includes("/teitenall1"), "一覧に、どちらの続きかが出る。今の行を押しても切り替わらない");
+    await press(page.locator("main").getByRole("button", { name: /^観点/ }).first());
+    const viewpoint = phone ? "辞典の言葉" : "名言";
+    await write(page, () => press(page.getByRole("button", { name: new RegExp(`^${viewpoint}`) })));
+    const done = page.getByRole("button", { name: `「${viewpoint}」はクリップし切った` });
+    await write(page, () => press(done));
+    await press(cut(/にぃたんの所だけ/));
+    await page.waitForURL("**/watch/teiten/teitennina1**");
+    await page.getByText(`${s.tag} 手を振る`).waitFor();
+    say((await done.getAttribute("aria-pressed")) === "true" && (await page.getByText(`${s.tag} 全体の側`).count()) === 0, "「し切った」はその日に 1 つ。戻るとクリップも出る");
+    // 読み込み直しても、DB から同じに出る
+    await page.goto("/watch/teiten");
+    const dot = page.getByRole("button", { name: /11月8日.*はクリップし切った$/ });
+    await dot.waitFor();
+    say((await dot.getAttribute("aria-pressed")) === "true" && /クリップ ([2-9]|[1-9]\d)/.test(await row.innerText()), "一覧の 1 行に、合わせたクリップの数と印が出る");
+    await shoot("teiten-list-marked");
+    await write(page, () => press(dot));
+    await page.goto("/watch/teiten/teitenall1");
+    await done.waitFor();
+    say((await done.getAttribute("aria-pressed")) === "false", "一覧で外すと、「全体」の側でも外れている");
+    // 1 本だけの日には、切り替えが出ない
+    await page.goto("/watch/teiten/teitenall2");
+    await src("teitenall2");
+    say((await page.getByRole("group", { name: "見る範囲" }).count()) === 0, "1 本だけの日には、切り替えを出さない");
+    await page.goto("/look-back");
+    const line = page.getByText("定点", { exact: true });
+    await line.first().waitFor();
+    await line.first().scrollIntoViewIfNeeded();
+    await shoot("teiten-table");
+    say(true, "「どこまで済んだか」の表に「定点」がある");
+  });
+}
+
 /** トークの声と動画 */
 async function talk(size, as, engine) {
   const s = await session(size, as, engine);
@@ -367,10 +438,10 @@ async function talk(size, as, engine) {
 
 export async function lookBackVideo(args) {
   const engine = args.includes("--webkit") ? "webkit" : "chrome";
-  // 名前を渡すと、その部分だけ (watch / live / talk)。無ければ全部を順に
+  // 名前を渡すと、その部分だけ (watch / teiten / live / talk)。無ければ全部を順に
   const named = args.filter((a) => !a.startsWith("--"));
   const bad = [];
-  for (const [name, part] of Object.entries({ watch, live, talk })) {
+  for (const [name, part] of Object.entries({ watch, teiten, live, talk })) {
     if (named.length && !named.includes(name)) continue;
     const sizes = [() => part("pc", "admin", engine), () => part("sp", "member", engine)];
     // ライブは、CI の遅い機械で 2 つの動画を同時に流すと、再生が進まなくなることがある。1 つずつ見る

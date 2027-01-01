@@ -27,7 +27,8 @@ export function VideoMarks({ mark: m, viewpoint }: { mark: VideoMark; viewpoint:
   if (!m.position && !m.readAt && !m.clips && !done) return null;
   return (
     <span className={styles.marks}>
-      {m.position > 0 ? <b className={styles.partway}>{formatTime(m.position)} まで見た</b> : m.readAt && <span>見た</span>}
+      {m.position > 0 ? <b className={styles.partway}>{m.cut && `${m.cut} `}
+          {formatTime(m.position)} まで見た</b> : m.readAt && <span>見た</span>}
       {m.clips > 0 && <b>クリップ {m.clips}</b>}
       {done && <b>✓ {viewpoint.name}</b>}
     </span>
