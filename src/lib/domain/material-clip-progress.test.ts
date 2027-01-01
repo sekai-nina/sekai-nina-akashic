@@ -220,7 +220,7 @@ it("出典レコードのないラジオ録音も一覧の件数と保存時の�
   mocks.tx.asset.findMany.mockResolvedValue([{ ...a, title: "OH!MY CHANNEL! 録音", sourceRecords: [], classification: "confidential" }]);
   const result = await listMaterialClipProgress({ ...user, clearance: "restricted" }, "radio");
   expect(result.items[0]).toMatchObject({ assetId: "a1", clipCount: 3 });
-  expect(mocks.tx.$queryRaw.mock.calls[0][0].join("?")).toContain('LEFT JOIN "SourceRecord"');
+  expect(mocks.tx.$queryRaw.mock.calls[0][0].join("?")).toMatch(/UNION\s+SELECT a\.id FROM .* JOIN "Asset" a/); // 出典の無い録音は、日付の側で拾う
   await setMaterialClipProgress({ ...user, clearance: "restricted" }, "radio", "radio1:1", { done: true });
   expect(mocks.tx.materialClipStatus.upsert.mock.calls[0][0].create).toMatchObject({ classification: "confidential" });
 });

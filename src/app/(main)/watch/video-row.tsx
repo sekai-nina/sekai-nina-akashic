@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { formatTime } from "@/lib/video/watch";
 import { watchGroup } from "@/lib/watch/groups";
 import type { VideoMark } from "@/lib/watch/marks";
 import { metaText, videoHref, videoTitle, type WatchVideo } from "@/lib/watch/video";
 import { requestPlay } from "../lives/play-request";
+import look from "../look-back/look-back.module.css";
 import styles from "./watch.module.css";
 
 export function Thumb({ video: v }: { video: WatchVideo }) {
@@ -44,6 +45,7 @@ export function VideoRow({
   viewpoint,
   via,
   onSelect,
+  end,
 }: {
   video: WatchVideo;
   thisYear: string;
@@ -58,6 +60,8 @@ export function VideoRow({
   via?: string;
   /** 再生の画面の中で切り替える。省くとリンクとして移る */
   onSelect?: (v: WatchVideo) => void;
+  /** 行の右に置くもの (「クリップし切った」の丸) */
+  end?: ReactNode;
 }) {
   const press = (e: MouseEvent) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -66,7 +70,7 @@ export function VideoRow({
     onSelect(v);
   };
   return (
-    <li>
+    <li className={end ? look.marked : undefined}>
       <Link href={videoHref(v, via)} prefetch={false} onClick={press} aria-current={current ? "true" : undefined} className={cn(styles.row, !v.by && styles.off)}>
         <Thumb video={v} />
         <span className="min-w-0">
@@ -78,6 +82,7 @@ export function VideoRow({
           {mark && <VideoMarks mark={mark} viewpoint={viewpoint ?? null} />}
         </span>
       </Link>
+      {end}
     </li>
   );
 }

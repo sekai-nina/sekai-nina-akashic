@@ -16,7 +16,8 @@ import { write } from "@/lib/look-back/write";
 import { locateSelection } from "@/lib/text-selection";
 import { cn, formatJpDate } from "@/lib/utils";
 import styles from "../../look-back.module.css";
-import { noteMark, noteRead, settleMarks, useReads, withReads } from "../../read-store";
+import { noteMark, noteRead, oweRefresh, payRefresh, useReads, withReads } from "../../read-store";
+import { NextButton } from "../../next-button";
 import { useToast } from "../../toast";
 import { BlogRowBody } from "../blog-row";
 import { BlogText, type Pick, type TextLine } from "./blog-text";
@@ -63,16 +64,7 @@ export function Reader({
   const { reads, marks } = useReads();
   // 読みながらの保存では描き直しを返さない。離れるときに 1 回だけ、手元に残っているほかの画面ごと新しくする
   const router = useRouter();
-  const wrote = useRef(false);
-  useEffect(
-    () => () => {
-      if (!wrote.current) return;
-      wrote.current = false;
-      settleMarks();
-      router.refresh();
-    },
-    [router]
-  );
+  useEffect(() => () => payRefresh(() => router.refresh()), [router]);
   // 並びは開いたときに決めて動かさない (読んだ印・クリップが付いても、前に戻れて数も変わらない)
   const [ids] = useState(() => sequence(saved, filter, blog.id));
   const via = filterQuery(filter);
@@ -260,6 +252,16 @@ export function Reader({
     record(true);
     setToast({ text: "この並びは、ここまでです" });
   };
+  const finishAndForward = async (viewpoint: { id: string }) => {
+    const { title } = row!;
+    oweRefresh();
+    noteMark(id, viewpoint.id, true);
+    forward();
+    const r = await write({ kind: "mark", sourceKey: "blog", itemKey: textAssetKey(id), done: true, viewpointId: viewpoint.id });
+    if (r.ok) return;
+    noteMark(id, viewpoint.id, false);
+    setToast({ text: `「${title}」の印を保存できませんでした` });
+  };
   // PC の右の並びは、今の 1 本が見える所に
   useLayoutEffect(() => {
     const box = sideRef.current;
@@ -316,7 +318,7 @@ export function Reader({
   }, []);
 
   const keepClip = (blogId: string, from: Pick, clip: { id: string; start: number; end: number; note: string; text: string }) => {
-    wrote.current = true;
+    oweRefresh();
     // 保存を待つ間に、次のブログへ移った・選び直した・書き足した分は消さない
     setMemos((m) => ((m[blogId] ?? "").trim() === clip.note ? { ...m, [blogId]: "" } : m));
     if (idRef.current === blogId) setPick((p) => (p === from ? null : p));
@@ -465,24 +467,21 @@ export function Reader({
                 canEdit={canEditViewpoints}
                 save={(sourceKey, itemKey, _, done, viewpointId) => write({ kind: "mark", sourceKey, itemKey, done, viewpointId })}
                 onMark={(viewpointId, done) => {
-                  wrote.current = true;
+                  oweRefresh();
                   noteMark(id, viewpointId, done);
                 }}
                 onFailed={() => idRef.current !== id && setToast({ text: `「${body.title}」の印を保存できませんでした` })}
               />
-              <button type="button" className={cn("btn", styles.nextButton)} onClick={forward}>
-                {next ? (
-                  <>
-                    <span className="min-w-0">
-                      読んだ。次へ
-                      <span className={styles.nextTitle}>{titleOf(next)}</span>
-                    </span>
-                    <span aria-hidden>→</span>
-                  </>
-                ) : (
-                  "読んだ。この並びはここまで"
-                )}
-              </button>
+              {picked && canClip && !row?.done[picked.id] ? (
+                <>
+                  <NextButton label={next ? "済みにして次へ" : "済みにする。この並びはここまで"} title={next && titleOf(next)} onClick={() => finishAndForward(picked)} />
+                  <button type="button" className="btn-secondary w-full" onClick={forward}>
+                    {next ? "印を付けずに次へ" : "印を付けずに終わる"}
+                  </button>
+                </>
+              ) : (
+                <NextButton label={next ? "読んだ。次へ" : "読んだ。この並びはここまで"} title={next && titleOf(next)} onClick={forward} />
+              )}
               <div className="flex flex-wrap gap-x-6">
                 {prev && (
                   <button type="button" className="section-link max-md:!hidden" onClick={() => go(prev, false)}>

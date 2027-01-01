@@ -53,6 +53,14 @@ export async function listSongClipPlaces(user: ActingUser): Promise<{ liveId: st
   return rows.map(({ song, ...r }) => ({ ...r, title: song?.title ?? r.title }));
 }
 
+/** 映像のある公演 (全編の動画 1 本ずつ)。古い順。件数を数えるだけの所で使う (動画の URL は返さない) */
+export async function listRecordings(clearance: string): Promise<{ id: string; liveId: string }[]> {
+  const rows = await withClearance(clearance, (tx) =>
+    tx.liveSongClip.findMany({ where: { videoAssetId: { not: null } }, distinct: ["videoAssetId"], orderBy: [{ date: "asc" }, { label: "asc" }], select: { videoAssetId: true, liveId: true } })
+  );
+  return rows.map((r) => ({ id: r.videoAssetId!, liveId: r.liveId }));
+}
+
 /** 元の全編の動画 → どのライブのどの公演か */
 export async function liveOfRecording(user: ActingUser, assetId: string): Promise<{ id: string; name: string; date: string; label: string } | null> {
   if (!canSee(user)) return null;

@@ -25,7 +25,7 @@ async function run(size, as, engine) {
   let bad = 0;
   const say = (ok, name) => { console.log(`${ok ? "○" : "△"} ${size} ${name}`); if (!ok) bad++; };
   const phone = size === "sp";
-  const forward = () => (phone ? page.getByRole("button", { name: "次へ", exact: true }) : page.getByRole("button", { name: /^読んだ。次へ/ }));
+  const forward = () => (phone ? page.getByRole("button", { name: "次へ", exact: true }) : page.getByRole("button", { name: /^(読んだ。次へ|印を付けずに次へ)/ }));
   const viewpoint = phone ? "辞典の言葉" : "名言";
   try {
     // 観点を選ぶ。次に開いても残る
@@ -191,6 +191,91 @@ async function run(size, as, engine) {
   } catch (e) {
     say(false, `途中で止まった: ${e.message.slice(0, 600)}`);
     await shoot("look-back-stop").catch(() => {});
+  } finally {
+    await browser.close();
+  }
+  return bad;
+}
+
+/** 数の表・一覧の丸・「済みにして次へ」。印を変えるので、ほかの部分と違う観点 (スナップ) で見て、終わりに戻す */
+async function table(size, as, engine) {
+  const { page, errors, shoot, browser } = await open({ size, as, engine });
+  page.setDefaultTimeout(15_000);
+  let bad = 0;
+  const say = (ok, name) => { console.log(`${ok ? "○" : "△"} ${size} 表 ${name}`); if (!ok) bad++; };
+  const row = page.locator("main li").filter({ has: page.getByRole("link", { name: "坂井新奈のブログ", exact: true }) });
+  const count = async (n) => {
+    await row.getByText(`済み ${n} / 4本`).waitFor();
+    return true;
+  };
+  const circle = (t) => page.getByRole("button", { name: `「${t}」はクリップし切った` });
+  try {
+    await page.goto("/look-back");
+    await page.getByText("観点を選ぶと、クリップし切った数と残りが出ます。").waitFor();
+    await opener(page).click();
+    await press(page, page.getByRole("button", { name: /^スナップ/ }));
+    await page.keyboard.press("Escape");
+    say(await count(0), "観点を選ぶと、済みの数と残りが出る");
+    await shoot("table");
+
+    // 一覧の丸 → 戻るとすぐ数が合う
+    await row.getByRole("link", { name: "坂井新奈のブログ", exact: true }).click();
+    await page.waitForURL((u) => u.pathname === "/look-back/blog");
+    await page.getByRole("button", { name: "「スナップ」はまだ" }).click();
+    await circle("短いお知らせ").waitFor();
+    await page.waitForTimeout(300);
+    await press(page, circle("短いお知らせ"));
+    say((await circle("短いお知らせ").getAttribute("aria-pressed")) === "true", "丸を押すと付き、「まだ」に絞っていても行が残る");
+    await shoot("table-circle");
+    await page.getByRole("link", { name: "続き", exact: true }).click();
+    await page.waitForURL((u) => u.pathname === "/look-back");
+    say(await count(1), "付けてすぐ戻っても、数が合う");
+
+    // 残り → まだの 1 件目 → 済みにして次へ → 済みのものは飛ばす
+    await row.getByRole("link", { name: /残り 3/ }).click();
+    await heading(page, "風の強い日");
+    await toBottom(page);
+    const saved = page.waitForResponse((r) => r.url().endsWith("/look-back/write") && r.ok());
+    await page.getByRole("button", { name: /^済みにして次へ/ }).click();
+    await heading(page, /ノートの最後のページ/);
+    await saved;
+    say((await topOf(page)) === 0, "「済みにして次へ」で、まだの次の 1 本が先頭から出る");
+    await toBottom(page);
+    await page.getByRole("button", { name: /^印を付けずに次へ/ }).waitFor();
+    say(true, "印を付けずに進むこともできる");
+    await shoot("table-next");
+    await page.goBack();
+    await page.waitForURL((u) => u.pathname === "/look-back");
+    say(await count(2), "読む画面から戻っても、数が合う");
+
+    // 印を戻す
+    await page.goto("/look-back/blog");
+    await circle("短いお知らせ").waitFor();
+    await page.waitForTimeout(800);
+    await press(page, circle("短いお知らせ"));
+    await press(page, circle("風の強い日"));
+    await page.goto("/look-back");
+    say(await count(0), "丸をもう一度押すと外れる");
+
+    // 動画の一覧
+    await page.goto("/watch/hinachan");
+    const video = page.getByRole("button", { name: /はクリップし切った$/ }).first();
+    await video.waitFor();
+    await page.waitForTimeout(500);
+    await press(page, video);
+    say((await video.getAttribute("aria-pressed")) === "true", "動画の一覧でも丸で付けられる");
+    await press(page, video);
+    // 送れなかったら、丸を元に戻して知らせる
+    await page.route("**/api/look-back/write", (r) => r.abort());
+    await video.click();
+    await page.getByText("の印を保存できませんでした").waitFor();
+    say((await video.getAttribute("aria-pressed")) === "false", "保存できなければ、丸が元に戻る");
+    await page.unroute("**/api/look-back/write");
+    const shown = errors.filter((e) => !NOISE.test(e) && !/Failed to load resource|look-back\/write/.test(e));
+    say(shown.length === 0, `画面のエラーなし ${shown.slice(0, 2).join(" / ")}`);
+  } catch (e) {
+    say(false, `途中で止まった: ${e.message.slice(0, 600)}`);
+    await shoot("table-stop").catch(() => {});
   } finally {
     await browser.close();
   }
@@ -438,8 +523,11 @@ async function talk(size, as, engine) {
 
 export async function lookBack(args) {
   const engine = args.includes("--webkit") ? "webkit" : "chrome";
-  const bad = await Promise.all([run("pc", "admin", engine), run("sp", "member", engine), names(engine)]);
+  const only = args.includes("table");
+  const bad = only ? [] : await Promise.all([run("pc", "admin", engine), run("sp", "member", engine), names(engine)]);
   // 5 つ同時に動かすと、CI の小さい機械では待ち切れないことがある
-  bad.push(...(await Promise.all([talk("pc", "admin", engine), talk("sp", "member", engine)])));
+  if (!only) bad.push(...(await Promise.all([talk("pc", "admin", engine), talk("sp", "member", engine)])));
+  // 印は全員で共有なので、1 つずつ
+  bad.push(await table("pc", "admin", engine), await table("sp", "member", engine));
   if (bad.some(Boolean)) process.exitCode = 1;
 }

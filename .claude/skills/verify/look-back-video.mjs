@@ -229,7 +229,8 @@ async function watch(size, as, engine) {
     await page.waitForURL((u) => u.pathname === "/watch/hinaai");
     let rowText = "";
     const row = page.getByRole("link", { name: /前の回 390/ });
-    say(await until(async () => [/見た/, /クリップ \d/, /✓/].every((w) => w.test(rowText)) || ((rowText = await row.innerText()), false)), "一覧に戻ると、見た・クリップ・印が付いている");
+    const dot = page.getByRole("button", { name: /前の回 390.*はクリップし切った$/ });
+    say(await until(async () => ((await dot.getAttribute("aria-pressed")) === "true" && [/見た/, /クリップ \d/].every((w) => w.test(rowText))) || ((rowText = await row.innerText()), false)), "一覧に戻ると、見た・クリップ・印が付いている");
     await shoot("video-hinaai");
     await press(page.getByRole("button", { name: /」は済み$/ }));
     await page.waitForTimeout(300);

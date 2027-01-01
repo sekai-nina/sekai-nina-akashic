@@ -90,6 +90,18 @@ export async function listTalkDays(user: Actor, who: string): Promise<TalkDayRow
   });
 }
 
+/** 坂井新奈のトークがある日。古い順。数えるだけの所で使う */
+export async function listNinaTalkDays(clearance: string): Promise<string[]> {
+  const source = await talkSource(clearance);
+  return source ? (await dayCounts(clearance, NINA_TALKS, source)).map((d) => d.day) : [];
+}
+
+/** 坂井新奈のトークのうち、クリップのある日 */
+export async function clippedNinaTalkDays(tx: TransactionClient, clearance: string): Promise<Set<string>> {
+  const source = await talkSource(clearance);
+  return new Set(source ? (await clipsByDay(tx, NINA_TALKS, source)).map((c) => c.day) : []);
+}
+
 /** 日ごとのクリップの数。企画に入っている素材 (全体で 2 千件ほど) の側から数える */
 function clipsByDay(tx: TransactionClient, who: string, source: DataSource): Promise<{ day: string; n: number; at: Date }[]> {
   return tx.$queryRaw`

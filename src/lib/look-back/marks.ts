@@ -60,6 +60,9 @@ export function matchesMark(r: Marked, f: MarkFilter): boolean {
 export const countDone = (rows: readonly Marked[], viewpoint: string) => rows.filter((r) => r.done[viewpoint]).length;
 export const countRead = (rows: readonly Marked[]) => rows.filter((r) => r.readAt).length;
 
+/** その観点でいちばん後に付いた印の時刻 (無ければ 0)。並びを決める時刻をこれ以上にすると、済んだものが「まだ」の並びに残らない */
+export const lastDoneAt = (rows: readonly Marked[], viewpoint: string) => Math.max(0, ...rows.flatMap((r) => (r.done[viewpoint] ? [Date.parse(r.done[viewpoint])] : [])));
+
 /** 絞り込みに並べるもの。「まだ / 済み」は、観点を選んでいるときだけ */
 export function stateChoices(labels: Record<"all" | "unread" | "noclip", string>, viewpoint: string | null): { value: MarkState; label: string }[] {
   return [

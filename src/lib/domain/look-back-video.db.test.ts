@@ -3,6 +3,7 @@
  * 動かし方は `src/lib/fitan/fitan.db.test.ts` と同じ (`FITAN_TEST_DATABASE_URL`)。
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { AUTHOR_ROLE_LABEL, NINA_ENTITY_ID } from "@/lib/nina";
 import { MEMBER, openFitanDb, OWNER, type FitanDb } from "@/test/fitan-db";
 
 vi.mock("next/cache", () => ({ unstable_cache: (f: unknown) => f, revalidateTag: () => {}, revalidatePath: () => {}, updateTag: () => {} }));
@@ -17,10 +18,11 @@ describe.skipIf(!ADMIN_URL)("動画を見返す (ローカル DB)", () => {
   let progress: typeof import("./material-clip-progress");
   let watch: typeof import("./watch-marks");
   let videos: typeof import("./watch-videos");
+  let table: typeof import("./look-back-progress");
 
   beforeAll(async () => {
     f = await openFitanDb(ADMIN_URL!, "fitan_look_back_video");
-    [clips, reads, progress, watch, videos] = await Promise.all([import("./clips"), import("./reading-marks"), import("./material-clip-progress"), import("./watch-marks"), import("./watch-videos")]);
+    [clips, reads, progress, watch, videos, table] = await Promise.all([import("./clips"), import("./reading-marks"), import("./material-clip-progress"), import("./watch-marks"), import("./watch-videos"), import("./look-back-progress")]);
   }, 180_000);
   afterAll(async () => void (await f?.close()));
   beforeEach(async () => {
@@ -96,6 +98,41 @@ describe.skipIf(!ADMIN_URL)("動画を見返す (ローカル DB)", () => {
     await progress.setVideoClipProgress(OWNER, "drama", false, "meigen");
     expect((await marksOf(OWNER, "drama")).done).toEqual({});
     await expect(progress.setVideoClipProgress(MEMBER, "secret", true, "meigen")).rejects.toThrow("見つかりません");
+  });
+
+  it("「どこまで済んだか」は、印と同じ 1 件ずつを数え、見えないものは数えない", async () => {
+    await f.db.dataSource.createMany({
+      data: [
+        { key: "blog", name: "ブログ", kind: "blog", itemRule: "blog_url", publisherPattern: "日向坂46公式ブログ%", classification: "public" },
+        { key: "talk", name: "トーク", kind: "talk", itemRule: "talk_date", publisherPattern: "見本のトーク%", classification: "public" },
+        { key: "magazine", name: "雑誌", kind: "other", itemRule: "manual", classification: "public" },
+      ],
+    });
+    await f.db.entity.create({ data: { id: NINA_ENTITY_ID, type: "person", canonicalName: "坂井新奈", normalizedName: "坂井新奈" } });
+    const blog = (id: string, title: string, over: object = {}) =>
+      f.db.asset.create({ data: { id, kind: "text", title, canonicalDate: new Date(`2026-11-0${id.at(-1)}T00:00:00Z`), classification: "internal", ...over, entities: { create: { entityId: NINA_ENTITY_ID, roleLabel: AUTHOR_ROLE_LABEL } }, sourceRecords: { create: { sourceKind: "url", url: `https://www.hinatazaka46.com/s/official/diary/detail/${id.at(-1)}`, publisher: "日向坂46公式ブログ", title, publishedAt: new Date(`2026-11-0${id.at(-1)}T00:00:00Z`) } } } });
+    await Promise.all([blog("blog1", "いち"), blog("blog2", "に"), blog("blog3", "見せない", { classification: "restricted" })]);
+    const rowOf = async (user: { id: string; role: string; clearance: string }, key: string) => (await table.listProgress(user, 0)).find((r) => r.key === key);
+    expect(await rowOf(MEMBER, "blog")).toMatchObject({ total: 2, done: {}, light: { material: 0, meigen: 0 } });
+    expect(await rowOf(OWNER, "blog")).toMatchObject({ total: 3 });
+    expect((await rowOf(MEMBER, "blog"))!.next.material).toMatch(/id=blog1&state=undone&vp=material/);
+    // クリップだけなら薄い色。印を付けると済みへ移り、残りの 1 件目が進む
+    await clips.createClip(MEMBER, { assetId: "blog1", note: "見本" });
+    expect(await rowOf(MEMBER, "blog")).toMatchObject({ clipped: 1, light: { material: 1, meigen: 1 } });
+    await progress.setMaterialClipProgress(MEMBER, "blog", "asset:blog1", { done: true });
+    const after = await rowOf(MEMBER, "blog");
+    expect(after).toMatchObject({ done: { material: 1 }, light: { material: 0, meigen: 1 } });
+    expect(after!.next.material).toMatch(/id=blog2/);
+    // 動画とライブの公演
+    await progress.setVideoClipProgress(MEMBER, "yt", true, "meigen");
+    await progress.setVideoClipProgress(MEMBER, "zenpen", true, "material");
+    expect(await rowOf(MEMBER, "official")).toMatchObject({ total: 1, done: { meigen: 1 }, next: { material: expect.stringContaining("/watch/official/yt") } });
+    expect(await rowOf(MEMBER, "live")).toMatchObject({ total: 1, unit: "公演", done: { material: 1 }, next: { meigen: "/lives/live/watch?v=zenpen" } });
+    expect(await rowOf(VIEWER, "live")).toBeUndefined();
+    // 坂井新奈のトークが無い日に付けた印も落とさない
+    await f.db.materialClipStatus.create({ data: { dataSourceKey: "talk", itemKey: "2026-10-06", done: true, updatedById: OWNER.id, classification: "internal" } });
+    expect(await rowOf(MEMBER, "talk")).toMatchObject({ total: 1, done: { material: 1 }, next: { meigen: "/progress/materials/talk/2026-10-06" } });
+    expect(await rowOf(MEMBER, "magazine")).toBeUndefined();
   });
 
   it("あとから機密を上げた全編のクリップは、見えない人のライブの画面に出ない", async () => {

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { NO_VIDEO_MARK, type VideoMark } from "@/lib/watch/marks";
 import { byYear, type WatchVideo } from "@/lib/watch/video";
 import { VideoRow } from "./video-row";
@@ -10,6 +11,7 @@ export function VideoYears({
   marks,
   viewpoint,
   via,
+  endOf,
 }: {
   videos: WatchVideo[];
   thisYear: string;
@@ -17,6 +19,8 @@ export function VideoYears({
   marks?: Record<string, VideoMark>;
   viewpoint?: { id: string; name: string } | null;
   via?: string;
+  /** 行の右に置くもの */
+  endOf?: (v: WatchVideo) => ReactNode;
 }) {
   return byYear(videos).map((y) => (
     <section key={y.label} className="mb-8">
@@ -25,7 +29,7 @@ export function VideoYears({
       </div>
       <ul>
         {y.videos.map((v) => (
-          <VideoRow key={v.id} video={v} thisYear={thisYear} withGroup={withGroup} mark={marks && (marks[v.id] ?? NO_VIDEO_MARK)} viewpoint={viewpoint} via={via} />
+          <VideoRow key={v.id} video={v} thisYear={thisYear} withGroup={withGroup} mark={marks && (marks[v.id] ?? NO_VIDEO_MARK)} viewpoint={viewpoint} via={via} end={endOf?.(v)} />
         ))}
       </ul>
     </section>

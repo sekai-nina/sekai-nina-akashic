@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import { ClipSheet } from "../../clip-sheet";
 import styles from "../../look-back.module.css";
 import { draftOf, PLAIN, readDraft, TimeFields, type TimeDraft } from "../../media/times";
-import { noteMark, noteTalkRead, settleMarks, useReads, withTalkReads } from "../../read-store";
+import { noteMark, noteTalkRead, oweRefresh, payRefresh, useReads, withTalkReads } from "../../read-store";
 import { useToast } from "../../toast";
 import own from "../talk.module.css";
 import { TalkCalendar } from "./talk-calendar";
@@ -37,8 +37,6 @@ const KIND = { text: "文", image: "写真", video: "動画", audio: "声" } as 
 const NO_NOTES: TalkClipView[] = [];
 
 const scroller = () => document.querySelector("main");
-/** クリップか印を保存したか。月を移っても覚えておき、読む画面を離れるときに 1 回だけ、手元に残ったほかの画面を新しくする */
-let wrote = false;
 /** この画面を開いてから選んだ「ほかのメンバーのトークも並べる」。前に開いた画面が手元から出ても、選んだまま */
 let mentionsChosen: boolean | null = null;
 
@@ -248,8 +246,6 @@ export function TalkReader({
     for (const day of seen.current.keys()) finish(day);
   };
 
-  /** 次の月へ移るときは、まだ描き直さない */
-  const turning = useRef(false);
   useEffect(() => {
     const hidden = () => document.visibilityState === "hidden" && leave();
     document.addEventListener("visibilitychange", hidden);
@@ -258,13 +254,9 @@ export function TalkReader({
       document.removeEventListener("visibilitychange", hidden);
       window.removeEventListener("pagehide", leave);
       leave();
-      if (!wrote || turning.current) return;
-      wrote = false;
-      settleMarks();
-      router.refresh();
+      payRefresh(() => router.refresh());
     };
   }, [leave, router]);
-
 
   const step = (by: 1 | -1) => {
     const i = plan.days.indexOf(today);
@@ -274,7 +266,6 @@ export function TalkReader({
   };
   const turn = () => {
     finishSeen.current();
-    turning.current = true;
     startMove(() => router.replace(talkReadHref(plan.next!, via)));
   };
 
@@ -337,7 +328,7 @@ export function TalkReader({
     if (typeof range === "string") return range;
     const r = await write({ kind: "messages", assetIds: ids, note, startSec: range.start, endSec: range.end });
     if (!r.ok) return r.error;
-    wrote = true;
+    oweRefresh();
     const clip: TalkClipView = { id: r.clipGroupId ?? r.ids![0], size: ids.length, note, ...range };
     const change = (by: (now: TalkClipView[]) => TalkClipView[]) =>
       setChanged((c) => ({ ...c, ...Object.fromEntries(messages.filter((m) => ids.includes(m.id)).map((m) => [m.id, by(c[m.id] ?? m.clips)])) }));
@@ -366,13 +357,11 @@ export function TalkReader({
     if (!picked || saving.has(day)) return;
     const done = !rows.get(day)?.done[picked.id];
     setSaving((s) => new Set(s).add(day));
+    oweRefresh();
     noteMark(day, picked.id, done);
     const r = await write({ kind: "mark", sourceKey: "talk", itemKey: day, done, viewpointId: picked.id });
     setSaving((s) => new Set([...s].filter((d) => d !== day)));
-    if (r.ok) {
-      wrote = true;
-      return;
-    }
+    if (r.ok) return;
     noteMark(day, picked.id, !done);
     setToast({ text: `${mdLabel(day)}の印を保存できませんでした` });
   };

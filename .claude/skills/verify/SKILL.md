@@ -73,7 +73,7 @@ node .claude/skills/verify/verify.mjs clip-memo        # --webkit で iPhone と
 node .claude/skills/verify/verify.mjs look-back        # --webkit で iPhone と同じ種類のブラウザー
 ```
 
-PC (admin) とスマホ (member) で、観点を選ぶ・印を付ける・前後に動く・途中で離れて続きから・その場でクリップして元に戻す・絞り込みを押し、観点を足す・直す・使わなくするも見る。トークは、送った日が読んだになる・飛び越した日にはならない・声と動画・まとめたクリップ・次の月へ、も見る。印とクリップが変わるので、もう一度きれいに見たいときは `down` → `up`。
+PC (admin) とスマホ (member) で、観点を選ぶ・印を付ける・前後に動く・途中で離れて続きから・その場でクリップして元に戻す・絞り込みを押し、観点を足す・直す・使わなくするも見る。「どこまで済んだか」の表・一覧の丸・「済みにして次へ」も見る（`table` を付けると、その部分だけ）。トークは、送った日が読んだになる・飛び越した日にはならない・声と動画・まとめたクリップ・次の月へ、も見る。印とクリップが変わるので、もう一度きれいに見たいときは `down` → `up`。
 
 ```bash
 node .claude/skills/verify/verify.mjs look-back-video        # --webkit も。watch / live / talk を付けると、その部分だけ
@@ -132,7 +132,7 @@ try {
 | 記事の関連メディア | `/articles/kanren` (下のほう)、`/articles/kanren/edit` の「プレビュー」 | 行の頭に種類の印 (画像・動画・音声・テキスト)。印の行に点が出ない。長い題名が印の下に回り込まない。【ブログ】【SHOWROOM】は文字のまま |
 | 写真に付いた出典 | `/assets/mihonblog2` | 「記事での参照 (1)」に `shashin` が 1 件だけ出て、`[2]`「画像 1 [3]」「画像 2 [1]」が並ぶ。写真の `/assets/mihonphoto1` では `[3]` だけ |
 | 長いブログ | `/assets/nagaiblog` (入口は `/progress/materials/blog`) | 120 段落。下のほうでクリップを作る・消す、「クリップし切った」を押しても位置が動かない (`after-save`) |
-| 見返す | `/look-back` `/look-back/blog` `/look-back/blog/read?id=yomublog1` `/look-back/blog/read?id=yomublog4&who=mention` | 坂井新奈のブログ 4 本。`yomublog1` は写真入りで admin が読んだもの、`yomublog2` は member が読んだもので「名言」の印つき、`yomublog3` は長い題と 40 行、`yomublog4` はほかのメンバーで新奈の話が出る所に印。viewer には観点が出ない (`look-back`) |
+| 見返す | `/look-back` `/look-back/blog` `/look-back/blog/read?id=yomublog1` `/look-back/blog/read?id=yomublog4&who=mention` | 坂井新奈のブログ 4 本。`yomublog1` は写真入りで admin が読んだもの、`yomublog2` は member が読んだもので「名言」の印つき、`yomublog3` は長い題と 40 行、`yomublog4` はほかのメンバーで新奈の話が出る所に印。viewer には観点が出ない。観点を選ぶと、表に済みの数と「残り N」、一覧の右に丸が出る (`look-back`) |
 | 見返す（トーク） | `/look-back/talk` `/look-back/talk/read?ym=2026-08`（`&day=2026-08-15` で写真の多い日、`&who=entohana` でほかのメンバー） | 8 月は 300 件ほどで、18 日だけ無い。声は 3・13・23 日、動画は 2・8・14・20・26 日、4 の倍数の日に「小花ひより」（実在しない人）のトークが挟まる。member は 8/4 まで読み、8/5 の途中。観点を選ぶと、日付の横に「クリップし切った」が出る。`entohana` の 8/2 は Drive の動画と声（中は出ない）。viewer には 1 日も出ない（`look-back`） |
 | クリップのメモ | `/assets/memoblog` | 色に乗せるとメモ。2 段落目の重なりは 2 つ、4 段落目 (メモなし) は出ない、5 段落目は長くて中で送る。右の欄は画面より長く、下へ送っても付いてくる (`clip-memo`) |
 | 記事に引用済みの所 | `/assets/memoblog` | 3・6・40 段落目に紫の下線 (6 は下書きの記事、40 はクリップと重なる)。乗せる・押すと記事の題とリンク。下線の所を選ぶと「引用済み」と出るが、クリップは押せる。右の欄には、本文に見つからない言葉も出る (`clip-memo`) |
