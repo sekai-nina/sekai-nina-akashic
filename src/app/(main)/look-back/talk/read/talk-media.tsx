@@ -5,10 +5,10 @@ import { flushSync } from "react-dom";
 import { Pause, Play } from "lucide-react";
 import { DriveFrame } from "@/components/drive-frame";
 import { formatTime } from "@/lib/video/watch";
-import type { TalkMessageView } from "@/lib/look-back/talks";
+import type { Piece } from "@/lib/look-back/talks";
 import own from "../talk.module.css";
 
-type Media = Pick<TalkMessageView, "id" | "kind" | "src" | "drive" | "thumb" | "sec" | "time">;
+type Media = Pick<Piece, "id" | "kind" | "src" | "drive" | "thumb" | "sec" | "time">;
 
 /** 期限の切れた URL を 1 度だけ取り直して、同じ所から続ける。それでもだめなら、押したときにもう一度取り直す */
 function useFresh(id: string, src: string) {

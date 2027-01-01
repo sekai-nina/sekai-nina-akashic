@@ -374,6 +374,7 @@ async function main() {
   await db.dataSource.create({ data: { key: "mihonzasshi", name: "見本の雑誌", kind: "other", public: true, classification: "public", collectedUntil: new Date("2026-11-01T00:00:00Z") } });
   await db.dataSource.create({ data: { key: "talk", name: "見本のトーク", kind: "talk", itemRule: "talk_date", titlePattern: "Talk", classification: "public" } });
   await talkMonths(db);
+  await moreMaterials(db);
   await db.asset.create({ data: { id: "mihonblog3", kind: "text", title: "坂井新奈ブログ「冬の手袋」", classification: "public", canonicalDate: day(18), mentionsNina: true } });
   await db.assetEntity.create({ data: { assetId: "mihonblog3", entityId: "taghakken" } });
   await db.discoveryDraftAttempt.create({ data: { assetId: "mihonblog3", attempts: 3, lastError: "AI の返事が読めませんでした" } });
@@ -573,6 +574,37 @@ async function talkMonths(db: PrismaClient) {
   const read = (d: number, position = 0) => ({ userId: "member", shelf: "talk", itemKey: `nina:2026-08-0${d}`, position, lastReadAt: position ? null : day(d), updatedAt: day(d) });
   await db.readingMark.createMany({ data: [read(1), read(2), read(3), read(4), read(5, 60 * (480 + 3 * 83 + 5) + 1)] });
   await db.materialClipStatus.create({ data: { dataSourceKey: "talk", itemKey: "2026-08-01", done: true, included: true, updatedById: "admin" } });
+}
+
+/**
+ * 見返す画面の「ほか」と TikTok。雑誌 4 冊 (誌面 6 枚と本文・写真だけ・中身なし・済み)、ラジオ 2 回 (1 回は録音なし)、ストーリーズ 2 人、TikTok 3 本 (1 本は新奈と関係なし)。
+ * ほかの確認の件数が変わらないように、題に「見本」を入れない
+ */
+async function moreMaterials(db: PrismaClient) {
+  const source = (key: string, name: string, kind: "magazine" | "radio" | "sns", publisherPattern: string | null) =>
+    db.dataSource.create({ data: { key, name, kind, itemRule: key === "radio" ? "manual" : "source_url", publisherPattern, classification: "public" } });
+  await source("magazine", "雑誌", "magazine", "つくりもの誌%");
+  await source("radio", "ラジオ", "radio", null);
+  await source("instagram", "Instagram", "sns", "Instagram%");
+  await source("tiktok", "TikTok", "sns", "TikTok%");
+  const asset = (id: string, kind: "text" | "image" | "video" | "audio", title: string, canonicalDate: Date, from: { url: string; publisher: string }, more: Record<string, unknown> = {}) =>
+    db.asset.create({ data: { id, kind, title, canonicalDate, classification: "internal", sourceRecords: { create: { sourceKind: "url", title, ...from } }, ...more } });
+  const text = (assetId: string, textType: "body" | "ocr", content: string) => db.assetText.create({ data: { assetId, textType, content, normalizedContent: normalizeText(content) } });
+  const issues = [["zasshi1", "つくりもの誌 冬の号", 20, 0], ["zasshi2", "つくりもの誌 秋の号、題がとても長くて二行に折り返すところを確かめるためのもの", 12, 6], ["zasshi3", "つくりもの誌 夏の号", 8, 2], ["zasshi4", "つくりもの誌 春の号", 2, 0]] as const;
+  for (const [id, title, d, pages] of issues) {
+    const from = { url: `https://example.com/zasshi/${id}`, publisher: "つくりもの誌 編集部" };
+    await asset(id, "text", title, day(d), from, { mentionsNina: true });
+    for (let i = 0; i < pages; i++) await asset(`${id}p${i}`, "image", `${title} ${i === pages - 1 ? "表紙" : `p.${String(i + 10).padStart(3, "0")}`}`, day(d), from, { thumbnailUrl: img(40 + i) });
+  }
+  await text("zasshi2", "body", "冬のしたくについて聞きました。\n朝は早く起きて、窓を開けるところから始めます。\n好きな季節は秋で、坂井新奈は散歩をしながら写真を撮ることが増えたそうです。\n最後に、来年の目標を紙に書いてもらいました。");
+  await text("zasshi2p1", "ocr", "このページの写真から読み取った文字です。\n毛糸の色を 3 つ選ぶ企画。");
+  await db.materialClipStatus.create({ data: { dataSourceKey: "magazine", itemKey: "asset:zasshi4", done: true, included: true, classification: "internal", updatedById: "admin" } });
+  await db.dossierItem.create({ data: { dossierId: "clips", kind: "asset_ref", assetId: "zasshi2p0", caption: "", note: "窓辺の写真", createdById: "admin", sortOrder: 950 } });
+  await db.article.create({ data: { id: "a_radio", shortId: "radioi1", path: "list/radio.md", title: "ラジオ出演一覧", type: "item", dirty: false, githubSha: blobSha("radio"), publishedAt: day(18), date: day(18), body: "| # | 放送日 | 番組名 | 出演メンバー | 関連リンク |\n|---|---|---|---|---|\n| 2 | 2026/11/16 | つくりものの夜のラジオ | 坂井新奈 |  |\n| 1 | 2026/11/05 | つくりものの朝のラジオ | 坂井新奈 |  |\n" } });
+  await asset("houso1", "audio", "つくりものの夜のラジオ", day(16), { url: "https://example.com/radio/1", publisher: "つくりもの放送" }, { playbackKey: "talks/mihon/houso1.mp4" });
+  for (const [i, handle] of ["hinatazaka46", "mihon.story"].entries())
+    for (let n = 0; n < 4; n++) await asset(`story${i}${n}`, n === 2 ? "video" : "image", `${handle} story 2026/11/${10 + n} 20:0${n}`, day(10 + n), { url: `https://www.instagram.com/stories/${handle}/`, publisher: `Instagram (${handle})` }, { mentionsNina: n === 0, thumbnailUrl: img(50 + n), ...(n === 2 ? { playbackKey: `talks/mihon/story${i}.mp4`, durationSec: 15 } : {}) });
+  for (const n of [1, 2, 3]) await asset(`tiktok${n}`, "video", n === 3 ? "新奈の出ない短い動画" : `踊ってみた短い動画 ${n}`, day(10 + n), { url: `https://www.tiktok.com/@mihon/video/${n}`, publisher: "TikTok" }, { mentionsNina: n !== 3, thumbnailUrl: img(60 + n), storageProvider: "gdrive", storageKey: `tiktok${n}`, playbackKey: `videos/mihon/tiktok${n}.mp4`, durationSec: 30 + n });
 }
 
 main().catch((e) => {

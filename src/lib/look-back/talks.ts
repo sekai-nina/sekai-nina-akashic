@@ -147,17 +147,11 @@ export interface TalkClipView {
   end: number | null;
 }
 
-export interface TalkMessageView {
+/** 読む画面で、はさみで選んでクリップする 1 つ (トークの 1 件・誌面の 1 ページ・放送の声) */
+export interface Piece {
   id: string;
   kind: "text" | "image" | "video" | "audio";
-  /** 書いた人。読んでいる本人なら空 */
-  by: string;
-  /** 新奈の話が出る、ほかのメンバーのトーク (読んでいる人の流れに挟んだもの) */
-  mention: boolean;
-  day: string;
-  /** その日の秒 + 1。読んだ所の位置 */
-  at: number;
-  /** "8:12" */
+  /** 「8:12」「p.012」。再生や拡大のボタンの名前に使う */
   time: string;
   body: string;
   transcript: string;
@@ -168,4 +162,14 @@ export interface TalkMessageView {
   drive: string | null;
   sec: number | null;
   clips: TalkClipView[];
+}
+
+export interface TalkMessageView extends Piece {
+  /** 書いた人。読んでいる本人なら空 */
+  by: string;
+  /** 新奈の話が出る、ほかのメンバーのトーク (読んでいる人の流れに挟んだもの) */
+  mention: boolean;
+  day: string;
+  /** その日の秒 + 1。読んだ所の位置 */
+  at: number;
 }

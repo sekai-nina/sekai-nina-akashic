@@ -11,6 +11,8 @@ import styles from "../../look-back.module.css";
 /** 選んでいる言葉。位置は content の文字の添字 */
 export interface Pick { start: number; end: number }
 export type TextLine = Pick;
+/** 出す文の中身。ブログのほか、雑誌の本文・文字起こしにも使う */
+export type TextBody = { [K in "content" | "images" | "clips" | "quoted" | "terms"]: BlogBody[K] };
 
 interface Line { start: number; text: string }
 
@@ -35,7 +37,7 @@ function wordsOf(line: Line): TextLine | null {
  * click を出さない (親でまとめて受けられない) ので、行ごとに onClick を付ける。
  * 画像のほかは content をそのままの文字で出す (選んだ範囲を `locateSelection` で添字に直すため、改行も残す)
  */
-export const BlogText = memo(function BlogText({ body, pick, onTapLine }: { body: BlogBody; pick: Pick | null; onTapLine?: (line: TextLine) => void }) {
+export const BlogText = memo(function BlogText({ body, pick, onTapLine }: { body: TextBody; pick: Pick | null; onTapLine?: (line: TextLine) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [image, setImage] = useState<string | null>(null);
   const lines = useMemo(() => linesOf(body.content), [body.content]);

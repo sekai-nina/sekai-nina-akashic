@@ -9,7 +9,7 @@ import { instaAccountName } from "@/lib/insta/account-names";
 import { displaySubtitle, episodeOf, SHOWS } from "@/lib/progress/shows";
 import { youtubeId } from "@/lib/video/watch";
 
-export type WatchGroupKey = "hinaai" | "madamada" | "hinachan" | "hinanari" | "official" | "tv" | "showroom" | "insta" | "mv" | "bluray";
+export type WatchGroupKey = "hinaai" | "madamada" | "hinachan" | "hinanari" | "official" | "tv" | "showroom" | "insta" | "mv" | "bluray" | "tiktok";
 
 export interface WatchGroup {
   key: WatchGroupKey;
@@ -38,6 +38,7 @@ export const WATCH_GROUPS: WatchGroup[] = [
   { key: "insta", name: "インスタライブ", short: "インスタ", tag: "インスタライブ" },
   { key: "mv", name: "MV・メイキング・個人PV", short: "MV・PV", tag: "MV・メイキング・個人PV", clips: "1分ほどの動画" },
   { key: "bluray", name: "Blu-ray", short: "Blu-ray", tag: "BD", downward: true },
+  { key: "tiktok", name: "TikTok", short: "TikTok" },
 ];
 
 const BY_KEY = new Map<string, WatchGroup>(WATCH_GROUPS.map((g) => [g.key, g]));
@@ -50,6 +51,8 @@ export const TAGGED_GROUPS = WATCH_GROUPS.filter((g): g is WatchGroup & { tag: s
 export const CHANNELS: Record<string, WatchGroupKey> = { 日向坂ちゃんねる: "hinachan", 日向坂46公式チャンネル: "official" };
 /** 公式サイトのブログ・お知らせに載った動画の、出典の名前 */
 export const SITE_PUBLISHER = "日向坂46公式";
+/** 公式の TikTok の、出典の名前 (`tiktok-watch` bot が付ける) */
+export const TIKTOK = "TikTok";
 /** 動画のページに出さない素材の、出典の名前とタグ */
 const NEVER = new Set(["トーク", "ひなこい", "UNI'S ON AIR"]);
 /** トークの出典。名前の後ろに語が付くことがある (`seed-coverage.ts` と同じ前方一致) */
@@ -76,6 +79,8 @@ export interface WatchAsset {
   storageKey: string | null;
   tags: string[];
   sources: WatchSource[];
+  /** 坂井新奈が出ている・言及がある。TikTok は、そうでないものを並べない */
+  nina: boolean;
 }
 
 export interface Placed {
@@ -140,8 +145,8 @@ export function placeVideo(a: WatchAsset): Placed | null {
     if (no !== null) return put(show.key, { no, title: displaySubtitle(title) });
   }
 
-  // 同じ映像の宣伝用の切り抜き。題に「MUSIC VIDEO」「SHOWROOM」が入ることがある
-  if (publishers.has("TikTok")) return null;
+  // 題に「MUSIC VIDEO」「SHOWROOM」が入ることがあるので、先に決める
+  if (publishers.has(TIKTOK)) return a.nina ? put("tiktok") : null;
 
   const channel = Object.keys(CHANNELS).find((name) => publishers.has(name) || a.tags.includes(name));
   const making = title.includes("メイキング") && publishers.has(SITE_PUBLISHER);

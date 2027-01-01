@@ -16,16 +16,14 @@ import {
   type TalkClipView, type TalkDayRow, type TalkFilter, type TalkMessageView,
 } from "@/lib/look-back/talks";
 import { write } from "@/lib/look-back/write";
-import { rangeText } from "@/lib/look-back/media-time";
 import { cn } from "@/lib/utils";
-import { ClipSheet } from "../../clip-sheet";
 import styles from "../../look-back.module.css";
-import { draftOf, PLAIN, readDraft, TimeFields, type TimeDraft } from "../../media/times";
 import { noteMark, noteTalkRead, oweRefresh, payRefresh, useReads, withTalkReads } from "../../read-store";
 import { useToast } from "../../toast";
 import own from "../talk.module.css";
 import { TalkCalendar } from "./talk-calendar";
 import { TalkMessage } from "./talk-message";
+import { usePicks } from "./use-picks";
 
 /** 上に残る日付の帯の高さ。この線より下にある最初の 1 件を「読んでいた所」にする */
 const HEAD = 56;
@@ -33,7 +31,6 @@ const HEAD = 56;
 const DWELL_MS = 1000;
 /** 月の終わりが見えてから、残りの日を読んだことにするまで */
 const END_MS = 2000;
-const KIND = { text: "文", image: "写真", video: "動画", audio: "声" } as const;
 const NO_NOTES: TalkClipView[] = [];
 
 const scroller = () => document.querySelector("main");
@@ -277,7 +274,7 @@ export function TalkReader({
     const line = main ? main.getBoundingClientRect().top + HEAD : 0;
     const el = [...(listRef.current?.querySelectorAll<HTMLElement>("[data-own]") ?? [])].find((x) => x.getBoundingClientRect().bottom > line);
     anchor.current = el ? { el, top: el.getBoundingClientRect().top } : null;
-    setPick([]);
+    clearPick();
     mentionsChosen = !mentions;
     setMentions(!mentions);
     void write({ kind: "mentions", on: !mentions });
@@ -289,67 +286,7 @@ export function TalkReader({
   }, [mentions]);
 
   // ---------- クリップ ----------
-  const [pick, setPick] = useState<string[]>([]);
-  const [memo, setMemo] = useState("");
-  const [changed, setChanged] = useState<Record<string, TalkClipView[]>>({});
-  // 観点を足したときなどに返る描き直しには、保存した分が入っている
-  useEffect(() => setChanged({}), [messages]);
-  const pointer = useRef("mouse");
-  /** いま足した 1 件。外したときは空にして、欄も画面も動かさない */
-  const [added, setAdded] = useState<string | null>(null);
-  const pickRef = useRef(pick);
-  pickRef.current = pick;
-  /** 動画か声を 1 件だけ選んだときの時刻。再生していたら、選んだときの所を入れておく */
-  const [times, setTimes] = useState<Record<string, TimeDraft>>({});
-  const playedTo = useCallback((id: string) => {
-    const el = listRef.current?.querySelector<HTMLMediaElement>(`[data-id="${CSS.escape(id)}"] :is(audio, video)`);
-    return el && el.currentTime > 0 ? Math.floor(el.currentTime) : null;
-  }, []);
-  const onPick = useCallback((id: string) => {
-    const on = pickRef.current.includes(id);
-    setPick((p) => (on ? p.filter((x) => x !== id) : [...p, id]));
-    if (!on) setTimes((t) => ({ ...t, [id]: draftOf({ start: playedTo(id), end: null }, PLAIN) }));
-    setAdded(on ? null : id);
-  }, [playedTo]);
-  const closePick = useCallback(() => setPick([]), []);
-  const chosen = useMemo(() => shown.filter((m) => pick.includes(m.id)), [shown, pick]);
-  const single = chosen.length === 1 && (chosen[0].kind === "video" || chosen[0].kind === "audio") ? chosen[0] : null;
-  const draft = single && (times[single.id] ?? draftOf({ start: null, end: null }, PLAIN));
-  const clips = useMemo(() => {
-    const of = (m: TalkMessageView) => changed[m.id] ?? m.clips;
-    const last = new Map(shown.flatMap((m) => of(m).map((c) => [c.id, m.id] as const)));
-    return new Map(shown.filter((m) => of(m).length > 0).map((m) => [m.id, of(m).filter((c) => last.get(c.id) === m.id)]));
-  }, [shown, changed]);
-
-  const keep = async (): Promise<string | null> => {
-    const ids = chosen.map((m) => m.id);
-    const note = memo.trim();
-    const range = draft ? readDraft(draft, PLAIN) : { start: null, end: null };
-    if (typeof range === "string") return range;
-    const r = await write({ kind: "messages", assetIds: ids, note, startSec: range.start, endSec: range.end });
-    if (!r.ok) return r.error;
-    oweRefresh();
-    const clip: TalkClipView = { id: r.clipGroupId ?? r.ids![0], size: ids.length, note, ...range };
-    const change = (by: (now: TalkClipView[]) => TalkClipView[]) =>
-      setChanged((c) => ({ ...c, ...Object.fromEntries(messages.filter((m) => ids.includes(m.id)).map((m) => [m.id, by(c[m.id] ?? m.clips)])) }));
-    change((now) => [...now, clip]);
-    // 保存を待つ間に、選び直した・書き足した分は消さない
-    setPick((p) => p.filter((id) => !ids.includes(id)));
-    setMemo((v) => (v.trim() === note ? "" : v));
-    setToast({
-      text: ids.length > 1 ? `${ids.length}件を1つのクリップに残しました` : range.start !== null ? `${rangeText(range)} をクリップしました` : "クリップを残しました",
-      action: {
-        label: "元に戻す",
-        run: async () => {
-          const undone = await write({ kind: "unclip", ids: r.ids! });
-          if (!undone.ok) return setToast({ text: "元に戻せませんでした" });
-          change((now) => now.filter((c) => c.id !== clip.id));
-          setToast({ text: "クリップを取り消しました" });
-        },
-      },
-    });
-    return null;
-  };
+  const { pick, added, clips, onPick, clear: clearPick, sheet: clipSheet, onPointerDownCapture } = usePicks({ pieces: messages, shown, box: listRef, say: setToast });
 
   // ---------- クリップし切った ----------
   const [saving, setSaving] = useState<ReadonlySet<string>>(new Set());
@@ -376,7 +313,7 @@ export function TalkReader({
         today={today}
         onPick={(day) => {
           setSheet(false);
-          setPick([]);
+          clearPick();
           // 窓を閉じたあとで動かす (開いている間は後ろが動かない)
           requestAnimationFrame(() => jump(day));
         }}
@@ -388,7 +325,7 @@ export function TalkReader({
   );
 
   return (
-    <div className={cn("tap-scope", styles.reader, own.reader)} onPointerDownCapture={(e) => (pointer.current = e.pointerType)}>
+    <div className={cn("tap-scope", styles.reader, own.reader)} onPointerDownCapture={onPointerDownCapture}>
       <div className={styles.columns}>
         <article className={styles.article}>
           <PageBackLink href={talkListHref(filter)} className="section-link max-md:!hidden">
@@ -450,26 +387,7 @@ export function TalkReader({
                 </section>
               );
             })}
-            {chosen.length > 0 && (
-              <ClipSheet
-                quote={chosen.map((m) => m.body || m.transcript || KIND[m.kind]).join(" / ")}
-                box={listRef}
-                picked={pick}
-                note={memo}
-                onNote={setMemo}
-                byTouch={pointer.current !== "mouse"}
-                button="残す"
-                hint={chosen.length > 1 ? `${chosen.length}件を1つのクリップにします` : "続けてはさみを押すと、まとめて1つになります"}
-                onClose={closePick}
-                onSave={keep}
-              >
-                {single && (
-                  <div className="mt-3">
-                    <TimeFields draft={draft!} onChange={(d) => setTimes((t) => ({ ...t, [single.id]: d }))} clock={PLAIN} now={single.src ? () => playedTo(single.id) : undefined} />
-                  </div>
-                )}
-              </ClipSheet>
-            )}
+            {clipSheet}
           </div>
 
           <div ref={endRef} className={own.end}>

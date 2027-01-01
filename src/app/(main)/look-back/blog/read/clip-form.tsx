@@ -15,7 +15,7 @@ export function ClipForm({
   onFailed,
   ...rest
 }: {
-  body: BlogBody;
+  body: { id: string; content: string; textType: string; quoted: BlogBody["quoted"] };
   pick: Pick;
   box: RefObject<HTMLElement | null>;
   note: string;

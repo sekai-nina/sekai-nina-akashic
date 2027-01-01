@@ -1,0 +1,50 @@
+/* 雑誌・ラジオ・Instagram を 1 件ずつ見る画面 (docs/look-back-design.md)。写真と声の形はトークと同じものを使う */
+.body {
+  margin: 1.2rem 0 2rem;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.tile .media > button,
+.tile .media > div {
+  width: 100%;
+  border-radius: 10px;
+}
+/* 流している動画は、小さい升目のままだと見づらいので、1 段を使う */
+.tile:has(video, iframe) {
+  grid-column: 1 / -1;
+}
+.tile:has(video, iframe) .media > div {
+  width: min(420px, 100%);
+}
+.voice {
+  margin-bottom: 1rem;
+}
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 48px;
+}
+.label {
+  color: var(--muted);
+  font-size: var(--fs-label);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.scissors {
+  flex: none;
+  margin-top: 0;
+}
+.text {
+  margin-top: 1.5rem;
+}
+
+@media (max-width: 767px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

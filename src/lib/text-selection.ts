@@ -22,7 +22,7 @@ export function locateSelection(
   content: string
 ): { text: string; start: number; end: number } | null {
   const domStart = domOffsetBefore(contentEl, range.startContainer, range.startOffset);
-  const domEnd = domOffsetBefore(contentEl, range.endContainer, range.endOffset);
+  const domEnd = domOffsetBefore(contentEl, range.endContainer, range.endOffset) ?? (domStart != null && onlyBlankAfter(contentEl, range) ? (contentEl.textContent ?? "").length : null);
   if (domStart == null || domEnd == null || domEnd <= domStart) return null;
 
   let start = domToContentOffset(content, domStart, "start");
@@ -44,6 +44,14 @@ function domOffsetBefore(contentEl: HTMLElement, node: Node, offset: number): nu
   r.selectNodeContents(contentEl);
   r.setEnd(node, offset);
   return r.toString().length;
+}
+
+/** 本文の最後の行を 3 回押すと、選択の終わりが次の段落の頭になる (文字は含まない)。それは本文の終わりまで選んだのと同じ */
+function onlyBlankAfter(contentEl: HTMLElement, range: Range): boolean {
+  const r = document.createRange();
+  r.setStartAfter(contentEl);
+  r.setEnd(range.endContainer, range.endOffset);
+  return !r.toString().trim();
 }
 
 /**

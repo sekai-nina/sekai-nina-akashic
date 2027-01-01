@@ -2,10 +2,10 @@
 
 import { memo, useRef } from "react";
 import { Scissors } from "lucide-react";
-import { rangeText } from "@/lib/look-back/media-time";
 import type { TalkClipView, TalkMessageView } from "@/lib/look-back/talks";
 import { cn } from "@/lib/utils";
 import own from "../talk.module.css";
+import { PieceNotes } from "./piece-notes";
 import { TalkMedia, type PlayFrom } from "./talk-media";
 
 /** トーク 1 件。月に 600 件を超えることがあるので、変わった 1 件だけを描き直す */
@@ -51,20 +51,7 @@ export const TalkMessage = memo(function TalkMessage({
           {text && <p className={own.bubble}>{text}</p>}
           {m.transcript && <p className={own.bubble}>{m.transcript}</p>}
         </div>
-        {notes.map((c) => (
-          <p key={c.id} className={own.note}>
-            クリップ済{c.size > 1 && `（${c.size}件まとめて）`}
-            {c.start !== null && (
-              <>
-                {"　"}
-                <button type="button" className={cn("tap", own.noteTime)} title="この時刻から再生する" onClick={() => playFrom.current?.(c.start!)}>
-                  {rangeText(c)}
-                </button>
-              </>
-            )}
-            {c.note && `　${c.note}`}
-          </p>
-        ))}
+        <PieceNotes notes={notes} onPlay={(sec) => playFrom.current?.(sec)} />
       </div>
       {onPick && (
         <button type="button" className={own.scissors} aria-pressed={picked} aria-label={`${m.by}${m.time} の 1 件をクリップ`} onClick={() => onPick(m.id)}>
