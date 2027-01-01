@@ -81,6 +81,7 @@ describe("arrange", () => {
       [
         row("fixed", "2026-11-08 18thシングル「見本」ミニライブ（定点）"),
         row("full", "18thシングル「見本」ミニライブ", { tags, canonicalDate: null, thumbnailUrl: "x" }),
+        row("talk", "2026-11-15 18thシングル「見本」ミニライブ・メンバー解説付き配信"),
         row("meet", "teiten_20261108"),
         row("next", "2026-12-24 19thシングル ミニライブ（定点）"),
       ],
@@ -89,7 +90,7 @@ describe("arrange", () => {
     expect(got.map((v) => [v.id, v.group, v.title, v.date, v.cut, v.live, v.others?.map((o) => [o.id, o.cut, o.date, o.live])])).toEqual([
       ["meet", "teiten", "2026年11月8日 ミーグリの定点", "2026-11-08", "全体", undefined, undefined],
       ["next", "minilive", "19枚目シングルのミニライブ", "2026-12-24", "定点カメラ", undefined, undefined],
-      ["full", "minilive", "18thシングル「見本」ミニライブ", "2026-11-01", "ふつうの映像", "l18", [["fixed", "定点カメラ", "2026-11-08", "l18"]]],
+      ["full", "minilive", "18thシングル「見本」ミニライブ", "2026-11-01", "ふつうの映像", "l18", [["fixed", "定点カメラ", "2026-11-08", "l18"], ["talk", "解説付き", "2026-11-15", "l18"]]],
     ]);
   });
 

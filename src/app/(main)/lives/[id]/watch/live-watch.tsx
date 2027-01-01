@@ -49,7 +49,7 @@ interface Props {
   clips: LiveSongClipView[];
   /** ライブの絵。先頭が一覧に出ているもの */
   thumbs: LiveThumbView[];
-  /** 全編の映像 (ミニライブの「ふつうの映像」と「定点カメラ」)。別の画面で見る */
+  /** 全編の映像 (ミニライブの「ふつうの映像」「定点カメラ」「解説付き」)。別の画面で見る */
   whole: WatchVideo[];
   /** 曲名 (`normalizeSongTitle`) ごと */
   elsewhere: Record<string, Elsewhere[]>;

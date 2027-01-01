@@ -141,7 +141,7 @@ export function arrange(rows: Row[], lives: readonly MiniLiveRecord[] = []): Wat
       group: place.group,
       title: mini ? (live?.name ?? miniLiveTitle(mini)) : place.title,
       no: place.no,
-      // ふつうの映像はライブの日、定点は配信された日
+      // ふつうの映像はライブの日、定点と解説付きは配信された日
       date: mini?.cut === "full" && live?.date ? live.date : (day ?? toJstDateOnly(r.canonicalDate)),
       time: place.group === "insta" ? timeOf(r.canonicalDate) : null,
       sec: r.durationSec || copy?.sec || null,

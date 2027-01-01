@@ -145,7 +145,7 @@ try {
 | 聖地の公開範囲 | `/studio/kikaku_basho/materials` の「見本食堂」を「限定」で聖地にしてから、その聖地の画面 | 「サイトから消しました（記事 1 本）」と、文章に名前が残っている記事の知らせ。GitHub が失敗すると赤い枠 |
 | 辞典 | `/dictionary` `/dictionary/word1` `/dictionary/word3` | 候補 1、項目 3。`word3` は②の語釈・補説・品詞などをひととおり持つ。「見え方を確かめる」に、トークの使用例は出ない |
 | ミーグリの定点 | `/watch/teiten` `/watch/teiten/teitennina1` | 4 本。ミニライブは出ない。11/8 と 10/25 は 1 行に「にぃたんの所だけ」と「全体」が入り、再生の画面で切り替わる。クリップと続きは 1 本ごと、「クリップし切った」はその日に 1 つ (`look-back-video teiten`) |
-| ミニライブの映像 | `/lives` `/lives/minilive18/watch` `/watch/minilive/minifixed` | 18 枚目は「全編を見る」から「ふつうの映像」と「定点カメラ」を開け、再生の画面で切り替わる。クリップも「クリップし切った」も 1 本ごと。17 枚目はライブの登録が無いので、一覧からそのまま再生の画面へ。`/watch` には出ない。`/watch/teiten/minifixed` は新しい場所へ移る (`look-back-video mini`) |
+| ミニライブの映像 | `/lives` `/lives/minilive18/watch` `/watch/minilive/minifixed` | 18 枚目は「全編を見る」から「ふつうの映像」「定点カメラ」「解説付き」を開け、再生の画面で切り替わる。クリップも「クリップし切った」も 1 本ごと。17 枚目はライブの登録が無いので、一覧からそのまま再生の画面へ。`/watch` には出ない。`/watch/teiten/minifixed` は新しい場所へ移る (`look-back-video mini`) |
 | 見返す（動画） | `/watch/hinaai` `/watch/hinaai/bangumi399` `/watch/hinachan/ytch1` `/watch/tv/tv2` `/lives/mihonlive2/watch` | `bangumi399` は見た・クリップ 2 つ・「名言」の印つき、`398` は admin が 12:34 まで見た (どちらも Drive なので、時刻は手で入れる)。`ytch1` は YouTube、`tv2` は再生用のコピー (40 秒)。ライブは 11/3 にクリップ 1 つ、11/4 は admin が見た。viewer にはクリップのボタンも観点も出ない (`look-back-video`) |
 | クリップ | `/clips` | 23 枚 (うち 16 枚は `memoblog` のもの。1 枚は 2 件のまとまり) |
 | ギャラリー | `/gallery` | 見本の番号の付いた画像。admin は 14 枚。member には 99 番が出ない |

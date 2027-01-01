@@ -37,7 +37,7 @@ export interface LiveListRow {
   performances: { name: string; date: string; label: string; songs: { title: string; video: boolean }[] }[];
   /** 曲ごとの動画のある公演の、元の全編の動画と、ミニライブの全編の映像 */
   recordings: string[];
-  /** ミニライブの全編の映像の呼び名 (「ふつうの映像」「定点カメラ」) */
+  /** ミニライブの全編の映像の呼び名 (「ふつうの映像」「定点カメラ」「解説付き」) */
   whole: string[];
   /** 一覧に出す 1 枚。無ければ日付の入った無地の枠 */
   cover: LiveThumbView | null;
