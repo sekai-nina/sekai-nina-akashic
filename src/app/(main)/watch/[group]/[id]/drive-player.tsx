@@ -13,7 +13,7 @@ const WAIT_MS = 2500;
  * Drive は再生の位置を外に教えないので、止めた所を自動で覚えることと、自動で次へ進むことはできない。
  * 始める時刻は渡せるので、別の時刻へ移るときは枠を作り直す (`src` だけ替えると、ブラウザの「戻る」が枠の中で止まる)
  */
-export function DrivePlayer({ video, autoplay, from }: { video: WatchVideo; autoplay: boolean; from: { sec: number; run: number } }) {
+export function DrivePlayer({ video, autoplay, from, wide, onClose }: { video: WatchVideo; autoplay: boolean; from: { sec: number; run: number }; wide: boolean; onClose: () => void }) {
   const [open, setOpen] = useState<boolean | null>(null);
   useEffect(() => {
     const stop = new AbortController();
@@ -28,7 +28,7 @@ export function DrivePlayer({ video, autoplay, from }: { video: WatchVideo; auto
     };
   }, [video.id]);
 
-  if (open) return <DriveFrame key={from.run} src={drivePreviewHref(video.drive!, autoplay || from.run > 0, from.sec)} title={video.title} />;
+  if (open) return <DriveFrame key={from.run} src={drivePreviewHref(video.drive!, autoplay || from.run > 0, from.sec)} title={video.title} wide={wide} onClose={onClose} />;
   return (
     <>
       {/* eslint-disable-next-line @next/next/no-img-element */}

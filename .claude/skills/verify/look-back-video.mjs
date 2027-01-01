@@ -28,6 +28,8 @@ async function session(size, as, engine) {
   s.page.setDefaultTimeout(15_000);
   // 止めたままの枠 (エラーの画面) があると、スマホ幅ではその下が押せない
   await s.page.route("https://drive.google.com/**", (r) => r.fulfill({ contentType: "text/html; charset=utf-8", body: '<body style="background:#111;color:#fff">偽の Drive</body>' }));
+  // スマホは iPhone と同じく、動画でない要素を全画面にできないことにする
+  if (size === "sp") await s.page.addInitScript(() => Object.defineProperty(Document.prototype, "fullscreenEnabled", { get: () => false, configurable: true }));
   await s.page.route("https://www.youtube.com/iframe_api", (r) => r.fulfill({ contentType: "text/javascript", body: FAKE_YT }));
   const reads = [];
   let refreshes = 0;
@@ -211,6 +213,20 @@ async function watch(size, as, engine) {
     await press(clips.getByRole("button", { name: new RegExp(`${s.tag} 入場`) }));
     say(await until(async () => /[?&]t=754/.test(await page.locator("main iframe").getAttribute("src"))), "Drive も、クリップの時刻から出し直せる");
     await page.getByText("12:34 から出しています").waitFor(); // 1 行足されて、下がずれる
+    // Drive が全画面のボタンを出さない所 (iPhone) でだけ、自前の「全画面」が出る
+    const full = page.getByRole("button", { name: "全画面", exact: true });
+    say((await full.count()) === (phone ? 1 : 0), "「全画面」は、iPhone と同じ条件のときだけ出る");
+    if (phone) {
+      await page.frameLocator("main iframe").locator("body").evaluate(() => { window.__same = true; });
+      await press(full);
+      const wide = await page.locator("[data-wide]").boundingBox();
+      const view = page.viewportSize();
+      const hit = await page.evaluate(() => [[5, 5], [5, innerHeight - 5], [innerWidth - 5, 5], [innerWidth / 2, innerHeight - 20]].every(([x, y]) => document.elementFromPoint(x, y)?.closest("[data-wide]")));
+      say(Math.abs(wide.width - view.width) < 2 && Math.abs(wide.height - view.height) < 2 && hit, "押すと、画面いっぱいに広がり、ほかの部品が上に出ない");
+      await shoot("video-drive-wide");
+      await page.getByRole("button", { name: "全画面を閉じる" }).tap();
+      say((await page.locator("[data-wide]").count()) === 0 && (await page.frameLocator("main iframe").locator("body").evaluate(() => window.__same === true)), "閉じると元に戻り、再生画面は作り直さない");
+    }
     await press(page.getByRole("button", { name: "途中で止めた時刻を残す" }));
     await page.getByLabel("止めた時刻", { exact: true }).last().fill("2010");
     await press(page.getByRole("form", { name: "止めた時刻" }).getByRole("button", { name: "残す" }));

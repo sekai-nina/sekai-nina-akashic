@@ -215,11 +215,14 @@
     margin: -1.5rem -1rem 0;
     border-radius: 0;
   }
-  /* Drive の操作ボタンは、枠が横長だと下が切れるか幕が掛かる (drive-frame.tsx)。少し縦長にする */
+  /* Drive の操作ボタンが、映像に重ならず下に出る比 (drive-frame.tsx) */
   .drive {
-    aspect-ratio: auto;
-    height: max(400px, calc(100vw + 8px));
+    aspect-ratio: 640 / 580;
   }
+}
+/* 画面いっぱいに広げている間。古い iOS では、container-type の付いた箱が fixed の基準になる */
+.player:has([data-wide]) {
+  container-type: normal;
 }
 
 /* スマホを横にしたとき: 映像だけにする。縦に戻すと元の画面 */
