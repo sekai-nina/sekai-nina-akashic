@@ -182,7 +182,7 @@ export function MoreReader({ kind, item, rows: saved, viewpoints, current, canCl
               done={row?.done ?? NO_DONE}
               canMark={canClip}
               canEdit={canEditViewpoints}
-              save={(sourceKey, itemKey, _, done, viewpointId) => write({ kind: "mark", sourceKey, itemKey, done, viewpointId })}
+              save={(sourceKey, itemKey, done, viewpointId) => write({ kind: "mark", sourceKey, itemKey, done, viewpointId })}
               onMark={(viewpointId, done) => {
                 oweRefresh();
                 noteMark(key, viewpointId, done);

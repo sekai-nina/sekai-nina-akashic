@@ -20,7 +20,7 @@ export default async function CoveragePage() {
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-slate-900">{L.title}</h1>
         <p className="text-slate-500 text-sm mt-1">{L.description}{!canEdit && L.readOnly}</p>
-        <Link href="/progress" className="tap text-sm text-sky-700 hover:underline">{L.progressLink}</Link>
+        <Link href="/look-back" className="tap text-sm text-sky-700 hover:underline">{L.progressLink}</Link>
       </div>
 
       <CoverageClient sources={sources} stats={stats} renderedAt={Date.now()} canEdit={canEdit} />

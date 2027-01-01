@@ -148,7 +148,7 @@ const TOPICS: Record<Exclude<Topic, "place">, { label: string; words: RegExp; pa
   word: { label: "辞典", words: /辞典|使用例|見出し語|数える書き方|数え方|語釈|補説|品詞/, path: /^\/dictionary/ },
   meetgreet: { label: "ミーグリ", words: /ミーグリ|ミート|お話し会|オンミ|リアミ|予告コーデ|ペアレーン/, path: /^\/meetgreets/ },
   live: { label: "ライブ", words: /ライブ(?!配信|写真|ラリ|中継)|セットリスト|セトリ|公演|フェス|ツアー|\d\s*曲目/, path: /^\/lives/ },
-  progress: { label: "記事化の進捗", words: /進捗|進み具合|記事化|言葉記事|出演一覧|対象外|未着手|クリップし切|(?<!確認|公開|反映|登録)済み?に(?=し)/, path: /^\/progress/ },
+  progress: { label: "記事化とクリップの進み具合", words: /進捗|進み具合|記事化|言葉記事|出演一覧|対象外|未着手|クリップし切|(?<!確認|公開|反映|登録)済み?に(?=し)/, path: /^\/(?:progress|look-back)/ },
   repo: { label: "X のレポ収集", words: /レポ(?!ート)/, path: /^\/repo/ },
   mention: { label: "X 言及監視", words: /言及|監視|除外ユーザー|エゴサ/, path: /^\/mentions/ },
   song: { label: "曲", words: /(?<!\d\s?|何|新)曲(?!目|が流|を聴)|楽曲/, path: /^\/songs/ },

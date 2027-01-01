@@ -115,8 +115,8 @@ describe.skipIf(!ADMIN_URL)("見返す: トーク (ローカル DB)", () => {
   });
 
   it("「クリップし切った」は今までと同じ 1 日ごとの印", async () => {
-    await progress.setMaterialClipProgress(MEMBER, "talk", "2026-08-01", { done: true });
-    await progress.setMaterialClipProgress(MEMBER, "talk", "2026-08-31", { done: true }, "meigen");
+    await progress.setMaterialClipProgress(MEMBER, "talk", "2026-08-01", true);
+    await progress.setMaterialClipProgress(MEMBER, "talk", "2026-08-31", true, "meigen");
     const done = (await talks.listTalkDays(OWNER, "nina")).filter((d) => Object.keys(d.done).length).map((d) => [d.day, Object.keys(d.done)]);
     expect(done).toEqual([["2026-08-01", ["material"]], ["2026-08-31", ["meigen"]]]);
     expect(await f.db.materialClipStatus.count()).toBe(1);

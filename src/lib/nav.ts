@@ -64,7 +64,7 @@ export const STUDIO_ITEM: NavItem = {
   href: "/studio",
   label: "作業台",
   icon: Hammer,
-  // 作業台の一覧のタブ (企画 | 記事 | 進捗) と、作業台へ転送する旧 /dossiers
+  // 作業台の一覧のタブ (企画 | 記事 | 記事化) と、作業台へ転送する旧 /dossiers
   also: ["/articles", "/progress", "/quotes", "/dossiers"],
 };
 
@@ -192,7 +192,7 @@ export function pageTitleFor(pathname: string, role: string): { title: string; n
   for (const item of items) {
     const prefix = prefixOf(item, pathname);
     if (!prefix) continue;
-    // 記事化の進捗はタブがすべてパスの下にあるので、深くても一覧として扱う
+    // 「記事化」はタブがすべてパスの下にあるので、深くても一覧として扱う
     const nested = pathname !== prefix && prefix !== "/progress";
     return { title: item.label, nested, parent: prefix };
   }

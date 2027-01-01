@@ -80,7 +80,7 @@ export async function createMessageClipAction(input: {
   const result = await guard(() => createMessageClip(user, input));
   if (result.ok) {
     revalidateClips();
-    revalidatePath("/progress", "layout");
+    revalidatePath("/progress/blog");
   }
   return result;
 }

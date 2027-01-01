@@ -101,7 +101,7 @@ export const COVERAGE: Record<string, FileCoverage> = {
     confirm: "studioAssistAction",
   },
   "app/(main)/quotes/actions.ts": { undo: "setQuoteSelectionsAction" },
-  "app/(main)/progress/material-actions.ts": { op: { setMaterialClipProgressAction: "progress.set" }, undo: "setVideoClipProgressAction" },
+  "app/(main)/look-back/material-actions.ts": { op: { setMaterialClipProgressAction: "progress.set" }, undo: "setVideoClipProgressAction" },
   // 観点の名前はオーナーが決め、「今の観点」は端末ごと。印の付け外し (progress.set) は「記事の素材」だけを渡している
   "app/(main)/look-back/viewpoint-actions.ts": { never: "chooseViewpointAction createViewpointAction renameViewpointAction archiveViewpointAction" },
   // 本人が読んだときに画面が付ける記録

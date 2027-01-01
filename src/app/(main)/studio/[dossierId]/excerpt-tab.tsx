@@ -144,7 +144,7 @@ export function ExcerptTab({
             onClick={next}
             disabled={pending}
             className="shrink-0 inline-flex items-center gap-1 h-7 px-2.5 rounded-full border border-slate-200 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-            title="進捗 (ブログ → 言葉記事) の、このブログより古い未着手のブログを開く"
+            title="「記事化」のこのブログより古い未着手のブログを開く"
           >
             次のブログへ
             <ArrowRight className="h-3 w-3" />

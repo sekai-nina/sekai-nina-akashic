@@ -30,7 +30,7 @@ APIで日付を省略すれば保持、nullなら未確認へ戻す。状態・�
 
 - `/coverage` は年を含む日付・未確認・対象外だけを表示し、セルから日付/対象外/内部メモのnative dialogを開く。保存失敗時は入力を保持。viewerは閲覧のみ。
 - アセット詳細の観点パネルと関連照会を撤去し、クリップ済の操作を残す。
-- 旧 `/coverage/[sourceKey]` は認証・RLSでソースを確認し、標準12ソースを素材進捗へ、独自ソースを `/coverage` へ転送する。
+- 旧 `/coverage/[sourceKey]` は認証・RLSでソースを確認し、標準12ソースを素材進捗（2027-01 から「見返す」の一覧）へ、独自ソースを `/coverage` へ転送する。
 - 旧観点チェックのドメイン書き込みとServer Actionを撤去。単一/一括の旧RESTは認証・write検証後410。
 - 旧GET `/coverage/items` は履歴参照用に残す。著者・言及判定、DataSourceの導出設定は素材進捗でも使うため維持。
 - withClearance、親・既存セルの最大機密継承、assertClearance。同一セルの初回もadvisory lockで直列化し、並行保存による機密引き下げを防ぐ。

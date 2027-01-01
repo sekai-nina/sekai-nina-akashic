@@ -18,7 +18,7 @@ describe("メニューの定義", () => {
     expect(new Set(hrefs).size).toBe(hrefs.length);
   });
 
-  it("作業台は一覧のタブ (記事・進捗) と企画の転送先でも開いている扱い", () => {
+  it("作業台は一覧のタブ (記事・記事化) と企画の転送先でも開いている扱い", () => {
     for (const p of ["/studio", "/studio/abc", "/articles", "/articles/x1/edit", "/progress/blog", "/dossiers/abc"]) {
       expect(isActive(STUDIO_ITEM, p)).toBe(true);
     }
@@ -37,6 +37,7 @@ describe("メニューの定義", () => {
     for (const p of ["/look-back", "/look-back/blog", "/look-back/talk", "/look-back/more", "/watch", "/lives"]) expect(pageTitleFor(p, "member")).toMatchObject({ title: "見返す", nested: false });
     expect(pageTitleFor("/look-back/blog/read", "member")).toEqual({ title: "見返す", nested: true, parent: "/look-back/blog" });
     expect(pageTitleFor("/look-back/talk/read", "member")).toEqual({ title: "見返す", nested: true, parent: "/look-back/talk" });
+    expect(pageTitleFor("/look-back/talk/day/2026-08-15", "member")).toEqual({ title: "見返す", nested: true, parent: "/look-back/talk" });
     expect(pageTitleFor("/watch/tv/a1", "viewer")).toEqual({ title: "見返す", nested: true, parent: "/watch" });
     expect(navGroupsFor("viewer").flatMap((g) => g.items.map((i) => i.href))).toContain("/look-back");
   });
@@ -45,7 +46,7 @@ describe("メニューの定義", () => {
     expect(pageTitleFor("/gallery", "member")).toMatchObject({ title: "ギャラリー", nested: false });
     expect(pageTitleFor("/assets/abc", "member")).toEqual({ title: "アセット", nested: true, parent: "/assets" });
     expect(pageTitleFor("/articles", "member")).toMatchObject({ title: "作業台", nested: false });
-    expect(pageTitleFor("/progress/materials/blog", "member")).toMatchObject({ title: "作業台", nested: false });
+    expect(pageTitleFor("/progress/blog", "member")).toMatchObject({ title: "作業台", nested: false });
     expect(pageTitleFor("/admin/users", "admin")).toEqual({ title: "設定", nested: true, parent: "/admin" });
     expect(pageTitleFor("/nowhere", "member")).toMatchObject({ title: "Akashic", nested: false });
     // メニューに無い画面でも「戻る」は出す (本文の「← 〇〇へ」はスマホでは隠れる)

@@ -57,7 +57,7 @@ export async function updateDataSourceAction(id: string, input: UpdateDataSource
   const user = await requireEditor();
   try {
     await updateDataSource(id, input, user.clearance, user.id);
-    // itemRule / パターンを変えると素材の導出が変わる（/coverage の件数と /progress）
+    // itemRule / パターンを変えると素材の導出が変わる（/coverage の件数と「見返す」）
     updateTag(DERIVED_ITEMS_TAG);
     revalidatePath("/coverage");
     return { ok: true as const };

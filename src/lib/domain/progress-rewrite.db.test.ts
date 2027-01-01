@@ -1,7 +1,7 @@
 /**
  * 進捗の問い合わせの書き換え (2026-12-27) で、出るものが変わっていないことを、本番と同じ RLS をかけた実 DB で確かめる。
  *
- * - トークのある日の一覧 (`deriveItems`)・日ごとのクリップの数 (`listMaterialClipProgress`) … 全件を JOIN する書き方と同じ
+ * - トークのある日の一覧 (`deriveItems`) … 全件を JOIN する書き方と同じ
  * - ソースごとの件数と最新日 (`getSourceItemStats`) … RLS 越しに導出して数えたものと同じ
  * - 日ごとの画面の移動先 (`getAdjacentTalkDays`・`getNextUnfinishedTalkDay`) … 全期間の日を集めて選ぶ書き方と同じ
  * - 本人ブログの一覧 (`listBlogQuoteProgress`) … RLS 越しに条件を全部当てる書き方と同じ
@@ -75,26 +75,6 @@ describe.skipIf(!ADMIN_URL)("進捗の書き換えで出るものが変わらな
     }
   }, 180_000);
   afterAll(async () => void (await f?.close()));
-
-  it.each(LEVELS)("トークの日とクリップの数: %s", async (clearance) => {
-    expect(days.get(clearance)!.length).toBeGreaterThan(50);
-    for (const { id } of [OWNER, MEMBER]) {
-      const user = { id, clearance };
-      const pages = [await clips.listMaterialClipProgress(user, "talk", { page: 1 }), await clips.listMaterialClipProgress(user, "talk", { page: 2 })];
-      const got = pages.flatMap((p) => p.items);
-      expect(got.map((i) => i.itemKey)).toEqual(days.get(clearance));
-      expect(got[0]).toMatchObject({ itemDate: got[0].itemKey, itemTitle: `トーク ${got[0].itemKey}`, automatic: true });
-      const want = await lib.withSession(user, (tx) => tx.$queryRaw<{ day: string; n: number; ids: string[]; texts: string[] | null }[]>`
-        SELECT (((a."canonicalDate" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Tokyo')::date)::text AS day,
-               sum((SELECT count(*) FROM "DossierItem" di WHERE di."assetId" = a.id AND di.kind = 'asset_ref'))::int AS n,
-               array_agg(a.id) AS ids, array_agg(a.id) FILTER (WHERE a.kind = 'text') AS texts
-        FROM "Asset" a WHERE EXISTS (SELECT 1 FROM "SourceRecord" sr WHERE sr."assetId" = a.id AND sr.publisher LIKE 'Talk (Sony Music)%')
-        GROUP BY 1`);
-      const byDay = new Map(want.map((w) => [w.day, w]));
-      expect(got.map((i) => [i.itemKey, i.clipCount])).toEqual(got.map((i) => [i.itemKey, byDay.get(i.itemKey)!.n]));
-      for (const i of got) expect(byDay.get(i.itemKey)!.texts ?? byDay.get(i.itemKey)!.ids).toContain(i.assetId);
-    }
-  });
 
   it.each(LEVELS)("本人のブログ: %s", async (clearance) => {
     const want = await lib.withClearance(clearance, (tx) => tx.asset.findMany({

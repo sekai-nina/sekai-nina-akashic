@@ -3,6 +3,7 @@
  * 動かし方は `src/lib/fitan/fitan.db.test.ts` と同じ (`FITAN_TEST_DATABASE_URL`)。
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { NINA_ENTITY_ID } from "@/lib/nina";
 import { lines, openFitanDb, say, use, type FitanDb, type Use } from "@/test/fitan-db";
 
 vi.mock("next/cache", () => ({ unstable_cache: (f: unknown) => f, revalidateTag: () => {}, revalidatePath: () => {}, updateTag: () => {} }));
@@ -57,6 +58,22 @@ describe.skipIf(!ADMIN_URL)("ミーグリ・ライブ・進捗 (ローカル DB)
   const ask = (text: string, path: string, ...uses: Use[]) => f.ask(text, [...uses.map((u) => use(u)), DONE], { path });
   const at = (kind: "meetgreet" | "live" | "dossier", id: string, text: string, ...uses: Use[]) => f.ask(text, [...uses.map((u) => use(u)), DONE], { path: `/${kind}/${id}`, viewing: { kind, id } });
   const last = (r: { results: { body: string }[] }) => JSON.parse(r.results.at(-1)!.body);
+
+  it("クリップの進み具合: 「見返す」と同じ 1 件ずつを読み、印を付けて戻せる", async () => {
+    await f.db.dataSource.create({ data: { key: "blog", name: "ブログ", kind: "blog", itemRule: "blog_url", classification: "internal" } as never });
+    await f.db.entity.create({ data: { id: NINA_ENTITY_ID, type: "person", canonicalName: "本人", normalizedName: "本人" } });
+    await f.db.assetEntity.create({ data: { assetId: "blog", entityId: NINA_ENTITY_ID, roleLabel: "author" } });
+    const read: Use = ["read_progress", { what: "clips:blog" }];
+    const list = last(await ask("ブログはどこまでクリップし切った？", "/look-back", read));
+    expect(list).toMatchObject({ matched: 1, items: [{ key: "blog|asset:blog", title: "冬のブログ", done: false, assetId: "blog" }] });
+    expect(last(await ask("冬のブログのクリップは？", "/look-back", ["read_progress", { what: "clips:blog", q: "夏" }])).items).toEqual([]);
+    const r = await ask("クリップの進み具合で、冬のブログを済みにして", "/look-back", read, ["set_progress", { what: "clips:blog", keys: ["blog|asset:blog"], status: "done" }]);
+    expect(r.cards[0].status).toBe("done");
+    expect(await f.db.materialClipStatus.findFirstOrThrow()).toMatchObject({ dataSourceKey: "blog", itemKey: "asset:blog", done: true });
+    expect(last(await ask("クリップし切ったブログは？", "/look-back", ["read_progress", { what: "clips:blog", status: "done" }])).matched).toBe(1);
+    await f.undo(r.cards[0]);
+    expect(await f.db.materialClipStatus.count()).toBe(0);
+  });
 
   it("ミーグリ: 一覧と 1 回を読む。機密が上の回は出ない", async () => {
     const list = last(await ask("ミーグリの一覧を見せて", "/search", ["read_meetgreets", {}]));

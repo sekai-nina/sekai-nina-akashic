@@ -14,6 +14,7 @@
 
 import type { ClearanceLevel, Prisma } from "@prisma/client";
 import { prisma, prismaInternal, withClearance, withSession } from "@/lib/db";
+import { textAssetIdOfKey, textAssetKey } from "@/lib/clip-progress/material-items";
 import { canEditDossier } from "@/lib/auth/dossier-permissions";
 import { assertClearance } from "@/lib/classification";
 import { normalizeSourceUrl } from "@/lib/article-workflow/render";
@@ -25,6 +26,7 @@ import { willTweet } from "./article-tweets";
 import { patchArticle } from "./articles";
 import { WorkflowInputError, type ActingUser } from "./article-workflow";
 import { logAudit } from "./audit";
+import { IS_CLIP } from "./clips";
 
 export class QuoteInputError extends WorkflowInputError {}
 
@@ -44,6 +46,8 @@ export interface BlogQuoteRow {
   url: string;
   /** `ブログ「X」` (言葉記事のタイトルと同じ形) */
   title: string;
+  /** ブログの題そのまま */
+  name: string;
   /** 投稿日 (JST) */
   date: string | null;
   status: BlogQuoteStatus;
@@ -226,6 +230,7 @@ export async function listBlogQuoteProgress(user: ActingUser): Promise<BlogQuote
       assetId: b.id,
       url: b.url,
       title: quoteBlogTitle(b.title),
+      name: b.title,
       date: b.date,
       status,
       article: a
@@ -237,6 +242,20 @@ export async function listBlogQuoteProgress(user: ActingUser): Promise<BlogQuote
   });
   rows.sort((x, y) => (y.date ?? "").localeCompare(x.date ?? "") || y.url.localeCompare(x.url));
   return rows;
+}
+
+export interface BlogClipState { count: number; done: boolean }
+
+/** 本人のブログごとの、クリップの数と「クリップし切った」(「記事の素材」の観点)。どちらも無いブログは入らない */
+export async function listBlogClipStates(user: ActingUser): Promise<Record<string, BlogClipState>> {
+  const ids = await ownBlogAssetIds();
+  const [clips, marks] = await withSession(user, async (tx) => [
+    await tx.dossierItem.groupBy({ by: ["assetId"], where: { assetId: { in: ids }, ...IS_CLIP }, _count: { _all: true } }),
+    await tx.materialClipStatus.findMany({ where: { dataSourceKey: "blog", done: true, itemKey: { in: ids.map(textAssetKey) } }, select: { itemKey: true } }),
+  ] as const);
+  const done = new Set(marks.map((m) => textAssetIdOfKey(m.itemKey)));
+  const count = new Map(clips.map((c) => [c.assetId, c._count._all]));
+  return Object.fromEntries(ids.filter((id) => done.has(id) || count.has(id)).map((id) => [id, { count: count.get(id) ?? 0, done: done.has(id) }]));
 }
 
 /** 対象外にする / 戻す。行の機密レベルはブログに合わせる (ブログが見える人だけが触れる) */

@@ -25,7 +25,7 @@ export function refreshAfter(ops: Iterable<string>): void {
   // どれも企画・レポの収集・曲・記事に写る
   if (kinds.has("meetgreet") || kinds.has("live") || kinds.has("event") || kinds.has("progress")) {
     invalidateDossiers();
-    for (const p of ["/meetgreets", "/lives", "/progress", "/songs", "/repo", "/studio", "/articles"]) revalidatePath(p, "layout");
+    for (const p of ["/meetgreets", "/lives", "/progress", "/look-back", "/songs", "/repo", "/studio", "/articles"]) revalidatePath(p, "layout");
   }
   // ライブを登録すると、イベントの項目もできる
   if (kinds.has("live")) invalidateEntities();

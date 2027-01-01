@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Check } from "lucide-react";
-import { setMaterialClipProgressAction } from "@/app/(main)/progress/material-actions";
+import { setMaterialClipProgressAction } from "@/app/(main)/look-back/material-actions";
 import type { Viewpoint } from "@/lib/look-back/blogs";
 import styles from "./viewpoint.module.css";
 import { ViewpointPicker } from "./viewpoint-picker";
@@ -39,7 +39,7 @@ export function ViewpointMark({
   onMark?: (viewpointId: string, done: boolean) => void;
   onFailed?: () => void;
   /** 既定は、画面の描き直しが返る Server Action */
-  save?: (sourceKey: string, itemKey: string, field: "done", value: boolean, viewpointId: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  save?: (sourceKey: string, itemKey: string, done: boolean, viewpointId: string) => Promise<{ ok: true } | { ok: false; error: string }>;
 }) {
   // 押したらすぐ替える。画面の描き直しが届いたら、保存された方に任せる
   const [mine, setMine] = useState<{ from: Record<string, string>; marks: Record<string, boolean> }>({ from: done, marks: {} });
@@ -56,7 +56,7 @@ export function ViewpointMark({
     setMine({ from: done, marks: { ...marks, [viewpoint.id]: next } });
     onMark?.(viewpoint.id, next);
     start(async () => {
-      const r = await save(sourceKey, itemKey, "done", next, viewpoint.id).catch(() => ({ ok: false as const, error: "保存に失敗しました。もう一度押してください" }));
+      const r = await save(sourceKey, itemKey, next, viewpoint.id).catch(() => ({ ok: false as const, error: "保存に失敗しました。もう一度押してください" }));
       if (r.ok) return;
       setError(r.error);
       setMine({ from: done, marks: { ...marks, [viewpoint.id]: !next } });

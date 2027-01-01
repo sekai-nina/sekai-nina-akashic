@@ -69,6 +69,9 @@ export function talkListHref(f: TalkFilter): string {
   return q ? `/look-back/talk?${q}` : "/look-back/talk";
 }
 
+/** その日の全メンバーのトークを見て、まとめてクリップする画面 */
+export const talkDayHref = (day: string) => `/look-back/talk/day/${day}`;
+
 /** `day` を渡すと、その日から開く */
 export const talkReadHref = (ym: string, via: string, day?: string) => `/look-back/talk/read?ym=${ym}${day ? `&day=${day}` : ""}${via ? `&${via}` : ""}`;
 

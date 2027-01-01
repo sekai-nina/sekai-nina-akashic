@@ -3,64 +3,59 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ExternalLink, Loader2 } from "lucide-react";
-import type { BlogQuoteRow, BlogQuoteStatus } from "@/lib/domain/blog-quotes";
+import { ArrowRight, Loader2 } from "lucide-react";
+import type { BlogClipState, BlogQuoteRow, BlogQuoteStatus } from "@/lib/domain/blog-quotes";
 import { BLOG_QUOTE_STATUS_LABELS, cn } from "@/lib/utils";
 import { setBlogQuoteExcludedAction, startBlogQuoteAction } from "./actions";
 
-const FILTERS: BlogQuoteStatus[] = ["todo", "in_progress", "done", "excluded"];
+type Row = BlogQuoteRow & { clips: BlogClipState | null };
 
-const STATUS_STYLE: Record<BlogQuoteStatus, string> = {
-  todo: "border-slate-200 bg-slate-50 text-slate-500",
-  in_progress: "border-amber-200 bg-amber-50 text-amber-700",
-  done: "border-emerald-200 bg-emerald-50 text-emerald-700",
-  excluded: "border-slate-200 bg-white text-slate-400",
+/** 記事になったものは「全部」で見る */
+const FILTERS = ["todo", "in_progress", "excluded"] as const satisfies BlogQuoteStatus[];
+const TITLES: Record<(typeof FILTERS)[number] | "all", string> = {
+  todo: "まだ記事にしていないブログ",
+  in_progress: "記事を作っているブログ",
+  excluded: "記事にしないブログ",
+  all: "坂井新奈のブログ",
+};
+const BADGE: Record<Exclude<BlogQuoteStatus, "todo">, string> = {
+  in_progress: "bg-amber-100 text-amber-800",
+  done: "bg-emerald-100 text-emerald-800",
+  excluded: "bg-slate-200 text-slate-600",
 };
 
-const BUTTON = "inline-flex items-center gap-1 h-7 px-2.5 rounded-full border text-xs disabled:opacity-50";
-
-export function BlogQuoteList({ rows, editable }: { rows: BlogQuoteRow[]; editable: boolean }) {
-  const [filter, setFilter] = useState<BlogQuoteStatus | "all">("todo");
-  const counts = Object.fromEntries(FILTERS.map((f) => [f, rows.filter((r) => r.status === f).length]));
-  const shown = filter === "all" ? rows : rows.filter((r) => r.status === filter);
+export function BlogQuoteList({ rows, editable }: { rows: Row[]; editable: boolean }) {
+  const [filter, setFilter] = useState<keyof typeof TITLES>("todo");
+  const of = (f: keyof typeof TITLES) => (f === "all" ? rows : rows.filter((r) => r.status === f));
+  const shown = of(filter);
 
   return (
-    <>
-      <div className="flex flex-wrap gap-1.5 mb-3">
+    <section>
+      <div className="section-head section-head--rule">
+        <h2>{TITLES[filter]}</h2>
+        <span className="shrink-0 text-sm tabular-nums text-slate-500">{filter === "all" ? `${rows.length}本` : `${shown.length} / ${rows.length}本`}</span>
+      </div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="絞り込み">
         {[...FILTERS, "all" as const].map((f) => (
-          <button
-            key={f}
-            type="button"
-            onClick={() => setFilter(f)}
-            className={cn(
-              "inline-flex items-center gap-1 h-7 px-2.5 rounded-full border text-xs",
-              filter === f
-                ? "border-slate-900 bg-slate-900 text-white"
-                : "border-slate-200 text-slate-600 hover:bg-slate-50"
-            )}
-          >
-            {f === "all" ? "すべて" : BLOG_QUOTE_STATUS_LABELS[f]}
-            <span className="tabular-nums opacity-70">{f === "all" ? rows.length : counts[f]}</span>
+          <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className="chip tabular-nums">
+            {f === "all" ? "全部" : BLOG_QUOTE_STATUS_LABELS[f]} {of(f).length}
           </button>
         ))}
       </div>
-
       {shown.length === 0 ? (
-        <div className="bg-white border border-dashed border-slate-300 rounded-lg p-10 text-center text-sm text-slate-500">
-          該当するブログはありません
-        </div>
+        <p className="py-8 text-sm text-slate-500">{filter === "todo" ? "まだ記事にしていないブログはありません。" : "ありません。"}</p>
       ) : (
-        <ul className="bg-white border border-slate-200 rounded-lg divide-y divide-slate-100">
+        <ul className="mt-1">
           {shown.map((r) => (
             <BlogRow key={r.assetId} row={r} editable={editable} />
           ))}
         </ul>
       )}
-    </>
+    </section>
   );
 }
 
-function BlogRow({ row, editable }: { row: BlogQuoteRow; editable: boolean }) {
+function BlogRow({ row, editable }: { row: Row; editable: boolean }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -77,112 +72,81 @@ function BlogRow({ row, editable }: { row: BlogQuoteRow; editable: boolean }) {
     });
   }
 
+  const go = <ArrowRight size={14} aria-hidden className="ml-1" />;
   return (
-    <li className="px-4 py-3">
-      <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-[0.72rem]", STATUS_STYLE[row.status])}>
-              {BLOG_QUOTE_STATUS_LABELS[row.status]}
-            </span>
-            <Link href={`/assets/${row.assetId}`} className="text-sm font-medium text-slate-900 truncate hover:underline">
-              {row.title}
-            </Link>
-            <a href={row.url} target="_blank" rel="noreferrer" className="shrink-0 text-slate-400 hover:text-slate-600" title="ブログを開く">
-              <ExternalLink size={12} />
+    <li className="border-b border-slate-200 px-1.5 py-2.5">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <Link href={`/assets/${row.assetId}`} prefetch={false} className="line-clamp-2 font-bold leading-normal text-slate-900 hover:underline">
+            {row.name}
+          </Link>
+          <p className="flex flex-wrap items-center gap-x-3 text-sm text-slate-500">
+            <span className="tabular-nums">{row.date?.replaceAll("-", "/") ?? "日付不明"}</span>
+            {row.clips?.done ? <span>クリップし切った</span> : !!row.clips?.count && <span>クリップ {row.clips.count}</span>}
+            {row.dossier && <span>企画あり</span>}
+            <a href={row.url} target="_blank" rel="noreferrer" className="hover:underline max-sm:hidden">
+              元のブログ
             </a>
-          </div>
-          <div className="text-xs text-slate-500 mt-0.5 flex flex-wrap gap-x-3">
-            <span className="tabular-nums">{row.date ?? "日付不明"}</span>
             {row.article && (
               <>
-                <Link href={`/articles/${row.article.shortId}`} className="hover:underline">
-                  記事「{row.article.title}」
+                <Link href={`/articles/${row.article.shortId}`} prefetch={false} className="hover:underline">
+                  記事を見る
                 </Link>
                 <span>名言 {row.article.quoteCount}</span>
                 {row.article.draft && <span className="text-amber-700">下書き</span>}
                 {row.article.dirty && <span className="text-amber-700">未 push</span>}
               </>
             )}
-            {row.dossier && <span>抜粋 {row.dossier.excerptCount}</span>}
             {row.status === "excluded" && row.note && <span>理由: {row.note}</span>}
-          </div>
-        </div>
-
-        {editable && (
-          <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
-            {pending && <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />}
-            {row.status === "todo" && (
-              <>
-                <button
-                  type="button"
-                  disabled={pending}
-                  onClick={() => run(() => startBlogQuoteAction(row.assetId))}
-                  className={cn(BUTTON, "border-slate-900 bg-slate-900 text-white hover:bg-slate-800")}
-                >
-                  記事を作る
-                </button>
-                <button
-                  type="button"
-                  disabled={pending}
-                  onClick={() => setExcluding((v) => !v)}
-                  className={cn(BUTTON, "border-slate-200 text-slate-600 hover:bg-slate-50")}
-                >
-                  対象外
-                </button>
-              </>
-            )}
-            {row.status === "in_progress" && row.dossier && (
-              <Link
-                href={`/studio/${row.dossier.id}`}
-                className={cn(BUTTON, "border-slate-900 bg-slate-900 text-white hover:bg-slate-800")}
-              >
-                作業台で続ける
-              </Link>
-            )}
-            {row.article && (
-              <Link
-                href={`/quotes/${row.article.shortId}`}
-                className={cn(BUTTON, "border-slate-200 text-slate-700 hover:bg-slate-50")}
-              >
-                名言を選ぶ
-              </Link>
-            )}
-            {row.status === "excluded" && (
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => run(() => setBlogQuoteExcludedAction(row.assetId, false, ""))}
-                className={cn(BUTTON, "border-slate-200 text-slate-600 hover:bg-slate-50")}
-              >
-                対象外を戻す
+            {editable && row.status === "todo" && (
+              <button type="button" disabled={pending} aria-expanded={excluding} onClick={() => setExcluding((v) => !v)} className="tap text-slate-500 underline decoration-slate-300 underline-offset-4 hover:text-slate-800">
+                対象外にする
               </button>
             )}
-          </div>
-        )}
+          </p>
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-x-3">
+          {pending && <Loader2 className="h-4 w-4 animate-spin text-slate-400" aria-label="保存中" />}
+          {row.status !== "todo" && <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-bold", BADGE[row.status])}>{BLOG_QUOTE_STATUS_LABELS[row.status]}</span>}
+          {editable && row.status === "todo" && (
+            <button type="button" disabled={pending} onClick={() => run(() => startBlogQuoteAction(row.assetId))} className="section-link">
+              始める {go}
+            </button>
+          )}
+          {editable && row.status === "in_progress" && row.dossier && (
+            <Link href={`/studio/${row.dossier.id}`} prefetch={false} className="section-link">
+              作業台を開く {go}
+            </Link>
+          )}
+          {editable && row.article && (
+            <Link href={`/quotes/${row.article.shortId}`} prefetch={false} className="section-link">
+              名言を選ぶ {go}
+            </Link>
+          )}
+          {editable && row.status === "excluded" && (
+            <button type="button" disabled={pending} onClick={() => run(() => setBlogQuoteExcludedAction(row.assetId, false, ""))} className="section-link">
+              戻す
+            </button>
+          )}
+        </div>
       </div>
 
       {excluding && (
         <form
-          className="mt-2 flex items-center gap-1.5"
+          className="mt-2 flex items-center gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             run(() => setBlogQuoteExcludedAction(row.assetId, true, note));
           }}
         >
-          <input
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            maxLength={200}
-            placeholder="理由 (任意)"
-            className="h-7 flex-1 max-w-xs rounded-md border border-slate-200 px-2 text-xs"
-          />
-          <button type="submit" disabled={pending} className={cn(BUTTON, "border-slate-900 bg-slate-900 text-white")}>
+          <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} aria-label="理由（任意）" placeholder="理由（任意）" className="input min-w-0 max-w-xs flex-1" />
+          <button type="submit" disabled={pending} className="btn shrink-0">
             対象外にする
           </button>
         </form>
       )}
-      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+      {error && <p role="alert" className="mt-1 text-sm text-red-700">{error}</p>}
     </li>
   );
 }

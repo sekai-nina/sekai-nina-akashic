@@ -17,9 +17,9 @@ beforeEach(() => {
   mocks.clearance.mockImplementation((_: string, fn: (tx: unknown) => unknown) => fn({ dataSource: { findUnique: mocks.source } }));
 });
 
-it("旧リンクから素材のクリップ進捗へ遷移する", async () => {
+it("旧リンクから見返す画面の一覧へ遷移する", async () => {
   mocks.source.mockResolvedValue({ key: "talk" });
-  await expect(Page({ params: Promise.resolve({ sourceKey: "talk" }) })).rejects.toThrow("REDIRECT:/progress/materials/talk");
+  await expect(Page({ params: Promise.resolve({ sourceKey: "talk" }) })).rejects.toThrow("REDIRECT:/look-back/talk");
   expect(mocks.clearance).toHaveBeenCalledWith("internal", expect.any(Function));
   expect(mocks.source).toHaveBeenCalledWith({ where: { key: "talk" }, select: { key: true } });
 });

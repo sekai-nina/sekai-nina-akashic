@@ -5,9 +5,9 @@ import { spawn } from "node:child_process";
 import { open } from "./browser.mjs";
 import { CONTAINER, readState } from "./state.mjs";
 
-/** 見本データの長いブログ (seed.ts)。リンクは素材の進捗の一覧にある */
+/** 見本データの長いブログ (seed.ts)。リンクは作業台の「記事化」の一覧にある */
 const ASSET = "/assets/nagaiblog";
-const FROM = "/progress/materials/blog";
+const FROM = "/progress/blog";
 /** 描き直しを遅らせる長さ */
 const SLOW_MS = 1200;
 const LIMIT_MS = 6000;

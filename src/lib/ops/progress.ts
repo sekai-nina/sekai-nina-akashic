@@ -2,11 +2,17 @@ import * as z from "zod";
 import type { Prisma } from "@prisma/client";
 import { withSession, type TransactionClient } from "@/lib/db";
 import { findOwnBlog, findOwnBlogs, findQuoteArticle, listBlogQuoteProgress, setBlogQuoteExcluded, startBlogQuoteDossier, type BlogQuoteStatus } from "@/lib/domain/blog-quotes";
-import { listMaterialClipProgress, MaterialProgressInputError, MaterialProgressPermissionError, setMaterialClipProgress } from "@/lib/domain/material-clip-progress";
+import { listProgressEntries } from "@/lib/domain/look-back-progress";
+import { MaterialProgressInputError, MaterialProgressPermissionError, setMaterialClipProgress } from "@/lib/domain/material-clip-progress";
 import { addShowListRow, listShowProgress, planShowListRow, setShowProgress, type EpisodeStatus, type TargetStatus } from "@/lib/domain/show-progress";
-import { MATERIAL_SOURCE_KEYS } from "@/lib/clip-progress/material-items";
+import { isMaterialSourceKey } from "@/lib/clip-progress/material-items";
+import { DEFAULT_FILTER, listHref, MATERIAL_VIEWPOINT, MENTION_BLOGS } from "@/lib/look-back/blogs";
+import { MORE_KINDS, moreKind, moreListHref } from "@/lib/look-back/more";
+import { VIDEO_ROWS } from "@/lib/look-back/progress";
+import { groupHref } from "@/lib/watch/video";
+import type { WatchGroupKey } from "@/lib/watch/groups";
 import { SHOWS } from "@/lib/progress/shows";
-import { MATERIAL_SOURCE_LABELS, normalizeText } from "@/lib/utils";
+import { normalizeText } from "@/lib/utils";
 import { assertNotEditing } from "./article";
 import { assertNoCopy } from "./copy";
 import { assertSeen, canonical, defineOp, ID, OpError, titleLines, type CardDraft, type CardResult, type OpContext, type Seen } from "./define";
@@ -21,13 +27,28 @@ import { audit, WRITERS } from "./write";
  */
 const SHOW_KEYS = ["hinaai", "madamada", "hinanari"] as const;
 const CLIPS = "clips:";
-const WHAT = z.enum(["quotes", ...SHOW_KEYS, ...MATERIAL_SOURCE_KEYS.map((k) => `${CLIPS}${k}` as const)]);
+/** クリップし切ったか。「見返す」の「どこまで済んだか」と同じ種類・同じ数え方 */
+const CLIP_KINDS: Record<string, string> = Object.fromEntries([
+  { key: "blog", name: "坂井新奈のブログ" }, { key: "mention", name: "新奈の話が出るブログ" }, { key: "talk", name: "トーク" }, // 収集元から数えていた種類だけ (外番組・インスタライブ・Blu-ray・ライブの印は画面で付ける)
+  ...VIDEO_ROWS.filter((v) => !["tv", "insta", "bluray"].includes(v.key)), ...MORE_KINDS,
+].map((k) => [k.key, k.name]));
+const WHAT = z.enum(["quotes", ...SHOW_KEYS, ...Object.keys(CLIP_KINDS).map((k) => `${CLIPS}${k}` as const)]);
 type What = z.output<typeof WHAT>;
 type ShowWhat = (typeof SHOW_KEYS)[number];
 const isShow = (w: What): w is ShowWhat => (SHOW_KEYS as readonly string[]).includes(w);
-const sourceOf = (w: What) => (w.startsWith(CLIPS) ? w.slice(CLIPS.length) : null);
-const whatLabel = (w: What) => (w === "quotes" ? "言葉記事" : isShow(w) ? SHOWS[w].label : `${MATERIAL_SOURCE_LABELS[sourceOf(w)!]}のクリップ`);
-const pathOf = (w: What) => (w === "quotes" ? "/progress/blog" : isShow(w) ? `/progress/${w}` : `/progress/materials/${sourceOf(w)}`);
+const kindOf = (w: What) => (w.startsWith(CLIPS) ? w.slice(CLIPS.length) : null);
+/** クリップの印の置き場所。同じ種類でも、動画によって収集元が違うので、番号に入れて渡す */
+const clipKey = (m: { sourceKey: string; itemKey: string }) => `${m.sourceKey}|${m.itemKey}`;
+function clipPlace(key: string): { dataSourceKey: string; itemKey: string } {
+  const at = key.indexOf("|");
+  const dataSourceKey = key.slice(0, at);
+  if (at < 0 || !isMaterialSourceKey(dataSourceKey)) throw new OpError("read_progress の key を使ってください");
+  return { dataSourceKey, itemKey: key.slice(at + 1) };
+}
+const clipsPath = (kind: string) =>
+  kind === "blog" ? listHref(DEFAULT_FILTER) : kind === "mention" ? listHref({ ...DEFAULT_FILTER, who: MENTION_BLOGS }) : kind === "talk" ? "/look-back/talk" : moreKind(kind) ? moreListHref(moreKind(kind)!.key) : groupHref(kind as WatchGroupKey);
+const whatLabel = (w: What) => (w === "quotes" ? "言葉記事" : isShow(w) ? SHOWS[w].label : `${CLIP_KINDS[kindOf(w)!]}のクリップ`);
+const pathOf = (w: What) => (w === "quotes" ? "/progress/blog" : isShow(w) ? `/progress/${w}` : clipsPath(kindOf(w)!));
 
 export const progressId = (what: string, key: string) => `${what}|${key}`;
 const PAGE = 25;
@@ -42,12 +63,10 @@ export const readProgressOp = defineOp({
   area: "progress",
   step: (i) => `${whatLabel(i.what)}の進み具合を見ています`,
   description:
-    "記事化の進み具合を返す。what: quotes=本人のブログごとの言葉記事 (名言)、hinaai / madamada / hinanari=番組の回ごとの「出演一覧の行」と「記事化」、clips:〇〇=その種類の素材をクリップし切ったか。" +
+    "記事化の進み具合を返す。what: quotes=本人のブログごとの言葉記事 (名言)、hinaai / madamada / hinanari=番組の回ごとの「出演一覧の行」と「記事化」、clips:〇〇=その種類の素材をクリップし切ったか (「記事の素材」の観点。画面の「見返す」と同じ数。mention=ほかのメンバーのブログで新奈の話が出るもの)。" +
     "status: todo=まだ・partial=途中・in_progress=作業中・done=済・excluded=対象外。q は題名・日付・回番号の一部。25 件ずつで、page で続きを読む。返した key を set_progress に使う。",
   input: z.object({ what: WHAT, status: z.enum(["all", "todo", "partial", "in_progress", "done", "excluded"]).default("all"), q: z.string().trim().max(60).default(""), page: z.number().int().min(1).max(200).default(1) }),
   async run({ user, seen }, i) {
-    const source = sourceOf(i.what);
-    if (source) return clips(user, seen, i, source);
     const words = normalizeText(i.q).split(" ").filter(Boolean);
     const has = (s: string) => words.every((w) => normalizeText(s).includes(w));
     const page = <T extends { status: string }>(rows: T[], hit: (r: T) => boolean) => {
@@ -70,6 +89,20 @@ export const readProgressOp = defineOp({
         }),
       };
     }
+    const kind = kindOf(i.what);
+    if (kind) {
+      const entries = (await listProgressEntries(user, kind, MATERIAL_VIEWPOINT)).map((e) => ({ ...e, status: e.done ? ("done" as const) : ("todo" as const) }));
+      const { shown, ...head } = page(entries, (e) => has(`${e.title} ${e.date}`));
+      return {
+        ...head,
+        items: shown.map((e) => {
+          const key = clipKey(e);
+          seen.progress.set(progressId(i.what, key), { title: e.title || e.date || e.itemKey });
+          if (e.asset) noteAsset(seen, e.asset);
+          return { key, title: e.title.slice(0, 60), date: e.date, done: e.done, clipped: e.clipped, ...(e.asset ? { assetId: e.asset.id } : {}) };
+        }),
+      };
+    }
     const { shown, ...head } = page(await asked(() => listBlogQuoteProgress(user)), (r) => has(`${r.title} ${r.date}`));
     return {
       ...head,
@@ -83,20 +116,6 @@ export const readProgressOp = defineOp({
     };
   },
 });
-
-async function clips(user: { id: string; clearance: string }, seen: Seen, i: { what: What; status: string; q: string; page: number }, source: string) {
-  if (i.q || !["all", "done", "todo"].includes(i.status)) throw new OpError("クリップの進み具合は、q と status では絞れません (日付の新しい順に page で読む)。題名で探すなら search_assets を使ってください");
-  const r = await material(() => listMaterialClipProgress(user, source, { page: i.page }));
-  const items = r.items.filter((x) => i.status === "all" || x.done === (i.status === "done"));
-  return {
-    total: r.total, done: r.done, page: r.page, pages: Math.max(1, Math.ceil(r.total / r.pageSize)),
-    ...(i.status === "all" ? {} : { note: `この 50 件の中の ${items.length} 件。ほかのページにもある` }),
-    items: items.slice(0, 50).map((x) => {
-      seen.progress.set(progressId(i.what, x.itemKey), { title: x.itemTitle ?? x.itemDate ?? x.itemKey });
-      return { key: x.itemKey, title: (x.itemTitle ?? "").slice(0, 60), date: x.itemDate, done: x.done, clips: x.clipCount };
-    }),
-  };
-}
 
 async function material<T>(run: () => Promise<T>): Promise<T> {
   try {
@@ -125,7 +144,7 @@ function check(ctx: OpContext, i: Set_) {
     if (i.target === "listRow" && i.status === "done") throw new OpError("出演一覧の行は、記事に行を足すと済になります。行を足すなら prepare_list_row を使ってください");
   } else if (i.target) throw new OpError("target は番組のときだけ使えます");
   if (i.what === "quotes" && i.status === "done") throw new OpError("言葉記事は、記事ができると済になります。付けられるのは対象外だけです");
-  if (sourceOf(i.what) && (i.status === "excluded" || i.note)) throw new OpError("クリップの進み具合に付けられるのは「済」だけです (対象外・メモは付けられません)");
+  if (kindOf(i.what) && (i.status === "excluded" || i.note)) throw new OpError("クリップの進み具合に付けられるのは「済」だけです (対象外・メモは付けられません)");
 }
 
 const targetKey = (i: Set_) => (i.target === "listRow" ? "list_row" : "articles");
@@ -138,8 +157,7 @@ const Row = z.object({ table: z.enum(["article", "clip"]), where: z.record(z.str
 type Where = Pick<z.output<typeof Row>, "table" | "where">;
 
 async function wheresOf(ctx: OpContext, i: Set_): Promise<Where[]> {
-  const source = sourceOf(i.what);
-  if (source) return i.keys.map((itemKey) => ({ table: "clip", where: { dataSourceKey: source, itemKey } }));
+  if (kindOf(i.what)) return i.keys.map((k) => ({ table: "clip", where: clipPlace(k) }));
   if (isShow(i.what)) return i.keys.map((materialKey) => ({ table: "article", where: { materialKind: i.what, materialKey, target: targetKey(i) } }));
   const blogs = await findOwnBlogs(ctx.user, i.keys);
   return i.keys.map((k) => {
@@ -236,8 +254,10 @@ export const setProgressOp = defineOp({
 });
 
 function setOne(ctx: OpContext, i: Set_, key: string): Promise<void> {
-  const source = sourceOf(i.what);
-  if (source) return material(() => setMaterialClipProgress(ctx.user, source, key, { done: i.status === "done" }));
+  if (kindOf(i.what)) {
+    const { dataSourceKey, itemKey } = clipPlace(key);
+    return material(() => setMaterialClipProgress(ctx.user, dataSourceKey, itemKey, i.status === "done"));
+  }
   if (isShow(i.what)) return asked(() => setShowProgress(ctx.user, i.what as ShowWhat, Number(key), targetKey(i), i.status === "todo" ? null : i.status, i.note));
   return asked(() => setBlogQuoteExcluded(ctx.user, key, i.status === "excluded", i.note));
 }

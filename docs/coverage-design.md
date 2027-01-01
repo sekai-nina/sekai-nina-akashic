@@ -67,5 +67,5 @@
 - `/api/v1/lenses*`・`GET/PUT /api/v1/coverage`・`GET /api/v1/coverage/items` は認証・権限の検証後に 410（`PUT /coverage/checks` / `POST /coverage/checks/bulk` は #233 段階3から 410）
 - `getMatrix` / `upsertCell` / `listItems` などのドメイン関数も消した
 - `Lens` / `Coverage` / `LensItemCheck`（164 行）のテーブルと行は残す。消すと戻せず、残しても害が無いため
-- `DataSource.itemRule` と素材の導出、言及・著者の判定（`src/lib/domain/coverage-items.ts`）は `/progress` が使うので残す
-- 旧 `/coverage/[sourceKey]` は、標準 12 ソースなら `/progress/materials/[sourceKey]`、独自ソースなら `/coverage` へ転送する
+- `DataSource.itemRule` と素材の導出、言及・著者の判定（`src/lib/domain/coverage-items.ts`）は「見返す」が使うので残す
+- 旧 `/coverage/[sourceKey]` は、標準 12 ソースなら「見返す」のその種類の一覧（`src/lib/look-back/source-lists.ts`）、独自ソースなら `/coverage` へ転送する

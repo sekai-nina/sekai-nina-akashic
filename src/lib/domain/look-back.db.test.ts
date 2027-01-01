@@ -18,6 +18,7 @@ describe.skipIf(!ADMIN_URL)("見返す (ローカル DB)", () => {
   let viewpoints: typeof import("./clip-viewpoints");
   let progress: typeof import("./material-clip-progress");
   let blogs: typeof import("./look-back-blogs");
+  let table: typeof import("./look-back-progress");
 
   const blog = async (id: string, by: string, over: { classification?: "internal" | "confidential"; mentionsNina?: boolean; content?: string } = {}) => {
     const { content = `${id} の本文です。\n二行目です。`, ...asset } = over;
@@ -33,8 +34,8 @@ describe.skipIf(!ADMIN_URL)("見返す (ローカル DB)", () => {
 
   beforeAll(async () => {
     f = await openFitanDb(ADMIN_URL!, "fitan_look_back");
-    [lib, marks, viewpoints, progress, blogs] = await Promise.all([
-      import("@/lib/db"), import("./reading-marks"), import("./clip-viewpoints"), import("./material-clip-progress"), import("./look-back-blogs"),
+    [lib, marks, viewpoints, progress, blogs, table] = await Promise.all([
+      import("@/lib/db"), import("./reading-marks"), import("./clip-viewpoints"), import("./material-clip-progress"), import("./look-back-blogs"), import("./look-back-progress"),
     ]);
   }, 180_000);
   afterAll(async () => void (await f?.close()));
@@ -92,29 +93,29 @@ describe.skipIf(!ADMIN_URL)("見返す (ローカル DB)", () => {
   });
 
   it("観点の印は観点ごと。ほかの観点にも、今までの「クリップし切った」にも混ざらない", async () => {
-    await progress.setMaterialClipProgress(MEMBER, "blog", "asset:b1", { done: true }, "meigen");
+    await progress.setMaterialClipProgress(MEMBER, "blog", "asset:b1", true, "meigen");
     const done = async (id: string) => Object.keys((await blogs.listBlogRows(OWNER, "nina")).find((r) => r.id === id)!.done);
     expect(await done("b1")).toEqual(["meigen"]);
     expect(await done("b2")).toEqual([]);
     expect(await f.db.materialClipStatus.count()).toBe(0);
     // 「記事の素材」は今までの表に入り、進捗の数にそのまま出る
-    await progress.setMaterialClipProgress(MEMBER, "blog", "asset:b1", { done: true });
+    await progress.setMaterialClipProgress(MEMBER, "blog", "asset:b1", true);
     expect((await done("b1")).sort()).toEqual(["material", "meigen"]);
     expect(await f.db.clipViewpointMark.count()).toBe(1);
-    expect((await progress.listMaterialClipProgress(MEMBER, "blog")).done).toBe(1);
+    expect((await table.listProgress(MEMBER, 0)).find((r) => r.key === "blog")?.done.material).toBe(1);
     // 押し直すと外れる。2 回付けても 1 行
-    await progress.setMaterialClipProgress(OWNER, "blog", "asset:b1", { done: true }, "meigen");
+    await progress.setMaterialClipProgress(OWNER, "blog", "asset:b1", true, "meigen");
     expect(await f.db.clipViewpointMark.count()).toBe(1);
-    await progress.setMaterialClipProgress(OWNER, "blog", "asset:b1", { done: false }, "meigen");
+    await progress.setMaterialClipProgress(OWNER, "blog", "asset:b1", false, "meigen");
     expect(await done("b1")).toEqual(["material"]);
     expect((await progress.findMaterialClipProgressForAsset("b1", "internal"))[0]).toMatchObject({ itemKey: "asset:b1", done: { material: expect.any(String) } });
   });
 
   it("印は素材の機密を引き継ぎ、見えない人には出ない・付けられない", async () => {
-    await progress.setMaterialClipProgress(OWNER, "blog", "asset:secret", { done: true }, "meigen");
+    await progress.setMaterialClipProgress(OWNER, "blog", "asset:secret", true, "meigen");
     expect(await f.db.clipViewpointMark.findFirstOrThrow()).toMatchObject({ classification: "confidential", markedById: OWNER.id });
     expect(await lib.withClearance("internal", (tx) => tx.clipViewpointMark.count())).toBe(0);
-    await expect(progress.setMaterialClipProgress(MEMBER, "blog", "asset:secret", { done: true }, "meigen")).rejects.toThrow("素材が見つかりません");
+    await expect(progress.setMaterialClipProgress(MEMBER, "blog", "asset:secret", true, "meigen")).rejects.toThrow("素材が見つかりません");
     expect(await lib.withClearance("public", (tx) => tx.clipViewpoint.count())).toBe(0);
     expect(await lib.prisma.clipViewpointMark.count()).toBe(0);
   });
@@ -128,10 +129,10 @@ describe.skipIf(!ADMIN_URL)("見返す (ローカル DB)", () => {
     await expect(viewpoints.updateViewpoint(ADMIN2, jiten.id, { name: "名言" })).rejects.toThrow("同じ名前");
     await viewpoints.updateViewpoint(ADMIN2, jiten.id, { name: "辞典の言葉" });
 
-    await progress.setMaterialClipProgress(MEMBER, "blog", "asset:b1", { done: true }, jiten.id);
+    await progress.setMaterialClipProgress(MEMBER, "blog", "asset:b1", true, jiten.id);
     await viewpoints.updateViewpoint(OWNER, jiten.id, { archived: true });
-    await expect(progress.setMaterialClipProgress(MEMBER, "blog", "asset:b2", { done: true }, jiten.id)).rejects.toThrow("この観点は使えません");
-    await expect(progress.setMaterialClipProgress(MEMBER, "blog", "asset:b2", { done: true }, "nothing")).rejects.toThrow("この観点は使えません");
+    await expect(progress.setMaterialClipProgress(MEMBER, "blog", "asset:b2", true, jiten.id)).rejects.toThrow("この観点は使えません");
+    await expect(progress.setMaterialClipProgress(MEMBER, "blog", "asset:b2", true, "nothing")).rejects.toThrow("この観点は使えません");
     expect(await f.db.clipViewpointMark.count()).toBe(1);
     await viewpoints.updateViewpoint(OWNER, jiten.id, { archived: false });
     expect((await viewpoints.listViewpoints("internal")).find((v) => v.id === jiten.id)).toEqual({ id: jiten.id, name: "辞典の言葉", archived: false });

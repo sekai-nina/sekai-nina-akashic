@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { z } from "zod";
 import { createClipAction, createMessageClipAction, deleteClipsAction, updateMediaClipAction } from "@/app/(main)/clips/actions";
 import { chooseViewpointAction } from "@/app/(main)/look-back/viewpoint-actions";
-import { setMaterialClipProgressAction, setVideoClipProgressAction } from "@/app/(main)/progress/material-actions";
+import { setMaterialClipProgressAction, setVideoClipProgressAction } from "@/app/(main)/look-back/material-actions";
 import { auth } from "@/lib/auth";
 import { MENTIONS_COOKIE } from "@/lib/domain/look-back-talks";
 import type { WriteResult } from "@/lib/look-back/write";
@@ -62,5 +62,5 @@ export async function POST(request: Request) {
   if (body.kind === "media-edit") return send(await updateMediaClipAction(body.id, { note: body.note, startSec: body.startSec, endSec: body.endSec }));
   if (body.kind === "mark-video") return send(await setVideoClipProgressAction(body.assetId, body.done, body.viewpointId));
   if (body.kind === "unclip") return send(await deleteClipsAction(body.ids));
-  return send(await setMaterialClipProgressAction(body.sourceKey, body.itemKey, "done", body.done, body.viewpointId));
+  return send(await setMaterialClipProgressAction(body.sourceKey, body.itemKey, body.done, body.viewpointId));
 }

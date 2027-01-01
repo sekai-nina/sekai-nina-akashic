@@ -2,13 +2,13 @@ import { unstable_cache } from "next/cache";
 import { Prisma, type AssetKind, type ClearanceLevel, type DataSource } from "@prisma/client";
 import { withClearance, withSession, type TransactionClient } from "@/lib/db";
 import { assertClearance, isAboveClearance } from "@/lib/classification";
-import { assetFromSourceSql, deriveItems, getDerivedItems, sourcePatternConds, TALK_DAY_SQL, talkDaysSql, toDateOnlyString, type DerivedItem } from "./coverage";
+import { assetFromSourceSql, deriveItems, sourcePatternConds, TALK_DAY_SQL, talkDaysSql, toDateOnlyString, type DerivedItem } from "./coverage";
 import { getSourceAuthorKeys, getSourceMentionKeys } from "./coverage-items";
 import { logAudit } from "./audit";
 import { readDoneViewpoints } from "./clip-viewpoints";
 import { MATERIAL_VIEWPOINT } from "@/lib/look-back/blogs";
 import {
-  MATERIAL_SOURCE_KEYS, deriveRadioItems, isMaterialSourceKey, isRelevantMaterial, itemKeysForAsset, mergeUrlItems,
+  MATERIAL_SOURCE_KEYS, deriveRadioItems, isMaterialSourceKey, itemKeysForAsset, mergeUrlItems,
   radioItemMatchesAsset, textAssetIdOfKey, textAssetKey, type MaterialAsset, type MaterialItem, type MaterialSourceKey, type UrlMaterial,
 } from "@/lib/clip-progress/material-items";
 
@@ -21,29 +21,6 @@ function isPermissionConflict(error: unknown): boolean {
   if (error instanceof Prisma.PrismaClientKnownRequestError && ["P2002", "P2004", "P2025"].includes(error.code)) return true;
   return error instanceof Error && /row-level security/i.test(error.message);
 }
-export interface MaterialProgressRow extends MaterialItem {
-  done: boolean;
-  included: boolean;
-  automatic: boolean;
-  clipCount: number;
-  assetId: string | null;
-}
-/** ブログの絞り込み。本人のブログと他メンバーのブログ (言及あり) は情報量がかなり違うので分けて見る */
-export type MaterialAuthorFilter = "all" | "self" | "others";
-export const MATERIAL_AUTHOR_FILTERS: readonly MaterialAuthorFilter[] = ["all", "self", "others"];
-
-export interface MaterialProgressResult {
-  sourceKey: string;
-  /** 絞り込み後の件数 */
-  total: number;
-  done: number;
-  /** 本人著で分けられるソース (ブログ) だけ。絞り込み前の内訳 */
-  authorTotals: { all: number; self: number; others: number } | null;
-  page: number;
-  pageSize: number;
-  items: MaterialProgressRow[];
-}
-
 async function radioItems(tx: TransactionClient): Promise<MaterialItem[]> {
   const articles = await tx.article.findMany({
     where: { title: { endsWith: "ラジオ出演一覧" } },
@@ -128,21 +105,17 @@ async function deriveMaterialsByKeys(tx: TransactionClient, source: DataSource, 
 }
 
 /**
- * 自動で分母に入る素材。トーク (全日本人) とラジオ (出演一覧の行) は全件。
+ * 自動で分母に入る素材。ラジオ (出演一覧の行) は全件 (トークは `listNinaTalkDays` が数える)。
  * それ以外はソース全体 (ブログなら全メンバー約 3,000 本) を導出せず、本人著 ∪ 言及の
  * キーだけを url で引く。全体の導出は冷えた DB で数秒かかる。
  * キャッシュのキーに済の状態を含めない (含めると済を押すたびに外れる)。
  */
 async function getAutomaticMaterials(
   source: DataSource, clearance: string,
-): Promise<{ items: MaterialItem[]; automatic: string[]; authors: string[] }> {
+): Promise<{ items: MaterialItem[]; automatic: string[] }> {
   if (source.key === "radio") {
     const items = await withClearance(clearance, radioItems);
-    return { items, automatic: items.map((i) => i.itemKey), authors: [] };
-  }
-  if (source.itemRule === "talk_date") {
-    const items = (await getDerivedItems(source.key, clearance)).map(toMaterial);
-    return { items, automatic: items.map((i) => i.itemKey), authors: [] };
+    return { items, automatic: items.map((i) => i.itemKey) };
   }
   // 導出元の getDerivedItems と同じ寿命・タグ
   return unstable_cache(async () => {
@@ -154,8 +127,8 @@ async function getAutomaticMaterials(
     );
     // 本人著・言及は URL で判定するので、所属する本文アセットのキーに読み替える
     const keyOf = (urls: string[]) => [...new Set(urls.flatMap((u) => byUrl.get(u)?.key ?? []))];
-    return { items, automatic: keyOf([...authors, ...mentions]), authors: keyOf(authors) };
-  }, ["material-automatic-items-v3", source.key, clearance], { revalidate: 90, tags: ["coverage-derived-items"] })();
+    return { items, automatic: keyOf([...authors, ...mentions]) };
+  }, ["material-automatic-items-v4", source.key, clearance], { revalidate: 90, tags: ["coverage-derived-items"] })();
 }
 
 /** ページ分のアセットだけを一括取得する。URL の重複 SourceRecord でクリップを水増ししない。 */
@@ -215,7 +188,7 @@ export interface CountedMaterial { itemKey: string; itemDate: string | null; tit
  */
 export async function listCountedMaterials(clearance: string, sourceKey: MaterialSourceKey): Promise<CountedMaterial[]> {
   const source = await withClearance(clearance, (tx) => tx.dataSource.findUnique({ where: { key: sourceKey } }));
-  if (!source) return [];
+  if (!source || source.itemRule === "talk_date") return [];
   const { items, automatic } = await getAutomaticMaterials(source, clearance);
   const keys = new Set(automatic);
   return withAssets(source, items.filter((i) => keys.has(i.itemKey)), clearance);
@@ -258,111 +231,12 @@ export async function findMaterial(clearance: string, sourceKey: MaterialSourceK
   });
 }
 
-/** 一覧の 1 行に出す、素材のクリップの数とリンク先のアセット */
-interface RowAssets { clipCount: number; assetId: string | null }
-
-/**
- * トークの行。1 ページ 50 日で 1 万件近いアセットがあり、全部を読んで数えると 3〜4 秒かかるので、
- * 企画に入っているアセット (全体で千件あまり) の側から数える。
- */
-async function talkRowAssets(tx: TransactionClient, source: DataSource, days: string[]): Promise<Map<string, RowAssets>> {
-  if (!days.length) return new Map();
-  const isTalk = assetFromSourceSql(source);
-  const counts = await tx.$queryRaw<{ day: string; n: number }[]>`
-    WITH clipped AS MATERIALIZED (
-      SELECT "assetId", count(*) AS n FROM "DossierItem"
-      WHERE kind = 'asset_ref' AND "assetId" IS NOT NULL GROUP BY "assetId"
-    )
-    SELECT ${TALK_DAY_SQL}::text AS day, sum(c.n)::int AS n
-    FROM clipped c JOIN "Asset" a ON a.id = c."assetId"
-    WHERE ${talkDaysSql(days)} AND ${isTalk}
-    GROUP BY 1
-  `;
-  // その日の最初の 1 件。本文を優先する
-  const first = (cond: Prisma.Sql) => Prisma.sql`(
-    SELECT a.id FROM "Asset" a
-    WHERE a."canonicalDate" >= d.day::date::timestamp - interval '9 hours'
-      AND a."canonicalDate" < d.day::date::timestamp + interval '15 hours'
-      AND ${cond} AND ${isTalk}
-    ORDER BY a."canonicalDate", a.id LIMIT 1
-  )`;
-  const assets = await tx.$queryRaw<{ day: string; id: string | null }[]>`
-    SELECT d.day, COALESCE(${first(Prisma.sql`a.kind = 'text'`)}, ${first(Prisma.sql`TRUE`)}) AS id
-    FROM unnest(${days}::text[]) AS d(day)
-  `;
-  const countOf = new Map(counts.map((c) => [c.day, c.n]));
-  return new Map(assets.map((a) => [a.day, { clipCount: countOf.get(a.day) ?? 0, assetId: a.id }]));
-}
-
-async function rowAssets(tx: TransactionClient, source: DataSource, items: MaterialItem[]): Promise<Map<string, RowAssets>> {
-  if (source.itemRule === "talk_date") return talkRowAssets(tx, source, items.map((i) => i.itemKey));
-  const assets = await assetsForItems(tx, source, items);
-  const assetIds = [...new Set([...assets.values()].flatMap((a) => a.map((a) => a.id)))];
-  // プールだけでなく移動先も数える。非公開ドシエは所有者 RLS に従う。
-  const counts = assetIds.length ? await tx.dossierItem.groupBy({
-    by: ["assetId"], where: { assetId: { in: assetIds }, kind: "asset_ref" }, _count: { _all: true },
-  }) : [];
-  const countByAsset = new Map(counts.map((c) => [c.assetId, c._count._all]));
-  return new Map([...assets].map(([key, list]) => [key, {
-    clipCount: list.reduce((n, a) => n + (countByAsset.get(a.id) ?? 0), 0),
-    // 行のリンク先。ブログは本文と画像が別アセットなので本文を優先する
-    assetId: (list.find((a) => a.kind === "text") ?? list[0])?.id ?? null,
-  }]));
-}
-
-export async function listMaterialClipProgress(
-  user: Actor, sourceKey: string, options: { page?: number; author?: MaterialAuthorFilter } = {},
-): Promise<MaterialProgressResult> {
-  const sourcePromise = getSource(sourceKey, user.clearance);
-  const [source, statuses, auto] = await Promise.all([
-    sourcePromise,
-    withClearance(user.clearance, (tx) => tx.materialClipStatus.findMany({ where: { dataSourceKey: sourceKey } })),
-    sourcePromise.then((source) => getAutomaticMaterials(source, user.clearance)),
-  ]);
-  const byKey = new Map(statuses.map((s) => [s.itemKey, s]));
-  const automatic = new Set(auto.automatic);
-  // 自動判定に漏れて手で対象にした素材 (ふつうは 0 件) だけをその場で引き足す
-  const extraKeys = statuses.filter((s) => (s.included || s.done) && !automatic.has(s.itemKey)).map((s) => s.itemKey);
-  const extras = extraKeys.length && source.key !== "radio" && source.itemRule !== "talk_date"
-    ? await withClearance(user.clearance, (tx) => deriveMaterialsByKeys(tx, source, extraKeys))
-    : [];
-  const items = [...auto.items, ...extras];
-  const relevant = items.filter((i) => isRelevantMaterial(i.itemKey, automatic, byKey.get(i.itemKey)));
-  const authors = new Set(auto.authors);
-  const byAuthor = source.key === "blog";
-  const filter = byAuthor ? options.author ?? "all" : "all";
-  const selected = relevant
-    .filter((i) => filter === "all" || (filter === "self") === authors.has(i.itemKey))
-    .sort((a, b) => (b.itemDate ?? "").localeCompare(a.itemDate ?? "") || a.itemKey.localeCompare(b.itemKey));
-  const self = relevant.filter((i) => authors.has(i.itemKey)).length;
-  const pageSize = 50;
-  const requestedPage = Number.isFinite(options.page) ? Math.floor(options.page!) : 1;
-  const page = Math.max(1, Math.min(Math.max(1, Math.ceil(selected.length / pageSize)), requestedPage));
-  const pageItems = selected.slice((page - 1) * pageSize, page * pageSize);
-  const rows = await withSession(user, async (tx) => {
-    const assets = await rowAssets(tx, source, pageItems);
-    return pageItems.map((item): MaterialProgressRow => {
-      const status = byKey.get(item.itemKey);
-      const { clipCount = 0, assetId = null } = assets.get(item.itemKey) ?? {};
-      return {
-        ...item, done: status?.done ?? false, included: status?.included ?? false,
-        automatic: automatic.has(item.itemKey), clipCount, assetId,
-      };
-    });
-  }, { timeout: 30_000 });
-  return {
-    sourceKey, total: selected.length, done: selected.filter((i) => byKey.get(i.itemKey)?.done).length,
-    authorTotals: byAuthor ? { all: relevant.length, self, others: relevant.length - self } : null,
-    page, pageSize, items: rows,
-  };
-}
-
 /**
  * 保存するキーをその場で導出し直す。クライアントから機密レベルや任意の素材キーを受け取らない。
- * `viewpointId` を渡すと、その観点の印 (ClipViewpointMark) を付け外しする。省く・「記事の素材」なら MaterialClipStatus。
+ * 「記事の素材」の観点は MaterialClipStatus、ほかの観点は ClipViewpointMark に置く。
  */
 export async function setMaterialClipProgress(
-  user: Actor, sourceKey: string, itemKey: string, change: { done: boolean } | { included: boolean }, viewpointId: string = MATERIAL_VIEWPOINT,
+  user: Actor, sourceKey: string, itemKey: string, done: boolean, viewpointId: string = MATERIAL_VIEWPOINT,
 ) {
   const source = await getSource(sourceKey, user.clearance);
   const result = await withClearance(user.clearance, async (tx) => {
@@ -380,17 +254,13 @@ export async function setMaterialClipProgress(
     }
     assertClearance(user.clearance, classification);
     if (viewpointId !== MATERIAL_VIEWPOINT) {
-      if (!("done" in change)) throw new MaterialProgressInputError("素材の指定が不正です");
-      return setViewpointMark(tx, user, { viewpointId, dataSourceKey: sourceKey, itemKey }, classification, change.done);
+      return setViewpointMark(tx, user, { viewpointId, dataSourceKey: sourceKey, itemKey }, classification, done);
     }
     const where = { dataSourceKey_itemKey: { dataSourceKey: sourceKey, itemKey } };
     const existing = await tx.materialClipStatus.findUnique({ where });
     if (existing && isAboveClearance(existing.classification, classification)) classification = existing.classification;
     assertClearance(user.clearance, classification);
-    // 手動対象を外すときは済も解除する。済の解除だけでは手動対象を消さない。
-    const data = "done" in change
-      ? { done: change.done, ...(change.done ? { included: true } : {}) }
-      : { included: change.included, ...(!change.included ? { done: false } : {}) };
+    const data = { done, ...(done ? { included: true } : {}) };
     return tx.materialClipStatus.upsert({
       where,
       create: { dataSourceKey: sourceKey, itemKey, ...data, classification, updatedById: user.id },
@@ -400,14 +270,14 @@ export async function setMaterialClipProgress(
     if (isPermissionConflict(error)) throw new MaterialProgressPermissionError("現在の閲覧範囲では、この素材の共有進捗を更新できません");
     throw error;
   });
-  await logAudit({ actorId: user.id, action: "material.clip-progress", targetType: viewpointId === MATERIAL_VIEWPOINT ? "MaterialClipStatus" : "ClipViewpointMark", targetId: result.id, metadata: { sourceKey, itemKey, viewpointId, ...change } });
+  await logAudit({ actorId: user.id, action: "material.clip-progress", targetType: viewpointId === MATERIAL_VIEWPOINT ? "MaterialClipStatus" : "ClipViewpointMark", targetId: result.id, metadata: { sourceKey, itemKey, viewpointId, done } });
 }
 
 // ---------- 動画 (docs/look-back-design.md) ----------
 
 /**
  * どの収集元の素材にも当たらない動画 (MV・Blu-ray・出典の無い録画など) の印の置き場所。
- * 印の表は収集元を必ず持つので、キー `asset:<動画の id>` を借りて置く。この収集元の URL を持たないので、進捗の一覧と数には出ない
+ * 印の表は収集元を必ず持つので、キー `asset:<動画の id>` を借りて置く。この収集元の URL を持たない
  */
 const LOOSE_VIDEO_SOURCE: MaterialSourceKey = "official_ch";
 
@@ -419,7 +289,7 @@ async function looseVideo(tx: TransactionClient, sourceKey: string, itemKey: str
 export interface VideoMaterial { sourceKey: string; itemKey: string }
 
 /**
- * 動画 → 印のキー。収集元の素材に当たるものは進捗の画面と同じキーなので、どちらで付けた印も両方に出る。
+ * 動画 → 印のキー。収集元の素材に当たるものは、収集元と同じキーになる。
  * 見えない動画は返さない
  */
 export async function videoMaterials(tx: TransactionClient, assetIds: string[]): Promise<Map<string, VideoMaterial>> {
@@ -446,7 +316,7 @@ export async function videoMaterials(tx: TransactionClient, assetIds: string[]):
 export async function setVideoClipProgress(user: Actor, assetId: string, done: boolean, viewpointId: string) {
   const at = (await withClearance(user.clearance, (tx) => videoMaterials(tx, [assetId]))).get(assetId);
   if (!at) throw new MaterialProgressInputError("動画が見つかりません。画面を読み込み直してください");
-  await setMaterialClipProgress(user, at.sourceKey, at.itemKey, { done }, viewpointId);
+  await setMaterialClipProgress(user, at.sourceKey, at.itemKey, done, viewpointId);
 }
 
 /** 行がある = 済み。外すときに消えるのは、自分に見えている行だけ */

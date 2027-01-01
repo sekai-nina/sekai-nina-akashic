@@ -1,6 +1,6 @@
 /**
  * 収集の管理（ソースごとの収集済みの日付・#253）と、データソースの素材導出。
- * 素材導出は /progress でも利用する。保護テーブルは withClearance 経由。
+ * 素材導出は「見返す」(/look-back) でも利用する。保護テーブルは withClearance 経由。
  *
  * 観点（Lens）× ソースの確認済み日付と観点ごとのチェック（#233）は #253 でやめた。
  * Lens / Coverage / LensItemCheck のテーブルと行は残すが、アプリから読み書きするコードは無い（シード CLI だけが Lens を作る）。
@@ -411,7 +411,7 @@ export const DERIVED_ITEMS_TAG = "coverage-derived-items";
  *
  * ブログの導出は重い集約で、Postgres のキャッシュが冷えていると withClearance の
  * 既定 15s を超えうるため、導出は**キャッシュ付きの独立した小さいトランザクション**
- * （タイムアウト DERIVE_TX_TIMEOUT_MS）で実行し、呼び出し側（/progress）の tx には相乗りさせない。
+ * （タイムアウト DERIVE_TX_TIMEOUT_MS）で実行し、呼び出し側（「見返す」）の tx には相乗りさせない。
  * アイテム集合は素材の取り込みでしか変わらないので TTL（90秒）任せ。ソースの導出設定を変えたときは
  * DERIVED_ITEMS_TAG を revalidateTag する。
  * key は source×clearance（RLS の見え方が clearance で変わるため）。

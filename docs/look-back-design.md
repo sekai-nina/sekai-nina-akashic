@@ -4,7 +4,7 @@
 
 ## 画面
 
-上のメニューと、スマホの下のタブの「見返す」から入る。タブは **続き | ブログ | トーク | 番組 | ライブ | ほか**。番組は `/watch`（→ `docs/watch-design.md`）、ライブは `/lives`（→ `docs/live-songs.md`）のままで、URL は変わらない。トークの今までの画面（`/progress/materials/talk`）も残していて、一覧の下とカレンダーの下から開ける。
+上のメニューと、スマホの下のタブの「見返す」から入る。タブは **続き | ブログ | トーク | 番組 | ライブ | ほか**。番組は `/watch`（→ `docs/watch-design.md`）、ライブは `/lives`（→ `docs/live-songs.md`）のままで、URL は変わらない。トークは、みんなのトークを日ごとに見てまとめてクリップする画面（`/look-back/talk/day/<日付>`）もあり、一覧の下とカレンダーの下から開ける。前の「進捗」の URL（`/progress/materials/*`）はここへ転送する（`src/lib/look-back/source-lists.ts`）。
 
 - **`/look-back`（続き）**: 途中で離れた 1 本か、次の 1 本。下に、種類ごとの「どこまで済んだか」の表（→「どこまで済んだか」）
 - **`/look-back/blog`**: 一覧。誰のブログか（坂井新奈・新奈の話が出るほかのメンバー・メンバーごと）、時期、並べ方（古い順・新しい順・前に読んだのが古い順）、絞り込み（まだ読んでいない・クリップがまだ無い・今の観点でまだ / 済み）
@@ -30,12 +30,12 @@
 - **今の観点を 1 つ選んで読む。** 読み終わりのボタンは、今の観点の 1 つだけ。ほかの観点の印は、観点を選ぶ所を開いたときに見える。**観点を並べて全部に付けさせる形に戻さない**（前の `Lens` × `LensItemCheck` は細かすぎて使われなくなった）
 - 選んだ観点は端末ごとに覚える（Cookie `akashic-viewpoint`）。観点なしでも読める
 - 印の単位は `MaterialClipStatus` と同じ（ブログ 1 本・トーク 1 日・番組 1 回）で、`dataSourceKey` + `itemKey`。トークと動画の段でも、同じ部品（`src/components/viewpoint/`）と表を使う。動画は `asset:<素材の番号>` で、`dataSourceKey` は収集元（`DataSource.itemRule`）から決まる。どの収集元にも当たらない動画は `official_ch` に入れる（`videoMaterials`）
-- **「記事の素材」（id = `material`）だけは `MaterialClipStatus.done` を読み書きする。** 今までの「クリップし切った」がこれで、`/progress` の数も同じものを数える。`ClipViewpointMark` に写すと食い違う 2 つの印ができるので、写さない。書く所は `setMaterialClipProgress`（`src/lib/domain/material-clip-progress.ts`）の 1 か所
+- **「記事の素材」（id = `material`）だけは `MaterialClipStatus.done` を読み書きする。** 今までの「クリップし切った」がこれ。`ClipViewpointMark` に写すと食い違う 2 つの印ができるので、写さない。書く所は `setMaterialClipProgress`（`src/lib/domain/material-clip-progress.ts`）の 1 か所
 - 前の `Lens` の表は使わない。公開 API などに古い印が残っていて、混ざると古い印が今の印に見えるため
 
 ## どこまで済んだか
 
-種類ごとに、今の観点で「クリップし切った」数と残りを出す表。**数える所は `listProgress`（`src/lib/domain/look-back-progress.ts`）の 1 か所**で、数え方（純粋）は `src/lib/look-back/progress.ts`。
+種類ごとに、今の観点で「クリップし切った」数と残りを出す表。**数える所は `listProgress`（`src/lib/domain/look-back-progress.ts`）の 1 か所**（ふぃたんに 1 件ずつ渡す `listProgressEntries` も同じ集め方）で、数え方（純粋）は `src/lib/look-back/progress.ts`。
 
 | 種類 | 1 件 |
 |---|---|
