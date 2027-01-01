@@ -21,7 +21,7 @@ export default async function LookBackBlogPage({ searchParams }: { searchParams:
     <div className="measure-page tap-scope">
       <LookBackTabs current="blog" />
       {/* 人を替えると中身がまるごと替わるので、絞り込みの控えも作り直す */}
-      <BlogList key={who} rows={rows} writers={writers} initial={filter} viewpoints={viewpoints} current={current} now={Date.now()} canEditViewpoints={user.role === "admin"} />
+      <BlogList key={who} rows={rows} writers={writers} initial={filter} viewpoints={viewpoints} current={current} now={Date.now()} canMark={user.role !== "viewer"} canEditViewpoints={user.role === "admin"} />
     </div>
   );
 }

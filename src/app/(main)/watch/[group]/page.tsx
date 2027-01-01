@@ -32,7 +32,7 @@ export default async function WatchGroupPage({ params, searchParams }: { params:
   return (
     <div className="measure-page tap-scope">
       <PageBackLink href="/watch" className="section-link mb-1">
-        ← 動画へ
+        ← 番組へ
       </PageBackLink>
       <div className="page-header">
         <h1>{group.name}</h1>
@@ -56,6 +56,7 @@ export default async function WatchGroupPage({ params, searchParams }: { params:
         state={parseMarkFilter(sp).state}
         viewpoints={viewpoints}
         current={current}
+        canMark={user.role !== "viewer"}
         canEditViewpoints={user.role === "admin"}
         now={Date.now()}
         thisYear={todayJst().slice(0, 4)}

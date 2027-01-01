@@ -1,5 +1,6 @@
 /** 動画の印と絞り込み (docs/look-back-design.md「動画」)。DB を触らない */
 import { matchesMark, putMarkFilter, type Marked, type MarkFilter, type MarkState } from "@/lib/look-back/marks";
+import { watchGroup } from "./groups";
 import type { WatchVideo } from "./video";
 
 export interface VideoMark extends Marked {
@@ -22,6 +23,15 @@ export const videoQuery = (f: MarkFilter): string => {
 export function videoSequence(videos: WatchVideo[], marks: Record<string, VideoMark>, f: MarkFilter, id: string): WatchVideo[] {
   const list = videos.filter((v) => matchesMark(marks[v.id] ?? NO_VIDEO_MARK, f));
   return list.some((v) => v.id === id) ? list : videos;
+}
+
+/**
+ * 一覧の並び (新しい順) を、見る順に直す。上から見るもの (Blu-ray) はそのまま、ほかは古い方から
+ * (「次」が新しい方へ進むのと同じ向き)。短い動画と、再生できないものは後ろ
+ */
+export function viewingOrder<T extends Pick<WatchVideo, "group" | "clip" | "by">>(videos: readonly T[]): T[] {
+  const list = videos[0] && watchGroup(videos[0].group)!.downward ? [...videos] : [...videos].reverse();
+  return list.sort((a, b) => Number(!a.by) - Number(!b.by) || Number(a.clip) - Number(b.clip));
 }
 
 /** 今の並びの名前 */

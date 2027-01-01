@@ -20,6 +20,7 @@ import { takePlayRequest } from "../../../lives/play-request";
 import { usePhone } from "../../../look-back/clip-sheet";
 import { ClipNowButton } from "../../../look-back/media/clip-now-button";
 import { MediaClipList } from "../../../look-back/media/media-clip-list";
+import { NextButton } from "../../../look-back/next-button";
 import { SeenToggle } from "../../../look-back/media/seen-toggle";
 import { PLAIN } from "../../../look-back/media/times";
 import { useClipForm } from "../../../look-back/media/use-clip-form";
@@ -190,6 +191,14 @@ export function Player({
     hint: other ? `「${videoTitle(other)}」のクリップです` : by === "drive" ? "映像に出ている時刻を、数字だけで入れられます（1234 で 12:34）。空でも残せます。" : undefined,
   });
 
+  const finishAndNext = async (viewpointId: string, to: WatchVideo) => {
+    noteDone(video.id, viewpointId, true);
+    select(to);
+    if ((await write({ kind: "mark-video", assetId: video.id, done: true, viewpointId })).ok) return;
+    noteDone(video.id, viewpointId, false);
+    say({ text: `「${videoTitle(video)}」の印を保存できませんでした` });
+  };
+
   const above = showAbove ? 0 : Math.max(0, index - ABOVE);
   const unit = videos.some((v) => v.no !== null) ? "回" : "動画";
   const stepButton = (v: WatchVideo | null, label: string) => (
@@ -316,6 +325,7 @@ export function Player({
                 onMark={(viewpointId, done) => noteDone(video.id, viewpointId, done)}
                 onFailed={() => videoRef.current !== video && say({ text: `「${videoTitle(video)}」の印を保存できませんでした` })}
               />
+              {picked && canClip && next && !mark.done[picked.id] && <NextButton label="済みにして次へ" title={videoTitle(next)} onClick={() => finishAndNext(picked.id, next)} />}
             </div>
             <div className="mt-3 flex flex-wrap gap-x-6">
               <Link href={`/assets/${video.id}`} prefetch={false} className="section-link tap">

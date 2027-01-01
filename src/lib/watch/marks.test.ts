@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchesAny, NO_VIDEO_MARK, resumeAt, videoQuery, videoSequence } from "./marks";
+import { matchesAny, NO_VIDEO_MARK, resumeAt, videoQuery, videoSequence, viewingOrder } from "./marks";
 import type { WatchVideo } from "./video";
 
 const videos = ["a", "b", "c"].map((id) => ({ id }) as WatchVideo);
@@ -36,5 +36,13 @@ describe("動画の印と並び", () => {
     expect(matchesAny([done, done], f("done"))).toBe(true);
     expect(matchesAny([], f("all"))).toBe(true);
     expect(matchesAny([], f("undone"))).toBe(false);
+  });
+
+  it("見る順は古い方から。短い動画と再生できないものは後ろ、上から見るものはそのまま", () => {
+    const v = (id: string, over: object = {}) => ({ id, group: "hinaai", clip: false, by: "drive", ...over }) as unknown as WatchVideo;
+    const ids = (list: WatchVideo[]) => viewingOrder(list).map((x) => x.id);
+    expect(ids([v("new"), v("short", { clip: true }), v("lost", { by: null }), v("old")])).toEqual(["old", "new", "short", "lost"]);
+    expect(ids([v("disc1", { group: "bluray" }), v("disc2", { group: "bluray" })])).toEqual(["disc1", "disc2"]);
+    expect(ids([])).toEqual([]);
   });
 });

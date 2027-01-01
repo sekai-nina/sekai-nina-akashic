@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import type { BlogRow } from "@/lib/look-back/blogs";
+import { writesDone } from "@/lib/look-back/write";
 import { talkMarkKey, type TalkDayRow } from "@/lib/look-back/talks";
 import type { VideoMark } from "@/lib/watch/marks";
 
@@ -70,9 +71,30 @@ export function noteMark(id: string, viewpoint: string, done: boolean) {
 }
 
 /** 読む画面を離れたとき。描き直しが届くまでは重ねておき、そのあと外す (残すと、ほかの画面で外した印が戻って見える) */
-export function settleMarks() {
+function settleMarks() {
   const sent = state.marks;
   window.setTimeout(() => state.marks === sent && set({ ...state, marks: NONE.marks }), SETTLE_MS);
+}
+
+let owed = false;
+/** 印やクリップを保存した (印は、押したときに呼ぶ)。手元に残っているほかの画面が古くなったので、離れるときに描き直す */
+export const oweRefresh = () => {
+  owed = true;
+};
+/** 読む・見る画面。前後に動くと URL だけ替わるので、ここで描き直すと開いている 1 本が作り直される */
+const READING = /^\/(look-back\/\w+\/read|watch\/\w+\/\w+|lives\/\w+\/watch)$/;
+/**
+ * 画面を離れるときに呼ぶ。送っている途中の保存が終わってから描き直す (先に描き直すと、印の無い一覧が届く)。
+ * 行き先が読む画面なら、そこを離れるまで待つ (それまでは手元の分を重ねて見せる)
+ */
+export function payRefresh(refresh: () => void) {
+  window.setTimeout(async () => {
+    await writesDone();
+    if (!owed || READING.test(window.location.pathname)) return;
+    owed = false;
+    settleMarks();
+    refresh();
+  });
 }
 
 function set(next: State) {

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { NO_VIDEO_MARK, type VideoMark } from "@/lib/watch/marks";
-import { noteMark, noteVideo, settleMarks, useReads, withVideoReads } from "../read-store";
+import { noteMark, noteVideo, oweRefresh, payRefresh, useReads, withVideoReads } from "../read-store";
 import type { Toast } from "../toast";
 
 /** 見終わった (`read`)・見たのを外す (`unread`)・途中の時刻 (`position`) のどれか */
@@ -41,22 +41,10 @@ export function useVideoReads(saved: Record<string, VideoMark>, { via, say }: { 
     [via, say]
   );
 
-  const wrote = useRef(false);
-  const onWrote = useCallback(() => {
-    wrote.current = true;
-  }, []);
   const noteDone = useCallback((id: string, viewpointId: string, done: boolean) => {
-    wrote.current = true;
+    oweRefresh();
     noteMark(id, viewpointId, done);
   }, []);
-  useEffect(
-    () => () => {
-      if (!wrote.current) return;
-      wrote.current = false;
-      settleMarks();
-      router.refresh();
-    },
-    [router]
-  );
-  return { marks, save, noteDone, onWrote };
+  useEffect(() => () => payRefresh(() => router.refresh()), [router]);
+  return { marks, save, noteDone, onWrote: oweRefresh };
 }

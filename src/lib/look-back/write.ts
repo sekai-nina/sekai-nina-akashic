@@ -15,7 +15,17 @@ export type Write =
   | { kind: "mentions"; on: boolean };
 
 /** 読みながらの保存。画面の描き直しは返らないので、変わった所は画面の側で直す (理由は api/look-back/write) */
-export async function write(body: Write): Promise<WriteResult> {
+export function write(body: Write): Promise<WriteResult> {
+  const sent = send(body);
+  sending.add(sent);
+  void sent.finally(() => sending.delete(sent));
+  return sent;
+}
+const sending = new Set<Promise<WriteResult>>();
+/** 送っている途中の保存が全部終わるまで待つ。数を取り直す前に呼ぶ */
+export const writesDone = () => Promise.all(sending);
+
+async function send(body: Write): Promise<WriteResult> {
   try {
     const res = await fetch("/api/look-back/write", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     return (await res.json()) as WriteResult;

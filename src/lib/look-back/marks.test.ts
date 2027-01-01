@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { matchesMark, parseMarkFilter, putMarkFilter, stateChoices, type Marked, type MarkFilter } from "./marks";
+import { lastDoneAt, matchesMark, parseMarkFilter, putMarkFilter, stateChoices, type Marked, type MarkFilter } from "./marks";
 
 const T = Date.parse("2027-01-01T00:00:00Z");
 const row = (more: Partial<Marked> = {}): Marked => ({ clips: 0, clippedAt: null, readAt: null, done: {}, ...more });
@@ -32,4 +32,11 @@ test("「まだ / 済み」は観点を選んでいるときだけ", () => {
   const labels = { all: "全部", unread: "まだ見ていない", noclip: "クリップがまだ無い" };
   expect(stateChoices(labels, null).map((c) => c.value)).toEqual(["all", "unread", "noclip"]);
   expect(stateChoices(labels, "名言").at(-1)).toEqual({ value: "done", label: "「名言」は済み" });
+});
+
+test("いちばん後の印の時刻で並びを決めると、済んだものは「まだ」に残らない", () => {
+  const rows = [row({ done: { v: "2027-01-02T00:00:00Z" } }), row({ done: { v: "2027-01-05T00:00:00Z", n: "2027-01-09T00:00:00Z" } }), row()];
+  expect(lastDoneAt(rows, "v")).toBe(Date.parse("2027-01-05T00:00:00Z"));
+  expect(lastDoneAt([], "v")).toBe(0);
+  expect(rows.filter((r) => matchesMark(r, f("undone", lastDoneAt(rows, "v"))))).toEqual([rows[2]]);
 });

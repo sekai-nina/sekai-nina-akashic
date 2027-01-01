@@ -46,6 +46,12 @@ function baseRows(clearance: string, who: string): Promise<BaseRow[]> {
     WHERE a.kind = 'text' AND ${visible} AND ${IS_BLOG}`;
 }
 
+/** その人のブログの番号。古い順。数えるだけの所で使う */
+export async function listBlogIds(clearance: string, who: string): Promise<string[]> {
+  const rows = (await baseRows(clearance, who)).map((b) => ({ id: b.id, date: toJstDateOnly(b.at) ?? "" }));
+  return rows.sort((a, b) => a.date.localeCompare(b.date) || (a.id < b.id ? -1 : 1)).map((r) => r.id);
+}
+
 /** その人のブログ全部と、自分の「読んだ」・みんなの印。本文は入れない */
 export async function listBlogRows(user: Actor, who: string): Promise<BlogRow[]> {
   const base = await baseRows(user.clearance, who);

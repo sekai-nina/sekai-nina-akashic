@@ -20,8 +20,8 @@ it("表と置き場所を触るのは、専用のファイルと登録の CLI �
 
 it("読む関数を使うのは、ライブを見る画面だけ", () => {
   const readers = using(/domain\/live-song-clips"|"\.\/live-song-clips"/);
-  // 残りの 2 つは、全編の動画の番号から「どのライブか」を引くだけ (クリップの時刻から開く・続きから)。曲の動画の URL は受け取らない
+  // 残りは、全編の動画の番号から「どのライブか」を引くだけ (クリップの時刻から開く・続きから・済んだ公演を数える)。曲の動画の URL は受け取らない
   const others = readers.filter((f) => !/^app\/\(main\)\/lives\//.test(f));
-  expect(others).toEqual(["app/api/look-back/video/route.ts", "lib/domain/watch-videos.ts"]);
-  for (const f of others) expect(readFileSync(join(SRC, f), "utf8")).toMatch(/import \{ liveOfRecording \} from "(@\/lib\/domain|\.)\/live-song-clips"/);
+  expect(others).toEqual(["app/api/look-back/video/route.ts", "lib/domain/look-back-progress.ts", "lib/domain/watch-videos.ts"]);
+  for (const f of others) expect(readFileSync(join(SRC, f), "utf8")).toMatch(/import \{ (liveOfRecording|listRecordings) \} from "(@\/lib\/domain|\.)\/live-song-clips"/);
 });

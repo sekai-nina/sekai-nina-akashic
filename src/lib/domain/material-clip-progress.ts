@@ -168,8 +168,10 @@ async function assetsForItems(tx: TransactionClient, source: DataSource, items: 
     const dates = [...new Set(items.flatMap((i) => i.itemDate ? [i.itemDate] : []))];
     const urls = [...new Set(items.flatMap((i) => i.sourceUrls ?? []))];
     ids = await tx.$queryRaw<{ id: string }[]>`
-      SELECT DISTINCT a.id FROM "Asset" a LEFT JOIN "SourceRecord" sr ON sr."assetId" = a.id
-      WHERE sr.url = ANY(${urls}) OR ${TALK_DAY_SQL}::text = ANY(${dates})
+      SELECT sr."assetId" AS id FROM "SourceRecord" sr WHERE sr.url = ANY(${urls})
+      UNION
+      SELECT a.id FROM unnest(${dates}::text[]) AS d(day) JOIN "Asset" a
+        ON a."canonicalDate" >= d.day::date::timestamp - interval '9 hours' AND a."canonicalDate" < d.day::date::timestamp + interval '15 hours'
     `;
   } else {
     const keys = items.map((i) => i.itemKey);
@@ -202,6 +204,36 @@ async function assetsForItems(tx: TransactionClient, source: DataSource, items: 
     }
   }
   return result;
+}
+
+/** 数える素材 1 件。`assets` はクリップが付きうるアセット */
+export interface CountedMaterial { itemKey: string; itemDate: string | null; assets: string[] }
+
+/**
+ * 自動で数えに入る素材と、それぞれのアセット。新しい順。「どこまで済んだか」の表 (look-back-progress.ts) が使う。
+ * 収集元が無い・見えないときは空
+ */
+export async function listCountedMaterials(clearance: string, sourceKey: MaterialSourceKey): Promise<CountedMaterial[]> {
+  const source = await withClearance(clearance, (tx) => tx.dataSource.findUnique({ where: { key: sourceKey } }));
+  if (!source) return [];
+  const { items, automatic } = await getAutomaticMaterials(source, clearance);
+  const keys = new Set(automatic);
+  return withAssets(source, items.filter((i) => keys.has(i.itemKey)), clearance);
+}
+
+/** 自動では入らないが、印の付いている素材。印を外せば数からも外れる */
+export async function listMarkedMaterials(clearance: string, sourceKey: MaterialSourceKey, itemKeys: string[]): Promise<CountedMaterial[]> {
+  if (itemKeys.length === 0 || sourceKey === "radio") return [];
+  const source = await withClearance(clearance, (tx) => tx.dataSource.findUnique({ where: { key: sourceKey } }));
+  if (!source || source.itemRule === "talk_date") return [];
+  return withAssets(source, await withClearance(clearance, (tx) => deriveMaterialsByKeys(tx, source, itemKeys)), clearance);
+}
+
+async function withAssets(source: DataSource, items: MaterialItem[], clearance: string): Promise<CountedMaterial[]> {
+  const assets = await withClearance(clearance, (tx) => assetsForItems(tx, source, items), { timeout: 30_000 });
+  return items
+    .map((i) => ({ itemKey: i.itemKey, itemDate: i.itemDate, assets: (assets.get(i.itemKey) ?? []).map((a) => a.id) }))
+    .sort((a, b) => (b.itemDate ?? "").localeCompare(a.itemDate ?? "") || a.itemKey.localeCompare(b.itemKey));
 }
 
 /** 一覧の 1 行に出す、素材のクリップの数とリンク先のアセット */
