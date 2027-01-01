@@ -16,6 +16,8 @@ import type { Viewpoint } from "@/lib/look-back/blogs";
 import type { MediaClipView } from "@/lib/look-back/media-time";
 import { cn, formatJpDateRange } from "@/lib/utils";
 import { NO_VIDEO_MARK, resumeAt, type VideoMark } from "@/lib/watch/marks";
+import { formatTime } from "@/lib/video/watch";
+import { videoHref, type WatchVideo } from "@/lib/watch/video";
 import { usePhone } from "../../../look-back/clip-sheet";
 import { ClipNowButton } from "../../../look-back/media/clip-now-button";
 import { PLAIN } from "../../../look-back/media/times";
@@ -47,6 +49,8 @@ interface Props {
   clips: LiveSongClipView[];
   /** ライブの絵。先頭が一覧に出ているもの */
   thumbs: LiveThumbView[];
+  /** 全編の映像 (ミニライブの「ふつうの映像」と「定点カメラ」)。別の画面で見る */
+  whole: WatchVideo[];
   /** 曲名 (`normalizeSongTitle`) ごと */
   elsewhere: Record<string, Elsewhere[]>;
   /** 元の全編の動画 (1 公演に 1 本) ごとの、時刻つきのクリップと印 */
@@ -66,7 +70,7 @@ const REMEMBER_SEC = 5;
  * 1 本のライブのセトリと、曲ごとの動画。動画の要素は 1 つだけで、曲を替えるときは中身 (src) を替える。
  * 開いただけでは読み込まず、押したその場で `play()` を呼ぶ (iPhone は、押した直後でないと音つきで再生できない)
  */
-export function LiveWatch({ live, worn, clips, thumbs, elsewhere, moments: savedMoments, marks: savedMarks, viewpoints, current, canEdit, canEditViewpoints }: Props) {
+export function LiveWatch({ live, worn, clips, thumbs, whole, elsewhere, moments: savedMoments, marks: savedMarks, viewpoints, current, canEdit, canEditViewpoints }: Props) {
   const { performances, outfits } = live;
   const router = useRouter();
   const merged = performances.length <= MERGE_SHOWS;
@@ -433,6 +437,16 @@ export function LiveWatch({ live, worn, clips, thumbs, elsewhere, moments: saved
             ))}
           </div>
         )}
+        {whole.length > 0 && (
+          <div role="group" aria-labelledby="live-whole" className="mt-3 flex flex-wrap items-center gap-1.5">
+            <span id="live-whole" className="meta mr-1">全編を見る</span>
+            {whole.map((v) => (
+              <Link key={v.id} href={videoHref(v)} prefetch={false} onClick={requestPlay} className="chip">
+                <Play size={11} fill="currentColor" aria-hidden /> {[v.cut, v.sec && formatTime(v.sec)].filter(Boolean).join("　")}
+              </Link>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className={css.cols}>
@@ -607,7 +621,7 @@ export function LiveWatch({ live, worn, clips, thumbs, elsewhere, moments: saved
                   )}
                 </div>
               ) : (
-                canEdit && <p className="meta mt-1">{thumbs.some((t) => t.fromVideo) && clips.length === 0 ? "曲ごとの動画はまだありません。" : merged ? "このライブの動画はありません。" : "この公演の動画はありません。"}</p>
+                canEdit && <p className="meta mt-1">{(whole.length > 0 || thumbs.some((t) => t.fromVideo)) && clips.length === 0 ? "曲ごとの動画はまだありません。" : merged ? "このライブの動画はありません。" : "この公演の動画はありません。"}</p>
               )}
               {groups.some((g) => g.outfits.some((o) => o.outfit.imageUrl)) && <p className="meta mt-2">※ 衣装をもとにした、本人の顔を描かないAI生成イラストです。</p>}
               {groups.map((g) => {

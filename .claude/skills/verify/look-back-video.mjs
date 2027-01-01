@@ -336,18 +336,18 @@ async function live(size, as, engine) {
   });
 }
 
-/** 定点。1 日を 1 行にまとめ、「にぃたんの所だけ」と「全体」を中で切り替える */
+/** ミーグリの定点。1 日を 1 行にまとめ、「にぃたんの所だけ」と「全体」を中で切り替える */
 async function teiten(size, as, engine) {
   const s = await session(size, as, engine);
   const { page, say, shoot } = s;
   const phone = size === "sp";
-  return guard(s, "定点", async () => {
+  return guard(s, "ミーグリの定点", async () => {
     await page.goto("/watch/teiten");
     const row = page.getByRole("link", { name: /2026年11月8日 ミーグリの定点/ });
     await row.waitFor();
     const text = await page.locator("main").innerText();
-    say(/5本/.test(text) && (await row.count()) === 1 && /にぃたんの所だけ\s1:36\s+全体\s37:40/.test(await row.innerText()), "同じ日の 2 本が 1 行になり、長さが両方出る");
-    say(/2026年8月14日 17枚目シングルのミニライブの定点/.test(text) && /2026年2月14日 ミーグリの定点/.test(text) && !/teiten_|期間のミーグリ/.test(text), "題は日本語で、日付は題の数字");
+    say(/4本/.test(text) && (await row.count()) === 1 && /にぃたんの所だけ\s1:36\s+全体\s37:40/.test(await row.innerText()), "同じ日の 2 本が 1 行になり、長さが両方出る");
+    say(/2026年2月14日 ミーグリの定点/.test(text) && !/ミニライブ/.test(text) && !/teiten_|期間のミーグリ/.test(text), "題は日本語で、日付は題の数字。ミニライブは混ざらない");
     await shoot("teiten-list");
     await row.click();
     await page.waitForURL("**/watch/teiten/teitennina1**");
@@ -399,11 +399,76 @@ async function teiten(size, as, engine) {
     await src("teitenall2");
     say((await page.getByRole("group", { name: "見る範囲" }).count()) === 0, "1 本だけの日には、切り替えを出さない");
     await page.goto("/look-back");
-    const line = page.getByText("定点", { exact: true });
+    const line = page.getByText("ミーグリの定点", { exact: true });
     await line.first().waitFor();
     await line.first().scrollIntoViewIfNeeded();
     await shoot("teiten-table");
-    say(true, "「どこまで済んだか」の表に「定点」がある");
+    say(true, "「どこまで済んだか」の表に「ミーグリの定点」がある");
+  });
+}
+
+/** ミニライブの全編の映像。「ライブ」から開き、「ふつうの映像」と「定点カメラ」を切り替える。「クリップし切った」も 1 本ずつ */
+async function mini(size, as, engine) {
+  const s = await session(size, as, engine);
+  const { page, say, shoot } = s;
+  const phone = size === "sp";
+  return guard(s, "ミニライブ", async () => {
+    await page.goto("/lives");
+    const row = page.getByRole("link", { name: /18thシングル「あおぞら」ミニライブ/ });
+    await row.waitFor();
+    say(/ふつうの映像・定点カメラ/.test(await row.innerText()) && (await page.getByRole("link", { name: /17枚目シングルのミニライブ/ }).getAttribute("href")) === "/watch/minilive/teitenlive", "ライブの一覧に、どの映像があるかが出る。登録のまだ無いミニライブも並ぶ");
+    await row.scrollIntoViewIfNeeded();
+    await shoot("mini-lives");
+    await row.click();
+    await page.waitForURL("**/lives/minilive18/watch");
+    const whole = page.getByRole("group", { name: "全編を見る" }).getByRole("link");
+    await whole.first().waitFor();
+    say((await whole.count()) === 2, "1 本のライブの画面から、どちらの映像も開ける");
+    await shoot("mini-live");
+    await whole.filter({ hasText: "定点カメラ" }).click();
+    await page.waitForURL("**/watch/minilive/minifixed**");
+    const cut = (name) => page.getByRole("group", { name: "映像" }).getByRole("button", { name });
+    const src = (id) => page.locator(`main iframe[src*="/d/${id}/"]`).waitFor({ state: "attached" }).then(() => true);
+    say((await src("minifixed")) && (await cut(/定点カメラ/).getAttribute("aria-pressed")) === "true", "定点カメラが流れる");
+    await press(page.getByRole("button", { name: "時刻を入れてクリップ" }));
+    await start(page).fill("1234");
+    await form(page).getByLabel("メモ").fill(`${s.tag} 手を振る`);
+    await write(page, () => press(form(page).getByRole("button", { name: "残す" })));
+    await form(page).waitFor({ state: "detached" });
+    await press(page.locator("main").getByRole("button", { name: /^観点/ }).first());
+    const viewpoint = phone ? "辞典の言葉" : "名言";
+    await write(page, () => press(page.getByRole("button", { name: new RegExp(`^${viewpoint}`) })));
+    const done = page.getByRole("button", { name: `「${viewpoint}」はクリップし切った` });
+    await write(page, () => press(done));
+    await shoot("mini-fixed");
+    await press(cut(/ふつうの映像/));
+    await page.waitForURL("**/watch/minilive/minifull**");
+    say((await src("minifull")) && (await done.getAttribute("aria-pressed")) === "false" && (await page.getByText(`${s.tag} 手を振る`).count()) === 0, "ふつうの映像に切り替わり、クリップも「し切った」も混ざらない");
+    await shoot("mini-full");
+    // 定点カメラは済み・17 枚目より新しい回は無いので、ここでは進む先が無い。定点カメラの印を外すと、そちらへ進む
+    const go = page.getByRole("button", { name: /^済みにして次へ/ });
+    const none = (await go.count()) === 0;
+    await press(cut(/定点カメラ/));
+    await page.waitForURL("**/watch/minilive/minifixed**");
+    await write(page, () => press(done));
+    await press(go);
+    await page.waitForURL("**/watch/minilive/minifull**");
+    say(none && (await go.count()) === 0, "「済みにして次へ」は、同じミニライブの残りの映像を先に出す");
+    // 前の URL と、クリップの時刻のリンク
+    await page.goto("/watch/teiten/minifixed?t=754");
+    await page.waitForURL("**/watch/minilive/minifixed?t=754");
+    say((await done.getAttribute("aria-pressed")) === "true" && (await page.getByText(`${s.tag} 手を振る`).first().isVisible()), "前の URL でも新しい場所に着き、クリップと印が残っている");
+    await write(page, () => press(done));
+    await page.goto("/watch/open?id=minifixed&t=754");
+    await page.waitForURL("**/watch/minilive/minifixed?t=754");
+    await page.goto("/watch/minilive");
+    await page.waitForURL("**/lives");
+    say(true, "時刻のリンクと、まとまりの URL も開く");
+    await page.goto("/watch");
+    await page.getByRole("navigation", { name: "番組" }).waitFor();
+    say((await page.getByText("ミニライブ").count()) === 0, "「番組」には出ない");
+    await page.waitForTimeout(500); // 画面の準備が終わる前に撮ると、撮影の道具が変えた所をエラーと言われる
+    await shoot("mini-watch-home");
   });
 }
 
@@ -438,10 +503,10 @@ async function talk(size, as, engine) {
 
 export async function lookBackVideo(args) {
   const engine = args.includes("--webkit") ? "webkit" : "chrome";
-  // 名前を渡すと、その部分だけ (watch / teiten / live / talk)。無ければ全部を順に
+  // 名前を渡すと、その部分だけ (watch / teiten / mini / live / talk)。無ければ全部を順に
   const named = args.filter((a) => !a.startsWith("--"));
   const bad = [];
-  for (const [name, part] of Object.entries({ watch, teiten, live, talk })) {
+  for (const [name, part] of Object.entries({ watch, teiten, mini, live, talk })) {
     if (named.length && !named.includes(name)) continue;
     const sizes = [() => part("pc", "admin", engine), () => part("sp", "member", engine)];
     // ライブは、CI の遅い機械で 2 つの動画を同時に流すと、再生が進まなくなることがある。1 つずつ見る

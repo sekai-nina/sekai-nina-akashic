@@ -61,7 +61,37 @@ describe.skipIf(!ADMIN_URL)("動画のページの一覧 (ローカル DB)", () 
     expect(await tag.setWatchGroup(me, "w_restricted", "tv")).toBe(false);
   });
 
-  it("定点: 同じ日の 2 本が 1 行になり、「し切った」はどちらから付けても 1 つ。機密が上の側は混ざらない", async () => {
+  it("ミニライブ: ライブの側に出て、前に付けた印が残る。viewer には出さない", async () => {
+    const add = (id: string, title: string, day: string) =>
+      f.db.asset.create({ data: { id, title, classification: "internal", kind: "video", storageProvider: "gdrive", storageKey: `drive-${id}`, canonicalDate: new Date(`${day}T00:00:00+09:00`) } });
+    await f.db.dataSource.upsert({ where: { key: "official_ch" }, update: {}, create: { key: "official_ch", name: "公式", kind: "youtube", itemRule: "source_url", classification: "internal" } as never });
+    await f.db.clipViewpoint.upsert({ where: { id: "material" }, update: {}, create: { id: "material", name: "記事の素材" } });
+    await add("m_fixed", "2026-11-08 18thシングル「見本」ミニライブ（定点）", "2026-11-08");
+    await add("m_full", "18thシングル「見本」ミニライブ", "2026-11-01");
+    const tag = await f.db.entity.create({ data: { type: "tag", canonicalName: "ライブ", normalizedName: "ライブ" } });
+    await f.db.assetEntity.create({ data: { assetId: "m_full", entityId: tag.id } });
+    await f.db.live.create({ data: { id: "l18", name: "18thシングル「見本」ミニライブ", createdBy: { connect: { id: OWNER.id } }, dossier: { create: { title: "見本の企画", ownerId: OWNER.id } }, performances: { create: [{ date: "2026-11-01", venue: "" }] } } });
+    // `/watch/teiten` に並んでいたときに付けた印
+    await f.db.materialClipStatus.create({ data: { dataSourceKey: "official_ch", itemKey: "teiten:2026-11-08:live", done: true, classification: "internal", updatedById: OWNER.id } });
+    const [{ listVideoMarks }, { listProgress }] = await Promise.all([import("./watch-marks"), import("./look-back-progress")]);
+    const me = { id: OWNER.id, clearance: "internal", role: "admin" };
+    const viewer = { ...me, role: "viewer" };
+    const own = (await watch.listVideosFor(me)).filter((v) => v.group === "minilive");
+    expect(own).toMatchObject([{ id: "m_full", live: "l18", others: [{ id: "m_fixed", live: "l18" }] }]);
+    expect(await watch.listMiniLiveVideos(me)).toEqual(own);
+    expect(await watch.listMiniLiveVideos(viewer)).toEqual([]);
+    const { marks } = await listVideoMarks(me, own);
+    expect([marks.m_full.done.material, marks.m_fixed.done.material].map(Boolean)).toEqual([false, true]);
+    const rows = await listProgress(me, 0);
+    expect(rows.find((r) => r.key === "live")).toMatchObject({ total: 2, unit: "本", done: { material: 1 }, next: { material: "/watch/minilive/m_full" } });
+    expect(rows.some((r) => r.key === "teiten" || r.key === "official")).toBe(false);
+    expect(await watch.momentTarget(me, "m_fixed", 12)).toBe("/watch/minilive/m_fixed?t=12");
+    expect((await watch.listVideosFor(viewer)).some((v) => v.group === "minilive")).toBe(false);
+    expect((await listProgress(viewer, 0)).some((r) => r.key === "live")).toBe(false);
+    expect(await watch.momentTarget(viewer, "m_fixed", 12)).toBe("/assets/m_fixed");
+  });
+
+  it("ミーグリの定点: 同じ日の 2 本が 1 行になり、「し切った」はどちらから付けても 1 つ。機密が上の側は混ざらない", async () => {
     const add = (id: string, title: string, classification: (typeof LEVELS)[number], day = "2026-11-08") =>
       f.db.asset.create({ data: { id, title, classification, kind: "video", storageProvider: "gdrive", storageKey: `drive-${id}`, canonicalDate: new Date(`${day}T00:00:00+09:00`) } });
     await add("t_all", "teiten_20261108", "internal");

@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { listWatchVideos } from "@/lib/domain/watch-videos";
 import { todayJst } from "@/lib/utils";
+import { isLiveVideo } from "@/lib/watch/groups";
 import { WatchHome } from "./watch-home";
 import { LookBackTabs } from "../look-back/look-back-tabs";
 
@@ -11,7 +12,7 @@ export const metadata = { title: "番組を見返す" };
 export default async function WatchPage() {
   const session = await auth();
   if (!session?.user) notFound();
-  const videos = await listWatchVideos(session.user.clearance);
+  const videos = (await listWatchVideos(session.user.clearance)).filter((v) => !isLiveVideo(v));
   return (
     <div className="measure-page">
       <LookBackTabs current="watch" />

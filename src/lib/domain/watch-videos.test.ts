@@ -75,6 +75,24 @@ describe("arrange", () => {
     expect(arrange(["1", "2"].map((id) => row(id, "見本の出演", { tags: ["外番組"] }))).map((v) => v.title)).toEqual(["見本の出演（2）", "見本の出演（1）"]);
   });
 
+  it("ミニライブは 1 つのライブを 1 行にし、同じ日のミーグリの定点とは混ざらない", () => {
+    const tags = ["ライブ"];
+    const got = arrange(
+      [
+        row("fixed", "2026-11-08 18thシングル「見本」ミニライブ（定点）"),
+        row("full", "18thシングル「見本」ミニライブ", { tags, canonicalDate: null, thumbnailUrl: "x" }),
+        row("meet", "teiten_20261108"),
+        row("next", "2026-12-24 19thシングル ミニライブ（定点）"),
+      ],
+      [{ id: "l18", name: "18thシングル「見本」ミニライブ", date: "2026-11-01" }]
+    );
+    expect(got.map((v) => [v.id, v.group, v.title, v.date, v.cut, v.live, v.others?.map((o) => [o.id, o.cut, o.date, o.live])])).toEqual([
+      ["meet", "teiten", "2026年11月8日 ミーグリの定点", "2026-11-08", "全体", undefined, undefined],
+      ["next", "minilive", "19枚目シングルのミニライブ", "2026-12-24", "定点カメラ", undefined, undefined],
+      ["full", "minilive", "18thシングル「見本」ミニライブ", "2026-11-01", "ふつうの映像", "l18", [["fixed", "定点カメラ", "2026-11-08", "l18"]]],
+    ]);
+  });
+
   it("置き場所の無いもの (手元にも YouTube にも無い) は並べない", () => {
     expect(arrange([row("n", "見本", { tags: ["外番組"], storageKey: null })])).toEqual([]);
   });

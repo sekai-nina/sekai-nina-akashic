@@ -8,9 +8,10 @@
 import { instaAccountName } from "@/lib/insta/account-names";
 import { displaySubtitle, episodeOf, SHOWS } from "@/lib/progress/shows";
 import { youtubeId } from "@/lib/video/watch";
+import { miniLiveOf } from "./mini-live";
 import { teitenOf } from "./teiten";
 
-export type WatchGroupKey = "hinaai" | "madamada" | "hinachan" | "hinanari" | "official" | "tv" | "teiten" | "showroom" | "insta" | "mv" | "bluray" | "tiktok";
+export type WatchGroupKey = "hinaai" | "madamada" | "hinachan" | "hinanari" | "official" | "tv" | "teiten" | "showroom" | "insta" | "mv" | "bluray" | "tiktok" | "minilive";
 
 export interface WatchGroup {
   key: WatchGroupKey;
@@ -27,9 +28,16 @@ export interface WatchGroup {
   dated?: boolean;
   /** 前編・中編・後編のように上から順に見る。「次」は一覧の下の 1 本 (ほかは、新しい方の 1 本) */
   downward?: boolean;
+  /** 「番組」ではなく「ライブ」に出す (入口の `LIVE_HOME` から開く)。見られるのは編集できる人だけ */
+  live?: boolean;
+  /** 1 行にまとめた動画のそれぞれに「クリップし切った」を付ける (ほかは、行に 1 つ) */
+  doneEach?: boolean;
 }
 
-/** 入口に並べる順 */
+/** 「ライブ」の入口 */
+export const LIVE_HOME = "/lives";
+
+/** 入口に並べる順。`live` のものは、`/watch` の入口には出ない */
 export const WATCH_GROUPS: WatchGroup[] = [
   { key: "hinaai", name: "日向坂で会いましょう", short: "ひなあい", weekly: true },
   { key: "madamada", name: "まだまだ！日向坂で会いましょう", short: "まだまだ！", weekly: true },
@@ -37,16 +45,19 @@ export const WATCH_GROUPS: WatchGroup[] = [
   { key: "hinanari", name: "日向坂になりましょう", short: "ひななり" },
   { key: "official", name: "公式チャンネル", short: "公式", clips: "ショート" },
   { key: "tv", name: "外番組", short: "外番組", tag: "外番組" },
-  { key: "teiten", name: "定点", short: "定点", dated: true },
+  { key: "teiten", name: "ミーグリの定点", short: "ミーグリの定点", dated: true },
   { key: "showroom", name: "SHOWROOM", short: "SHOWROOM", tag: "SHOWROOM" },
   { key: "insta", name: "インスタライブ", short: "インスタ", tag: "インスタライブ" },
   { key: "mv", name: "MV・メイキング・個人PV", short: "MV・PV", tag: "MV・メイキング・個人PV", clips: "1分ほどの動画" },
   { key: "bluray", name: "Blu-ray", short: "Blu-ray", tag: "BD", downward: true },
   { key: "tiktok", name: "TikTok", short: "TikTok" },
+  { key: "minilive", name: "ミニライブ", short: "ミニライブ", live: true, doneEach: true },
 ];
 
 const BY_KEY = new Map<string, WatchGroup>(WATCH_GROUPS.map((g) => [g.key, g]));
 export const watchGroup = (key: string): WatchGroup | undefined => BY_KEY.get(key);
+/** 「番組」ではなく「ライブ」に出す動画か */
+export const isLiveVideo = (v: { group: WatchGroupKey }): boolean => !!watchGroup(v.group)?.live;
 
 /** 手で入れられるまとまり */
 export const TAGGED_GROUPS = WATCH_GROUPS.filter((g): g is WatchGroup & { tag: string } => !!g.tag);
@@ -158,6 +169,8 @@ export function placeVideo(a: WatchAsset): Placed | null {
   // 公式チャンネルにもある MV は、MV の側にだけ出す
   if (/^日向坂46.*MUSIC VIDEO/.test(title) || title === "個人PV" || making) return put("mv");
   if (channel && youtubeOf(a.sources)) return put(CHANNELS[channel], { clip: a.sources.some((s) => /\/shorts\//.test(s.url ?? "")) });
+  // ミーグリの定点より先に見る。画面の題は、登録してあるライブの名前になる (`watch-videos.ts`)
+  if (miniLiveOf(title, a.canonicalDate, a.tags)) return put("minilive");
   const teiten = teitenOf(title, a.canonicalDate);
   if (teiten) return put("teiten", { title: teiten.title });
   if (title.includes("SHOWROOM")) return put("showroom");

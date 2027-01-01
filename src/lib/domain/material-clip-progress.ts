@@ -11,7 +11,7 @@ import {
   MATERIAL_SOURCE_KEYS, deriveRadioItems, isMaterialSourceKey, itemKeysForAsset, mergeUrlItems,
   radioItemMatchesAsset, textAssetIdOfKey, textAssetKey, type MaterialAsset, type MaterialItem, type MaterialSourceKey, type UrlMaterial,
 } from "@/lib/clip-progress/material-items";
-import { isTeitenKey, TEITEN_WORDS, teitenOf } from "@/lib/watch/teiten";
+import { isTeitenKey, TEITEN_WORDS, teitenMarkKey } from "@/lib/watch/teiten";
 
 interface Actor { id: string; clearance: string }
 export class MaterialProgressInputError extends Error {}
@@ -279,7 +279,7 @@ export async function setMaterialClipProgress(
 /**
  * どの収集元の素材にも当たらない動画 (MV・Blu-ray・出典の無い録画など) の印の置き場所。
  * 印の表は収集元を必ず持つので、キー `asset:<動画の id>` を借りて置く。この収集元の URL を持たない。
- * 定点だけは `teiten:<日>` で、同じ日の「にぃたんの所だけ」と「全体」が 1 つの印になる (あとから片方が増えても変わらない)
+ * ミーグリの定点だけは `teiten:<日>` で (題に「定点」のあるミニライブは `teiten:<日>:live`)、同じ日の「にぃたんの所だけ」と「全体」が 1 つの印になる (あとから片方が増えても変わらない)
  */
 const LOOSE_VIDEO_SOURCE: MaterialSourceKey = "official_ch";
 
@@ -290,7 +290,7 @@ async function looseVideos(tx: TransactionClient, sourceKey: string, itemKey: st
       SELECT id, title, "canonicalDate", classification FROM "Asset"
       WHERE (${Prisma.join(TEITEN_WORDS.map((w) => Prisma.sql`title &@ ${w}`), " OR ")}) AND kind = 'video'
     `;
-    return rows.filter((r) => teitenOf(r.title, r.canonicalDate)?.key === itemKey);
+    return rows.filter((r) => teitenMarkKey(r.title, r.canonicalDate) === itemKey);
   }
   const id = textAssetIdOfKey(itemKey);
   return id ? tx.asset.findMany({ where: { id, kind: "video" }, select: { id: true, classification: true } }) : [];
@@ -319,7 +319,7 @@ export async function videoMaterials(tx: TransactionClient, assetIds: string[]):
     for (const [id, url] of urlOf) out.set(id, { sourceKey: source.key, itemKey: byUrl.get(url)?.key ?? url });
     left = left.filter((a) => !urlOf.has(a.id));
   }
-  for (const a of left) out.set(a.id, { sourceKey: LOOSE_VIDEO_SOURCE, itemKey: teitenOf(a.title, a.canonicalDate)?.key ?? textAssetKey(a.id) });
+  for (const a of left) out.set(a.id, { sourceKey: LOOSE_VIDEO_SOURCE, itemKey: teitenMarkKey(a.title, a.canonicalDate) ?? textAssetKey(a.id) });
   return out;
 }
 

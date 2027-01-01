@@ -13,6 +13,7 @@ import type { MarkFilter } from "@/lib/look-back/marks";
 import { rangeText, type MediaClipView } from "@/lib/look-back/media-time";
 import { write } from "@/lib/look-back/write";
 import { cn, formatDateJa } from "@/lib/utils";
+import { watchHref } from "@/lib/live/watch";
 import { formatTime } from "@/lib/video/watch";
 import { watchGroup, type WatchGroupKey } from "@/lib/watch/groups";
 import { NO_VIDEO_MARK, resumeAt, rowMark, rowMarks, videoQuery, videoSequence, videoStateLabel, type VideoMark } from "@/lib/watch/marks";
@@ -87,7 +88,7 @@ export function Player({
   const path = usePathname().split("/").pop();
   const id = list.some((v) => versionsOf(v).some((x) => x.id === path)) ? path : initialId;
   const index = Math.max(0, list.findIndex((v) => versionsOf(v).some((x) => x.id === id)));
-  /** 一覧の 1 行。定点は、この中に「にぃたんの所だけ」と「全体」が入る */
+  /** 一覧の 1 行。ミーグリの定点は、この中に「にぃたんの所だけ」と「全体」が入る */
   const row = list[index];
   const versions = versionsOf(row);
   const video = versions.find((v) => v.id === id) ?? row;
@@ -108,8 +109,9 @@ export function Player({
   const markOf = (v: WatchVideo): VideoMark => ({ ...(reads[v.id] ?? NO_VIDEO_MARK), clips: clips[v.id]?.length ?? 0 });
   const markOfRow = (v: WatchVideo): VideoMark => (v.others ? rowMark(v, Object.fromEntries(versionsOf(v).map((x) => [x.id, markOf(x)]))) : markOf(v));
   const mark = markOf(video);
-  /** 「クリップし切った」は行に 1 つ */
-  const done = markOfRow(row).done;
+  /** 「クリップし切った」を付ける動画。行に 1 つ (ミニライブだけは 1 本ずつ) */
+  const marked = group.doneEach ? video : row;
+  const done = group.doneEach ? mark.done : markOfRow(row).done;
   const viewpoint = useViewpoint(current);
   const picked = viewpoints.find((v) => v.id === viewpoint.id && !v.archived) ?? null;
 
@@ -201,11 +203,13 @@ export function Player({
     hint: other ? `「${videoTitle(other)}」のクリップです` : by === "drive" ? "映像に出ている時刻を、数字だけで入れられます（1234 で 12:34）。空でも残せます。" : undefined,
   });
 
+  /** 「済みにして次へ」の行き先。1 本ずつ済みにするまとまりでは、同じ行でまだのものが先 */
+  const afterDone = (group.doneEach && picked && versions.find((v) => v !== video && byOf(v) && !markOf(v).done[picked.id])) || next;
   const finishAndNext = async (viewpointId: string, to: WatchVideo) => {
-    noteDone(row.id, viewpointId, true);
+    noteDone(marked.id, viewpointId, true);
     select(to);
-    if ((await write({ kind: "mark-video", assetId: row.id, done: true, viewpointId })).ok) return;
-    noteDone(row.id, viewpointId, false);
+    if ((await write({ kind: "mark-video", assetId: marked.id, done: true, viewpointId })).ok) return;
+    noteDone(marked.id, viewpointId, false);
     say({ text: `「${videoTitle(video)}」の印を保存できませんでした` });
   };
 
@@ -222,8 +226,8 @@ export function Player({
       <div className={cn("tap-scope", styles.player)} onPointerDownCapture={clipForm.onPointerDownCapture}>
         <div className={styles.columns}>
           <div className="min-w-0">
-            <PageBackLink href={groupHref(key, video.clip, narrowed ? `state=${filter.state}` : "")} className="section-link mb-1">
-              ← {group.name}へ
+            <PageBackLink href={group.live && video.live ? watchHref(video.live) : groupHref(key, video.clip, narrowed ? `state=${filter.state}` : "")} className="section-link mb-1">
+              ← {group.live ? "ライブ" : group.name}へ
             </PageBackLink>
             <div ref={screen} className={cn(styles.screen, by === "drive" && styles.drive)}>
               {started && by === "youtube" && (
@@ -272,7 +276,7 @@ export function Player({
               {[group.name, video.disc, !group.dated && video.date && formatDateJa(new Date(`${video.date}T00:00:00Z`)) + (video.time ? ` ${video.time}` : ""), versions.length === 1 && video.cut, video.sec && formatTime(video.sec)].filter(Boolean).join("　")}
             </p>
             {versions.length > 1 && (
-              <div role="group" aria-label="見る範囲" className="mt-2 flex flex-wrap gap-1.5">
+              <div role="group" aria-label={group.live ? "映像" : "見る範囲"} className="mt-2 flex flex-wrap gap-1.5">
                 {versions.map((v) => {
                   const count = clips[v.id]?.length ?? 0;
                   return (
@@ -335,9 +339,9 @@ export function Player({
                 }}
               />
               <ViewpointMark
-                key={`mark ${row.id}`}
+                key={`mark ${marked.id}`}
                 sourceKey="video"
-                itemKey={row.id}
+                itemKey={marked.id}
                 viewpoints={viewpoints}
                 current={viewpoint.id}
                 onChoose={viewpoint.choose}
@@ -345,10 +349,12 @@ export function Player({
                 canMark={canClip}
                 canEdit={canEditViewpoints}
                 save={(_, assetId, done, viewpointId) => write({ kind: "mark-video", assetId, done, viewpointId })}
-                onMark={(viewpointId, done) => noteDone(row.id, viewpointId, done)}
-                onFailed={() => !versions.includes(videoRef.current) && say({ text: `「${videoTitle(video)}」の印を保存できませんでした` })}
+                onMark={(viewpointId, done) => noteDone(marked.id, viewpointId, done)}
+                onFailed={() => !(group.doneEach ? [video] : versions).includes(videoRef.current) && say({ text: `「${videoTitle(video)}」の印を保存できませんでした` })}
               />
-              {picked && canClip && next && !done[picked.id] && <NextButton label="済みにして次へ" title={videoTitle(next)} onClick={() => finishAndNext(picked.id, next)} />}
+              {picked && canClip && afterDone && !done[picked.id] && (
+                <NextButton label="済みにして次へ" title={versions.includes(afterDone) ? afterDone.cut! : videoTitle(afterDone)} onClick={() => finishAndNext(picked.id, afterDone)} />
+              )}
             </div>
             <div className="mt-3 flex flex-wrap gap-x-6">
               <Link href={`/assets/${video.id}`} prefetch={false} className="section-link tap">
@@ -364,8 +370,8 @@ export function Player({
                 </a>
               )}
               {lives[video.id] && (
-                <Link href={`/lives/${lives[video.id]}/watch`} prefetch={false} className="section-link tap">
-                  このライブを曲ごとに見る
+                <Link href={watchHref(lives[video.id])} prefetch={false} className="section-link tap">
+                  {group.live ? "このライブを開く" : "このライブを曲ごとに見る"}
                 </Link>
               )}
             </div>

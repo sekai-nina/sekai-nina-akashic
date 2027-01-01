@@ -15,7 +15,7 @@ export const NO_VIDEO_MARK: VideoMark = { clips: 0, clippedAt: null, readAt: nul
 
 /**
  * 1 行分の印。まとめた動画のどれかを見たら「見た」、続きは最後に見た方、クリップは合わせた数。
- * 「クリップし切った」は行に 1 つなので、1 つ目の印を使う
+ * 「クリップし切った」は行に 1 つなので、1 つ目の印を使う。1 本ずつ付けるまとまりでは、全部に付いたら済み
  */
 export function rowMark(v: WatchVideo, marks: Record<string, VideoMark>): VideoMark {
   const first = marks[v.id] ?? NO_VIDEO_MARK;
@@ -23,7 +23,8 @@ export function rowMark(v: WatchVideo, marks: Record<string, VideoMark>): VideoM
   const all = versionsOf(v).map((x): VideoMark => ({ ...(marks[x.id] ?? NO_VIDEO_MARK), cut: x.cut }));
   const last = all.reduce((a, b) => ((b.seenAt ?? "") > (a.seenAt ?? "") ? b : a));
   const earliest = (key: "readAt" | "clippedAt") => all.flatMap((m) => m[key] ?? []).sort()[0] ?? null;
-  return { clips: all.reduce((n, m) => n + m.clips, 0), clippedAt: earliest("clippedAt"), readAt: earliest("readAt"), done: first.done, position: last.position, seenAt: last.seenAt, ...(last.position > 0 && { cut: last.cut }) };
+  const done = watchGroup(v.group)!.doneEach ? Object.fromEntries(Object.entries(first.done).filter(([viewpoint]) => all.every((m) => m.done[viewpoint]))) : first.done;
+  return { clips: all.reduce((n, m) => n + m.clips, 0), clippedAt: earliest("clippedAt"), readAt: earliest("readAt"), done, position: last.position, seenAt: last.seenAt, ...(last.position > 0 && { cut: last.cut }) };
 }
 export const rowMarks = (videos: WatchVideo[], marks: Record<string, VideoMark>): Record<string, VideoMark> => Object.fromEntries(videos.map((v) => [v.id, rowMark(v, marks)]));
 
@@ -60,7 +61,7 @@ export function resumeAt(mark: Pick<VideoMark, "position" | "seenAt"> | undefine
   return local && (local.t > saved || !saved) ? local.at : (mark?.position ?? 0);
 }
 
-/** 1 本のライブの何公演かをまとめて、一覧の絞り込みに当たるか。動画の無いライブは「全部」にだけ出る */
+/** 1 つのライブの映像 (公演ごと・定点カメラなど) をまとめて、一覧の絞り込みに当たるか。動画の無いライブは「全部」にだけ出る */
 export function matchesAny(marks: VideoMark[], f: MarkFilter): boolean {
   if (f.state === "all") return true;
   if (f.state === "done") return marks.length > 0 && marks.every((m) => matchesMark(m, f));

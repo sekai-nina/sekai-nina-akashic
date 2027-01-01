@@ -75,7 +75,7 @@ describe.skipIf(!ADMIN_URL)("ミーグリ・ライブ・進捗 (ローカル DB)
     expect(await f.db.materialClipStatus.count()).toBe(0);
   });
 
-  it("クリップの進み具合: 定点は 1 日を 1 件で数え、日付と題で返す", async () => {
+  it("クリップの進み具合: ミーグリの定点は 1 日を 1 件で数え、日付と題で返す", async () => {
     await f.db.dataSource.create({ data: { key: "official_ch", name: "公式", kind: "youtube", itemRule: "source_url", classification: "internal" } as never });
     await f.db.asset.createMany({ data: ["nitan_teiten_20261108", "teiten_20261108"].map((title, n) => ({ id: `teiten${n}`, kind: "video" as const, title, classification: "internal" as const, canonicalDate: new Date("2026-11-07T15:00:00Z"), storageProvider: "gdrive" as const, storageKey: `t${n}` })) });
     const read: Use = ["read_progress", { what: "clips:teiten" }];
