@@ -19,10 +19,11 @@ describe.skipIf(!ADMIN_URL)("動画を見返す (ローカル DB)", () => {
   let watch: typeof import("./watch-marks");
   let videos: typeof import("./watch-videos");
   let table: typeof import("./look-back-progress");
+  let more: typeof import("./look-back-more");
 
   beforeAll(async () => {
     f = await openFitanDb(ADMIN_URL!, "fitan_look_back_video");
-    [clips, reads, progress, watch, videos, table] = await Promise.all([import("./clips"), import("./reading-marks"), import("./material-clip-progress"), import("./watch-marks"), import("./watch-videos"), import("./look-back-progress")]);
+    [clips, reads, progress, watch, videos, table, more] = await Promise.all([import("./clips"), import("./reading-marks"), import("./material-clip-progress"), import("./watch-marks"), import("./watch-videos"), import("./look-back-progress"), import("./look-back-more")]);
   }, 180_000);
   afterAll(async () => void (await f?.close()));
   beforeEach(async () => {
@@ -133,6 +134,49 @@ describe.skipIf(!ADMIN_URL)("動画を見返す (ローカル DB)", () => {
     await f.db.materialClipStatus.create({ data: { dataSourceKey: "talk", itemKey: "2026-10-06", done: true, updatedById: OWNER.id, classification: "internal" } });
     expect(await rowOf(MEMBER, "talk")).toMatchObject({ total: 1, done: { material: 1 }, next: { meigen: "/progress/materials/talk/2026-10-06" } });
     expect(await rowOf(MEMBER, "magazine")).toBeUndefined();
+  });
+
+  it("雑誌と TikTok も、一覧・1 件・表の数がそろう。見えないものと、新奈に関わらない TikTok は出ない", async () => {
+    await f.db.dataSource.createMany({
+      data: [
+        { key: "magazine", name: "雑誌", kind: "magazine", itemRule: "source_url", publisherPattern: "見本の誌%", classification: "public" },
+        { key: "tiktok", name: "TikTok", kind: "sns", itemRule: "source_url", publisherPattern: "TikTok%", classification: "public" },
+      ],
+    });
+    await f.db.entity.create({ data: { id: NINA_ENTITY_ID, type: "person", canonicalName: "坂井新奈", normalizedName: "坂井新奈" } });
+    const add = (id: string, kind: "text" | "image" | "video", title: string, url: string, publisher: string, over: object = {}) =>
+      f.db.asset.create({ data: { id, kind, title, canonicalDate: new Date("2026-11-08T00:00:00Z"), classification: "internal", mentionsNina: true, sourceRecords: { create: { sourceKind: "url", url, publisher, title } }, ...over } });
+    await add("fuyu", "text", "見本の誌 冬", "https://example.com/fuyu", "見本の誌");
+    await add("p2", "image", "見本の誌 冬 p.002", "https://example.com/fuyu", "見本の誌", { mentionsNina: false });
+    await add("cover", "image", "見本の誌 冬 表紙", "https://example.com/fuyu", "見本の誌", { mentionsNina: false });
+    await add("himitsu", "image", "見本の誌 冬 p.003", "https://example.com/fuyu", "見本の誌", { mentionsNina: false, classification: "restricted" });
+    await add("kakushi", "text", "見本の誌 別冊", "https://example.com/bessatsu", "見本の誌", { classification: "restricted" });
+    await add("tt1", "video", "見本の短い動画", "https://www.tiktok.com/@mihon/video/1", "TikTok", { durationSec: 30, storageProvider: "gdrive", storageKey: "tt1" });
+    await add("tt2", "video", "関わりのない動画", "https://www.tiktok.com/@mihon/video/2", "TikTok", { durationSec: 30, storageProvider: "gdrive", storageKey: "tt2", mentionsNina: false });
+    const rowsOf = async (user: typeof MEMBER) => (await more.listMoreRows(user, ["magazine"])).magazine!;
+    const rows = await rowsOf(MEMBER);
+    expect(rows).toMatchObject([{ title: "見本の誌 冬", clips: 0, done: {} }]);
+    expect(await rowsOf(OWNER)).toHaveLength(2);
+    const key = rows[0].key;
+    expect((await more.getMoreItem(MEMBER, "magazine", key))!.pieces.map((p) => p.time)).toEqual(["表紙", "p.002"]);
+    const hidden = (await rowsOf(OWNER)).find((r) => r.key !== key)!.key;
+    expect(await more.getMoreItem(MEMBER, "magazine", hidden)).toBeNull();
+
+    const rowOf = async (k: string) => (await table.listProgress(MEMBER, 0)).find((r) => r.key === k);
+    await clips.createMessageClip(MEMBER, { assetIds: ["p2"] });
+    expect(await rowOf("magazine")).toMatchObject({ total: 1, done: {}, light: { material: 1 } });
+    await progress.setMaterialClipProgress(MEMBER, "magazine", key, { done: true });
+    expect(await rowOf("magazine")).toMatchObject({ total: 1, done: { material: 1 }, light: { material: 0 } });
+    expect((await rowsOf(MEMBER))[0]).toMatchObject({ clips: 1, done: { material: expect.any(String) } });
+
+    // 本文の素材に言葉なしで入れたものも、1 件の画面に出る
+    await clips.createClip(MEMBER, { assetId: "fuyu", note: "まるごと" });
+    expect((await more.getMoreItem(MEMBER, "magazine", key))!.loose).toMatchObject([{ text: "", note: "まるごと" }]);
+
+    expect(await rowOf("tiktok")).toMatchObject({ total: 1, next: { material: expect.stringContaining("/watch/tiktok/tt1") } });
+    await progress.setVideoClipProgress(MEMBER, "tt1", true, "material");
+    expect(await rowOf("tiktok")).toMatchObject({ done: { material: 1 } });
+    expect(await progress.listMaterialClipProgress(OWNER, "tiktok")).toMatchObject({ done: 1, total: 1 });
   });
 
   it("あとから機密を上げた全編のクリップは、見えない人のライブの画面に出ない", async () => {

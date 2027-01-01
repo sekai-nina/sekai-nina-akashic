@@ -13,22 +13,20 @@ import type { BlogBody } from "@/lib/domain/look-back-blogs";
 import { textAssetKey } from "@/lib/clip-progress/material-items";
 import { arrange, DEFAULT_FILTER, filterLabel, filterQuery, listHref, MENTION_BLOGS, readHref, type BlogFilter, type BlogRow, type Viewpoint } from "@/lib/look-back/blogs";
 import { write } from "@/lib/look-back/write";
-import { locateSelection } from "@/lib/text-selection";
 import { cn, formatJpDate } from "@/lib/utils";
 import styles from "../../look-back.module.css";
 import { noteMark, noteRead, oweRefresh, payRefresh, useReads, withReads } from "../../read-store";
 import { NextButton } from "../../next-button";
 import { useToast } from "../../toast";
 import { BlogRowBody } from "../blog-row";
-import { BlogText, type Pick, type TextLine } from "./blog-text";
+import { BlogText, type Pick } from "./blog-text";
 import { ClipForm } from "./clip-form";
+import { useTextPick } from "./use-text-pick";
 
 /** 終わりが見えてから、読んだことにするまで */
 const END_MS = 2000;
 /** 途中の所から開いたとき、写真の高さで動くのを直し続ける時間 */
 const SETTLE_MS = 3000;
-/** 指で範囲を選び終わったとみなすまで */
-const SELECT_MS = 600;
 
 const scroller = () => document.querySelector("main");
 /** 上の余白。この線より下にある最初の行を「読んでいた所」にする */
@@ -92,14 +90,12 @@ export function Reader({
   const idRef = useRef(id);
   idRef.current = id;
 
-  const [pick, setPick] = useState<Pick | null>(null);
-  /** 指の選択がまだ生きている。色を付けると本文の要素が作り直され、選択の端がずれるので、消えるまで付けない */
-  const [selecting, setSelecting] = useState(false);
   const [memos, setMemos] = useState<Record<string, string>>({});
   const [toastBar, setToast] = useToast();
   const [panel, setPanel] = useState<"list" | "clips">("list");
   const [sheet, setSheet] = useState(false);
   const textRef = useRef<HTMLDivElement>(null);
+  const { pick, setPick, selecting, tapLine, pointer } = useTextPick(textRef, body?.content, canClip);
   const endRef = useRef<HTMLDivElement>(null);
   const sideRef = useRef<HTMLDivElement>(null);
 
@@ -268,54 +264,6 @@ export function Reader({
     const now = box?.querySelector<HTMLElement>('[aria-current="true"]');
     if (box && now) box.scrollTop += now.getBoundingClientRect().top - box.getBoundingClientRect().top - 120;
   }, [id, panel]);
-
-  // ---------- 言葉を選ぶ ----------
-  const pointer = useRef("mouse");
-  const contentOf = body?.content;
-  useEffect(() => {
-    if (!canClip || contentOf === undefined) return;
-    const take = () => {
-      const sel = window.getSelection();
-      const el = textRef.current?.querySelector<HTMLElement>("[data-text-content]");
-      if (!sel || sel.isCollapsed || !sel.rangeCount || !el) return;
-      const got = locateSelection(sel.getRangeAt(0), el, contentOf);
-      if (!got) return;
-      setPick({ start: got.start, end: got.end });
-      // マウスは、選んだ色をこちらで付け直す。指の選択は、つまみで直せるように残す
-      if (pointer.current === "mouse") sel.removeAllRanges();
-      else setSelecting(true);
-    };
-    let timer = 0;
-    const onDown = (e: PointerEvent) => {
-      pointer.current = e.pointerType;
-    };
-    const onUp = () => pointer.current === "mouse" && window.setTimeout(take, 0);
-    const onSelect = () => {
-      window.clearTimeout(timer);
-      if (window.getSelection()?.isCollapsed ?? true) setSelecting(false);
-      else if (pointer.current !== "mouse") timer = window.setTimeout(take, SELECT_MS);
-    };
-    document.addEventListener("pointerdown", onDown, true);
-    document.addEventListener("mouseup", onUp);
-    document.addEventListener("selectionchange", onSelect);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener("pointerdown", onDown, true);
-      document.removeEventListener("mouseup", onUp);
-      document.removeEventListener("selectionchange", onSelect);
-    };
-  }, [canClip, contentOf]);
-
-  /** 指で行を押すと、その行を選ぶ。ほかの行を押すと、そこまで広がる */
-  const tapLine = useCallback((line: TextLine) => {
-    if (pointer.current === "mouse" || !(window.getSelection()?.isCollapsed ?? true)) return;
-    setPick((p) => {
-      if (!p) return line;
-      if (p.start === line.start && p.end === line.end) return null;
-      if (line.start >= p.start && line.end <= p.end) return line;
-      return { start: Math.min(p.start, line.start), end: Math.max(p.end, line.end) };
-    });
-  }, []);
 
   const keepClip = (blogId: string, from: Pick, clip: { id: string; start: number; end: number; note: string; text: string }) => {
     oweRefresh();

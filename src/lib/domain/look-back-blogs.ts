@@ -16,8 +16,9 @@ import type { TextRange } from "@/lib/text-ranges";
 import { IMG_PLACEHOLDER_RE, toJstDateOnly } from "@/lib/utils";
 import { listArticleReferencesForAsset } from "./articles";
 import { readDoneViewpoints } from "./clip-viewpoints";
-import { excerptOf, IS_CLIP } from "./clips";
+import { IS_CLIP } from "./clips";
 import { getNinaTerms } from "./coverage-items";
+import { TEXT_CLIP_SELECT, textClip } from "./look-back-pieces";
 import { readMarks } from "./reading-marks";
 
 interface Actor { id: string; clearance: string }
@@ -152,7 +153,7 @@ export async function getBlogBody(user: Actor, id: string): Promise<BlogBody | n
       const clips = await tx.dossierItem.findMany({
         where: { assetId: id, ...IS_CLIP },
         orderBy: { createdAt: "asc" },
-        select: { id: true, note: true, caption: true, excerpt: true, excerptType: true, excerptStart: true, excerptEnd: true },
+        select: TEXT_CLIP_SELECT,
       });
       return { asset, text, images, clips };
     }),
@@ -173,12 +174,7 @@ export async function getBlogBody(user: Actor, id: string): Promise<BlogBody | n
     content: text.content,
     textType: text.textType,
     images: Object.fromEntries(images.flatMap((i) => (i.thumbnailUrl ? [[i.id, i.thumbnailUrl]] : []))),
-    // 本文が直されて言葉が合わなくなったものは、色を付けずに言葉とメモだけ出す (start = -1)
-    clips: clips.map((c) => {
-      const { excerptStart: start, excerptEnd: end } = c;
-      const here = start != null && end != null && c.excerptType === text.textType && excerptOf(text.content, start, end) === c.excerpt;
-      return { id: c.id, start: here ? start : -1, end: here ? end : -1, note: c.note.trim(), text: c.excerpt };
-    }),
+    clips: clips.map((c) => textClip(c, text)),
     quoted: matchArticleQuotes(refs, [text]).ranges[text.id] ?? [],
     terms: own ? [] : terms,
   };

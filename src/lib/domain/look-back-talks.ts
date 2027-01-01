@@ -8,15 +8,14 @@ import { unstable_cache } from "next/cache";
 import { Prisma, type DataSource } from "@prisma/client";
 import { classificationFilter, classificationFilterSql } from "@/lib/classification";
 import { talkSpeaker } from "@/lib/clip-progress/talk-day";
-import { groupClipRows } from "@/lib/clips/group";
 import { prismaInternal, withSession, type TransactionClient } from "@/lib/db";
 import { MENTION_TALKS, NINA_TALKS, talkMarkKey, type TalkDayRow, type TalkMessageView } from "@/lib/look-back/talks";
 import { AUTHOR_ROLE_LABEL, NINA_ENTITY_ID } from "@/lib/nina";
 import { signPlaybackUrl } from "@/lib/r2/videos";
 import { jstDayString } from "@/lib/utils";
-import { drivePreviewHref } from "@/lib/watch/video";
 import { readDoneViewpoints } from "./clip-viewpoints";
 import { assetFromSourceSql, TALK_DAY_SQL } from "./coverage";
+import { PIECE_MEDIA_SELECT, pieceMedia, readPieceClips } from "./look-back-pieces";
 
 interface Actor { id: string; clearance: string }
 
@@ -159,35 +158,22 @@ export async function getTalkMonth(user: Actor, who: string, ym: string): Promis
   const ids = [...new Set([...mine.map((x) => x.id), ...inserted])];
   if (ids.length === 0) return [];
 
-  const { assets, items, siblings } = await withSession(user, async (tx) => {
+  const { assets, clips } = await withSession(user, async (tx) => {
     const assets = await tx.asset.findMany({
       where: { id: { in: ids } },
       orderBy: [{ canonicalDate: "asc" }, { id: "asc" }],
       select: {
-        id: true, kind: true, title: true, canonicalDate: true, thumbnailUrl: true, playbackKey: true, durationSec: true, storageProvider: true, storageKey: true,
+        ...PIECE_MEDIA_SELECT, id: true, title: true, canonicalDate: true,
         texts: { where: { textType: { in: ["message_body", "transcript"] } }, orderBy: { createdAt: "asc" }, select: { textType: true, content: true } },
       },
     });
-    const select = { id: true, assetId: true, note: true, clipGroupId: true, sortOrder: true, mediaStartSec: true, mediaEndSec: true } as const;
-    const items = await tx.dossierItem.findMany({ where: { assetId: { in: ids }, kind: "asset_ref" }, orderBy: { createdAt: "asc" }, select });
-    const groups = [...new Set(items.flatMap((i) => (i.clipGroupId ? [i.clipGroupId] : [])))];
-    // まとめたクリップの残りが別の月・別の人のトークにあっても、メモと件数は全部の行で決める
-    const siblings = groups.length ? await tx.dossierItem.findMany({ where: { clipGroupId: { in: groups } }, select }) : [];
-    return { assets, items, siblings };
+    return { assets, clips: await readPieceClips(tx, ids) };
   });
-  const groupOf = new Map(groupClipRows([...siblings, ...items.filter((i) => !i.clipGroupId)]).flatMap((g) => g.members.map((x) => [x.id, g] as const)));
-  const clipsOf = Map.groupBy(items, (i) => i.assetId!);
 
   return Promise.all(assets.map(async (a): Promise<TalkMessageView> => {
     const date = a.canonicalDate!;
     const day = jstDayString(date);
     const speaker = talkSpeaker(a.title) ?? "";
-    const media = a.kind === "video" || a.kind === "audio";
-    const src = media ? await signPlaybackUrl(a.playbackKey) : null;
-    const views = (clipsOf.get(a.id) ?? []).map((i) => {
-      const g = groupOf.get(i.id);
-      return { id: i.clipGroupId ?? i.id, size: g?.members.length ?? 1, note: (g?.head.note ?? i.note).trim(), start: i.mediaStartSec, end: i.mediaEndSec };
-    });
     return {
       id: a.id,
       kind: a.kind as TalkMessageView["kind"],
@@ -198,11 +184,8 @@ export async function getTalkMonth(user: Actor, who: string, ym: string): Promis
       time: timeFormat.format(date),
       body: a.texts.find((t) => t.textType === "message_body")?.content.trim() ?? "",
       transcript: a.texts.find((t) => t.textType === "transcript")?.content.trim() ?? "",
-      thumb: a.kind === "image" || a.kind === "video" ? a.thumbnailUrl : null,
-      src,
-      drive: media && !src && a.storageProvider === "gdrive" && a.storageKey ? drivePreviewHref(a.storageKey) : null,
-      sec: a.durationSec,
-      clips: [...new Map(views.map((v) => [v.id, v])).values()],
+      ...(await pieceMedia(a)),
+      clips: clips.get(a.id) ?? [],
     };
   }));
 }

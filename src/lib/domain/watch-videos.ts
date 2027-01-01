@@ -8,9 +8,10 @@ import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { withClearance } from "@/lib/db";
+import { NINA_ENTITY_ID } from "@/lib/nina";
 import { SHOWS } from "@/lib/progress/shows";
 import { toJstDateOnly, toJstDateTimeLocal } from "@/lib/utils";
-import { CHANNELS, placeVideo, SITE_PUBLISHER, TAGGED_GROUPS, WATCH_GROUPS, youtubeOf, type WatchGroupKey, type WatchSource } from "@/lib/watch/groups";
+import { CHANNELS, placeVideo, SITE_PUBLISHER, TAGGED_GROUPS, TIKTOK, WATCH_GROUPS, youtubeOf, type WatchGroupKey, type WatchSource } from "@/lib/watch/groups";
 import { videoHref, type WatchVideo } from "@/lib/watch/video";
 import { signPlaybackUrl } from "@/lib/r2/videos";
 import { liveOfRecording } from "./live-song-clips";
@@ -31,6 +32,7 @@ interface Row {
   thumbnailUrl: string | null;
   tags: string[] | null;
   sources: WatchSource[] | null;
+  nina: boolean;
 }
 
 /** YouTube の側で見られなくなった印 (`pnpm cli:watch-marks` が付ける) */
@@ -51,6 +53,7 @@ const byNewest = (a: { at: number }, b: { at: number }) => b.at - a.at;
 export const listWatchVideos = cache(async (clearance: string): Promise<WatchVideo[]> => {
   const tags = [...TAGGED_GROUPS.map((g) => g.tag), ...Object.keys(CHANNELS)];
   const publishers = [...Object.keys(CHANNELS), COPY_PUBLISHER];
+  const withNina = Prisma.sql`(a."mentionsNina" OR EXISTS (SELECT 1 FROM "AssetEntity" ne WHERE ne."assetId" = a.id AND ne."entityId" = ${NINA_ENTITY_ID}))`;
   const rows = await withClearance(clearance, (tx) =>
     tx.$queryRaw<Row[]>`
       WITH hit AS (
@@ -63,8 +66,10 @@ export const listWatchVideos = cache(async (clearance: string): Promise<WatchVid
         UNION
         SELECT a.id FROM "Asset" a JOIN "SourceRecord" s ON s."assetId" = a.id
         WHERE a.title &@ 'メイキング' AND s.publisher = ${SITE_PUBLISHER}
+        UNION
+        SELECT a.id FROM "SourceRecord" s JOIN "Asset" a ON a.id = s."assetId" WHERE s.publisher = ${TIKTOK} AND ${withNina}
       )
-      SELECT a.id, a.title, a."canonicalDate", a."createdAt", a."durationSec", a."thumbnailUrl", a."playbackKey",
+      SELECT a.id, a.title, a."canonicalDate", a."createdAt", a."durationSec", a."thumbnailUrl", a."playbackKey", ${withNina} AS nina,
         CASE WHEN a."storageProvider" = 'gdrive' THEN a."storageKey" END AS "storageKey",
         (SELECT array_agg(e."canonicalName") FROM "AssetEntity" ae JOIN "Entity" e ON e.id = ae."entityId"
           WHERE ae."assetId" = a.id AND e.type = 'tag') AS tags,

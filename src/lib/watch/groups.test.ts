@@ -3,7 +3,7 @@ import { placeVideo, type WatchAsset, tagChange } from "./groups";
 import { byYear, findVideos, metaText, type WatchVideo } from "./video";
 
 const YT = "https://www.youtube.com/watch?v=abcdefghijk";
-const asset = (title: string, over: Partial<WatchAsset> = {}): WatchAsset => ({ title, durationSec: 1500, storageKey: "drive1", tags: [], sources: [], ...over });
+const asset = (title: string, over: Partial<WatchAsset> = {}): WatchAsset => ({ title, durationSec: 1500, storageKey: "drive1", tags: [], sources: [], nina: true, ...over });
 const from = (publisher: string | null, url: string | null = null) => [{ publisher, url }];
 const where = (a: WatchAsset) => {
   const p = placeVideo(a);
@@ -55,9 +55,15 @@ describe("placeVideo", () => {
     expect(placeVideo(asset("SHOWROOM", { tags: ["外番組"], sources: from("Talk (Sony Music)") }))).toBeNull();
     expect(placeVideo(asset("SHOWROOM", { tags: ["外番組"], sources: from("Talk (Sony Music) 見本") }))).toBeNull();
     expect(placeVideo(asset("SHOWROOM", { sources: [{ url: null, publisher: null, metadata: { talk_message_id: 1 } }] }))).toBeNull();
-    for (const p of ["ひなこい", "UNI'S ON AIR", "TikTok"]) expect(placeVideo(asset("日向坂46『x』MUSIC VIDEO", { sources: from(p) }))).toBeNull();
+    for (const p of ["ひなこい", "UNI'S ON AIR"]) expect(placeVideo(asset("日向坂46『x』MUSIC VIDEO", { sources: from(p) }))).toBeNull();
     expect(placeVideo(asset("坂井新奈　2025.10.25 4部 [abcdefghijk]", { sources: from("YouTube", YT) }))).toBeNull();
     for (const t of ["3部5枚", "teiten_20261018", "2026-07-16 五期生LIVE"]) expect(placeVideo(asset(t))).toBeNull();
+  });
+
+  it("TikTok は、坂井新奈が出るか言及のあるものだけを並べる。題で MV や SHOWROOM には入れない", () => {
+    const clip = (nina: boolean) => asset("日向坂46『x』MUSIC VIDEO 公開", { sources: from("TikTok"), nina });
+    expect(placeVideo(clip(true))).toMatchObject({ group: "tiktok" });
+    expect(placeVideo(clip(false))).toBeNull();
   });
 });
 

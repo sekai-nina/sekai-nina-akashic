@@ -44,7 +44,7 @@ import { getCachedEntityList } from "@/lib/cache";
 import { listAssetFaces } from "@/lib/domain/face-review";
 import { TranscribePanel } from "./transcribe-panel";
 import { OcrPanel } from "./ocr-panel";
-import { ninaAppearanceOf } from "@/lib/nina";
+import { NINA_ENTITY_ID, ninaAppearanceOf } from "@/lib/nina";
 import { NinaHighlightBanner } from "./nina-highlight-banner";
 import { CopySourceRef } from "./copy-source-ref";
 import { AnniversaryLink } from "./anniversary-link";
@@ -248,7 +248,7 @@ export default async function AssetDetailPage({
 
   // 素材ごとのクリップ済と、必要な場合だけ言及ハイライトを取得する。
   const isEditor = ["admin", "member"].includes(session.user.role);
-  const watchAsset = asset.kind === "video" && { ...asset, sources: asset.sourceRecords, tags: asset.entities.filter((ae) => ae.entity.type === "tag").map((ae) => ae.entity.canonicalName) };
+  const watchAsset = asset.kind === "video" && { ...asset, nina: asset.mentionsNina || asset.entities.some((ae) => ae.entityId === NINA_ENTITY_ID), sources: asset.sourceRecords, tags: asset.entities.filter((ae) => ae.entity.type === "tag").map((ae) => ae.entity.canonicalName) };
   const canClip = isEditor;
   // 以下はアセット本体が引けてから、互いに依存せずに引ける。順に待つと往復が 6 段重なって
   // 1 秒近くかかっていたので、まとめて並べる (別々のトランザクションなので本当に並列に走る)

@@ -136,6 +136,10 @@ export function withVideoReads(saved: Record<string, VideoMark>, { videos, marks
   );
 }
 
+/** 印だけを重ねる (雑誌・ラジオ・Instagram) */
+export const withDone = <R extends { key: string; done: Record<string, string> }>(rows: R[], marks: Marks): R[] =>
+  marks.size === 0 ? rows : rows.map((r) => (marks.has(r.key) ? { ...r, done: withMarks(r.done, marks.get(r.key)!) } : r));
+
 function withMarks(done: Record<string, string>, marks: Record<string, boolean>): Record<string, string> {
   const out = { ...done };
   for (const [viewpoint, on] of Object.entries(marks)) {

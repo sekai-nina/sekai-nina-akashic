@@ -521,13 +521,143 @@ async function talk(size, as, engine) {
   return bad;
 }
 
+/** 雑誌・ラジオ・Instagram を 1 件ずつ見る。付けた印とクリップは、終わりに戻す */
+async function more(size, as, engine) {
+  const { page, errors, shoot, browser } = await open({ size, as, engine });
+  page.setDefaultTimeout(15_000);
+  let bad = 0;
+  const say = (ok, name) => { console.log(`${ok ? "○" : "△"} ${size} ほか ${name}`); if (!ok) bad++; };
+  const isOn = (key) => page.waitForURL((u) => u.pathname === "/look-back/more/read" && u.searchParams.get("key") === key);
+  const undo = () => page.getByRole("button", { name: "元に戻す" });
+  try {
+    await page.goto("/look-back/more");
+    await page.getByRole("heading", { name: "Instagram" }).waitFor();
+    await opener(page).click();
+    await press(page, page.getByRole("button", { name: /^記事の素材/ }));
+    await page.keyboard.press("Escape");
+    await page.getByText("済み 1 / 4冊").waitFor();
+    say(true, "種類ごとに、済みの数と新しいものが出る");
+    await shoot("more");
+
+    await page.getByRole("link", { name: "雑誌を全部見る →" }).click();
+    await page.waitForURL((u) => u.pathname === "/look-back/more/magazine");
+    await page.getByRole("link", { name: "まだの雑誌を順に見る →" }).waitFor();
+    await shoot("more-list");
+    await page.getByRole("link", { name: "まだの雑誌を順に見る →" }).click();
+    await isOn("asset:zasshi1");
+    await page.getByText("1冊目 / 残り 3冊").waitFor();
+    await page.getByText("まだ取り込まれていません").waitFor();
+    await toBottom(page);
+    await page.getByRole("button", { name: /^印を付けずに次へ/ }).click();
+    await isOn("asset:zasshi2");
+    await page.getByRole("button", { name: "表紙 の写真を大きく見る" }).waitFor();
+    const names = await page.getByRole("button", { name: /の写真を大きく見る$/ }).evaluateAll((all) => all.map((b) => b.getAttribute("aria-label").split(" ")[0]));
+    say(names.join() === "表紙,p.010,p.011,p.012,p.013,p.014", `誌面が、表紙からページの順に並ぶ ${names}`);
+    say((await topOf(page)) === 0, "次へで、次の 1 冊の先頭が出る");
+    await page.waitForTimeout(500);
+    await shoot("more-read");
+
+    // 写真を 2 枚まとめてクリップ → 元に戻す
+    await page.getByRole("button", { name: "p.011 をクリップ" }).click();
+    await page.getByRole("button", { name: "p.012 をクリップ" }).click();
+    await page.getByText("2件を1つのクリップにします").waitFor();
+    await shoot("more-clip");
+    await press(page, form(page).getByRole("button", { name: "残す" }));
+    await page.getByText("クリップ済（2件まとめて）").waitFor();
+    await press(page, undo());
+    await page.getByText("クリップを取り消しました").waitFor();
+    say((await page.getByText("クリップ済（2件まとめて）").count()) === 0, "誌面を 2 枚まとめてクリップし、元に戻せる");
+
+    // 保存を待たずに次へ進んで戻っても、付けたクリップが見える
+    await page.route("**/api/look-back/write", async (r) => { await new Promise((ok) => setTimeout(ok, 1200)); await r.continue(); });
+    const late = page.waitForResponse((r) => r.url().endsWith("/look-back/write"));
+    await page.getByRole("button", { name: "p.014 をクリップ" }).click();
+    await form(page).getByRole("button", { name: "残す" }).click();
+    await toBottom(page);
+    await page.getByRole("button", { name: /^印を付けずに次へ/ }).click();
+    await isOn("asset:zasshi3");
+    const kept = await (await late).json();
+    await page.unroute("**/api/look-back/write");
+    await (size === "sp" ? page.getByRole("button", { name: "前へ", exact: true }) : page.getByRole("button", { name: "← 前へ" })).click();
+    await isOn("asset:zasshi2");
+    await page.locator('[data-id="zasshi2p4"]').getByText("クリップ済").waitFor();
+    say(true, "保存を待たずに次へ進んで戻っても、付けたクリップが見える");
+    await page.evaluate((ids) => fetch("/api/look-back/write", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "unclip", ids }) }), kept.ids);
+
+    // 本文の言葉を選ぶ。写真の欄と 2 つ同時には出ない
+    await page.getByRole("button", { name: "p.013 をクリップ" }).click();
+    await form(page).waitFor();
+    const line = page.getByText("最後に、来年の目標を紙に書いてもらいました。");
+    await line.scrollIntoViewIfNeeded();
+    await (size === "sp" ? line.tap() : line.click({ clickCount: 3 }));
+    await form(page).getByRole("button", { name: "クリップ", exact: true }).waitFor();
+    await form(page).getByRole("button", { name: "残す" }).waitFor({ state: "detached" });
+    say((await form(page).count()) === 1, "本文を選ぶと、写真の欄は閉じる");
+    await shoot("more-text");
+    await press(page, form(page).getByRole("button", { name: "クリップ", exact: true }));
+    await page.locator('mark[data-hl="clip"]').first().waitFor();
+    await press(page, undo());
+    await page.locator('mark[data-hl="clip"]').first().waitFor({ state: "detached" });
+    say(true, "本文の言葉をクリップし、元に戻せる");
+
+    // 済みにして次へ → 前へ → 外す
+    await toBottom(page);
+    const saved = page.waitForResponse((r) => r.url().endsWith("/look-back/write") && r.ok());
+    await page.getByRole("button", { name: /^済みにして次へ/ }).click();
+    await isOn("asset:zasshi3");
+    await saved;
+    await (size === "sp" ? page.getByRole("button", { name: "前へ", exact: true }) : page.getByRole("button", { name: "← 前へ" })).click();
+    await isOn("asset:zasshi2");
+    await page.getByText("2冊目 / 残り 3冊").waitFor();
+    say((await finish(page, "記事の素材").getAttribute("aria-pressed")) === "true", "済みにして次へ進み、前に戻ると印が付いている");
+    await page.goBack();
+    await page.waitForURL((u) => u.pathname === "/look-back/more/magazine");
+    await page.getByText("2 / 4", { exact: false }).waitFor();
+    say(true, "一覧に戻ると、数が合う");
+    await press(page, page.getByRole("button", { name: /^「つくりもの誌 秋の号.*」はクリップし切った/ }));
+    await page.getByText("1 / 4", { exact: false }).waitFor();
+
+    // ラジオ: 流して、時刻つきでクリップ
+    // 一覧の描き直しの途中で移ると、WebKit では Next が一覧を開き直して、移動とぶつかる
+    await page.waitForTimeout(1500);
+    await page.goto("/look-back/more/read?kind=radio&key=radioi1%3A2");
+    await page.getByRole("button", { name: /の声を再生$/ }).click();
+    await page.waitForFunction(() => (document.querySelector("main audio")?.currentTime ?? 0) > 1.2).catch(() => {});
+    await page.getByRole("button", { name: /をクリップ$/ }).click();
+    await form(page).getByRole("textbox", { name: "始まりの時刻" }).fill("0:12");
+    await press(page, form(page).getByRole("button", { name: "残す" }));
+    await page.getByText("クリップ済").waitFor();
+    say((await page.getByText("クリップ済").innerText()).includes("0:12"), "ラジオの声に、時刻つきでクリップできる");
+    await shoot("more-radio");
+    await press(page, undo());
+
+    // ストーリーズ
+    await page.goto("/look-back/more/read?kind=instagram&key=https%3A%2F%2Fwww.instagram.com%2Fstories%2Fhinatazaka46%2F");
+    await page.getByRole("button", { name: /の動画を再生$/ }).waitFor();
+    await page.waitForTimeout(500);
+    await shoot("more-story");
+    await page.getByRole("button", { name: /の動画を再生$/ }).click();
+    const wide = await page.locator("main video").evaluate((v) => v.getBoundingClientRect().width);
+    say(wide > 250, `動画を流すと大きくなる (${Math.round(wide)}px)`);
+    const shown = errors.filter((e) => !NOISE.test(e));
+    say(shown.length === 0, `画面のエラーなし ${shown.slice(0, 2).join(" / ")}`);
+  } catch (e) {
+    say(false, `途中で止まった: ${e.message.slice(0, 600)}`);
+    await shoot("more-stop").catch(() => {});
+  } finally {
+    await browser.close();
+  }
+  return bad;
+}
+
 export async function lookBack(args) {
   const engine = args.includes("--webkit") ? "webkit" : "chrome";
-  const only = args.includes("table");
+  const only = args.includes("table") || args.includes("more");
   const bad = only ? [] : await Promise.all([run("pc", "admin", engine), run("sp", "member", engine), names(engine)]);
   // 5 つ同時に動かすと、CI の小さい機械では待ち切れないことがある
   if (!only) bad.push(...(await Promise.all([talk("pc", "admin", engine), talk("sp", "member", engine)])));
   // 印は全員で共有なので、1 つずつ
-  bad.push(await table("pc", "admin", engine), await table("sp", "member", engine));
+  if (!args.includes("more")) bad.push(await table("pc", "admin", engine), await table("sp", "member", engine));
+  if (!args.includes("table")) bad.push(await more("pc", "admin", engine), await more("sp", "member", engine));
   if (bad.some(Boolean)) process.exitCode = 1;
 }

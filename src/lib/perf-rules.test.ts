@@ -16,6 +16,7 @@ import { describe, expect, it } from "vitest";
 const ROUTER_REFRESH_ALLOWED: Record<string, string> = {
   "src/app/(main)/look-back/blog/read/reader.tsx": "読みながらの保存は fetch で行い、離れるときに 1 回だけ (docs/look-back-design.md)",
   "src/app/(main)/look-back/talk/read/talk-reader.tsx": "読みながらの保存は fetch で行い、離れるときに 1 回だけ (docs/look-back-design.md)",
+  "src/app/(main)/look-back/more/read/more-reader.tsx": "見ながらの保存は fetch で行い、離れるときに 1 回だけ (docs/look-back-design.md)",
   "src/app/(main)/look-back/media/use-video-reads.ts": "見ながらの保存は fetch で行い、離れるときに 1 回だけ (docs/look-back-design.md)",
   "src/app/(main)/look-back/list-marks.tsx": "一覧の丸の保存は fetch で行い、離れるときに 1 回だけ (docs/look-back-design.md)",
   "src/app/(auth)/login/page.tsx": "ログイン直後に cookie を読み直す",

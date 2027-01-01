@@ -1,5 +1,5 @@
 import { unstable_cache } from "next/cache";
-import { Prisma, type ClearanceLevel, type DataSource } from "@prisma/client";
+import { Prisma, type AssetKind, type ClearanceLevel, type DataSource } from "@prisma/client";
 import { withClearance, withSession, type TransactionClient } from "@/lib/db";
 import { assertClearance, isAboveClearance } from "@/lib/classification";
 import { assetFromSourceSql, deriveItems, getDerivedItems, sourcePatternConds, TALK_DAY_SQL, talkDaysSql, toDateOnlyString, type DerivedItem } from "./coverage";
@@ -207,7 +207,7 @@ async function assetsForItems(tx: TransactionClient, source: DataSource, items: 
 }
 
 /** 数える素材 1 件。`assets` はクリップが付きうるアセット */
-export interface CountedMaterial { itemKey: string; itemDate: string | null; assets: string[] }
+export interface CountedMaterial { itemKey: string; itemDate: string | null; title: string; assets: string[]; kinds: Partial<Record<AssetKind, number>> }
 
 /**
  * 自動で数えに入る素材と、それぞれのアセット。新しい順。「どこまで済んだか」の表 (look-back-progress.ts) が使う。
@@ -232,8 +232,30 @@ export async function listMarkedMaterials(clearance: string, sourceKey: Material
 async function withAssets(source: DataSource, items: MaterialItem[], clearance: string): Promise<CountedMaterial[]> {
   const assets = await withClearance(clearance, (tx) => assetsForItems(tx, source, items), { timeout: 30_000 });
   return items
-    .map((i) => ({ itemKey: i.itemKey, itemDate: i.itemDate, assets: (assets.get(i.itemKey) ?? []).map((a) => a.id) }))
-    .sort((a, b) => (b.itemDate ?? "").localeCompare(a.itemDate ?? "") || a.itemKey.localeCompare(b.itemKey));
+    .map((i): CountedMaterial => {
+      const own = assets.get(i.itemKey) ?? [];
+      const kinds: CountedMaterial["kinds"] = {};
+      for (const a of own) kinds[a.kind] = (kinds[a.kind] ?? 0) + 1;
+      return { itemKey: i.itemKey, itemDate: i.itemDate, title: (i.itemTitle ?? own[0]?.title ?? "").trim(), assets: own.map((a) => a.id), kinds };
+    })
+    .sort(byNewest);
+}
+
+/** 新しい順。日付の無いものは最後 */
+export const byNewest = (a: Pick<CountedMaterial, "itemDate" | "itemKey">, b: Pick<CountedMaterial, "itemDate" | "itemKey">) =>
+  (b.itemDate ?? "").localeCompare(a.itemDate ?? "") || a.itemKey.localeCompare(b.itemKey);
+
+/** キーの素材 1 件。見えない・無いなら null。数に入らない素材でも引ける */
+export async function findMaterial(clearance: string, sourceKey: MaterialSourceKey, itemKey: string): Promise<(CountedMaterial & { urls: string[] }) | null> {
+  return withClearance(clearance, async (tx) => {
+    const source = await tx.dataSource.findUnique({ where: { key: sourceKey } });
+    if (!source) return null;
+    const item = (source.key === "radio" ? await radioItems(tx) : await deriveMaterialsByKeys(tx, source, [itemKey])).find((i) => i.itemKey === itemKey);
+    if (!item) return null;
+    const own = (await assetsForItems(tx, source, [item])).get(itemKey) ?? [];
+    const urls = item.sourceUrls ?? own.flatMap((a) => a.sourceRecords.flatMap((s) => (s.url ? [s.url] : [])));
+    return { ...item, title: (item.itemTitle ?? own[0]?.title ?? "").trim(), assets: own.map((a) => a.id), kinds: {}, urls: [...new Set(urls)] };
+  });
 }
 
 /** 一覧の 1 行に出す、素材のクリップの数とリンク先のアセット */
