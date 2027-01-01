@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { currentViewpoint, listViewpoints } from "@/lib/domain/clip-viewpoints";
 import { listTalkDays, listTalkWriters } from "@/lib/domain/look-back-talks";
-import { parseTalkFilter } from "@/lib/look-back/talks";
+import { parseTalkFilter, talkDayHref } from "@/lib/look-back/talks";
 import { todayJst } from "@/lib/utils";
 import { LookBackLinks } from "../links";
 import { LookBackTabs } from "../look-back-tabs";
@@ -35,8 +35,7 @@ export default async function LookBackTalkPage({ searchParams }: { searchParams:
       <div className="mt-10">
         <LookBackLinks
           items={[
-            { href: "/progress/materials/talk", name: "日ごとのトーク", note: "今までの画面。全メンバーのトークを 1 日ずつ開けます" },
-            { href: `/progress/materials/talk/${todayJst()}`, name: "今日のトーク", note: "今日届いた分だけを開きます" },
+            { href: talkDayHref(todayJst()), name: "今日のトーク", note: "今日届いた分を、全メンバーぶんまとめて開きます" },
           ]}
         />
       </div>

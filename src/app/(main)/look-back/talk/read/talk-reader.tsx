@@ -14,6 +14,7 @@ import { ymLabel, type Viewpoint } from "@/lib/look-back/blogs";
 import {
   hasDayMarks, matchesTalkDay, mdLabel, mdwLabel, openingDay, talkListHref, talkMarkKey, talkQuery, talkReadHref,
   type TalkClipView, type TalkDayRow, type TalkFilter, type TalkMessageView,
+  talkDayHref,
 } from "@/lib/look-back/talks";
 import { write } from "@/lib/look-back/write";
 import { cn } from "@/lib/utils";
@@ -318,7 +319,7 @@ export function TalkReader({
           requestAnimationFrame(() => jump(day));
         }}
       />
-      <Link href={`/progress/materials/talk/${today}`} prefetch={false} className="section-link tap">
+      <Link href={talkDayHref(today)} prefetch={false} className="section-link tap">
         {mdLabel(today)}を全メンバーの画面で開く
       </Link>
     </>

@@ -1,5 +1,12 @@
 # 素材の「クリップ済」進捗 設計書 (#233)
 
+> **2027-01-01: 画面は「見返す」へ移った。** どこまで済んだかの表・印・日ごとのトークは `/look-back`、`/watch`、`/lives` で見る（→ `docs/look-back-design.md` の「どこまで済んだか」）。`/progress` は作業台の「記事化」で、ブログの言葉記事と番組 3 つだけ。下の画面の説明（`/progress/materials/*`）は前の形の記録
+>
+> - 前の URL は `src/lib/look-back/source-lists.ts` の `MOVED_PAGES` が新しい画面へ送る（`next.config.ts`）
+> - 保存先とキー（`MaterialClipStatus`・`asset:<id>`・JST の日付・ラジオの行）は変えていない。画面を移す前に、本番の印 156 件が 1 件ずつ新しい数え方に入ることを確かめた（漏れ 0・二重 0）
+> - 数え方は `src/lib/domain/look-back-progress.ts` の 1 か所。トークは「坂井新奈のトークがある日」と「印のある日」を数える（前は全メンバーのどれかがある日だった）
+> - 手動対象（`included`）だけの行は数えない。印（`done`）が付いていれば数える
+
 > **2027-01-01: 「クリップし切った」は観点ごとになった。** ここに書いてある `MaterialClipStatus.done` は、観点「記事の素材」の印として今までどおり使う。ほかの観点の印は `ClipViewpointMark`（→ `docs/look-back-design.md`）
 
 記事化の手前、「この素材から記事になりうる情報をクリップし切ったか」を素材ごとに記録し、

@@ -38,7 +38,7 @@ export default async function QuoteDraftsPage() {
         </ul>
       )}
       <Link href="/progress/blog" className="tap mt-6 inline-flex text-sm text-teal-700 hover:underline">
-        ブログごとの進み具合を見る
+        まだ記事にしていないブログを見る
       </Link>
     </div>
   );

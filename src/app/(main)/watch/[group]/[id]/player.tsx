@@ -324,7 +324,7 @@ export function Player({
                 done={mark.done}
                 canMark={canClip}
                 canEdit={canEditViewpoints}
-                save={(_, assetId, __, done, viewpointId) => write({ kind: "mark-video", assetId, done, viewpointId })}
+                save={(_, assetId, done, viewpointId) => write({ kind: "mark-video", assetId, done, viewpointId })}
                 onMark={(viewpointId, done) => noteDone(video.id, viewpointId, done)}
                 onFailed={() => videoRef.current !== video && say({ text: `「${videoTitle(video)}」の印を保存できませんでした` })}
               />

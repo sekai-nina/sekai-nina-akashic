@@ -785,32 +785,19 @@ export const MATERIAL_SOURCE_LABELS: Record<string, string> = {
   hinachan: "日向坂ちゃんねる", official_ch: "公式チャンネル", magazine: "雑誌",
   instagram: "Instagram", tiktok: "TikTok", radio: "ラジオ", showroom: "SHOWROOM", x_official: "X 公式",
 };
-export const MATERIAL_PROGRESS_LABELS = {
-  title: "素材のクリップ・記事化の進捗", clipProgress: "クリップ進捗", articleProgress: "記事化の進捗",
-  markDone: "済にする", done: "クリップ済", unfinished: "未クリップ",
-  exclude: "手動対象を解除",
-  description: "本人著・本文で言及ありの素材と、アセット詳細でクリップ済にした素材が分母です。割合とクリップ数は閲覧できる範囲で集計し、移動先の企画も含めます。共有進捗を更新できない場合は、保存時にお知らせします。",
-  clips: "クリップ", empty: "素材はありません", manual: "手動対象", noAssets: "アセット未登録",
-  saving: "保存中…", failed: "保存に失敗しました", daily: "この日（JST）全体の進捗です", previous: "前へ", next: "次へ",
-  authorFilter: "書き手で絞り込む",
-} as const;
+export const MATERIAL_PROGRESS_LABELS = { clipProgress: "クリップ進捗", daily: "この日（JST）全体の進捗です" } as const;
 
-/** その日のトーク画面 (/progress/materials/talk/[day]) */
+/** その日のトーク画面 (/look-back/talk/day/[day]) */
 export const TALK_DAY_LABELS = {
-  back: "← トーク一覧", previousDay: "← 前の日", nextDay: "次の日 →",
+  back: "← トークへ", previousDay: "← 前の日", nextDay: "次の日 →",
   scopeFocus: "本人・言及", scopeAll: "全メンバー", scopeNav: "表示するトーク",
   mention: "言及", clip: "クリップ", clipped: "クリップ済", remove: "外す", grouped: "まとめたクリップ",
   addNote: "+ メモ", saveNote: "保存", cancel: "キャンセル", notePlaceholder: "メモ (任意)",
   play: "再生", selectMessage: "このメッセージを選択", selected: "件選択", clearSelection: "選択を解除", clipTogether: "まとめてクリップ",
   confirmRemove: "まとめたクリップとメモも消えます。外しますか？",
   showBefore: "前のトークを見る", showAfter: "後のトークを見る",
-  clipSelection: "選択部分をクリップ", usedIn: "企画", transcript: "文字起こし", noText: "(本文なし)", empty: "この日に表示するトークはありません",
-  finishAndNext: "クリップ済にして次の日へ", finishOnly: "クリップ済にする", goNext: "次の未クリップの日へ", failed: "保存に失敗しました",
-} as const;
-
-/** ブログの書き手での絞り込み (/progress/materials/blog) */
-export const MATERIAL_AUTHOR_FILTER_LABELS = {
-  all: "すべて", self: "本人のブログ", others: "他メンバーのブログ（言及あり）",
+  clipSelection: "選択部分をクリップ", usedIn: "企画", transcript: "文字起こし", noText: "(本文なし)", empty: "この日に表示するトークはありません", noTalk: "この日のトークは、まだ届いていません",
+  saving: "保存中…", done: "クリップ済", finishAndNext: "クリップ済にして次の日へ", finishOnly: "クリップ済にする", goNext: "次の未クリップの日へ", failed: "保存に失敗しました",
 } as const;
 
 /** 記事を作る入口の共通文言 (#233 段階2)。 */
@@ -866,7 +853,7 @@ export const DOSSIER_LIST_LABELS = {
 /** 公開サイトの鮮度管理 (#233 段階3)。 */
 export const COVERAGE_LABELS = {
   title: "収集状況", description: "ソースごとに、いつまでの分を取り込んだか（収集済みの日付）を管理します。公開サイトの /status に出ます。",
-  progressLink: "人がどこまで見たかは記事化の進捗へ", readOnly: "（閲覧のみ）", list: "収集済みの日付", settings: "ソース管理",
+  progressLink: "人がどこまで見たかは「見返す」へ", readOnly: "（閲覧のみ）", list: "収集済みの日付", settings: "ソース管理",
   legend: "日付は JST 基準です。自動のソースは bot が最後に正常に動いた日の前日までで、投稿の無い日も進みます。bot が止まると日付も止まります。",
   until: "まで収集済み", unknown: "未確認", auto: "自動", manual: "手入力", noReport: "報告なし", lastError: "直近はエラー",
   latest: "最新の取り込み", items: "件", countFailed: "数え直せませんでした", edit: "収集済みの日付を編集", lastSet: "更新",

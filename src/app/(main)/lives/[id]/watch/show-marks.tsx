@@ -90,7 +90,7 @@ export function ShowMarks({ recording, takes, shows, current, onShow, mark, clip
           done={mark.done}
           canMark
           canEdit={canEditViewpoints}
-          save={(_, assetId, __, done, viewpointId) => write({ kind: "mark-video", assetId, done, viewpointId })}
+          save={(_, assetId, done, viewpointId) => write({ kind: "mark-video", assetId, done, viewpointId })}
           onMark={onMark}
           onFailed={onFailed}
         />

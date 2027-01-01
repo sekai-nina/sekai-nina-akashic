@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  deriveRadioItems, isRelevantMaterial, itemKeysForAsset, mergeUrlItems, radioItemMatchesAsset, textAssetIdOfKey, type MaterialAsset,
+  deriveRadioItems, itemKeysForAsset, mergeUrlItems, radioItemMatchesAsset, textAssetIdOfKey, type MaterialAsset,
 } from "./material-items";
 
 const radio = (shortId = "year1", title = "【1年目】ラジオ出演一覧", body = [
@@ -66,16 +66,6 @@ it("URL 素材は同じ URL を重複させず、publisher と番組タイトル
   const a = asset(null); a.sourceRecords.push(a.sourceRecords[0]);
   expect(itemKeysForAsset({ ...talk, itemRule: "source_url" }, a)).toEqual(["https://talk.test/1"]);
   expect(itemKeysForAsset({ ...talk, itemRule: "source_url", titlePattern: "#_ %|#__ %" }, a)).toEqual([]);
-});
-
-it("分母は本人著・言及・手動対象の和集合。済も対象で、済を外しても手動対象は残る", () => {
-  const automatic = new Set(["author", "mention"]);
-  expect(isRelevantMaterial("author", automatic)).toBe(true);
-  expect(isRelevantMaterial("mention", automatic)).toBe(true);
-  expect(isRelevantMaterial("other", automatic)).toBe(false);
-  expect(isRelevantMaterial("other", automatic, { included: true, done: false })).toBe(true);
-  expect(isRelevantMaterial("other", automatic, { included: false, done: true })).toBe(true);
-  expect(isRelevantMaterial("other", automatic, { included: false, done: false })).toBe(false);
 });
 
 it("URL ごとの素材を本文アセットごとにまとめ、日付は早いほう・題名は本文アセットのものにする (#429)", () => {

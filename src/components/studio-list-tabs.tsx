@@ -5,13 +5,13 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 /**
- * 作業台の一覧のタブ (企画 | 記事 | 進捗)。記事の一覧と記事化の進捗はサイドバーから外し、作業台の入口の別の切り口として
+ * 作業台の一覧のタブ (企画 | 記事 | 記事化)。記事の一覧と記事化はサイドバーから外し、作業台の入口の別の切り口として
  * ここから辿る (docs/sidebar-nav-design.md)。URL は今のまま
  */
 const TABS = [
   { href: "/studio", label: "企画" },
   { href: "/articles", label: "記事" },
-  { href: "/progress", label: "進捗" },
+  { href: "/progress", label: "記事化" },
 ];
 
 export function StudioListTabs({ className }: { className?: string }) {

@@ -87,14 +87,12 @@ describe.skipIf(!ADMIN_URL)("動画を見返す (ローカル DB)", () => {
     for (const itemKey of ["secret", "bun", "nothing"]) expect(await save({ itemKey, read: true })).toBe(false);
   });
 
-  it("「クリップし切った」は観点ごと・1 本ごと。収集元の無い動画にも付き、進捗の数は変わらない", async () => {
+  it("「クリップし切った」は観点ごと・1 本ごと。収集元の無い動画にも付く", async () => {
     await progress.setVideoClipProgress(MEMBER, "drama", true, "meigen");
     await progress.setVideoClipProgress(MEMBER, "zenpen", true, "material");
     await progress.setVideoClipProgress(MEMBER, "yt", true, "material");
     expect(Object.keys((await marksOf(OWNER, "drama")).done)).toEqual(["meigen"]);
     expect(Object.keys((await marksOf(OWNER, "zenpen")).done)).toEqual(["material"]);
-    // 公式チャンネルの動画は、進捗の画面と同じ印
-    expect(await progress.listMaterialClipProgress(OWNER, "official_ch")).toMatchObject({ done: 1, total: 1 });
     expect(Object.keys((await marksOf(OWNER, "yt")).done)).toEqual(["material"]);
     await progress.setVideoClipProgress(OWNER, "drama", false, "meigen");
     expect((await marksOf(OWNER, "drama")).done).toEqual({});
@@ -120,7 +118,7 @@ describe.skipIf(!ADMIN_URL)("動画を見返す (ローカル DB)", () => {
     // クリップだけなら薄い色。印を付けると済みへ移り、残りの 1 件目が進む
     await clips.createClip(MEMBER, { assetId: "blog1", note: "見本" });
     expect(await rowOf(MEMBER, "blog")).toMatchObject({ clipped: 1, light: { material: 1, meigen: 1 } });
-    await progress.setMaterialClipProgress(MEMBER, "blog", "asset:blog1", { done: true });
+    await progress.setMaterialClipProgress(MEMBER, "blog", "asset:blog1", true);
     const after = await rowOf(MEMBER, "blog");
     expect(after).toMatchObject({ done: { material: 1 }, light: { material: 0, meigen: 1 } });
     expect(after!.next.material).toMatch(/id=blog2/);
@@ -132,8 +130,18 @@ describe.skipIf(!ADMIN_URL)("動画を見返す (ローカル DB)", () => {
     expect(await rowOf(VIEWER, "live")).toBeUndefined();
     // 坂井新奈のトークが無い日に付けた印も落とさない
     await f.db.materialClipStatus.create({ data: { dataSourceKey: "talk", itemKey: "2026-10-06", done: true, updatedById: OWNER.id, classification: "internal" } });
-    expect(await rowOf(MEMBER, "talk")).toMatchObject({ total: 1, done: { material: 1 }, next: { meigen: "/progress/materials/talk/2026-10-06" } });
+    expect(await rowOf(MEMBER, "talk")).toMatchObject({ total: 1, done: { material: 1 }, next: { meigen: "/look-back/talk/day/2026-10-06" } });
     expect(await rowOf(MEMBER, "magazine")).toBeUndefined();
+    // 新奈の名前が出ないブログに、素材の画面から付けた印も、付いている間だけ数える
+    await f.db.entity.create({ data: { id: "other", type: "person", canonicalName: "見本メンバー", normalizedName: "見本メンバー" } });
+    await blog("blog4", "よん");
+    await f.db.assetEntity.updateMany({ where: { assetId: "blog4" }, data: { entityId: "other" } });
+    expect(await rowOf(MEMBER, "mention")).toBeUndefined();
+    await progress.setMaterialClipProgress(MEMBER, "blog", "asset:blog4", true);
+    expect(await rowOf(MEMBER, "mention")).toMatchObject({ total: 1, done: { material: 1 }, next: { meigen: "/assets/blog4" } });
+    expect(await table.listProgressEntries(MEMBER, "mention", "material")).toMatchObject([{ title: "よん", date: "2026-11-04", done: true, asset: { id: "blog4" } }]);
+    await progress.setMaterialClipProgress(MEMBER, "blog", "asset:blog4", false);
+    expect(await rowOf(MEMBER, "mention")).toBeUndefined();
   });
 
   it("雑誌と TikTok も、一覧・1 件・表の数がそろう。見えないものと、新奈に関わらない TikTok は出ない", async () => {
@@ -165,7 +173,7 @@ describe.skipIf(!ADMIN_URL)("動画を見返す (ローカル DB)", () => {
     const rowOf = async (k: string) => (await table.listProgress(MEMBER, 0)).find((r) => r.key === k);
     await clips.createMessageClip(MEMBER, { assetIds: ["p2"] });
     expect(await rowOf("magazine")).toMatchObject({ total: 1, done: {}, light: { material: 1 } });
-    await progress.setMaterialClipProgress(MEMBER, "magazine", key, { done: true });
+    await progress.setMaterialClipProgress(MEMBER, "magazine", key, true);
     expect(await rowOf("magazine")).toMatchObject({ total: 1, done: { material: 1 }, light: { material: 0 } });
     expect((await rowsOf(MEMBER))[0]).toMatchObject({ clips: 1, done: { material: expect.any(String) } });
 
@@ -176,7 +184,10 @@ describe.skipIf(!ADMIN_URL)("動画を見返す (ローカル DB)", () => {
     expect(await rowOf("tiktok")).toMatchObject({ total: 1, next: { material: expect.stringContaining("/watch/tiktok/tt1") } });
     await progress.setVideoClipProgress(MEMBER, "tt1", true, "material");
     expect(await rowOf("tiktok")).toMatchObject({ done: { material: 1 } });
-    expect(await progress.listMaterialClipProgress(OWNER, "tiktok")).toMatchObject({ done: 1, total: 1 });
+    // ふぃたんが読む 1 件ずつの一覧も、同じ 1 件を同じ印で数える
+    expect(await table.listProgressEntries(OWNER, "tiktok", "material")).toMatchObject([{ asset: { id: "tt1" }, done: true }]);
+    expect(await table.listProgressEntries(OWNER, "tiktok", "meigen")).toMatchObject([{ asset: { id: "tt1" }, done: false }]);
+    expect(await table.listProgressEntries(OWNER, "nothing", "material")).toEqual([]);
   });
 
   it("あとから機密を上げた全編のクリップは、見えない人のライブの画面に出ない", async () => {

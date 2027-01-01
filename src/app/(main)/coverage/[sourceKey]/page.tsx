@@ -1,9 +1,9 @@
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { isMaterialSourceKey } from "@/lib/clip-progress/material-items";
 import { withClearance } from "@/lib/db";
+import { SOURCE_LISTS } from "@/lib/look-back/source-lists";
 
-/** 旧アイテムチェック画面へのリンクは、素材のクリップ進捗へ引き継ぐ。 */
+/** 旧アイテムチェック画面へのリンクは、見返す画面の一覧へ引き継ぐ。 */
 export default async function LegacyCoverageItemsPage({
   params,
 }: {
@@ -16,5 +16,5 @@ export default async function LegacyCoverageItemsPage({
     tx.dataSource.findUnique({ where: { key: sourceKey }, select: { key: true } })
   );
   if (!source) notFound();
-  redirect(isMaterialSourceKey(source.key) ? `/progress/materials/${encodeURIComponent(source.key)}` : "/coverage");
+  redirect(SOURCE_LISTS[source.key] ?? "/coverage");
 }

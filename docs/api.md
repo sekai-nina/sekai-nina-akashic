@@ -897,14 +897,14 @@ GET <そのパス> → 画像バイナリ
 
 ## 収集状況 (Coverage) — ソースごとの収集済みの日付
 
-データソース (DataSource) ごとに「いつまでの分を取り込んだか（収集済みの日付）」を管理する（#253）。人がどこまで見たかは `/progress`、何が書いてあったかはクリップで管理する。詳細は `docs/coverage-design.md`。
+データソース (DataSource) ごとに「いつまでの分を取り込んだか（収集済みの日付）」を管理する（#253）。人がどこまで見たかは「見返す」（`/look-back`）、何が書いてあったかはクリップで管理する。詳細は `docs/coverage-design.md`。
 
 - **自動**: bot のハートビートで出せるソースは、その bot が最後に正常に動いた日の前日（`Job.lastOkAt` の JST 日付 − 1 日。0:05 の回はその日の後半を見ていないため）。投稿の無い日も進み、bot が止まれば日付も止まる。対応表は `src/lib/coverage/collection.ts` の `SOURCE_HEARTBEAT_JOBS`（公式ブログ → `bot.blog_watch` / トーク → `bot.talk_monitor` / 日向坂ちゃんねる・公式チャンネル → `bot.youtube_watch` / TikTok → `bot.tiktok_watch`）
 - **手入力**: それ以外のソースは `DataSource.collectedUntil` に入れる（`PATCH /datasources/:id`）
 
 DataSource は classification ベースの RLS 対象。`public` は「公開サイトに出すか」を表す。
 
-**itemRule**（`DataSource`）: `blog_url`（publisher が一致する SourceRecord の distinct url = 記事1本）/ `talk_date`（publisher が一致する Asset の canonicalDate 日単位 distinct）/ `source_url`（pattern が一致する distinct url = 番組回・動画単位）/ `manual`（導出なし）。`publisherPattern` / `titlePattern` は SourceRecord への SQL LIKE（null=不問）。いずれも `|` 区切りで複数パターンを書ける（いずれかに一致で OR。番組の切り分け・雑誌の複数誌対応。空要素は無視）。素材の導出は `/progress` と `/coverage` の「最新の取り込み」表示で使う。
+**itemRule**（`DataSource`）: `blog_url`（publisher が一致する SourceRecord の distinct url = 記事1本）/ `talk_date`（publisher が一致する Asset の canonicalDate 日単位 distinct）/ `source_url`（pattern が一致する distinct url = 番組回・動画単位）/ `manual`（導出なし）。`publisherPattern` / `titlePattern` は SourceRecord への SQL LIKE（null=不問）。いずれも `|` 区切りで複数パターンを書ける（いずれかに一致で OR。番組の切り分け・雑誌の複数誌対応。空要素は無視）。素材の導出は「見返す」（`/look-back`）と `/coverage` の「最新の取り込み」表示で使う。
 
 ### GET /datasources
 
@@ -2863,7 +2863,7 @@ for item in results["items"]:
 
 ## 素材のクリップ進捗 (#233)
 
-段階 1 は画面専用。`/progress/materials/[sourceKey]` とアセット詳細の Server Action で扱い、REST / MCP の操作は追加していない。`MaterialClipStatus` は既存の `ArticleProgress`（記事化）や `LensItemCheck`（観点のチェック）とは別の印。保存先・素材キー・RLS・本番未適用 migration は [clip-progress-design.md](./clip-progress-design.md) を参照。
+画面専用。「見返す」（`/look-back`・`/watch`・`/lives`）とアセット詳細で扱い、REST / MCP の操作は追加していない。`MaterialClipStatus` は既存の `ArticleProgress`（記事化）や `LensItemCheck`（観点のチェック）とは別の印。保存先・素材キー・RLS・本番未適用 migration は [clip-progress-design.md](./clip-progress-design.md) を参照。
 
 ### 記事化の共通画面（段階2）
 

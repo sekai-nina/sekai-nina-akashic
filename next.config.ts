@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { MOVED_PAGES } from "./src/lib/look-back/source-lists";
 
 /**
  * 全経路に付けるセキュリティヘッダ。
@@ -31,6 +32,9 @@ const nextConfig: NextConfig = {
   agentRules: false,
   async headers() {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];
+  },
+  async redirects() {
+    return MOVED_PAGES;
   },
   serverExternalPackages: ["@prisma/client", "kuromoji", "sharp"],
   typescript: {

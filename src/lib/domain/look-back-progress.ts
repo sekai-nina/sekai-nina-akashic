@@ -4,14 +4,14 @@
  * 何が並ぶか (重い) は 5 分覚え、印とクリップ (軽い) は開くたびに読む。印を付けた直後でも数が合う。
  */
 import { unstable_cache } from "next/cache";
-import { textAssetKey } from "@/lib/clip-progress/material-items";
+import { textAssetKey, type MaterialSourceKey } from "@/lib/clip-progress/material-items";
 import { withClearance, withSession } from "@/lib/db";
 import { filterQuery, DEFAULT_FILTER, listHref, MATERIAL_VIEWPOINT, MENTION_BLOGS, NINA_BLOGS, readHref } from "@/lib/look-back/blogs";
-import { MORE_KINDS, moreListHref, moreReadHref } from "@/lib/look-back/more";
-import { progressRow, type ProgressRow } from "@/lib/look-back/progress";
-import { DEFAULT_TALK_FILTER, talkListHref, talkQuery, talkReadHref } from "@/lib/look-back/talks";
-import type { WatchGroupKey } from "@/lib/watch/groups";
+import { MORE_KINDS, moreListHref, moreReadHref, moreTitle } from "@/lib/look-back/more";
+import { progressRow, VIDEO_ROWS, type ProgressItem, type ProgressRow } from "@/lib/look-back/progress";
+import { DEFAULT_TALK_FILTER, talkDayHref, talkListHref, talkQuery, talkReadHref } from "@/lib/look-back/talks";
 import { videoQuery, viewingOrder } from "@/lib/watch/marks";
+import { jstDayString } from "@/lib/utils";
 import { groupHref, videoHref, type WatchVideo } from "@/lib/watch/video";
 import { doneKey } from "./clip-viewpoints";
 import { IS_CLIP } from "./clips";
@@ -19,28 +19,16 @@ import { listBlogIds } from "./look-back-blogs";
 import { addMarkedMore, listCountedMore } from "./look-back-more";
 import { clippedNinaTalkDays, listNinaTalkDays } from "./look-back-talks";
 import { listRecordings } from "./live-song-clips";
-import { videoMaterials } from "./material-clip-progress";
+import { listMarkedMaterials, videoMaterials, type VideoMaterial } from "./material-clip-progress";
 import { listWatchVideos } from "./watch-videos";
+
+/** 一覧に並ばないのに印が付いている素材を、どの行に数えるか (収集元 → 行) */
+const MARKED_ROW = { blog: "mention", hinaai: "hinaai", ninarimashou: "hinanari", hinachan: "hinachan", official_ch: "official", showroom: "showroom", tiktok: "tiktok" } satisfies Partial<Record<MaterialSourceKey, string>>;
 
 interface Actor { id: string; clearance: string }
 
-/** 表に出す動画のまとまり (出す順) */
-const VIDEO_ROWS: { key: WatchGroupKey; name: string }[] = [
-  { key: "hinaai", name: "ひなあい" },
-  { key: "madamada", name: "まだまだ" },
-  { key: "hinanari", name: "ひななり" },
-  { key: "hinachan", name: "日向坂ちゃんねる" },
-  { key: "official", name: "公式チャンネル" },
-  { key: "tv", name: "外番組" },
-  { key: "showroom", name: "SHOWROOM" },
-  { key: "insta", name: "インスタライブ" },
-  { key: "mv", name: "MV・メイキング・個人PV" },
-  { key: "bluray", name: "Blu-ray" },
-  { key: "tiktok", name: "TikTok" },
-];
-
-type CountedVideo = Pick<WatchVideo, "id" | "group" | "clip" | "by"> & { key: string; assets: string[] };
-interface CountedShow { id: string; liveId: string; key: string }
+type CountedVideo = Pick<WatchVideo, "id" | "group" | "clip" | "by"> & VideoMaterial & { assets: string[] };
+type CountedShow = { id: string; liveId: string } & VideoMaterial;
 
 /** 見る順に並べた、数えるものの全部。人ごとの印は入れない */
 const listCounted = (clearance: string) =>
@@ -54,19 +42,32 @@ const listCounted = (clearance: string) =>
         listRecordings(clearance),
       ]);
       const keyOf = await withClearance(clearance, (tx) => videoMaterials(tx, [...videos.map((v) => v.id), ...recordings.map((r) => r.id)]));
-      const at = (id: string) => { const m = keyOf.get(id); return m ? doneKey(m.sourceKey, m.itemKey) : null; };
       return {
         nina, mention, talks,
-        videos: videos.flatMap((v): CountedVideo[] => { const key = at(v.id); return key ? [{ id: v.id, group: v.group, clip: v.clip, by: v.by, key, assets: [v.id, ...(v.same ?? [])] }] : []; }),
-        shows: recordings.flatMap((r): CountedShow[] => { const key = at(r.id); return key ? [{ ...r, key }] : []; }),
+        videos: videos.flatMap((v): CountedVideo[] => { const at = keyOf.get(v.id); return at ? [{ id: v.id, group: v.group, clip: v.clip, by: v.by, ...at, assets: [v.id, ...(v.same ?? [])] }] : []; }),
+        shows: recordings.flatMap((r): CountedShow[] => { const at = keyOf.get(r.id); return at ? [{ ...r, ...at }] : []; }),
       };
     },
-    ["look-back-progress-2", clearance],
+    ["look-back-progress-3", clearance],
     { revalidate: 300 }
   )();
 
-/** `now` は、開いた先の並びを決める時刻 (読み進めても、付けたばかりの印で並びから消えない) */
-export async function listProgress(user: Actor & { role: string }, now: number): Promise<ProgressRow[]> {
+/** 数える 1 件と、印の置き場所 */
+export interface CountedItem extends ProgressItem {
+  sourceKey: string;
+  itemKey: string;
+  /** クリップが付きうる素材。1 つ目が、開く素材 */
+  assets: string[];
+  title?: string;
+  date?: string | null;
+  /** その観点でまだのものだけを順に見る URL */
+  open: (viewpoint: string) => string;
+}
+type CountedRow = Pick<ProgressRow, "key" | "name" | "unit" | "href"> & { items: CountedItem[] };
+type Viewer = Actor & { role: string };
+
+/** 種類ごとに、数えるものの全部。「続き」の表もふぃたんもこれを数える。`now` は、開いた先の並びを決める時刻 (読み進めても、付けたばかりの印で並びから消えない) */
+async function collect(user: Viewer, now: number): Promise<{ rows: CountedRow[]; done: Map<string, Set<string>>; viewpoints: string[] }> {
   const [all, more, live] = await Promise.all([
     listCounted(user.clearance),
     listCountedMore(user.clearance),
@@ -90,42 +91,76 @@ export async function listProgress(user: Actor & { role: string }, now: number):
   const ninaDays = new Set(all.talks);
   const talkDays = [...new Set([...all.talks, ...live.marks.filter((m) => m.dataSourceKey === "talk").map((m) => m.itemKey)])].sort();
   const undone = (viewpoint: string) => ({ state: "undone" as const, viewpoint, at: now });
+  const item = (sourceKey: string, itemKey: string, assets: string[], clipped: boolean, open: CountedItem["open"], more: Pick<CountedItem, "title" | "date"> = {}): CountedItem =>
+    ({ key: doneKey(sourceKey, itemKey), sourceKey, itemKey, assets, clipped, open, ...more });
+  const hasClip = (assets: string[]) => assets.some((id) => clips.has(id));
 
-  const blogs = (key: string, name: string, who: string, ids: string[]) =>
-    progressRow(
-      { key, name, unit: "本", href: listHref({ ...DEFAULT_FILTER, who }) },
-      ids.map((id) => ({ id, key: doneKey("blog", textAssetKey(id)), clipped: clips.has(id) })), done, viewpoints,
-      (b, v) => readHref(b.id, filterQuery({ ...DEFAULT_FILTER, who, ...undone(v) }))
-    );
-  const rows = [
+  const blogs = (key: string, name: string, who: string, ids: string[]): CountedRow => ({
+    key, name, unit: "本", href: listHref({ ...DEFAULT_FILTER, who }),
+    items: ids.map((id) => item("blog", textAssetKey(id), [id], clips.has(id), (v) => readHref(id, filterQuery({ ...DEFAULT_FILTER, who, ...undone(v) })))),
+  });
+  const rows: CountedRow[] = [
     blogs("blog", "坂井新奈のブログ", NINA_BLOGS, all.nina),
     blogs("mention", "新奈の話が出るブログ", MENTION_BLOGS, all.mention),
-    progressRow(
-      { key: "talk", name: "トーク", unit: "日", href: talkListHref(DEFAULT_TALK_FILTER) },
-      talkDays.map((day) => ({ day, key: doneKey("talk", day), clipped: live.talkDays.has(day) })), done, viewpoints,
-      (t, v) => !ninaDays.has(t.day) ? `/progress/materials/talk/${t.day}` : talkReadHref(t.day.slice(0, 7), talkQuery({ ...DEFAULT_TALK_FILTER, ...undone(v) }), t.day)
-    ),
-    ...VIDEO_ROWS.map(({ key, name }) =>
-      progressRow({ key, name, unit: "本", href: groupHref(key) }, viewingOrder(all.videos.filter((v) => v.group === key)).map((v) => ({ ...v, clipped: v.assets.some((id) => clips.has(id)) })), done, viewpoints, (v, viewpoint) =>
-        videoHref(v, videoQuery(undone(viewpoint)))
-      )
-    ),
-    progressRow(
-      { key: "live", name: "ライブ", unit: "公演", href: "/lives" },
+    {
+      key: "talk", name: "トーク", unit: "日", href: talkListHref(DEFAULT_TALK_FILTER),
+      items: talkDays.map((day) => item("talk", day, [], live.talkDays.has(day), (v) => !ninaDays.has(day) ? talkDayHref(day) : talkReadHref(day.slice(0, 7), talkQuery({ ...DEFAULT_TALK_FILTER, ...undone(v) }), day), { title: `トーク ${day}`, date: day })),
+    },
+    ...VIDEO_ROWS.map(({ key, name }): CountedRow => ({
+      key, name, unit: "本", href: groupHref(key),
+      items: viewingOrder(all.videos.filter((v) => v.group === key)).map((v) => item(v.sourceKey, v.itemKey, v.assets, hasClip(v.assets), (viewpoint) => videoHref(v, videoQuery(undone(viewpoint))))),
+    })),
+    {
+      key: "live", name: "ライブ", unit: "公演", href: "/lives",
       // 動画のある公演は、編集できる人にだけ見せる (listSongClipPlaces と同じ)
-      user.role === "viewer" ? [] : all.shows.map((s) => ({ ...s, clipped: clips.has(s.id) })), done, viewpoints,
-      (s) => `/lives/${s.liveId}/watch?v=${encodeURIComponent(s.id)}`
-    ),
+      items: user.role === "viewer" ? [] : all.shows.map((s) => item(s.sourceKey, s.itemKey, [s.id], clips.has(s.id), () => `/lives/${s.liveId}/watch?v=${encodeURIComponent(s.id)}`)),
+    },
     ...(await Promise.all(
-      MORE_KINDS.map(async (r) => {
-        const items = await addMarkedMore(user.clearance, r.key, more[r.key], live.marks.filter((m) => m.dataSourceKey === r.key).map((m) => m.itemKey));
-        return progressRow(
-          { ...r, href: moreListHref(r.key) },
-          items.map((m) => ({ itemKey: m.itemKey, key: doneKey(r.key, m.itemKey), clipped: m.assets.some((id) => live.placed.has(id)) })), done, viewpoints,
-          (m) => moreReadHref(r.key, m.itemKey)
-        );
-      })
+      MORE_KINDS.map(async (r): Promise<CountedRow> => ({
+        ...r, href: moreListHref(r.key),
+        items: (await addMarkedMore(user.clearance, r.key, more[r.key], live.marks.filter((m) => m.dataSourceKey === r.key).map((m) => m.itemKey)))
+          .map((m) => item(r.key, m.itemKey, m.assets, m.assets.some((id) => live.placed.has(id)), () => moreReadHref(r.key, m.itemKey), { title: moreTitle(r.key, m.title), date: m.itemDate })),
+      }))
     )),
   ];
-  return rows.filter((r) => r.total > 0);
+  // 名前の出ないブログや、動画のページに並べていない動画にも、素材の画面から印を付けられる。印がある間だけ数える
+  const counted = new Set([...rows.flatMap((r) => r.items.map((i) => i.key)), ...all.shows.map((s) => doneKey(s.sourceKey, s.itemKey))]);
+  await Promise.all(
+    (Object.keys(MARKED_ROW) as (keyof typeof MARKED_ROW)[]).map(async (source) => {
+      const keys = [...new Set(live.marks.filter((m) => m.dataSourceKey === source && !counted.has(doneKey(source, m.itemKey))).map((m) => m.itemKey))];
+      const row = rows.find((r) => r.key === MARKED_ROW[source]);
+      if (!row || keys.length === 0) return;
+      for (const m of await listMarkedMaterials(user.clearance, source, keys)) {
+        row.items.push(item(source, m.itemKey, m.assets, hasClip(m.assets), () => (m.assets[0] ? `/assets/${m.assets[0]}` : row.href), { title: m.title, date: m.itemDate }));
+      }
+    })
+  );
+  return { rows, done, viewpoints };
+}
+
+export async function listProgress(user: Viewer, now: number): Promise<ProgressRow[]> {
+  const { rows, done, viewpoints } = await collect(user, now);
+  return rows.filter((r) => r.items.length > 0).map(({ items, ...row }) => progressRow(row, items, done, viewpoints, (i, v) => i.open(v)));
+}
+
+/** ふぃたんが 1 件ずつ読む形。日付の新しい順 */
+export interface ProgressEntry { sourceKey: string; itemKey: string; asset: { id: string; title: string; kind: string; canonicalDate: Date | null } | null; title: string; date: string | null; done: boolean; clipped: boolean }
+
+/** 「続き」の表の 1 行 (`ProgressRow.key`) の中身。済みは `viewpoint` の観点で見る */
+export async function listProgressEntries(user: Viewer, rowKey: string, viewpoint: string): Promise<ProgressEntry[]> {
+  const { rows, done } = await collect(user, 0);
+  const items = rows.find((r) => r.key === rowKey)?.items ?? [];
+  const ids = items.flatMap((i) => i.assets[0] ?? []);
+  const assets = ids.length === 0 ? [] : await withClearance(user.clearance, (tx) => tx.asset.findMany({ where: { id: { in: ids } }, select: { id: true, title: true, kind: true, canonicalDate: true } }));
+  const byId = new Map(assets.map((a) => [a.id, a]));
+  return items
+    .map((i): ProgressEntry => {
+      const asset = byId.get(i.assets[0]);
+      return {
+        sourceKey: i.sourceKey, itemKey: i.itemKey, asset: asset ?? null,
+        title: i.title ?? asset?.title ?? "", date: i.date ?? (asset?.canonicalDate ? jstDayString(asset.canonicalDate) : null),
+        done: !!done.get(i.key)?.has(viewpoint), clipped: i.clipped,
+      };
+    })
+    .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || a.itemKey.localeCompare(b.itemKey));
 }

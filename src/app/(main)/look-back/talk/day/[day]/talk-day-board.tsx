@@ -6,10 +6,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronUp, Loader2, Play, Scissors } from "lucide-react";
 import { createMessageClipAction, deleteClipsAction, updateClipNoteAction } from "@/app/(main)/clips/actions";
-import { setMaterialClipProgressAction } from "@/app/(main)/progress/material-actions";
-import { MaterialProgressButton } from "@/app/(main)/progress/material-button";
+import { setMaterialClipProgressAction } from "@/app/(main)/look-back/material-actions";
 import { ClipDialog, type ClipDraft } from "@/components/clip-dialog";
 import type { TalkClip, TalkDay, TalkMessage } from "@/lib/domain/talk-day";
+import { MATERIAL_VIEWPOINT } from "@/lib/look-back/blogs";
+import { talkDayHref } from "@/lib/look-back/talks";
 import { TALK_DAY_LABELS as L, cn } from "@/lib/utils";
 
 /** 言及の前後を一度に開く件数 */
@@ -305,14 +306,14 @@ function DayFooter({ talk }: { talk: TalkDay }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const nextHref = talk.nextUnfinishedDay && `/progress/materials/talk/${talk.nextUnfinishedDay}${talk.scope === "all" ? "?scope=all" : ""}`;
-  const finish = () => {
+  const nextHref = talk.nextUnfinishedDay && `${talkDayHref(talk.nextUnfinishedDay)}${talk.scope === "all" ? "?scope=all" : ""}`;
+  const mark = (done: boolean) => {
     setError(null);
     startTransition(async () => {
       try {
-        const result = await setMaterialClipProgressAction("talk", talk.day, "done", true);
+        const result = await setMaterialClipProgressAction("talk", talk.day, done, MATERIAL_VIEWPOINT);
         if (!result.ok) return setError(result.error);
-        if (nextHref) router.push(nextHref);
+        if (done && nextHref) router.push(nextHref);
       } catch { setError(L.failed); }
     });
   };
@@ -321,11 +322,13 @@ function DayFooter({ talk }: { talk: TalkDay }) {
       {error && <span role="alert" className="text-sm text-red-700">{error}</span>}
       {talk.done ? (
         <>
-          <MaterialProgressButton sourceKey="talk" itemKey={talk.day} value={false} />
+          <button type="button" disabled={pending} aria-pressed onClick={() => mark(false)} className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-800 disabled:opacity-50">
+            {pending ? L.saving : `✓ ${L.done}`}
+          </button>
           {nextHref && <Link href={nextHref} className="text-sm text-indigo-700 hover:underline">{L.goNext} →</Link>}
         </>
       ) : (
-        <button type="button" disabled={pending} onClick={finish}
+        <button type="button" disabled={pending} onClick={() => mark(true)}
           className="rounded-full bg-emerald-600 px-4 py-2 text-sm text-white hover:bg-emerald-700 disabled:opacity-50">
           {nextHref ? L.finishAndNext : L.finishOnly}
         </button>

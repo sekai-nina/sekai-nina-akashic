@@ -1,7 +1,7 @@
 /**
  * 「本文が坂井新奈に言及しているか」(Asset.mentionsNina) の付け外し。
  *
- * /progress と /coverage の関連判定 (getSourceMentionKeys) は、これまで開くたびに AssetText
+ * 「見返す」と /coverage の関連判定 (getSourceMentionKeys) は、これまで開くたびに AssetText
  * 全体を名前・別名で検索していた (冷えた DB で約 3.6 秒)。結果をアセットに溜めておき、判定は
  * 列を見るだけにする。15 分ごとの cron と CLI から呼ぶ。
  *
@@ -46,7 +46,7 @@ export async function refreshNinaMentions(db: TransactionClient, { apply }: { ap
   const matchedSet = new Set(matched);
   const currentSet = new Set(current.map((a) => a.id));
   // 検索が 0 件なのに印が付いているのは、索引の作り直しなどで検索が壊れたときに起きる。
-  // そのまま書くと全件の印を無言で外し、/progress と /coverage の分母が縮むので止める
+  // そのまま書くと全件の印を無言で外し、「見返す」と /coverage の分母が縮むので止める
   if (!matched.length && currentSet.size) throw new Error(`本文検索が 0 件です (印の付いたアセット ${currentSet.size} 件)。検索の故障とみなして書き込みません`);
   const added = matched.filter((id) => !currentSet.has(id));
   const removed = [...currentSet].filter((id) => !matchedSet.has(id));

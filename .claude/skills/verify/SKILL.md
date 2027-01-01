@@ -131,7 +131,7 @@ try {
 | 記事 | `/articles` `/articles/kiji` | 非公開・未 push の印、出典の番号 |
 | 記事の関連メディア | `/articles/kanren` (下のほう)、`/articles/kanren/edit` の「プレビュー」 | 行の頭に種類の印 (画像・動画・音声・テキスト)。印の行に点が出ない。長い題名が印の下に回り込まない。【ブログ】【SHOWROOM】は文字のまま |
 | 写真に付いた出典 | `/assets/mihonblog2` | 「記事での参照 (1)」に `shashin` が 1 件だけ出て、`[2]`「画像 1 [3]」「画像 2 [1]」が並ぶ。写真の `/assets/mihonphoto1` では `[3]` だけ |
-| 長いブログ | `/assets/nagaiblog` (入口は `/progress/materials/blog`) | 120 段落。下のほうでクリップを作る・消す、「クリップし切った」を押しても位置が動かない (`after-save`) |
+| 長いブログ | `/assets/nagaiblog` (入口は `/progress/blog`) | 120 段落。下のほうでクリップを作る・消す、「クリップし切った」を押しても位置が動かない (`after-save`) |
 | 見返す | `/look-back` `/look-back/blog` `/look-back/blog/read?id=yomublog1` `/look-back/blog/read?id=yomublog4&who=mention` | 坂井新奈のブログ 4 本。`yomublog1` は写真入りで admin が読んだもの、`yomublog2` は member が読んだもので「名言」の印つき、`yomublog3` は長い題と 40 行、`yomublog4` はほかのメンバーで新奈の話が出る所に印。viewer には観点が出ない。観点を選ぶと、表に済みの数と「残り N」、一覧の右に丸が出る (`look-back`) |
 | 見返す（トーク） | `/look-back/talk` `/look-back/talk/read?ym=2026-08`（`&day=2026-08-15` で写真の多い日、`&who=entohana` でほかのメンバー） | 8 月は 300 件ほどで、18 日だけ無い。声は 3・13・23 日、動画は 2・8・14・20・26 日、4 の倍数の日に「小花ひより」（実在しない人）のトークが挟まる。member は 8/4 まで読み、8/5 の途中。観点を選ぶと、日付の横に「クリップし切った」が出る。`entohana` の 8/2 は Drive の動画と声（中は出ない）。viewer には 1 日も出ない（`look-back`） |
 | 見返す（ほか） | `/look-back/more` `/look-back/more/magazine` `/look-back/more/read?kind=magazine&key=asset%3Azasshi2` `/watch/tiktok` | 雑誌 4 冊（`zasshi1` は「まだ取り込まれていません」、`zasshi2` は誌面 6 枚が表紙からページの順・本文・読み取った文字、`zasshi4` は済み）、ラジオ 2 回（朝のほうは録音なし）、ストーリーズ 2 人。TikTok は 2 本で、「新奈の出ない短い動画」は出ない（`look-back more`） |
@@ -147,7 +147,7 @@ try {
 | 見返す（動画） | `/watch/hinaai` `/watch/hinaai/bangumi399` `/watch/hinachan/ytch1` `/watch/tv/tv2` `/lives/mihonlive2/watch` | `bangumi399` は見た・クリップ 2 つ・「名言」の印つき、`398` は admin が 12:34 まで見た (どちらも Drive なので、時刻は手で入れる)。`ytch1` は YouTube、`tv2` は再生用のコピー (40 秒)。ライブは 11/3 にクリップ 1 つ、11/4 は admin が見た。viewer にはクリップのボタンも観点も出ない (`look-back-video`) |
 | クリップ | `/clips` | 23 枚 (うち 16 枚は `memoblog` のもの。1 枚は 2 件のまとまり) |
 | ギャラリー | `/gallery` | 見本の番号の付いた画像。admin は 14 枚。member には 99 番が出ない |
-| 進捗 | `/progress/materials/talk` `/progress/blog` | トークは 11/10〜11/15 の 6 日と、8 月・9 月の 33 日 (見返す画面用) で、日ごとのクリップの数。「済にする」を押すとすぐ割合が変わる。言葉記事は本人のブログの行と状態。viewer にはどちらも行が無いか少ない |
+| 記事化・日ごとのトーク | `/progress/blog` `/look-back/talk/day/2026-11-12` | 前の `/progress/materials/talk` などは「見返す」へ移る。トークは 11/10〜11/15 の 6 日と、8 月・9 月の 33 日 (見返す画面用) 。日ごとの画面は「クリップ済にして次の日へ」で前の日へ進む。言葉記事は本人のブログの行と状態で、「始める」で企画ができて作業台が開き、「対象外にする」は理由つきで、「対象外」から戻せる。viewer にはボタンが出ない |
 | ふぃたんのペーン | どの画面でも `ask()` (admin だけに出る) | 下の表 |
 
 見本データの中身は `seed.ts`。足りない状態は、`seed.ts` に足して `down` → `up`。データの作り直しも同じ。

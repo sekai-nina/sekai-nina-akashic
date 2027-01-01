@@ -123,8 +123,3 @@ export function radioItemMatchesAsset(item: MaterialItem, asset: MaterialAsset):
   return program.length > 0 && [asset.title, ...asset.sourceRecords.map((sr) => sr.title ?? "")]
     .some((title) => normalize(title).includes(program));
 }
-
-/** 本人著 ∪ 言及あり ∪ 手動対象。済は対象であることも表す。 */
-export function isRelevantMaterial(itemKey: string, automatic: Set<string>, status?: { included: boolean; done: boolean }): boolean {
-  return automatic.has(itemKey) || !!status?.included || !!status?.done;
-}
