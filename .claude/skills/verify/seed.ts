@@ -224,7 +224,7 @@ async function main() {
   await drv("bd1", "見本のライブ Blu-ray DISC1「本編」", 3, 7200, tagBd);
   await drv("bd2", "見本のライブ Blu-ray DISC2「特典映像」", 3, 1200, tagBd);
   await drv("gamev", "見本のゲームのSHOWROOM", 5, 3600, tagTalk);
-  // 定点。題はファイル名のままで、データの日付は UTC で見ると前の日。11/8 と 10/25 は両方、11/1 は全体だけ、2/14 は題に日付が無い
+  // ミーグリの定点。題はファイル名のままで、データの日付は UTC で見ると前の日。11/8 と 10/25 は両方、11/1 は全体だけ、2/14 は題に日付が無い
   const jst = (d: string) => new Date(`${d}T00:00:00+09:00`);
   await db.asset.createMany({
     data: [
@@ -234,9 +234,16 @@ async function main() {
       { id: "teitenall3", title: "teiten_20261025", canonicalDate: jst("2026-10-25"), durationSec: 3876, thumbnailUrl: img(24) },
       { id: "teitennina3", title: "nitan_teiten_20261025", canonicalDate: jst("2026-10-25"), durationSec: 524 },
       { id: "teitenlive", title: "2026-08-14 応募者全員当選！17thシングル「Kind of love」ミニライブ・アーカイブ配信（定点）", canonicalDate: jst("2026-08-14"), durationSec: 3959 },
+      // ミニライブ。18 枚目は 11/1 (ミーグリの定点もある日) のライブで、定点の配信は 11/8 (同じくミーグリの定点もある日)。17 枚目 (teitenlive) はライブの登録がまだ無い
+      { id: "minifull", title: "2026-11-01 応募者全員当選！18thシングル「あおぞら」ミニライブ", canonicalDate: jst("2026-11-01"), durationSec: 5062, thumbnailUrl: img(26) },
+      { id: "minifixed", title: "2026-11-08 応募者全員当選！18thシングル「あおぞら」ミニライブ・アーカイブ配信（定点）", canonicalDate: jst("2026-11-08"), durationSec: 3959 },
       { id: "teitenkikan", title: "クリフハンガー期間のミーグリの定点カメラ", canonicalDate: jst("2026-02-14") },
     ].map((a) => ({ kind: "video" as const, storageProvider: "gdrive" as const, storageKey: a.id, ...a })),
   });
+  const tagLive = await db.entity.create({ data: { id: "taglive", type: "tag", canonicalName: "ライブ", normalizedName: "ライブ" } });
+  await db.assetEntity.create({ data: { assetId: "minifull", entityId: tagLive.id } });
+  await db.dossier.create({ data: { id: "kikaku_mini", title: "18thシングル「あおぞら」ミニライブ", ownerId: "admin", articleTemplate: "live" } });
+  await db.live.create({ data: { id: "minilive18", name: "18thシングル「あおぞら」ミニライブ", dossierId: "kikaku_mini", createdById: "admin", performances: { create: [{ date: "2026-11-01", venue: "" }] } } });
   await drv("mihonradio", "どこにも入っていない見本の動画", 2, 600);
 
   // 記事: kiji = 非公開で未 push、kokoa = 公開中で直しあり、yukidaruma = GitHub とずれた、mikakunin = AI の書きたて、

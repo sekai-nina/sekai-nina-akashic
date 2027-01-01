@@ -7,12 +7,13 @@
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { Prisma } from "@prisma/client";
-import { withClearance } from "@/lib/db";
+import { withClearance, type TransactionClient } from "@/lib/db";
 import { NINA_ENTITY_ID } from "@/lib/nina";
 import { SHOWS } from "@/lib/progress/shows";
 import { toJstDateOnly, toJstDateTimeLocal } from "@/lib/utils";
-import { CHANNELS, placeVideo, SITE_PUBLISHER, TAGGED_GROUPS, TIKTOK, WATCH_GROUPS, youtubeOf, type WatchGroupKey, type WatchSource } from "@/lib/watch/groups";
+import { CHANNELS, isLiveVideo, placeVideo, SITE_PUBLISHER, TAGGED_GROUPS, TIKTOK, WATCH_GROUPS, youtubeOf, type WatchGroupKey, type WatchSource } from "@/lib/watch/groups";
 import { TEITEN_CUTS, TEITEN_WORDS, teitenOf } from "@/lib/watch/teiten";
+import { liveOfMini, MINI_LIVE_CUTS, MINI_LIVE_WORDS, miniLiveOf, miniLiveTitle, type MiniLiveRecord } from "@/lib/watch/mini-live";
 import { findVideo, versionsOf, videoHref, type WatchVideo } from "@/lib/watch/video";
 import { signPlaybackUrl } from "@/lib/r2/videos";
 import { liveOfRecording } from "./live-song-clips";
@@ -20,7 +21,7 @@ import { liveOfRecording } from "./live-song-clips";
 /** Drive に写した YouTube の動画の、出典の名前。並べずに、非公開になった動画の代わりと長さに使う */
 const COPY_PUBLISHER = "YouTube";
 /** 題から探す言葉。LIKE は RLS の下で索引が使えないので、PGroonga の `&@` で引く */
-const WORDS = [...Object.values(SHOWS).map((s) => s.titleMarker), "MUSIC VIDEO", "個人PV", "SHOWROOM", "video 20", "insta_nitan", "インスタライブ", "Instagram Live", ...TEITEN_WORDS];
+const WORDS = [...Object.values(SHOWS).map((s) => s.titleMarker), "MUSIC VIDEO", "個人PV", "SHOWROOM", "video 20", "insta_nitan", "インスタライブ", "Instagram Live", ...TEITEN_WORDS, ...MINI_LIVE_WORDS];
 
 interface Row {
   id: string;
@@ -50,27 +51,21 @@ function timeOf(d: Date | null): string | null {
 
 const byNewest = (a: { at: number }, b: { at: number }) => b.at - a.at;
 
-/** 全部の動画。まとまりごとに、新しい順 (日付の無いものは最後) */
-export const listWatchVideos = cache(async (clearance: string): Promise<WatchVideo[]> => {
-  const tags = [...TAGGED_GROUPS.map((g) => g.tag), ...Object.keys(CHANNELS)];
-  const publishers = [...Object.keys(CHANNELS), COPY_PUBLISHER];
-  const withNina = Prisma.sql`(a."mentionsNina" OR EXISTS (SELECT 1 FROM "AssetEntity" ne WHERE ne."assetId" = a.id AND ne."entityId" = ${NINA_ENTITY_ID}))`;
-  const rows = await withClearance(clearance, (tx) =>
-    tx.$queryRaw<Row[]>`
-      WITH hit AS (
-        SELECT id FROM "Asset" WHERE ${Prisma.join(WORDS.map((w) => Prisma.sql`title &@ ${w}`), " OR ")}
-        UNION
-        SELECT ae."assetId" FROM "AssetEntity" ae JOIN "Entity" e ON e.id = ae."entityId"
-        WHERE e.type = 'tag' AND e."canonicalName" IN (${Prisma.join(tags)})
-        UNION
-        SELECT "assetId" FROM "SourceRecord" WHERE publisher IN (${Prisma.join(publishers)})
-        UNION
-        SELECT a.id FROM "Asset" a JOIN "SourceRecord" s ON s."assetId" = a.id
-        WHERE a.title &@ 'メイキング' AND s.publisher = ${SITE_PUBLISHER}
-        UNION
-        SELECT a.id FROM "SourceRecord" s JOIN "Asset" a ON a.id = s."assetId" WHERE s.publisher = ${TIKTOK} AND ${withNina}
-      )
-      SELECT a.id, a.title, a."canonicalDate", a."createdAt", a."durationSec", a."thumbnailUrl", a."playbackKey", ${withNina} AS nina,
+/** 登録してあるミニライブ。古い順 */
+async function listMiniLives(tx: TransactionClient): Promise<MiniLiveRecord[]> {
+  const rows = await tx.live.findMany({ where: { name: { contains: "ミニライブ" } }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, performances: { orderBy: { date: "asc" }, take: 1, select: { date: true } } } });
+  return rows.map((l) => ({ id: l.id, name: l.name, date: l.performances[0]?.date ?? null }));
+}
+
+const titleHas = (words: string[]) => Prisma.join(words.map((w) => Prisma.sql`title &@ ${w}`), " OR ");
+const WITH_NINA = Prisma.sql`(a."mentionsNina" OR EXISTS (SELECT 1 FROM "AssetEntity" ne WHERE ne."assetId" = a.id AND ne."entityId" = ${NINA_ENTITY_ID}))`;
+
+/** 当たりうる素材 (`hit` は素材の番号を返す SELECT) を、並べる形にする */
+async function videosIn(clearance: string, hit: Prisma.Sql): Promise<WatchVideo[]> {
+  const [rows, lives] = await withClearance(clearance, async (tx) => [
+    await tx.$queryRaw<Row[]>`
+      WITH hit AS (${hit})
+      SELECT a.id, a.title, a."canonicalDate", a."createdAt", a."durationSec", a."thumbnailUrl", a."playbackKey", ${WITH_NINA} AS nina,
         CASE WHEN a."storageProvider" = 'gdrive' THEN a."storageKey" END AS "storageKey",
         (SELECT array_agg(e."canonicalName") FROM "AssetEntity" ae JOIN "Entity" e ON e.id = ae."entityId"
           WHERE ae."assetId" = a.id AND e.type = 'tag') AS tags,
@@ -78,13 +73,48 @@ export const listWatchVideos = cache(async (clearance: string): Promise<WatchVid
           WHERE s."assetId" = a.id) AS sources
       FROM hit JOIN "Asset" a ON a.id = hit.id
       WHERE a.kind = 'video'
+    `,
+    await listMiniLives(tx),
+  ] as const);
+  return arrange(rows, lives);
+}
+
+/** 全部の動画。まとまりごとに、新しい順 (日付の無いものは最後) */
+export const listWatchVideos = cache((clearance: string): Promise<WatchVideo[]> => {
+  const tags = [...TAGGED_GROUPS.map((g) => g.tag), ...Object.keys(CHANNELS)];
+  const publishers = [...Object.keys(CHANNELS), COPY_PUBLISHER];
+  return videosIn(
+    clearance,
+    Prisma.sql`
+      SELECT id FROM "Asset" WHERE ${titleHas(WORDS)}
+      UNION
+      SELECT ae."assetId" FROM "AssetEntity" ae JOIN "Entity" e ON e.id = ae."entityId"
+      WHERE e.type = 'tag' AND e."canonicalName" IN (${Prisma.join(tags)})
+      UNION
+      SELECT "assetId" FROM "SourceRecord" WHERE publisher IN (${Prisma.join(publishers)})
+      UNION
+      SELECT a.id FROM "Asset" a JOIN "SourceRecord" s ON s."assetId" = a.id
+      WHERE a.title &@ 'メイキング' AND s.publisher = ${SITE_PUBLISHER}
+      UNION
+      SELECT a.id FROM "SourceRecord" s JOIN "Asset" a ON a.id = s."assetId" WHERE s.publisher = ${TIKTOK} AND ${WITH_NINA}
     `
   );
-  return arrange(rows);
 });
 
+/** この人に見せる動画。ライブの映像は、曲ごとの動画と同じく編集できる人にだけ (viewer には有ることも見せない) */
+export async function listVideosFor(user: { role: string; clearance: string }): Promise<WatchVideo[]> {
+  const all = await listWatchVideos(user.clearance);
+  return user.role === "viewer" ? all.filter((v) => !isLiveVideo(v)) : all;
+}
+
+/** ミニライブの全編の映像だけ。ライブの画面で使う (番組の全部を引かない) */
+export async function listMiniLiveVideos(user: { role: string; clearance: string }): Promise<WatchVideo[]> {
+  if (user.role === "viewer") return [];
+  return (await videosIn(user.clearance, Prisma.sql`SELECT id FROM "Asset" WHERE ${titleHas(MINI_LIVE_WORDS)}`)).filter(isLiveVideo);
+}
+
 /** 並べる形に直す。テストのために分けてある */
-export function arrange(rows: Row[]): WatchVideo[] {
+export function arrange(rows: Row[], lives: readonly MiniLiveRecord[] = []): WatchVideo[] {
   const copies = new Map<string, { drive: string; sec: number | null }>();
   for (const r of rows) {
     const yt = r.sources?.some((s) => s.publisher === COPY_PUBLISHER) && r.storageKey ? youtubeOf(r.sources) : null;
@@ -102,13 +132,17 @@ export function arrange(rows: Row[]): WatchVideo[] {
     const gone = !!yt && isGone(sources);
     if (!drive && !yt) return [];
     const teiten = place.group === "teiten" ? teitenOf(r.title, r.canonicalDate) : null;
+    const mini = place.group === "minilive" ? miniLiveOf(r.title, r.canonicalDate, r.tags ?? []) : null;
+    const live = mini && liveOfMini(mini, lives);
+    const day = teiten?.date ?? mini?.date;
     const saved = !!yt && !gone && !!drive && playsSaved(sources);
     const video: WatchVideo = {
       id: r.id,
       group: place.group,
-      title: place.title,
+      title: mini ? (live?.name ?? miniLiveTitle(mini)) : place.title,
       no: place.no,
-      date: teiten?.date ?? toJstDateOnly(r.canonicalDate),
+      // ふつうの映像はライブの日、定点は配信された日
+      date: mini?.cut === "full" && live?.date ? live.date : (day ?? toJstDateOnly(r.canonicalDate)),
       time: place.group === "insta" ? timeOf(r.canonicalDate) : null,
       sec: r.durationSec || copy?.sec || null,
       disc: place.disc,
@@ -120,16 +154,18 @@ export function arrange(rows: Row[]): WatchVideo[] {
       ...(saved && { saved }),
       clip: place.clip,
       ...(teiten && { cut: TEITEN_CUTS[teiten.cut] }),
+      ...(mini && { cut: MINI_LIVE_CUTS[mini.cut] }),
+      ...(live && { live: live.id }),
     };
     // 日付の無いものは、日付のあるものの後ろに、入れた順で
-    const at = teiten ? Date.parse(teiten.date) : (r.canonicalDate?.getTime() ?? r.createdAt.getTime() - 1e13);
-    return [{ video, day: teiten?.key ?? null, at, machine: / video \d{4}-/.test(r.title) }];
+    const at = day ? Date.parse(day) : (r.canonicalDate?.getTime() ?? r.createdAt.getTime() - 1e13);
+    return [{ video, row: teiten?.key ?? (mini && (live?.id ?? mini.single?.toString() ?? mini.date)), at, machine: / video \d{4}-/.test(r.title) }];
   });
 
   const out: WatchVideo[] = [];
   for (const { key } of WATCH_GROUPS) {
     const own = placed.filter((p) => p.video.group === key).sort((a, b) => byNewest(a, b) || (b.video.no ?? 0) - (a.video.no ?? 0) || (a.video.id < b.video.id ? -1 : 1));
-    out.push(...numbered(byDay(dropCopies(key, own)).map((p) => p.video)));
+    out.push(...numbered(inRows(dropCopies(key, own)).map((p) => p.video)));
   }
   return out;
 }
@@ -151,13 +187,13 @@ function dropCopies<T extends { video: WatchVideo; machine: boolean }>(group: Wa
   return items.filter((p) => kept.includes(p));
 }
 
-const CUTS = Object.values(TEITEN_CUTS);
-/** 定点は 1 日を 1 行に。「にぃたんの所だけ」を先にし、ほかは `others` に入れる */
-function byDay<T extends { video: WatchVideo; day: string | null }>(items: T[]): T[] {
-  const days = Map.groupBy(items.filter((p) => p.day), (p) => p.day!);
+const CUTS = [...Object.values(TEITEN_CUTS), ...Object.values(MINI_LIVE_CUTS)];
+/** ミーグリの定点は 1 日、ミニライブは 1 つのライブを 1 行に。`CUTS` の順で 1 つ目を先にし、ほかは `others` に入れる */
+function inRows<T extends { video: WatchVideo; row: string | null }>(items: T[]): T[] {
+  const rows = Map.groupBy(items.filter((p) => p.row), (p) => p.row!);
   return items.flatMap((p) => {
-    if (!p.day) return [p];
-    const all = days.get(p.day)!;
+    if (!p.row) return [p];
+    const all = rows.get(p.row)!;
     if (all[0] !== p) return [];
     const [first, ...others] = all.map((x) => x.video).sort((a, b) => CUTS.indexOf(a.cut!) - CUTS.indexOf(b.cut!));
     // 同じ切り取り方が 2 本あれば、選べるように番号を付ける
@@ -165,7 +201,7 @@ function byDay<T extends { video: WatchVideo; day: string | null }>(items: T[]):
       const same = [first, ...others].filter((v) => v.cut === cut);
       if (same.length > 1) same.forEach((v, i) => (v.cut = `${cut}（${i + 1}）`));
     }
-    // 絵の無い方でも、同じ日の絵を出す
+    // 絵の無い方でも、同じ行の絵を出す
     const thumb = first.thumb ?? others.find((v) => v.thumb)?.thumb ?? null;
     return [{ ...p, video: others.length > 0 ? { ...first, thumb, others } : first }];
   });
@@ -218,10 +254,12 @@ export async function watchFileUrl(clearance: string, assetId: string): Promise<
 /** 素材の番号から、見る画面の URL。番組などの動画か、ライブの元の動画。どちらでもなければ素材の画面 */
 export async function momentTarget(user: { id: string; role: string; clearance: string }, assetId: string, sec: number | null): Promise<string> {
   const t = sec === null ? "" : `t=${sec}`;
-  const video = findVideo(await listWatchVideos(user.clearance), assetId);
-  if (video) return videoHref(video, t);
+  const video = findVideo(await listVideosFor(user), assetId);
+  if (video && !isLiveVideo(video)) return videoHref(video, t);
+  // 曲ごとに切った動画のあるライブは、その画面で開く
   const live = await liveOfRecording(user, assetId);
-  return live ? `/lives/${live.id}/watch?v=${encodeURIComponent(assetId)}${t && `&${t}`}` : `/assets/${encodeURIComponent(assetId)}`;
+  if (live) return `/lives/${live.id}/watch?v=${encodeURIComponent(assetId)}${t && `&${t}`}`;
+  return video ? videoHref(video, t) : `/assets/${encodeURIComponent(assetId)}`;
 }
 
 /** 共有が開いているか。共有はオーナーが変えることがあるので、10 分だけ覚える */

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { PageBackLink } from "@/components/page-back-link";
 import { auth } from "@/lib/auth";
 import { currentViewpoint, listViewpoints } from "@/lib/domain/clip-viewpoints";
@@ -7,7 +7,7 @@ import { listVideoMarks } from "@/lib/domain/watch-marks";
 import { listWatchVideos } from "@/lib/domain/watch-videos";
 import { parseMarkFilter } from "@/lib/look-back/marks";
 import { todayJst } from "@/lib/utils";
-import { watchGroup } from "@/lib/watch/groups";
+import { LIVE_HOME, watchGroup } from "@/lib/watch/groups";
 import { groupHref } from "@/lib/watch/video";
 import { GroupList } from "./group-list";
 
@@ -20,6 +20,7 @@ export default async function WatchGroupPage({ params, searchParams }: { params:
   const [{ group: key }, sp, session] = await Promise.all([params, searchParams, auth()]);
   const group = watchGroup(key);
   if (!session?.user || !group) notFound();
+  if (group.live) redirect(LIVE_HOME);
   const user = session.user;
   const viewpointsPromise = listViewpoints(user.clearance);
   const all = (await listWatchVideos(user.clearance)).filter((v) => v.group === group.key);

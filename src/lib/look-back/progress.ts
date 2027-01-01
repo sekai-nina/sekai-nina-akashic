@@ -1,6 +1,6 @@
 /**
  * 「どこまで済んだか」の数え方 (docs/look-back-design.md)。DB を触らない。
- * 「続き」の表・一覧・ふぃたんが、みな同じ 1 件ずつ (ブログ 1 本・トーク 1 日・動画 1 本・1 公演・1 冊・1 回) を数える
+ * 「続き」の表・一覧・ふぃたんが、みな同じ 1 件ずつ (ブログ 1 本・トーク 1 日・動画 1 本・1 冊・1 回) を数える
  */
 import type { WatchGroupKey } from "@/lib/watch/groups";
 
@@ -12,7 +12,7 @@ export const VIDEO_ROWS = [
   { key: "hinachan", name: "日向坂ちゃんねる" },
   { key: "official", name: "公式チャンネル" },
   { key: "tv", name: "外番組" },
-  { key: "teiten", name: "定点" },
+  { key: "teiten", name: "ミーグリの定点" },
   { key: "showroom", name: "SHOWROOM" },
   { key: "insta", name: "インスタライブ" },
   { key: "mv", name: "MV・メイキング・個人PV" },

@@ -1,6 +1,6 @@
 /** 動画のページ (`/watch`) の 1 本と、画面に出す文字 (純粋関数)。並べる中身は `src/lib/domain/watch-videos.ts` */
 import { formatTime } from "@/lib/video/watch";
-import { watchGroup, type WatchGroupKey } from "./groups";
+import { LIVE_HOME, watchGroup, type WatchGroupKey } from "./groups";
 
 export interface WatchVideo {
   /** 素材の番号 */
@@ -26,9 +26,11 @@ export interface WatchVideo {
   clip: boolean;
   /** 同じ動画なので並べなかった素材の番号 */
   same?: string[];
-  /** 同じ日の、切り取り方の呼び名 (定点の「にぃたんの所だけ」「全体」) */
+  /** ミニライブの映像の、登録してあるライブの番号。まだ登録が無ければ無い */
+  live?: string;
+  /** 1 行にまとめた中での呼び名 (ミーグリの定点の「にぃたんの所だけ」「全体」、ミニライブの「ふつうの映像」「定点カメラ」) */
   cut?: string;
-  /** 1 行にまとめた、同じ日の別の切り取り方。時刻がずれるので、クリップと続きは 1 本ごと */
+  /** 1 行にまとめた、同じ日・同じライブの別の映像。時刻がずれるので、クリップと続きは 1 本ごと */
   others?: WatchVideo[];
 }
 
@@ -66,6 +68,7 @@ export function metaText(v: WatchVideo, thisYear: string, withGroup = false): st
 /** `via` は絞り込み (`videoQuery`)。続きの並びもそのまま送れる */
 export const videoHref = (v: Pick<WatchVideo, "group" | "id">, via = ""): string => `/watch/${v.group}/${v.id}${via ? `?${via}` : ""}`;
 export const groupHref = (key: WatchGroupKey, clip = false, via = ""): string => {
+  if (watchGroup(key)!.live) return LIVE_HOME;
   const q = [clip && "clip=1", via].filter(Boolean).join("&");
   return `/watch/${key}${q ? `?${q}` : ""}`;
 };

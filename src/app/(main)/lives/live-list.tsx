@@ -12,6 +12,7 @@ import { useViewpoint } from "@/components/viewpoint/use-viewpoint";
 import { ViewpointPicker } from "@/components/viewpoint/viewpoint-picker";
 import type { Viewpoint } from "@/lib/look-back/blogs";
 import { countDone, countRead, needsViewpoint, stateChoices, type MarkState } from "@/lib/look-back/marks";
+import { MINI_LIVE_CUTS } from "@/lib/watch/mini-live";
 import { matchesAny, NO_VIDEO_MARK, VIDEO_STATE_LABELS, type VideoMark } from "@/lib/watch/marks";
 import { cn } from "@/lib/utils";
 import type { LiveThumbView } from "@/lib/live/thumbs";
@@ -25,6 +26,8 @@ import { LiveThumbImage } from "./live-thumb-image";
 
 export interface LiveListRow {
   id: string;
+  /** 押したときに開く画面 */
+  href: string;
   name: string;
   year: string;
   period: string;
@@ -32,8 +35,10 @@ export interface LiveListRow {
   days: string;
   venue: string;
   performances: { name: string; date: string; label: string; songs: { title: string; video: boolean }[] }[];
-  /** 曲ごとの動画のある公演の、元の全編の動画 */
+  /** 曲ごとの動画のある公演の、元の全編の動画と、ミニライブの全編の映像 */
   recordings: string[];
+  /** ミニライブの全編の映像の呼び名 (「ふつうの映像」「定点カメラ」) */
+  whole: string[];
   /** 一覧に出す 1 枚。無ければ日付の入った無地の枠 */
   cover: LiveThumbView | null;
   /** 衣装の絵。`cover` が無いときだけ出す */
@@ -46,9 +51,10 @@ const MAX_SONGS = 8;
 function videoText(l: LiveListRow): string {
   const all = l.performances.length;
   const seen = l.performances.filter((p) => p.songs.some((s) => s.video)).length;
-  if (seen === 0) return l.cover?.fromVideo ? "曲ごとの動画なし" : "動画なし";
-  if (all === 1) return "動画あり";
-  return seen === all ? `${all}公演の動画` : `${all}公演のうち${seen}公演の動画`;
+  if (seen === 0) return l.whole.join("・") || (l.cover?.fromVideo ? "曲ごとの動画なし" : "動画なし");
+  const songs = all === 1 ? "動画あり" : seen === all ? `${all}公演の動画` : `${all}公演のうち${seen}公演の動画`;
+  // ふつうの映像は、曲ごとの動画の元。同じ種類が 2 本あると、名前の後ろに番号が付く
+  return [songs, ...l.whole.filter((name) => !name.startsWith(MINI_LIVE_CUTS.full))].join("・");
 }
 
 /** ライブの一覧と、ライブ名・曲名の検索。どちらも手元の一覧から探すので、打つたびの問い合わせは無い */
@@ -62,7 +68,7 @@ export function LiveList({
   canEditViewpoints,
 }: {
   rows: LiveListRow[];
-  /** 公演 (元の全編の動画) ごとの印 */
+  /** 全編の動画ごとの印 */
   marks: Record<string, VideoMark>;
   state: MarkState;
   viewpoints: Viewpoint[];
@@ -99,11 +105,11 @@ export function LiveList({
             <p className="meta">
               {picked && (
                 <>
-                  <b className={look.count}>{picked.name}</b> {countDone(shows, picked.id)} / {shows.length}公演
+                  <b className={look.count}>{picked.name}</b> {countDone(shows, picked.id)} / {shows.length}本
                   <span className="mx-2">・</span>
                 </>
               )}
-              見た {countRead(shows)} / {shows.length}公演
+              見た {countRead(shows)} / {shows.length}本
             </p>
           </div>
           <StateChips choices={stateChoices(VIDEO_STATE_LABELS, picked?.name ?? null)} state={state} onPick={pick} />
@@ -136,7 +142,7 @@ export function LiveList({
                     ))}
                   </span>
                 ) : (
-                  canSeeVideo && <span className="meta">動画なし</span>
+                  canSeeVideo && <span className="meta">{live.whole.length > 0 ? "曲ごとの動画なし" : "動画なし"}</span>
                 )}
               </li>
             ))}
@@ -154,7 +160,7 @@ export function LiveList({
               const video = canSeeVideo ? videoText(l) : "";
               return (
                 <li key={l.id}>
-                  <Link href={watchHref(l.id)} prefetch={false} className={styles.row}>
+                  <Link href={l.href} prefetch={false} className={styles.row}>
                     <Cover live={l} />
                     <span className="flex min-w-0 flex-col gap-x-4 gap-y-1.5 md:flex-row md:items-center md:justify-between">
                       <span className="min-w-0">
@@ -184,9 +190,9 @@ export function LiveList({
   );
 }
 
-/** 1 本のライブの、公演をまとめた印。何も無ければ行を足さない */
+/** 1 つのライブの、動画をまとめた印。何も無ければ行を足さない */
 function LiveMarks({ marks, viewpoint }: { marks: VideoMark[]; viewpoint: { id: string; name: string } | null }) {
-  const of = (n: number) => (marks.length > 1 ? ` ${n} / ${marks.length}公演` : "");
+  const of = (n: number) => (marks.length > 1 ? ` ${n} / ${marks.length}本` : "");
   const [seen, clips, done] = [countRead(marks), marks.reduce((n, m) => n + m.clips, 0), viewpoint ? countDone(marks, viewpoint.id) : 0];
   const partway = marks.some((m) => m.position > 0);
   if (!seen && !clips && !done && !partway) return null;

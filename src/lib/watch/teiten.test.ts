@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { placeVideo } from "./groups";
 import { NO_VIDEO_MARK, rowMark } from "./marks";
-import { teitenOf } from "./teiten";
+import { teitenMarkKey, teitenOf } from "./teiten";
 import { findVideo, metaText, type WatchVideo } from "./video";
 
 const jst = (d: string) => new Date(`${d}T00:00:00+09:00`);
@@ -15,9 +15,6 @@ describe("定点の題", () => {
     ["teiten_20261018", "whole", "2026年10月18日 ミーグリの定点"],
     ["teiten20251025", "whole", "2025年10月25日 ミーグリの定点"],
     ["日向坂46定点摄像头 260201 [1-6] [BV11b6bB4Ea1]", "whole", "2026年2月1日 ミーグリの定点"],
-    ["2026-08-14 応募者全員当選！17thシングル「Kind of love」ミニライブ・アーカイブ配信（定点）", "whole", "2026年8月14日 17枚目シングルのミニライブの定点"],
-    ["【日向坂46】15单 Mini Live 定点摄像头版本／15thシングル「お願いバッハ！」ミニライブ 定点カメラ 251108 [BV1fb1QBWEex]", "whole", "2025年11月8日 15枚目シングルのミニライブの定点"],
-    ["富田鈴花毕业典礼 & 14th单曲「Love yourself!」Mini Live 定点摄像头版本 250711 [BV1xhugzLEie]", "whole", "2025年7月11日 14枚目シングルのミニライブと卒業セレモニーの定点"],
   ])("%s", (title, cut, shown) => {
     // 日付は題の数字。データの日付がずれていても使わない
     expect(teitenOf(title, jst("2020-01-01"))).toMatchObject({ cut, title: shown });
@@ -27,12 +24,17 @@ describe("定点の題", () => {
     const title = "クリフハンガー期間のミーグリの定点カメラ";
     expect(teitenOf(title, jst("2026-03-07"))).toMatchObject({ key: "teiten:2026-03-07", cut: "nina" });
     expect(teitenOf(title)).toBeNull();
-    expect(teitenOf("18thシングル ミニライブ（定点）", jst("2026-12-04"))).toMatchObject({ title: "2026年12月4日 18枚目シングルのミニライブの定点" });
   });
 
-  it("同じ日の 2 本は同じキー、同じ日のミニライブは別", () => {
+  it("同じ日の 2 本は同じキー。ミニライブは定点に入れず、印の置き場所だけ前のまま", () => {
     expect(teitenOf("nitan_teiten_20261108")!.key).toBe(teitenOf("teiten_20261108")!.key);
-    expect(teitenOf("2026-11-08 18thシングル ミニライブ（定点）")!.key).not.toBe(teitenOf("teiten_20261108")!.key);
+    expect(teitenOf("2026-11-08 18thシングル ミニライブ（定点）")).toBeNull();
+    expect(teitenMarkKey("2026-11-08 18thシングル ミニライブ（定点）")).toBe("teiten:2026-11-08:live");
+    expect(teitenMarkKey("18th Mini Live 定点", jst("2026-12-04"))).toBe("teiten:2026-12-04:live");
+    expect(teitenOf("日向坂46定点摄像头 MiniLive 260321")).toBeNull();
+    expect(teitenMarkKey("日向坂46定点摄像头 MiniLive 260321")).toBe("teiten:2026-03-21:live");
+    expect(teitenMarkKey("teiten_20261108")).toBe("teiten:2026-11-08");
+    expect(teitenMarkKey("minilive_fixedcam_20260321")).toBeNull();
   });
 
   it.each(["teiten_20261399", "nitan_greeting_2509", "insta_nitan_20261108", "5thgenlive_0716_nitan00207106", "parts_00031", "定点の見本"])("定点ではない: %s", (title) => {
@@ -62,5 +64,12 @@ describe("1 行にまとめた動画", () => {
     });
     expect(m).toEqual({ clips: 3, clippedAt: "2026-12-02", readAt: "2026-12-01", done: { material: "2026-12-01" }, position: 60, cut: "全体", seenAt: "2026-12-02" });
     expect(rowMark(row, {})).toEqual(NO_VIDEO_MARK);
+  });
+
+  it("ミニライブは 1 本ずつ済みにし、行は全部そろったら済み", () => {
+    const live = { ...row, group: "minilive", others: [{ ...whole, group: "minilive" }] } as WatchVideo;
+    const done = (name: string) => ({ ...NO_VIDEO_MARK, done: { [name]: "2026-12-01" } });
+    expect(rowMark(live, { nina: done("material") }).done).toEqual({});
+    expect(rowMark(live, { nina: done("material"), whole: done("material") }).done).toEqual({ material: "2026-12-01" });
   });
 });

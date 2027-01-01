@@ -126,7 +126,7 @@ describe.skipIf(!ADMIN_URL)("動画を見返す (ローカル DB)", () => {
     await progress.setVideoClipProgress(MEMBER, "yt", true, "meigen");
     await progress.setVideoClipProgress(MEMBER, "zenpen", true, "material");
     expect(await rowOf(MEMBER, "official")).toMatchObject({ total: 1, done: { meigen: 1 }, next: { material: expect.stringContaining("/watch/official/yt") } });
-    expect(await rowOf(MEMBER, "live")).toMatchObject({ total: 1, unit: "公演", done: { material: 1 }, next: { meigen: "/lives/live/watch?v=zenpen" } });
+    expect(await rowOf(MEMBER, "live")).toMatchObject({ total: 1, unit: "本", done: { material: 1 }, next: { meigen: "/lives/live/watch?v=zenpen" } });
     expect(await rowOf(VIEWER, "live")).toBeUndefined();
     // 坂井新奈のトークが無い日に付けた印も落とさない
     await f.db.materialClipStatus.create({ data: { dataSourceKey: "talk", itemKey: "2026-10-06", done: true, updatedById: OWNER.id, classification: "internal" } });

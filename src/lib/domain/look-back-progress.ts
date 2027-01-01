@@ -10,6 +10,7 @@ import { filterQuery, DEFAULT_FILTER, listHref, MATERIAL_VIEWPOINT, MENTION_BLOG
 import { MORE_KINDS, moreListHref, moreReadHref, moreTitle } from "@/lib/look-back/more";
 import { progressRow, VIDEO_ROWS, type ProgressItem, type ProgressRow } from "@/lib/look-back/progress";
 import { DEFAULT_TALK_FILTER, talkDayHref, talkListHref, talkQuery, talkReadHref } from "@/lib/look-back/talks";
+import { isLiveVideo } from "@/lib/watch/groups";
 import { videoQuery, viewingOrder } from "@/lib/watch/marks";
 import { jstDayString } from "@/lib/utils";
 import { groupHref, versionsOf, videoHref, type WatchVideo } from "@/lib/watch/video";
@@ -28,7 +29,8 @@ const MARKED_ROW = { blog: "mention", hinaai: "hinaai", ninarimashou: "hinanari"
 interface Actor { id: string; clearance: string }
 
 type CountedVideo = Pick<WatchVideo, "id" | "group" | "clip" | "by"> & VideoMaterial & { assets: string[]; title?: string; date?: string | null };
-type CountedShow = { id: string; liveId: string } & VideoMaterial;
+/** ライブの全編の映像。`liveId` は、曲ごとに見る画面のあるもの */
+type CountedShow = { id: string; liveId: string | null } & VideoMaterial;
 
 /** 見る順に並べた、数えるものの全部。人ごとの印は入れない */
 const listCounted = (clearance: string) =>
@@ -41,14 +43,18 @@ const listCounted = (clearance: string) =>
         listWatchVideos(clearance),
         listRecordings(clearance),
       ]);
-      const keyOf = await withClearance(clearance, (tx) => videoMaterials(tx, [...videos.map((v) => v.id), ...recordings.map((r) => r.id)]));
+      // 曲ごとに切った動画の無いミニライブの映像 (定点カメラなど)。1 本ずつ数える
+      const cut = new Set(recordings.map((r) => r.id));
+      const whole = videos.filter(isLiveVideo).reverse().flatMap(versionsOf).filter((v) => !cut.has(v.id));
+      const shows = [...recordings, ...whole.map((v) => ({ id: v.id, liveId: null }))];
+      const keyOf = await withClearance(clearance, (tx) => videoMaterials(tx, [...videos.map((v) => v.id), ...shows.map((r) => r.id)]));
       return {
         nina, mention, talks,
         videos: videos.flatMap((v): CountedVideo[] => { const at = keyOf.get(v.id); return at ? [{ id: v.id, group: v.group, clip: v.clip, by: v.by, ...at, assets: versionsOf(v).flatMap((x) => [x.id, ...(x.same ?? [])]), ...(v.group === "teiten" && { title: v.title, date: v.date }) }] : []; }),
-        shows: recordings.flatMap((r): CountedShow[] => { const at = keyOf.get(r.id); return at ? [{ ...r, ...at }] : []; }),
+        shows: shows.flatMap((r): CountedShow[] => { const at = keyOf.get(r.id); return at ? [{ ...r, ...at }] : []; }),
       };
     },
-    ["look-back-progress-4", clearance],
+    ["look-back-progress-5", clearance],
     { revalidate: 300 }
   )();
 
@@ -111,9 +117,9 @@ async function collect(user: Viewer, now: number): Promise<{ rows: CountedRow[];
       items: viewingOrder(all.videos.filter((v) => v.group === key)).map((v) => item(v.sourceKey, v.itemKey, v.assets, hasClip(v.assets), (viewpoint) => videoHref(v, videoQuery(undone(viewpoint))), { title: v.title, date: v.date })),
     })),
     {
-      key: "live", name: "ライブ", unit: "公演", href: "/lives",
-      // 動画のある公演は、編集できる人にだけ見せる (listSongClipPlaces と同じ)
-      items: user.role === "viewer" ? [] : all.shows.map((s) => item(s.sourceKey, s.itemKey, [s.id], clips.has(s.id), () => `/lives/${s.liveId}/watch?v=${encodeURIComponent(s.id)}`)),
+      key: "live", name: "ライブ", unit: "本", href: "/lives",
+      // ライブの映像は、編集できる人にだけ見せる (listSongClipPlaces と同じ)
+      items: user.role === "viewer" ? [] : all.shows.map((s) => item(s.sourceKey, s.itemKey, [s.id], clips.has(s.id), () => (s.liveId ? `/lives/${s.liveId}/watch?v=${encodeURIComponent(s.id)}` : videoHref({ group: "minilive", id: s.id })))),
     },
     ...(await Promise.all(
       MORE_KINDS.map(async (r): Promise<CountedRow> => ({

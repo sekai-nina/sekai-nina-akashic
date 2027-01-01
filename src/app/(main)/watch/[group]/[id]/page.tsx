@@ -2,11 +2,11 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { currentViewpoint, listViewpoints } from "@/lib/domain/clip-viewpoints";
 import { listVideoMarks } from "@/lib/domain/watch-marks";
-import { listWatchVideos, livesOfDiscs } from "@/lib/domain/watch-videos";
+import { listVideosFor, livesOfDiscs } from "@/lib/domain/watch-videos";
 import { parseMarkFilter } from "@/lib/look-back/marks";
 import { todayJst } from "@/lib/utils";
 import { videoQuery } from "@/lib/watch/marks";
-import { findVideo, videoHref } from "@/lib/watch/video";
+import { findVideo, versionsOf, videoHref } from "@/lib/watch/video";
 import { Player } from "./player";
 
 export const metadata = { title: "動画" };
@@ -18,14 +18,14 @@ export default async function WatchVideoPage({ params, searchParams }: { params:
   const user = session.user;
   const filter = parseMarkFilter(sp);
   const from = typeof sp.t === "string" && /^\d{1,5}$/.test(sp.t) ? Number(sp.t) : null;
-  const all = await listWatchVideos(user.clearance);
+  const all = await listVideosFor(user);
   const video = findVideo(all, id);
   if (!video) notFound();
   // タグを付けて別のまとまりに移ったあとの前の URL と、同じ動画の別の素材の URL
   if (video.group !== group || video.id !== id) redirect(videoHref(video, [videoQuery(filter), from !== null && `t=${from}`].filter(Boolean).join("&")));
   const videos = all.filter((v) => v.group === video.group && v.clip === video.clip);
   const [lives, { marks, clips }, viewpoints] = await Promise.all([
-    video.group === "bluray" ? livesOfDiscs(user.clearance, videos.map((v) => v.id)) : {},
+    video.group === "bluray" ? livesOfDiscs(user.clearance, videos.map((v) => v.id)) : Object.fromEntries(videos.flatMap(versionsOf).flatMap((v) => (v.live ? [[v.id, v.live]] : []))),
     listVideoMarks(user, videos),
     listViewpoints(user.clearance),
   ]);
