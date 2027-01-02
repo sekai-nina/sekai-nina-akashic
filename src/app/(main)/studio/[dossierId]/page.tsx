@@ -155,6 +155,7 @@ export default async function StudioPage({ params, searchParams }: Props) {
           title: i.asset.title,
           date: i.asset.canonicalDate?.toISOString() ?? null,
           thumbnailUrl: i.asset.thumbnailUrl,
+          replacedBy: page.replaced.get(i.asset.id),
           watchable: watchKindOf({ kind: i.asset.kind, url: i.asset.sourceRecords[0]?.url ?? null }) !== null,
         }
       : null,

@@ -17,6 +17,8 @@ export interface GalleryItem {
   largeUrl?: string | null;
   /** 長い動画の場面の切り抜きなら、元動画の中での位置 (秒) */
   clip: { startSec: number; endSec: number } | null;
+  /** 公式のブログで別の写真に差し替わった、前の写真 */
+  replaced?: boolean;
   canonicalDate: string | null;
   createdAt: string;
 }

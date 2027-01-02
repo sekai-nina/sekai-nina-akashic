@@ -1,5 +1,6 @@
 "use client";
 
+import { ReplacedBadge } from "@/components/replaced-photo";
 import { memo, useState, useRef, useCallback, useEffect } from "react";
 import { Loader2, MonitorPlay, Play, ScanFace } from "lucide-react";
 import { markGalleryNinaAbsent, setGalleryClipNinaAbsent, undoGalleryNinaAbsent } from "./actions";
@@ -437,7 +438,7 @@ const MonthGrid = memo(function MonthGrid({
                   data-gallery-tile
                   data-scroll-key={item.id}
                   onClick={() => onOpen(idx)}
-                  aria-label={item.title || "写真を開く"}
+                  aria-label={`${item.title || "写真を開く"}${item.replaced ? "（前の写真）" : ""}`}
                   className="aspect-square overflow-hidden md:rounded bg-slate-200 relative transition-[opacity,transform] duration-150 active:opacity-70 [@media(hover:hover)]:hover:opacity-85 [-webkit-touch-callout:none]"
                 >
                   {item.thumbnailUrl && (
@@ -450,6 +451,7 @@ const MonthGrid = memo(function MonthGrid({
                       className="w-full h-full object-cover"
                     />
                   )}
+                  {item.replaced && <ReplacedBadge className="absolute bottom-1 left-1" />}
                   {item.kind === "video" && (
                     <span className="absolute bottom-1 right-1 flex items-center gap-0.5 bg-black/55 text-white text-[0.72rem] leading-none px-1.5 py-1 rounded-full">
                       <Play size={10} className="fill-current" />

@@ -5,6 +5,7 @@ import { listArticlesForPicker, listArticleReferencesForAsset } from "@/lib/doma
 import { matchArticleQuotes } from "@/lib/articles/asset-references";
 import { excerptOf, listClipsForAsset } from "@/lib/domain/clips";
 import { AddToDossier } from "@/components/add-to-dossier";
+import { ReplacedNote } from "@/components/replaced-photo";
 import { AddToArticle } from "@/components/add-to-article";
 import { SendToStudio } from "@/components/send-to-studio";
 import { MoreActions } from "./more-actions";
@@ -28,6 +29,7 @@ import {
   RELATION_TYPE_LABELS,
   cn, formatDate, formatDateJa,
 } from "@/lib/utils";
+import { currentPhotoOf } from "@/lib/domain/blog-versions";
 import { getAssetRelations, getAssetGraph } from "@/lib/domain/relations";
 import { getClipMedia } from "@/lib/domain/nina-appearance";
 import { transcribeBlockedReason } from "@/lib/domain/transcribe";
@@ -247,6 +249,8 @@ export default async function AssetDetailPage({
   const hlNina = sp.hl === "nina" || (sp.hl !== "off" && asset.mentionsNina && !authoredByNina);
 
   // 素材ごとのクリップ済と、必要な場合だけ言及ハイライトを取得する。
+  // 公式のブログで差し替わった写真なら、今の写真
+  const replacedBy = asset.kind === "image" ? currentPhotoOf(relations.asTarget) : null;
   const isEditor = ["admin", "member"].includes(session.user.role);
   const watchAsset = asset.kind === "video" && { ...asset, nina: asset.mentionsNina || asset.entities.some((ae) => ae.entityId === NINA_ENTITY_ID), sources: asset.sourceRecords, tags: asset.entities.filter((ae) => ae.entity.type === "tag").map((ae) => ae.entity.canonicalName) };
   const canClip = isEditor;
@@ -483,6 +487,8 @@ export default async function AssetDetailPage({
 
         {/* === Left column (2/3) === */}
         <div className="min-w-0 space-y-10">
+
+          {replacedBy && <ReplacedNote now={replacedBy} className="text-sm" />}
 
           {/* Hero image preview */}
           {previewUrl && (

@@ -18,6 +18,7 @@ import { takeDownIfHidden } from "./place-takedown";
 import { linkPlaceToDossierArticles } from "./article-places";
 import { DOSSIER_BODY_TEXT_TYPES } from "./dossier-view";
 import { findClipMedia, type ClipMedia } from "./nina-appearance";
+import { replacedPhotos } from "./blog-versions";
 import { loadPreviewTexts, loadTweetPreviews } from "./material-preview";
 import { linkUrls, type PreviewText, type TweetPreview } from "@/lib/material/preview";
 
@@ -238,7 +239,8 @@ export async function getDossierPage(
       const tweets = opts.previews
         ? await loadTweetPreviews(tx, dossier.items.flatMap((i) => linkUrls(i.externalUrl)))
         : new Map<string, TweetPreview>();
-      return { kind: "detail" as const, dossier, ninaMedia, previews, tweets };
+      const replaced = await replacedPhotos(tx, dossier.items.flatMap((i) => (i.asset?.kind === "image" ? [i.asset.id] : [])));
+      return { kind: "detail" as const, dossier, ninaMedia, previews, tweets, replaced };
     },
     // 3 本を 1 本にまとめたので、別々だった頃の上限 (15 秒ずつ) の合計に近い余裕を持たせる。
     // 混んでいるときに遅いだけで済んでいたページが P2028 で落ちないように

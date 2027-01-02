@@ -12,9 +12,11 @@ import { textAssetKey } from "@/lib/clip-progress/material-items";
 import { prismaInternal, withSession } from "@/lib/db";
 import { MENTION_BLOGS, NINA_BLOGS, type BlogRow } from "@/lib/look-back/blogs";
 import { AUTHOR_ROLE_LABEL, NINA_ENTITY_ID } from "@/lib/nina";
+import { blogChanges, imageIdsOf, type BlogChanges } from "@/lib/look-back/blog-versions";
 import type { TextRange } from "@/lib/text-ranges";
-import { IMG_PLACEHOLDER_RE, toJstDateOnly } from "@/lib/utils";
+import { toJstDateOnly } from "@/lib/utils";
 import { listArticleReferencesForAsset } from "./articles";
+import { markOf } from "./blog-versions";
 import { readDoneViewpoints } from "./clip-viewpoints";
 import { IS_CLIP } from "./clips";
 import { getNinaTerms } from "./coverage-items";
@@ -131,6 +133,10 @@ export interface BlogBody {
   quoted: QuotedRange[];
   /** 新奈の話が出る所に色を付ける言葉 (ほかのメンバーのブログだけ) */
   terms: string[];
+  /** 公開後に変わったブログだけ。前の写真も `images` に入る */
+  changes: BlogChanges | null;
+  /** 公式から消えたと分かった日時 */
+  goneAt: string | null;
 }
 
 export async function getBlogBody(user: Actor, id: string): Promise<BlogBody | null> {
@@ -141,28 +147,33 @@ export async function getBlogBody(user: Actor, id: string): Promise<BlogBody | n
         select: {
           title: true,
           canonicalDate: true,
-          sourceRecords: { select: { url: true, publishedAt: true } },
+          sourceRecords: { select: { url: true, publishedAt: true, metadata: true } },
           texts: { orderBy: { createdAt: "asc" }, select: { id: true, textType: true, content: true } },
           entities: { where: { roleLabel: AUTHOR_ROLE_LABEL, entity: { type: "person" } }, select: { entityId: true, entity: { select: { canonicalName: true } } } },
         },
       });
       const text = asset && (asset.texts.find((t) => t.textType === "body") ?? asset.texts[0]);
       if (!text) return null;
-      const imageIds = [...new Set([...text.content.matchAll(IMG_PLACEHOLDER_RE)].map((m) => m[0].slice(6, -2)))];
+      // ほとんどのブログには版が無い。あるときだけ、前の写真と公式の日時も引く
+      const versions = await tx.assetTextRevision.findMany({ where: { assetId: id, assetTextId: text.id }, orderBy: { version: "asc" }, select: { content: true, fetchedAt: true } });
+      const imageIds = [...new Set([text, ...versions].flatMap((v) => imageIdsOf(v.content)))];
+      const marks = versions.length > 1 ? await tx.assetRelation.findMany({ where: { sourceId: id, relationType: "parent_child" }, select: { targetId: true, metadata: true } }) : [];
       const images = imageIds.length ? await tx.asset.findMany({ where: { id: { in: imageIds } }, select: { id: true, thumbnailUrl: true } }) : [];
       const clips = await tx.dossierItem.findMany({
         where: { assetId: id, ...IS_CLIP },
         orderBy: { createdAt: "asc" },
         select: TEXT_CLIP_SELECT,
       });
-      return { asset, text, images, clips };
+      return { asset, text, images, clips, versions, marks };
     }),
     listArticleReferencesForAsset(id, [], user.clearance),
     getNinaTerms(user.clearance),
   ]);
   if (!found) return null;
-  const { asset, text, images, clips } = found;
+  const { asset, text, images, clips, versions, marks } = found;
   const src = asset.sourceRecords.find((s) => s.url?.includes("/diary/detail/"));
+  const gone = (src?.metadata as { officialGoneAt?: unknown } | null)?.officialGoneAt;
+  const officialAt = new Map(marks.map((m) => [m.targetId, markOf(m.metadata).official?.updatedAt ?? null]));
   const own = asset.entities.some((e) => e.entityId === NINA_ENTITY_ID);
   return {
     id,
@@ -177,5 +188,11 @@ export async function getBlogBody(user: Actor, id: string): Promise<BlogBody | n
     clips: clips.map((c) => textClip(c, text)),
     quoted: matchArticleQuotes(refs, [text]).ranges[text.id] ?? [],
     terms: own ? [] : terms,
+    changes: blogChanges(
+      versions.map((v) => ({ content: v.content, fetchedAt: v.fetchedAt.toISOString() })),
+      (imageId) => officialAt.get(imageId) ?? null,
+      src?.publishedAt?.toISOString() ?? null
+    ),
+    goneAt: typeof gone === "string" ? gone : null,
   };
 }

@@ -10,6 +10,7 @@ import { AddToDossier } from "@/components/add-to-dossier";
 import { FitanPick } from "@/components/fitan/pick";
 import { SendToStudio } from "@/components/send-to-studio";
 import { ASSET_KIND_LABELS, cn, formatDateJa } from "@/lib/utils";
+import { findReplacedPhotos } from "@/lib/domain/blog-versions";
 import { listChildThumbnails } from "@/lib/domain/child-thumbnails";
 import { PageIcons } from "./page-icons";
 import { LookSwitch } from "./look-switch";
@@ -219,7 +220,7 @@ async function SearchResults({
   }
 
   // 企画・クリップのバッジ。失敗しても結果は出す
-  const [memberships, childThumbs] = await Promise.all([
+  const [memberships, childThumbs, replaced] = await Promise.all([
     listDossierMembershipForAssets(user, [...new Set(results.items.map((i) => i.assetId))]).catch((e: unknown) => {
       console.error("企画・クリップの件数の取得に失敗:", e);
       return new Map<string, AssetDossierMembership>();
@@ -232,6 +233,7 @@ async function SearchResults({
       console.error("添えられた写真の取得に失敗:", e);
       return new Map<string, string[]>();
     }),
+    findReplacedPhotos(results.items.filter((i) => i.assetKind === "image").map((i) => i.assetId), clearance),
   ]);
 
   // 件数が正確になったので、最終ページで「次へ」が空振りしないよう total で判定する
@@ -298,6 +300,7 @@ async function SearchResults({
             date: formatDateJa(item.canonicalDate ?? item.createdAt),
             thumb: item.thumbnailUrl,
             membership: memberships.get(item.assetId),
+            replaced: replaced.has(item.assetId),
           }))}
         />
       ) : (
@@ -336,6 +339,7 @@ async function SearchResults({
                 <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
                   <KindLabel kind={item.assetKind} />
                   <span className="meta">{formatDateJa(item.canonicalDate ?? item.createdAt)}</span>
+                  {replaced.has(item.assetId) && <span className="meta">前の写真</span>}
                   {item.matchCount > 1 && <span className="meta">{item.matchCount}か所</span>}
                   {!["title", "body"].includes(item.matchField) && <span className="meta">{MATCH_FIELD_LABELS[item.matchField] ?? item.matchField}</span>}
                   <MembershipBadges membership={memberships.get(item.assetId)} />

@@ -261,6 +261,7 @@ export const COVERAGE: Record<string, FileCoverage> = {
   "app/api/v1/assets/[id]/relations/[relationId]/route.ts": { machine: "DELETE" },
   "app/api/v1/assets/[id]/relations/route.ts": MACHINE_POST,
   "app/api/v1/assets/[id]/revisions/route.ts": MACHINE_POST,
+  "app/api/v1/assets/[id]/blog-version/route.ts": MACHINE_POST,
   "app/api/v1/assets/[id]/route.ts": { machine: "PATCH DELETE" },
   "app/api/v1/assets/[id]/thumbnail/route.ts": MACHINE_POST,
   "app/api/v1/assets/batch/route.ts": MACHINE_POST,

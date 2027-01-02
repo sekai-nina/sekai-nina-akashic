@@ -650,14 +650,101 @@ async function more(size, as, engine) {
   return bad;
 }
 
+/** 公開後に写真が差し替わったブログ: 今と前の切り替え・履歴・一覧の印・切り替えの下の言葉のクリップ */
+async function versions(size, as, engine) {
+  const { page, errors, shoot, browser } = await open({ size, as, engine });
+  page.setDefaultTimeout(15_000);
+  let bad = 0;
+  const say = (ok, name) => { console.log(`${ok ? "○" : "△"} ${size} ${name}`); if (!ok) bad++; };
+  const photos = () => page.locator("[data-text-content] img").evaluateAll((all) => all.map((i) => i.getAttribute("src")));
+  const tab = (name) => page.getByRole("button", { name, exact: true });
+  try {
+    await page.goto("/look-back/blog/read?id=yomublog9&who=entmember");
+    await heading(page, "写真を入れ替えた日");
+    await page.waitForTimeout(800);
+    const now = await photos();
+    say(now.length === 4, `いつもは今の写真だけ (${now.length} 枚)`);
+    await shoot("versions-now");
+    await tab("前の写真").click();
+    const before = await photos();
+    say(before.length === 4 && before[0] !== now[0] && before[1] === now[1], "「前の写真」で、その 1 枚だけが替わる");
+    await page.getByRole("note", { name: "11月6日 19:50 に保存。公開時の写真" }).waitFor();
+    await shoot("versions-before");
+    await tab("前の写真 2 枚").click();
+    say((await photos()).length === 3, "3 枚と 2 枚の差し替えは、まとめて替わる");
+    await tab("今の写真 3 枚").click();
+    await tab("今の写真").click();
+    say((await photos()).join() === now.join(), "「今の写真」で元に戻る");
+
+    // 切り替えの下の言葉を選んでも、位置がずれない
+    const line = page.locator("[data-o]", { hasText: "帰り道の写真です。" });
+    if (size === "sp") await line.tap();
+    else {
+      await line.scrollIntoViewIfNeeded();
+      const b = await line.boundingBox();
+      await page.mouse.move(b.x + 1, b.y + b.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(b.x + 400, b.y + b.height / 2, { steps: 5 });
+      await page.mouse.up();
+    }
+    await form(page).waitFor();
+    say((await page.locator('[data-hl="pick"]').allInnerTexts()).join("") === "帰り道の写真です。", "切り替えの下の言葉を選ぶと、その言葉に色が付く");
+    await press(page, form(page).getByRole("button", { name: "クリップ", exact: true }));
+    await page.locator('mark[data-hl="clip"]', { hasText: "帰り道の写真です。" }).waitFor();
+    await press(page, page.getByRole("button", { name: "元に戻す" }));
+
+    await page.getByRole("button", { name: /^公開後に変更/ }).click();
+    const box = page.getByRole("dialog");
+    const words = await box.innerText();
+    say(["11月8日 9:12 に気付いた変更", "写真 1 枚が公式から消えた", "11月6日 20:47 に公式で更新", "写真を 4 枚差し替え", "公開時の本文と写真 4 枚"].every((t) => words.includes(t)), "履歴が新しい順に出る");
+    await page.waitForTimeout(500);
+    await shoot("versions-history");
+    await box.getByRole("button", { name: "写真を大きく見る" }).first().click();
+    await page.waitForTimeout(300);
+    await page.keyboard.press("Escape");
+    say(await box.isVisible(), "大きい写真を Esc で閉じても、履歴は残る");
+    await page.keyboard.press("Escape");
+
+    await page.goto("/gallery");
+    await page.getByRole("button", { name: "見本の写真 5（前の写真）" }).waitFor();
+    say((await page.getByRole("button", { name: "見本の写真 8", exact: true }).count()) === 1, "ギャラリーに今と前が両方出て、前だけに印が付く");
+    await shoot("versions-gallery");
+    await page.goto("/search?q=見本の写真&view=gallery");
+    const card = (id) => page.locator(`[data-result="${id}"]`);
+    await card("mihonphoto5").getByText("前の写真").waitFor();
+    say((await card("mihonphoto8").getByText("前の写真").count()) === 0 && (await card("mihonphoto9").getByText("前の写真").count()) === 0, "検索に両方出て、消えただけの写真には印が付かない");
+    await shoot("versions-search");
+    await page.goto("/assets/mihonphoto5");
+    await page.getByRole("link", { name: "今の写真を見る" }).waitFor();
+    await shoot("versions-asset");
+    // この企画を開けるのは admin だけ
+    if (as === "admin") {
+      await page.goto("/studio/kikaku_meetgreet/materials");
+      await page.getByText("公式では差し替わっています").first().waitFor();
+      say(true, "前の写真を使っている企画に、差し替わったことが出る");
+      await shoot("versions-materials");
+    }
+    // 見本の環境には Drive の鍵が無いので、アセットの画面の元画像は取れない
+    const shown = errors.filter((e) => !NOISE.test(e) && !e.includes("/api/drive-image/"));
+    say(shown.length === 0, `画面のエラーなし ${shown.slice(0, 2).join(" / ")}`);
+  } catch (e) {
+    say(false, `途中で止まった: ${e.message.slice(0, 600)}`);
+    await shoot("versions-stop").catch(() => {});
+  } finally {
+    await browser.close();
+  }
+  return bad;
+}
+
 export async function lookBack(args) {
   const engine = args.includes("--webkit") ? "webkit" : "chrome";
-  const only = args.includes("table") || args.includes("more");
+  const only = ["table", "more", "versions"].some((a) => args.includes(a));
   const bad = only ? [] : await Promise.all([run("pc", "admin", engine), run("sp", "member", engine), names(engine)]);
   // 5 つ同時に動かすと、CI の小さい機械では待ち切れないことがある
   if (!only) bad.push(...(await Promise.all([talk("pc", "admin", engine), talk("sp", "member", engine)])));
   // 印は全員で共有なので、1 つずつ
-  if (!args.includes("more")) bad.push(await table("pc", "admin", engine), await table("sp", "member", engine));
-  if (!args.includes("table")) bad.push(await more("pc", "admin", engine), await more("sp", "member", engine));
+  if (!only || args.includes("table")) bad.push(await table("pc", "admin", engine), await table("sp", "member", engine));
+  if (!only || args.includes("more")) bad.push(await more("pc", "admin", engine), await more("sp", "member", engine));
+  if (!only || args.includes("versions")) bad.push(...(await Promise.all([versions("pc", "admin", engine), versions("sp", "member", engine)])));
   if (bad.some(Boolean)) process.exitCode = 1;
 }
