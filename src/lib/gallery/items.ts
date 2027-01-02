@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prismaInternal, withClearance, type TransactionClient } from "@/lib/db";
 import { classificationFilterSql } from "@/lib/classification";
+import { replacedPhotos } from "@/lib/domain/blog-versions";
 import { galleryPageSlice, type GalleryFilter } from "@/lib/gallery/filters";
 import { isVideoPlaybackConfigured, largeImageKey, signPlaybackUrl } from "@/lib/r2/videos";
 import { formatSceneTime, sceneClips } from "@/lib/gallery/scene-clips";
@@ -147,17 +148,18 @@ export async function readGalleryItemsByIds(
   options: { largeImages?: boolean; clipsOnly?: boolean } = {}
 ): Promise<GalleryItem[]> {
   if (ids.length === 0) return [];
-  const { rows, tasks } = await withClearance(clearance, async (tx) => {
+  const { rows, tasks, replaced } = await withClearance(clearance, async (tx) => {
     const rows = await tx.asset.findMany({
       // 人が「坂井新奈は出ていない」にしたもの (ギャラリーの「写っていない」) は、id の一覧のキャッシュに残っていても出さない
       where: { id: { in: ids }, kind: { in: ["image", "video", "audio"] }, ninaAbsent: false },
       select: GALLERY_SELECT,
     });
-    return { rows, tasks: await readSceneTasks(tx, rows) };
+    const images = rows.filter((r) => r.kind === "image").map((r) => r.id);
+    return { rows, tasks: await readSceneTasks(tx, rows), replaced: await replacedPhotos(tx, images) };
   });
   const order = new Map(ids.map((id, i) => [id, i]));
   rows.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-  const all = await rowsToItems(rows, tasks);
+  const all = (await rowsToItems(rows, tasks)).map((it) => (replaced.has(it.assetId) ? { ...it, replaced: true } : it));
   const items = options.clipsOnly ? all.filter((it) => it.clip) : all;
   if (!options.largeImages) return items;
   // 読めた行の画像にだけ署名する

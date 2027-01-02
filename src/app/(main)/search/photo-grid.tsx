@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Play } from "lucide-react";
 import { AddToDossier } from "@/components/add-to-dossier";
 import { FitanPick } from "@/components/fitan/pick";
+import { ReplacedBadge } from "@/components/replaced-photo";
 import { SendToStudio } from "@/components/send-to-studio";
 import type { AssetDossierMembership } from "@/lib/domain/dossiers";
 import { ASSET_KIND_LABELS, cn } from "@/lib/utils";
@@ -19,6 +20,8 @@ export interface PhotoItem {
   date: string;
   thumb: string | null;
   membership?: AssetDossierMembership;
+  /** 公式のブログで別の写真に差し替わった、前の写真 */
+  replaced?: boolean;
 }
 
 /** 列の数は 1 ページの件数 (60) を割り切れる数にして、最後の段を半端にしない */
@@ -54,8 +57,10 @@ function PhotoCard({ item, size, dossiers }: { item: PhotoItem; size: PhotoSize;
             <div className="meta flex aspect-[4/5] w-full items-center justify-center bg-slate-100">{kindLabel}</div>
           )}
           {/* 右上は「企画に追加」のボタンが出るので左下に置く */}
+          {size === "s" && item.replaced && <ReplacedBadge className="absolute bottom-0.5 left-0.5" />}
           {size !== "s" && (
             <div className={cn("absolute flex flex-wrap gap-1", size === "m" ? "bottom-1 left-1" : "bottom-2 left-2", size === "m" && (item.kind === "video" ? "right-8" : "right-1"))}>
+              {item.replaced && <ReplacedBadge />}
               <MembershipBadges membership={item.membership} overlay />
             </div>
           )}

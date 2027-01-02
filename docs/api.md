@@ -80,6 +80,7 @@ APIキーは `pnpm cli:keygen <user-email> <key-name> [permissions]` で発行�
 | POST | `/assets/batch` | read | ID でまとめて、出典の表示に要る列だけ引く（500 件まで） |
 | GET | `/assets/:id/revisions` | read | 本文の版の一覧 |
 | POST | `/assets/:id/revisions` | write | 取り直した本文を送る（現行と違えば新しい版として積む） |
+| POST | `/assets/:id/blog-version` | write | 公開後に変わった公式ブログの新しい版（本文と写真の並び）を送る・ブログごと消えたことを残す |
 | PUT | `/assets/:id/nina-appearance` | write | 坂井新奈が出ているか（出ている / 出ていない / 未確認）を置く |
 | GET | `/assets/:id/thumbnail` | セッション or read | サムネイルへ 302 リダイレクト（`<img>` 埋め込み用。同一オリジンの `<img>` はセッション cookie で通る。clearance の RLS 適用。サムネイルが無ければ 404） |
 | GET | `/assets/search` | read | 全文検索 |
@@ -474,7 +475,8 @@ API キーからは **引き上げしかできない。** `PATCH /assets/:id` / 
     "https://www.hinatazaka46.com/s/official/diary/detail/70748": [
       { "id": "cm_text", "kind": "text", "title": "坂井新奈ブログ「揺れても、根を張る」",
         "texts": [{ "textType": "body", "content": "…{{IMG:cm_img1}}…" }] },
-      { "id": "cm_img1", "kind": "image", "title": "坂井新奈ブログ「揺れても、根を張る」 (1/8)", "texts": [] }
+      { "id": "cm_img1", "kind": "image", "title": "坂井新奈ブログ「揺れても、根を張る」 (1/8)", "texts": [],
+        "fileSize": 384579, "sha256": "…" }
     ]
   },
   "talkMessageIds": { "482357": [], "482358": [ … ] }
@@ -483,6 +485,7 @@ API キーからは **引き上げしかできない。** `PATCH /assets/:id` / 
 
 - 照会したキーはすべて結果に出る。登録が無い（または見えない）キーは空配列
 - `texts` は `body` / `message_body` だけ。本文アセットが無い（= 取り込みが画像の途中で落ちた）ブログは、`kind: "text"` のアセットが無いことで分かる
+- `fileSize` / `sha256` は画像だけ（分からなければ `null`）。公式の写真を落とさずに、大きさで見比べるのに使う
 - clearance は API キーのユーザーに従う（見えないアセットは無いものとして返る）
 
 ### POST /assets/batch
@@ -556,6 +559,38 @@ API キーからは **引き上げしかできない。** `PATCH /assets/:id` / 
 - テキストがまだ無ければ作る → `201 { "status": "created", "assetTextId" }`（版は積まない）
 - アセットの画面での手編集はその場では版にならない（今までどおり上書き。次に版が積まれるときに上の規則で残る）
 - アセットが見えなければ 404、入力が不正なら 400。同じアセットへの同時送信は直列に処理するが、版番号が衝突したら 409（送り直せばよい）
+
+### POST /assets/:id/blog-version
+
+公開後に変わった公式ブログの、新しい版を送る。新しい写真は先にアセットとして登録しておく。前の写真と本文のアセットは消さず、番号も変えない（仕組みは `docs/look-back-design.md` の「公開後に変わったブログ」）。
+
+**リクエストボディ (JSON):**
+
+```json
+{
+  "fetchedAt": "2026-11-01T20:48:00+09:00",
+  "content": "…{{IMG:cm_new}}…{{IMG:cm_img2}}…",
+  "images": [
+    { "assetId": "cm_new", "url": "https://…/new.jpg", "etag": "…", "updatedAt": "2026-11-01T20:47:00+09:00" },
+    { "assetId": "cm_img2", "url": "https://…/2.jpg" }
+  ]
+}
+```
+
+| フィールド | 必須 | 説明 |
+|---|---|---|
+| `fetchedAt` | ○ | 変更に気付いた日時（時差つき） |
+| `content` | ○ | 今の本文の全部 |
+| `images` | ○ | 今の写真の全部。`content` の `{{IMG:…}}` と過不足があれば 400。`etag` と `updatedAt`（公式の更新日時）は分かるときだけ |
+
+**挙動:**
+- 本文の版は `POST /assets/:id/revisions` と同じ規則で積む（クリップ・記事の出典の範囲も探し直す）。本文が今と同じなら版は積まない
+- 変わっていれば、写真の親子の関係をそろえる → `201 { "status": "revised", "version": 2, "relations": { "created": 1, "updated": 2 }, "excerpts": { "relocated": 0, "unlocated": 0 } }`
+  - 今の写真は本文の順、外れた写真はその後ろ。関係の `metadata` に、今の写真は `official`（URL・ETag・更新日時）、外れた写真は `removed`（日時と、今その場所にある写真 `replacedBy`。消えただけなら空）
+- 本文が今と同じなら版は積まず `200 "unchanged"`（`relations` の足りない印と、`excerpts` のずれた範囲だけ直す。途中で落ちたら同じものを送り直す）。本文がまだ無いブログは `201 "created"`（`version` は `null`）
+- もっと新しい `fetchedAt` の版があれば 400（遅れて届いた古い取得で上書きしない）
+- ブログごと消えた・また出たときは `{ "fetchedAt": "…", "gone": true }` / `"gone": false` → `200 { "status": "gone", "updated": 1 }`。出典の `metadata.officialGoneAt` に残す
+- ブログでない・見えないアセットは 404。版番号が衝突したら 409（送り直せばよい）
 
 ---
 

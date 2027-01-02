@@ -15,6 +15,26 @@ const img = (n: number) => `${FAKE}/img/${n}.svg`;
 const day = (d: number) => new Date(Date.UTC(2026, 10, d, 3));
 const blobSha = (s: string) => createHash("sha1").update(`blob ${Buffer.byteLength(s)}\0${s}`).digest("hex");
 
+/** 公開後に写真と本文が変わったブログ (yomublog9)。1 枚 → 1 枚、2 枚 → 3 枚の差し替えと、本文の直し・消えた写真 */
+async function changedBlog(db: PrismaClient, url: string) {
+  const at = (h: number, m: number, plus = 0) => new Date(day(6).getTime() - (day(6).getTime() % 86_400_000) + (h * 60 + m - 540) * 60_000 + plus * 86_400_000);
+  const img = (...ns: number[]) => ns.map((n) => `{{IMG:mihonphoto${n}}}\n`).join("");
+  const bodies = [
+    `写真を入れ替えた日のお話です。\n\n${img(5)}\nきょうは寒かったので、手袋をしました。\n\n${img(10, 11)}\n帰り道の写真です。\n\n${img(9)}`,
+    `写真を入れ替えた日のお話です。\n\n${img(8)}\nきょうは寒かったので、手袋をしました。\n\n${img(7, 12, 4)}\n帰り道の写真です。\n\n${img(9)}`,
+    `写真を入れ替えた日のお話です。\n\n${img(8)}\nきょうはとても寒かったので、手袋をしました。\n\n${img(7, 12, 4)}\n帰り道の写真です。\n`,
+  ];
+  const content = bodies[2];
+  await db.asset.create({ data: { id: "yomublog9", kind: "text", sourceType: "web", title: "写真を入れ替えた日", classification: "public", canonicalDate: at(19, 49) } });
+  const text = await db.assetText.create({ data: { assetId: "yomublog9", textType: "body", content, normalizedContent: normalizeText(content) } });
+  await db.assetTextRevision.createMany({ data: [at(19, 50), at(20, 48), at(9, 12, 2)].map((fetchedAt, i) => ({ assetId: "yomublog9", assetTextId: text.id, version: i + 1, content: bodies[i], fetchedAt })) });
+  await db.assetEntity.create({ data: { assetId: "yomublog9", entityId: "entmember", roleLabel: "author" } });
+  await db.sourceRecord.create({ data: { assetId: "yomublog9", sourceKind: "url", title: "写真を入れ替えた日", url, publisher: "見本メンバー", publishedAt: at(19, 49) } });
+  const now = [8, 7, 12, 4].map((n) => ({ n, metadata: { official: { url: `https://example.com/${n}.jpg`, updatedAt: at(20, 47).toISOString() } } }));
+  const gone = (n: number, replacedBy: number[]) => ({ n, metadata: { removed: { at: at(20, 48).toISOString(), replacedBy: replacedBy.map((x) => `mihonphoto${x}`) } } });
+  await db.assetRelation.createMany({ data: [...now, gone(5, [8]), gone(10, [7, 12, 4]), gone(11, [7, 12, 4]), gone(9, [])].map(({ n, metadata }, sortOrder) => ({ sourceId: "yomublog9", targetId: `mihonphoto${n}`, relationType: "parent_child" as const, sortOrder, metadata })) });
+}
+
 async function main() {
   assertLocalDb(url);
   await setupRlsDb(url);
@@ -421,6 +441,7 @@ async function main() {
     await db.assetEntity.create({ data: { assetId: b.id, entityId: b.by, roleLabel: "author" } });
     await db.sourceRecord.create({ data: { assetId: b.id, sourceKind: "url", title: b.title, url: `${BLOG}7${b.d}`, publisher: "坂井新奈", publishedAt: day(b.d) } });
   }
+  await changedBlog(db, `${BLOG}79`);
   await db.readingMark.createMany({ data: [{ userId: "admin", shelf: "blog", itemKey: "yomublog1", lastReadAt: day(20), updatedAt: day(20) }, { userId: "member", shelf: "blog", itemKey: "yomublog2", lastReadAt: day(21), updatedAt: day(21) }] });
   await db.materialClipStatus.create({ data: { dataSourceKey: "blog", itemKey: "asset:yomublog1", done: true, included: true, updatedById: "admin" } });
   await db.clipViewpointMark.create({ data: { viewpointId: "vpmeigen", dataSourceKey: "blog", itemKey: "asset:yomublog2", markedById: "admin" } });

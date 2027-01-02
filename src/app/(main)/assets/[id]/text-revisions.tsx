@@ -92,6 +92,7 @@ function RevisionItem({
 
 function Diff({ before, after }: { before: string; after: string }) {
   const parts = useMemo(() => diffChars(display(before), display(after)), [before, after]);
+  if (before !== after && parts.every((p) => !p.added && !p.removed)) return <p className="text-slate-500">写真だけが変わりました（文は同じです）</p>;
   return (
     <>
       {parts.map((part, i) =>

@@ -19,6 +19,7 @@ import { noteMark, noteRead, oweRefresh, payRefresh, useReads, withReads } from 
 import { NextButton } from "../../next-button";
 import { useToast } from "../../toast";
 import { BlogRowBody } from "../blog-row";
+import { BlogHistory } from "./blog-history";
 import { BlogText, type Pick } from "./blog-text";
 import { ClipForm } from "./clip-form";
 import { useTextPick } from "./use-text-pick";
@@ -360,6 +361,7 @@ export function Reader({
           <p className={cn("meta", styles.where)}>
             {filterLabel(filter, who, viewpoints.find((v) => v.id === filter.viewpoint)?.name ?? null)}　{index + 1} / {ids.length}
           </p>
+          {body && (body.changes || body.goneAt) && <BlogHistory key={id} blog={body} />}
           {body && !body.own && body.terms.length > 0 && (
             <button type="button" className="section-link" onClick={nextHit}>
               新奈の話が出る所へ

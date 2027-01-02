@@ -45,6 +45,8 @@ export interface StudioMaterial {
     title: string;
     date: string | null;
     thumbnailUrl: string | null;
+    /** 公式で差し替わった写真なら、今の写真 */
+    replacedBy?: string;
     /** 作業台で見返せる動画 (YouTube の URL がある・動画か音声) */
     watchable?: boolean;
   } | null;

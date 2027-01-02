@@ -155,6 +155,126 @@
   max-height: 80dvh;
   border-radius: 10px;
 }
+/* 差し替わった写真の「今の写真 | 前の写真」。言葉は CSS で出す: 本文の中に文字を足すと、選んだ範囲の位置がずれる */
+.versions {
+  display: block;
+  margin: 0.25rem 0 0.9rem;
+  line-height: 1.5;
+  user-select: none;
+}
+.versionTabs {
+  display: flex;
+  overflow: hidden;
+  max-width: 30rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card, #fff);
+}
+.versionTabs button {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.6rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.versionTabs button[aria-pressed="true"] {
+  background: #3d7a73;
+  color: #fff;
+}
+.versionTabs button:focus-visible {
+  outline: 2px solid #3d7a73;
+  outline-offset: -4px;
+}
+.versionTabs button::before,
+.versionNote::before {
+  content: attr(aria-label);
+}
+.versionNote {
+  display: block;
+  margin-top: 0.35rem;
+}
+.changed {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.75rem;
+  max-width: 100%;
+  margin-top: 0.6rem;
+  padding: 0.3rem 0.95rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card, #fff);
+  font-size: 0.8125rem;
+  text-align: left;
+}
+.changed u {
+  text-underline-offset: 0.2em;
+}
+.history > li {
+  position: relative;
+  margin-left: 0.5rem;
+  padding: 0 0 1.25rem 1.2rem;
+  border-left: 2px solid var(--border);
+  font-size: 0.875rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.history > li::before {
+  position: absolute;
+  top: 0.4rem;
+  left: -7px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #3d7a73;
+  border-radius: 999px;
+  background: #fff;
+  content: "";
+}
+.history > li:first-child::before {
+  background: #3d7a73;
+}
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+}
+.pair > div {
+  min-width: 0;
+}
+.pair button,
+.goneBox button {
+  display: block;
+  width: 100%;
+  margin-bottom: 0.3rem;
+}
+.pair img,
+.goneBox img {
+  width: 100%;
+  max-height: 14rem;
+  border-radius: 8px;
+  object-fit: cover;
+}
+.goneBox {
+  margin-top: 0.5rem;
+  padding: 0.75rem;
+  border: 1.5px dashed var(--border);
+  border-radius: 10px;
+}
+.goneBox div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.history del {
+  background: #f6ded6;
+}
+.history ins {
+  background: #deebe8;
+  text-decoration: none;
+}
 .endCard {
   display: grid;
   gap: 0.9rem;

@@ -12,6 +12,7 @@ import { deriveAssetPlaceSuggestions, toDossierRows } from "@/lib/domain/dossier
 import { toVisibleCandidate } from "@/lib/domain/place-candidate-location";
 import { DossierItemRow } from "@/app/(main)/dossiers/[id]/item-row";
 import { DossierHeader } from "@/app/(main)/dossiers/[id]/dossier-header";
+import { ReplacedNote } from "@/components/replaced-photo";
 import { ExternalLinkForm } from "@/app/(main)/dossiers/[id]/external-link-form";
 import { PlaceCandidateList } from "@/app/(main)/dossiers/[id]/place-candidate-list";
 import { ExternalImageForm } from "@/app/(main)/dossiers/[id]/external-image-form";
@@ -37,7 +38,7 @@ export default async function DossierDetailPage({ params }: DossierDetailProps) 
   if (!page) notFound();
   // クリップのプールは専用画面で扱う (#41)。ここで開くと削除・共有設定のボタンが出てしまう
   if (page.kind === "clips") redirect("/clips");
-  const { dossier, ninaMedia } = page;
+  const { dossier, ninaMedia, replaced } = page;
 
   const editable = canEditDossier(session.user, dossier);
   const manageable = canManageDossier(session.user, dossier);
@@ -174,6 +175,7 @@ export default async function DossierDetailPage({ params }: DossierDetailProps) 
                   indexInList={idx}
                   ninaAppearance={item.asset ? ninaMedia.get(item.asset.id) : undefined}
                 />
+                {item.asset && replaced.has(item.asset.id) && <ReplacedNote now={replaced.get(item.asset.id)!} className="mt-1 px-1" />}
               </li>
             ))}
           </ul>

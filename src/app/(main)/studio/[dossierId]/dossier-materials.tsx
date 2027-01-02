@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronsDownUp, ChevronsUpDown, ExternalLink, FileText, Image as ImageIcon, Link2, Loader2, Play, Plus, Search } from "lucide-react";
 import { MaterialBody, TweetBody, ZoomImage } from "@/components/material-preview";
+import { ReplacedBadge, ReplacedNote } from "@/components/replaced-photo";
 import { footnoteRefsInBody } from "@/lib/articles/footnotes";
 import type { WatchNoteGroup } from "@/lib/domain/watch-notes";
 import { linkUrls, materialDate, talkFlows, tweetIdOf } from "@/lib/material/preview";
@@ -100,6 +101,7 @@ export function DossierMaterials({
           <div className="min-w-0 flex-1">
             <MaterialHead item={item} inFlow={inFlow} />
             {!beside && image}
+            {item.asset?.replacedBy && <ReplacedNote now={item.asset.replacedBy} className="mt-1" />}
             <MaterialContent
               item={item}
               excerptLabel={excerptLabels.get(item.id)}
@@ -290,8 +292,9 @@ function MaterialImage({ item, small }: { item: StudioMaterial; small: boolean }
   const src = imageOf(item);
   if (!src) return null;
   return (
-    <div className={small ? "shrink-0" : "mt-1"}>
+    <div className={cn("relative w-fit", small ? "shrink-0" : "mt-1")}>
       <ZoomImage src={src} fullSrc={item.fullImageUrl} alt={item.caption || item.asset?.title || "外部画像"} className={small ? "h-20 w-20 bg-slate-100 object-cover object-center" : "h-40"} />
+      {item.asset?.replacedBy && <ReplacedBadge className="absolute bottom-1 left-1" />}
     </div>
   );
 }

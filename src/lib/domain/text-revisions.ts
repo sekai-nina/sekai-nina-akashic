@@ -10,7 +10,7 @@
  * UI の手編集 (`texts.ts` の `updateText`) は版にしない (誤字直しまで版になるのを避ける)。
  */
 import { Prisma, type TextType } from "@prisma/client";
-import { prismaInternal, withClearance } from "@/lib/db";
+import { prismaInternal, withClearance, type TransactionClient } from "@/lib/db";
 import { normalizeText } from "@/lib/utils";
 import { relocateExcerpt } from "./text-revision-relocate";
 
@@ -45,60 +45,62 @@ export async function addTextRevision(
   input: { assetId: string; textType: TextType; content: string; fetchedAt: Date },
   clearance: string
 ): Promise<AddTextRevisionResult | null> {
-  const result = await withClearance(clearance, async (tx) => {
-    const locked = await tx.$queryRaw<{ id: string }[]>`
-      SELECT id FROM "Asset" WHERE id = ${input.assetId} FOR UPDATE`;
-    if (locked.length === 0) return null;
-
-    const current = await tx.assetText.findFirst({
-      where: { assetId: input.assetId, textType: input.textType },
-      orderBy: { createdAt: "asc" },
-      select: { id: true, content: true, createdAt: true, updatedAt: true },
-    });
-    if (!current) {
-      const created = await tx.assetText.create({
-        data: {
-          assetId: input.assetId,
-          textType: input.textType,
-          content: input.content,
-          normalizedContent: normalizeText(input.content),
-          language: "ja",
-        },
-        select: { id: true },
-      });
-      return { status: "created" as const, assetTextId: created.id };
-    }
-
-    const latest = await tx.assetTextRevision.findFirst({
-      where: { assetTextId: current.id },
-      orderBy: { version: "desc" },
-      select: { version: true, content: true },
-    });
-    if (current.content === input.content) {
-      return { status: "unchanged" as const, assetTextId: current.id, version: latest?.version ?? 1 };
-    }
-
-    const addRevision = (version: number, content: string, fetchedAt: Date) =>
-      tx.assetTextRevision.create({
-        data: { assetId: input.assetId, assetTextId: current.id, version, content, fetchedAt },
-      });
-    let version = latest?.version ?? 0;
-    if (!latest) {
-      await addRevision(++version, current.content, current.createdAt);
-    } else if (latest.content !== current.content) {
-      await addRevision(++version, current.content, current.updatedAt);
-    }
-    await addRevision(++version, input.content, input.fetchedAt);
-    await tx.assetText.update({
-      where: { id: current.id },
-      data: { content: input.content, normalizedContent: normalizeText(input.content) },
-    });
-    return { status: "revised" as const, assetTextId: current.id, version };
-  });
-
+  const result = await withClearance(clearance, (tx) => writeTextRevision(tx, input));
   if (result?.status !== "revised") return result;
   const { relocated, unlocated } = await relocateExcerpts(input.assetId, input.textType, input.content);
-  return { ...result, relocatedExcerpts: relocated, unlocatedExcerpts: unlocated };
+  return { status: "revised", assetTextId: result.assetTextId, version: result.version, relocatedExcerpts: relocated, unlocatedExcerpts: unlocated };
+}
+
+/** 版を積むトランザクションの中身。`previous` は積む前の本文。呼び出し側はコミットのあとに `relocateExcerpts` を呼ぶ */
+export async function writeTextRevision(tx: TransactionClient, input: { assetId: string; textType: TextType; content: string; fetchedAt: Date }) {
+  const locked = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "Asset" WHERE id = ${input.assetId} FOR UPDATE`;
+  if (locked.length === 0) return null;
+
+  const current = await tx.assetText.findFirst({
+    where: { assetId: input.assetId, textType: input.textType },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, content: true, createdAt: true, updatedAt: true },
+  });
+  if (!current) {
+    const created = await tx.assetText.create({
+      data: {
+        assetId: input.assetId,
+        textType: input.textType,
+        content: input.content,
+        normalizedContent: normalizeText(input.content),
+        language: "ja",
+      },
+      select: { id: true },
+    });
+    return { status: "created" as const, assetTextId: created.id };
+  }
+
+  const latest = await tx.assetTextRevision.findFirst({
+    where: { assetTextId: current.id },
+    orderBy: { version: "desc" },
+    select: { version: true, content: true },
+  });
+  if (current.content === input.content) {
+    return { status: "unchanged" as const, assetTextId: current.id, version: latest?.version ?? 1 };
+  }
+
+  const addRevision = (version: number, content: string, fetchedAt: Date) =>
+    tx.assetTextRevision.create({
+      data: { assetId: input.assetId, assetTextId: current.id, version, content, fetchedAt },
+    });
+  let version = latest?.version ?? 0;
+  if (!latest) {
+    await addRevision(++version, current.content, current.createdAt);
+  } else if (latest.content !== current.content) {
+    await addRevision(++version, current.content, current.updatedAt);
+  }
+  await addRevision(++version, input.content, input.fetchedAt);
+  await tx.assetText.update({
+    where: { id: current.id },
+    data: { content: input.content, normalizedContent: normalizeText(input.content) },
+  });
+  return { status: "revised" as const, assetTextId: current.id, version, previous: current.content };
 }
 
 /**
@@ -110,7 +112,7 @@ export async function addTextRevision(
  * 呼び出し側に返すのは件数だけ。版を積んだトランザクションの後に走るので、ここで落ちても版は残る
  * (範囲がずれたままになり、アセット詳細で「位置未確定」になるだけ)。
  */
-async function relocateExcerpts(
+export async function relocateExcerpts(
   assetId: string,
   textType: TextType,
   content: string
@@ -169,6 +171,9 @@ export interface LookupAsset {
   title: string;
   /** body / message_body。無ければ空配列 (= 本文が欠けている) */
   texts: { textType: TextType; content: string }[];
+  /** 画像だけ。bot が落とし直さずに公式の写真と見比べるのに使う */
+  fileSize?: number | null;
+  sha256?: string | null;
 }
 
 export interface LookupResult {
@@ -217,6 +222,8 @@ export async function lookupSourceAssets(
             id: true,
             kind: true,
             title: true,
+            fileSize: true,
+            sha256: true,
             texts: {
               where: { textType: { in: LOOKUP_TEXT_TYPES } },
               orderBy: { createdAt: "asc" },
@@ -226,7 +233,7 @@ export async function lookupSourceAssets(
           orderBy: { createdAt: "asc" },
         })
       : [];
-    const assetById = new Map(assets.map((a) => [a.id, a]));
+    const assetById = new Map<string, LookupAsset>(assets.map(({ fileSize, sha256, ...a }) => [a.id, a.kind === "image" ? { ...a, fileSize, sha256 } : a]));
 
     const group = <K extends string>(keys: string[], rows: { assetId: string; key: K | null }[]) => {
       const out: Record<string, LookupAsset[]> = Object.fromEntries(keys.map((k) => [k, []]));

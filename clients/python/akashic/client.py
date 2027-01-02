@@ -301,6 +301,36 @@ class AkashicClient:
             body["fetchedAt"] = fetched_at
         return self._request("POST", f"/assets/{asset_id}/revisions", json=body)
 
+    def add_blog_version(
+        self,
+        asset_id: str,
+        content: str,
+        *,
+        images: list[dict[str, Any]],
+        fetched_at: str,
+    ) -> dict[str, Any]:
+        """公開後に変わった公式ブログの新しい版 (本文と写真の並び) を送る。
+
+        Args:
+            asset_id: ブログの本文のアセット ID。
+            content: 今の本文。写真は ``{{IMG:<assetId>}}`` で埋める。
+            images: 今の写真の全部。``{"assetId", "url", "etag"?, "updatedAt"?}``。
+            fetched_at: 変更に気付いた日時 (時差つきの ISO 8601)。
+        """
+        return self._request(
+            "POST",
+            f"/assets/{asset_id}/blog-version",
+            json={"content": content, "images": images, "fetchedAt": fetched_at},
+        )
+
+    def set_blog_gone(self, asset_id: str, gone: bool, *, fetched_at: str) -> dict[str, Any]:
+        """ブログごと公式から消えた (True)・また出た (False) ことを残す。"""
+        return self._request(
+            "POST",
+            f"/assets/{asset_id}/blog-version",
+            json={"gone": gone, "fetchedAt": fetched_at},
+        )
+
     # ------------------------------------------------------------------
     # Search
     # ------------------------------------------------------------------
