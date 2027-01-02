@@ -145,6 +145,9 @@ export const DICTIONARY_KIND_LABELS: Record<string, string> = {
   favorite: "好きなもの",
 };
 
+/** 辞典の項目の種類の名前。付いていなければ null (札を出さない) */
+export const dictionaryKindLabel = (kind: string | null): string | null => (kind ? (DICTIONARY_KIND_LABELS[kind] ?? null) : null);
+
 export const ASSET_KIND_LABELS: Record<string, string> = {
   image: "画像",
   video: "動画",

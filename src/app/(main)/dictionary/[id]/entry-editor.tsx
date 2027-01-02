@@ -25,7 +25,7 @@ interface EntryProps {
   shortId: string;
   headword: string;
   reading: string;
-  kind: DictionaryKind;
+  kind: DictionaryKind | null;
   meaning: string;
   patterns: string[];
   published: boolean;
@@ -193,7 +193,8 @@ export function EntryEditor({
               </label>
             </Field>
             <Field label="種類">
-              <select className={inputCls} value={form.kind} onChange={(e) => set("kind", e.target.value as DictionaryKind)} disabled={!canEdit}>
+              <select className={inputCls} value={form.kind ?? ""} onChange={(e) => set("kind", (e.target.value || null) as DictionaryKind | null)} disabled={!canEdit}>
+                <option value="">種類なし</option>
                 {Object.entries(DICTIONARY_KIND_LABELS).map(([k, label]) => (
                   <option key={k} value={k}>
                     {label}

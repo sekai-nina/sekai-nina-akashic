@@ -201,6 +201,31 @@ describe.skipIf(!ADMIN_URL)("話ごとの道具 (ローカル DB)", () => {
     expect((await edit("この辞典の見出し語を「ふわふわ」に変えて", { word: "ふわふわ" })).results.at(-1)!.error).toBe(true);
   });
 
+  it("辞典: 種類を消して戻せる。種類が無い項目は「種類なし」と見せる", async () => {
+    const edit = (id: string, input: object) => ask("この辞典の種類を直して", `/dictionary/${id}`, ["search_dictionary", { q: "わ" }], ["edit_dictionary_word", { id, ...input }]);
+    const kind = async (id: string) => (await f.db.dictionaryEntry.findUniqueOrThrow({ where: { id } })).kind;
+    const r = await edit("w1", { kind: "none" });
+    expect(await kind("w1")).toBeNull();
+    // 種類に触れない直しでは、種類なしのまま
+    await edit("w1", { reading: "ぽわんぽわん" });
+    expect(await kind("w1")).toBeNull();
+    const found = last(await ask("辞典の「ぽわ」を探して", "/dictionary", ["search_dictionary", { q: "ぽわ" }]));
+    expect(found.entries[0]).toMatchObject({ id: "w1", kind: "種類なし" });
+    expect(await readWord("w1")).toMatchObject({ kind: "種類なし" });
+    await edit("w1", { reading: "" });
+    const back = await edit("w1", { kind: "coinage" });
+    expect(await kind("w1")).toBe("coinage");
+    await f.undo(back.cards[0]);
+    expect(await kind("w1")).toBeNull();
+    await f.undo(r.cards[0]);
+    expect(await kind("w1")).toBe("phrase");
+
+    const live = await edit("w2", { kind: "none" });
+    expect(lines(live.cards[0].confirm, "種類")).toEqual(["言い回し → 種類なし"]);
+    expect(await f.press(live.cards[0])).toMatchObject({ status: "done" });
+    expect(await kind("w2")).toBeNull();
+  });
+
   it("辞典: ②の語釈・補説・品詞などを直して戻せる。今ある語釈の番号と合わなければ断る", async () => {
     const edit = (id: string, input: object) => ask("この辞典の語釈を直して", `/dictionary/${id}`, ["read_dictionary_word", { id }], ["edit_dictionary_links", { id, ...input }]);
     const now = (id = "w1") => f.db.dictionaryEntry.findUniqueOrThrow({ where: { id } });

@@ -79,6 +79,20 @@ describe.skipIf(!ADMIN_URL)("辞典 (ローカル DB)", () => {
     await expect(d.saveEntry(MEMBER, "w", { ...cur, meaning: " ", moreSenses: [{ id: "s2", text: "に" }] })).rejects.toThrow("①の語釈が空");
   });
 
+  it("種類は付けなくてよい。手で足した語は種類なし、候補から採った語は候補の種類になる", async () => {
+    await d.saveEntry(MEMBER, "w", { ...(await d.getEntry("internal", "w"))!, kind: null });
+    expect(await publicEntry()).toMatchObject({ kind: null, headword: "◯どめまして" });
+    const kindOf = async (id: string) => (await f.db.dictionaryEntry.findUniqueOrThrow({ where: { id } })).kind;
+    expect(await kindOf(await d.addTerm(MEMBER, "ぽわんぽわん"))).toBeNull();
+    expect(await kindOf(await d.addTerm(MEMBER, "♡"))).toBe("symbol");
+    const candidate = (id: string, kind: "coinage" | null) =>
+      f.db.wordCandidate.create({ data: { id, term: id, pattern: id, kind, score: 1, count: 3, docCount: 2, otherCount: 0, otherMembers: 0, computedAt: new Date() } });
+    await candidate("もちもち", "coinage");
+    await candidate("ふわふわ", null);
+    expect(await kindOf(await d.adoptCandidate(MEMBER, "もちもち"))).toBe("coinage");
+    expect(await kindOf(await d.addTerm(MEMBER, "ふわふわ"))).toBeNull();
+  });
+
   it("使用例は、足すときに付ける先を選べる", async () => {
     await f.db.dictionaryEntry.update({ where: { id: "w" }, data: { moreSenses: [{ id: "s2", text: "に" }] } });
     await d.addManualExample(MEMBER, "w", { type: "other", url: null, sec: null, date: null, source: "見本の雑誌", text: "手で", senseId: "s2" });

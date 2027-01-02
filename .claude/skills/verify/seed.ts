@@ -366,7 +366,7 @@ async function main() {
   await db.dictionaryEntry.createMany({
     data: [
       { id: "word1", shortId: "w1", headword: "にいなび", reading: "にいなび", kind: "coinage", patterns: ["にいなび"], meaning: "見本の意味。", published: true, firstAssetId: "mihonblog1", firstAt: day(16) },
-      { id: "word2", shortId: "w2", headword: "ぽかぽかタイム", reading: "ぽかぽかたいむ", kind: "phrase", patterns: ["ぽかぽかタイム"] },
+      { id: "word2", shortId: "w2", headword: "ぽかぽかタイム", reading: "ぽかぽかたいむ", kind: null, patterns: ["ぽかぽかタイム"] },
       // 辞典らしい欄をひととおり持つ項目
       { id: "word3", shortId: "w3", headword: "◯かいめまして", reading: "かいめまして", kind: "coinage", patterns: ["かいめまして"], partOfSpeech: "感動詞", meaning: "見本の書き出しに用いるあいさつ。◯には回の数が入る。[[にいなび]]も見よ。", moreSenses: [{ id: "s2", text: "（「の」を伴って）その回の見本。" }], supplement: "見本の補説。語源は見本による。", readingUnconfirmed: true, aliases: ["にかいめまして", "さんかいめまして"], published: true, firstAssetId: "mihonblog1", firstAt: day(16), stats: { total: 34, bySource: { blog: 30, talk: 4 }, monthly: { "2026-10": 14, "2026-11": 20 }, occurrences: [{ assetId: "mihonblog1", at: day(16).toISOString(), src: "blog", title: "坂井新奈ブログ「見本の帽子」", text: "皆さん、にかいめまして！" }, { assetId: "mihonblog2", at: day(17).toISOString(), src: "blog", title: "坂井新奈ブログ「見本」", text: "ごかいめましての見本です" }, { assetId: "mihontalk1", at: day(18).toISOString(), src: "talk", title: "見本のトーク", text: "見本のトークの文" }] } },
     ],

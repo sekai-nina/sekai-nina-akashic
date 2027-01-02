@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/api-auth";
 import { listPublicEntries } from "@/lib/domain/dictionary";
 import { frequencyLevel } from "@/lib/dictionary/text";
-import { DICTIONARY_KIND_LABELS } from "@/lib/utils";
+import { dictionaryKindLabel } from "@/lib/utils";
 
 /**
  * 坂井新奈辞典の公開する項目 (docs/nina-dictionary-design.md)。サイトの `/dictionary` がビルド時に読む。
@@ -13,6 +13,6 @@ export async function GET(request: Request) {
   const auth = await requireApiAuth(request, "read");
   if (auth instanceof NextResponse) return auth;
   const entries = await listPublicEntries(auth.clearance);
-  const items = entries.map((e) => ({ ...e, kindLabel: DICTIONARY_KIND_LABELS[e.kind], frequency: e.stats.total > 0 ? frequencyLevel(e.stats.total) : 0 }));
+  const items = entries.map((e) => ({ ...e, kindLabel: dictionaryKindLabel(e.kind), frequency: e.stats.total > 0 ? frequencyLevel(e.stats.total) : 0 }));
   return NextResponse.json({ items, total: items.length });
 }

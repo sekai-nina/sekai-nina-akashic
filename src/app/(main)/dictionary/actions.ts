@@ -60,7 +60,7 @@ export async function adoptCandidateAction(id: string) {
 const EntrySchema = z.object({
   headword: z.string().max(100),
   reading: z.string().max(200),
-  kind: z.enum(KINDS),
+  kind: z.enum(KINDS).nullable(),
   meaning: z.string().max(5000),
   patterns: z.array(z.string().max(500)).max(20),
   published: z.boolean(),

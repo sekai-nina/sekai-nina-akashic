@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import type { WordCandidateStatus } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { countCandidates, listCandidates, listEntries } from "@/lib/domain/dictionary";
-import { DICTIONARY_KIND_LABELS, formatDate } from "@/lib/utils";
+import { dictionaryKindLabel, formatDate } from "@/lib/utils";
 import { RebuildSiteButton } from "../discoveries/rebuild-site-button";
 import { AddTerm } from "./add-term";
 import { CandidateReview } from "./candidate-review";
@@ -131,7 +131,7 @@ export default async function DictionaryPage({ searchParams }: { searchParams: P
                     </Link>
                   </td>
                   <td className="px-3 py-2 text-slate-600">{e.reading}</td>
-                  <td className="px-3 py-2 text-slate-600">{DICTIONARY_KIND_LABELS[e.kind]}</td>
+                  <td className="px-3 py-2 text-slate-600">{dictionaryKindLabel(e.kind) ?? "—"}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{e.total}</td>
                   <td className="px-3 py-2 text-slate-600">{e.firstAt ? formatDate(e.firstAt) : "—"}</td>
                   <td className="px-3 py-2">

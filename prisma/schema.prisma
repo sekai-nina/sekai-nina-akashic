@@ -2789,7 +2789,8 @@ model DictionaryEntry {
   reading        String         @default("")
   /// 読みが未確認 (サイトに「読みは未確認」と出す)
   readingUnconfirmed Boolean    @default(false)
-  kind           DictionaryKind
+  /// 種類。付けなくてよい (null = 種類なし。サイトにも札を出さない)
+  kind           DictionaryKind?
   /// 品詞 (「感動詞」「品詞未詳」など)。書いていなければ null
   partOfSpeech   String?
   /// 意味・由来 (オーナーが書く)。`[[語]]` で他の項目にリンク。**語釈の①はこの欄** (二重に持たない)

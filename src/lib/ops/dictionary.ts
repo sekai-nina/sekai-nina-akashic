@@ -4,7 +4,7 @@ import type { DictionaryEntry, DictionaryKind, Prisma } from "@prisma/client";
 import { withSession, type TransactionClient } from "@/lib/db";
 import { addTerm, checkEntryInput, deleteEntry, DictionaryInputError, MAX_TERM_LENGTH, readStats, saveEntry, type EntryInput } from "@/lib/domain/dictionary";
 import { readSenses, senseMark } from "@/lib/dictionary/senses";
-import { DICTIONARY_KIND_LABELS, toJstDateOnly } from "@/lib/utils";
+import { DICTIONARY_KIND_LABELS, dictionaryKindLabel, toJstDateOnly } from "@/lib/utils";
 import { assertNoCopy } from "./copy";
 import { assertSeen, CardStale, defineOp, ID, NeedsConfirm, OpError, type CardDraft, type CardResult, type OpContext } from "./define";
 import { SITE_GONE } from "./site";
@@ -18,6 +18,9 @@ import { SITE_GONE } from "./site";
 const WRITERS = ["admin", "member"] as const;
 const KINDS = Object.keys(DICTIONARY_KIND_LABELS) as [DictionaryKind, ...DictionaryKind[]];
 const KIND_NOTE = KINDS.map((k) => `${k}=${DICTIONARY_KIND_LABELS[k]}`).join("・");
+/** 直すときだけ、AI が「種類なし」を頼む値。DB では null */
+const NO_KIND = "none";
+export const kindName = (kind: DictionaryKind | null) => dictionaryKindLabel(kind) ?? "種類なし";
 const href = (id: string) => `/dictionary/${id}`;
 export { href as wordHref };
 
@@ -42,7 +45,7 @@ export const EXTRA = {
   searchWords: z.array(z.string().trim().min(1).max(40)).max(50).optional().describe("検索だけに使う言葉 (回数には数えない) の全部。今のものと入れ替わる"),
 };
 type Extra = z.output<z.ZodObject<typeof EXTRA>>;
-type Given = Extra & Partial<Pick<EntryInput, "reading" | "kind" | "meaning">>;
+type Given = Extra & Partial<Pick<EntryInput, "reading" | "meaning">> & { kind?: DictionaryKind | typeof NO_KIND };
 
 const ENTRY_KEYS = [
   "headword", "reading", "kind", "meaning", "patterns", "published", "relatedIds", "articleIds",
@@ -61,8 +64,8 @@ export const sameFields = (a: EntryInput, b: EntryInput) => {
 
 /** 頼まれた欄だけを今の値に重ねる */
 export function applyGiven(now: EntryInput, given: Given): EntryInput {
-  const { senses, searchWords, ...rest } = given;
-  const next: EntryInput = { ...now, ...rest, partOfSpeech: rest.partOfSpeech ?? now.partOfSpeech, symbolName: rest.symbolName ?? now.symbolName, aliases: searchWords ?? now.aliases };
+  const { senses, searchWords, kind, ...rest } = given;
+  const next: EntryInput = { ...now, ...rest, kind: kind === NO_KIND ? null : (kind ?? now.kind), partOfSpeech: rest.partOfSpeech ?? now.partOfSpeech, symbolName: rest.symbolName ?? now.symbolName, aliases: searchWords ?? now.aliases };
   if (senses) {
     const list = [...now.moreSenses];
     for (const { no, text } of [...senses].sort((a, b) => a.no - b.no)) {
@@ -133,7 +136,7 @@ export const searchWords = defineOp({
     for (const e of entries) seen.words.set(e.id, { title: e.headword });
     return {
       entries: entries.map((e) => ({
-        id: e.id, word: e.headword, reading: e.reading, kind: DICTIONARY_KIND_LABELS[e.kind], meaning: e.meaning.slice(0, 300), ...extraOf(e, 300), onSite: e.published, used: countLine(e),
+        id: e.id, word: e.headword, reading: e.reading, kind: kindName(e.kind), meaning: e.meaning.slice(0, 300), ...extraOf(e, 300), onSite: e.published, used: countLine(e),
       })),
       candidates,
     };
@@ -232,7 +235,7 @@ export async function lockEntry(tx: TransactionClient, id: string): Promise<Dict
 }
 
 const EDIT_INPUT = z
-  .object({ id: ID, reading: READING.optional(), kind: z.enum(KINDS).optional(), meaning: MEANING.optional() })
+  .object({ id: ID, reading: READING.optional(), kind: z.enum([...KINDS, NO_KIND]).optional(), meaning: MEANING.optional() })
   .refine((i) => i.reading !== undefined || i.kind !== undefined || i.meaning !== undefined, "直す欄を 1 つ以上入れてください");
 type EditInput = z.infer<typeof EDIT_INPUT>;
 
@@ -251,7 +254,7 @@ export function changeRows(before: EntryInput, after: EntryInput) {
   return [
     ...line("読み", before.reading, after.reading),
     ...line("読みの印", before.readingUnconfirmed ? "未確認" : "確認済み", after.readingUnconfirmed ? "未確認" : "確認済み"),
-    ...line("種類", DICTIONARY_KIND_LABELS[before.kind], DICTIONARY_KIND_LABELS[after.kind]),
+    ...line("種類", kindName(before.kind), kindName(after.kind)),
     ...line("品詞", before.partOfSpeech ?? "", after.partOfSpeech ?? ""),
     ...(JSON.stringify(was) !== JSON.stringify(now) ? [{ label: "今の意味", lines: showAll(was) }, { label: "直した意味", lines: showAll(now) }] : []),
     ...line("補説", before.supplement, after.supplement),
@@ -311,7 +314,8 @@ export const editWordOp = defineOp({
   notWhileWriting: true,
   step: "辞典の項目を直しています",
   description:
-    "辞典の項目の意味 (①の語釈)・読み・種類を直す。入れた欄だけが変わる。サイトに出ている項目なら、直さずに確認カードが出る。id は search_dictionary で確かめたもの。" + MEANING_NOTE,
+    "辞典の項目の意味 (①の語釈)・読み・種類を直す。入れた欄だけが変わる。サイトに出ている項目なら、直さずに確認カードが出る。id は search_dictionary で確かめたもの。" +
+    `${MEANING_NOTE} kind の ${NO_KIND} は種類なし。ほかは add_dictionary_word と同じ`,
   input: EDIT_INPUT,
   count: () => 1,
   async run(ctx, i) {

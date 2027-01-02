@@ -3011,7 +3011,7 @@ for item in results["items"]:
 | フィールド | 説明 |
 |---|---|
 | `reading` | ひらがな。五十音の並びに使う。記号・絵文字の語は空 |
-| `kind` / `kindLabel` | `coinage` 造語 / `nickname` 呼び名 / `greeting` あいさつ / `phrase` 言い回し / `symbol` 記号・絵文字 / `corner` コーナー / `favorite` 好きなもの |
+| `kind` / `kindLabel` | `coinage` 造語 / `nickname` 呼び名 / `greeting` あいさつ / `phrase` 言い回し / `symbol` 記号・絵文字 / `corner` コーナー / `favorite` 好きなもの。**種類を付けていない項目は、どちらも `null`**（サイトは札を出さず、種類で絞るボタンにも数えない） |
 | `frequency` | よく使う度 1〜5（`total` が 100 以上で 5、30 以上 4、15 以上 3、7 以上 2）。`total` が 0（本人のブログ・トークに見つからず、使用例を手で足した項目）なら `0`。サイトは回数・月ごとのグラフを出さず「記録なし」と出す |
 | `stats.monthly` | JST の月 → 回数。使っていない月は入らない |
 | `first` | はじめて使ったところ。`source: "talk"` のときは `at` だけで、`title` / `url` / `text` は `null`。手で足した使用例の日付が数えた最初より前なら、その使用例を `source: "video"`（`url` は時刻つき・`sec` は秒）か `source: "other"`（`title` は出典の名前・`url` は無いことがある）で返し、`stats.firstAt` もその日付になる |
