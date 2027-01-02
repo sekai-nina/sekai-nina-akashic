@@ -4,7 +4,7 @@ import type { DictionaryKind } from "@prisma/client";
 import { layoutSenses, senseMark, type Sense } from "@/lib/dictionary/senses";
 import { frequencyLevel } from "@/lib/dictionary/text";
 import type { ChosenExample } from "@/lib/domain/dictionary";
-import { DICTIONARY_KIND_LABELS, formatDate } from "@/lib/utils";
+import { dictionaryKindLabel, formatDate } from "@/lib/utils";
 import { formatTime } from "@/lib/video/watch";
 
 /**
@@ -16,13 +16,13 @@ export function SitePreview({
   examples,
   total,
 }: {
-  form: { headword: string; reading: string; readingUnconfirmed: boolean; kind: DictionaryKind; partOfSpeech: string; meaning: string; moreSenses: Sense[]; supplement: string };
+  form: { headword: string; reading: string; readingUnconfirmed: boolean; kind: DictionaryKind | null; partOfSpeech: string; meaning: string; moreSenses: Sense[]; supplement: string };
   examples: ChosenExample[];
   total: number;
 }) {
   const shown = examples.filter((x) => x.kind !== "talk");
   const { senses, supplement } = layoutSenses(form, shown, (x) => x.senseId);
-  const kind = DICTIONARY_KIND_LABELS[form.kind];
+  const kind = dictionaryKindLabel(form.kind);
   const level = total > 0 ? frequencyLevel(total) : 0;
   const reading = form.reading.trim();
   return (
@@ -38,7 +38,7 @@ export function SitePreview({
           )}
           <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs opacity-80">
             {form.partOfSpeech.trim() && <span>{form.partOfSpeech}</span>}
-            {kind !== form.partOfSpeech.trim() && <span>{kind}</span>}
+            {kind && kind !== form.partOfSpeech.trim() && <span>{kind}</span>}
             {level > 0 ? (
               <span className="inline-flex gap-0.5" role="img" aria-label={`よく使う度 5 のうち ${level}`}>
                 {[1, 2, 3, 4, 5].map((n) => (

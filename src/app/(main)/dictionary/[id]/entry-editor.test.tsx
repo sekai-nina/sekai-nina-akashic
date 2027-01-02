@@ -117,3 +117,23 @@ it("使用例を外したとき、サイトに出ないトークの文なら案�
   await act(async () => off()[1].click());
   expect(host.textContent).toContain("サイトに載せるには再ビルド");
 });
+
+it("種類なしの語は「種類なし」が選ばれ、見え方に空の札も null も出ない。種類を選んで戻して保存すると null を渡す", async () => {
+  const save = vi.mocked(saveEntryAction).mockClear().mockResolvedValue({ ok: true });
+  await draw({ ...ENTRY, kind: null });
+  const select = [...host.querySelectorAll("select")].find((x) => x.textContent!.includes("種類なし"))!;
+  const pick = (v: string) =>
+    act(async () => {
+      select.value = v;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  const tags = () => [...host.querySelectorAll("[aria-label='サイトでの見え方'] header p:last-child > span")].map((x) => x.textContent);
+  expect(select.selectedOptions[0].textContent).toBe("種類なし");
+  await act(async () => button("見え方を確かめる")!.click());
+  expect(tags()).toEqual(["回数の記録なし"]);
+  await pick("coinage");
+  expect(tags()).toEqual(["造語", "回数の記録なし"]);
+  await pick("");
+  await act(async () => button("保存")!.click());
+  expect(save.mock.calls[0][1]).toMatchObject({ kind: null });
+});

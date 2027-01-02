@@ -200,7 +200,7 @@ export async function addTerm(user: Actor, term: string, onCreated?: OnEntryCrea
         shortId: generateShortId(),
         headword: p.term,
         reading: /^[\p{sc=Hiragana}\p{sc=Katakana}ー]+$/u.test(p.term) ? kataToHira(p.term) : "",
-        kind: /[\p{L}\p{N}]/u.test(p.term) ? "phrase" : "symbol",
+        kind: /[\p{L}\p{N}]/u.test(p.term) ? null : "symbol",
         patterns: [escapeRegExp(p.term)],
         stats: stats as unknown as Prisma.InputJsonValue,
         statsAt: new Date(),
@@ -239,7 +239,7 @@ export async function adoptCandidate(user: Actor, id: string, onCreated?: OnEntr
           shortId: generateShortId(),
           headword: c.term,
           reading: /^[\p{sc=Hiragana}\p{sc=Katakana}ー]+$/u.test(c.term) ? kataToHira(c.term) : "",
-          kind: c.kind ?? "phrase",
+          kind: c.kind,
           patterns: [c.pattern],
           // 数え直し (本人の文を読むので 7 秒ほど) は返したあとで回す。それまでは候補の数字を見せる
           stats: statsFromCandidate(c) as unknown as Prisma.InputJsonValue,
@@ -307,7 +307,7 @@ export interface EntryListRow {
   shortId: string;
   headword: string;
   reading: string;
-  kind: DictionaryKind;
+  kind: DictionaryKind | null;
   total: number;
   firstAt: string | null;
   published: boolean;
@@ -497,7 +497,7 @@ function hitsIn(rows: Awaited<ReturnType<typeof loadCaptions>>, words: string[],
 export interface EntryInput {
   headword: string;
   reading: string;
-  kind: DictionaryKind;
+  kind: DictionaryKind | null;
   meaning: string;
   patterns: string[];
   published: boolean;
@@ -714,7 +714,7 @@ export interface PublicEntry {
   shortId: string;
   headword: string;
   reading: string;
-  kind: DictionaryKind;
+  kind: DictionaryKind | null;
   meaning: string;
   stats: {
     total: number;

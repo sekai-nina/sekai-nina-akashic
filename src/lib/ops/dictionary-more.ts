@@ -9,7 +9,7 @@ import { placeOf, readSenses, senseMark, SUPPLEMENT, type SenseFields } from "@/
 import { normalizeText, toJstDateOnly } from "@/lib/utils";
 import { formatTime } from "@/lib/video/watch";
 import { assertSeen, defineOp, ID, NeedsConfirm, OpError, titleLines, type CardDraft, type OpContext } from "./define";
-import { applyGiven, changeRows, countLine, EXTRA, extraOf, fieldsOf, findEntry, guarded, lockEntry, sameFields, wordHref, written } from "./dictionary";
+import { applyGiven, changeRows, countLine, EXTRA, extraOf, fieldsOf, findEntry, guarded, kindName, lockEntry, sameFields, wordHref, written } from "./dictionary";
 import { saidUrl } from "./picked";
 import { assertNoCopy } from "./copy";
 import { audit, WRITERS } from "./write";
@@ -71,7 +71,7 @@ export const readWordOp = defineOp({
     const related = e.others.filter((o) => e.relatedIds.includes(o.id));
     for (const r of related) seen.words.set(r.id, { title: r.headword });
     return {
-      id: e.id, word: e.headword, reading: e.reading, meaning: e.meaning, ...extraOf(e), onSite: e.published, used: countLine({ stats: e.stats as object as Prisma.JsonValue, firstAt: e.firstAt }),
+      id: e.id, word: e.headword, reading: e.reading, kind: kindName(e.kind), meaning: e.meaning, ...extraOf(e), onSite: e.published, used: countLine({ stats: e.stats as object as Prisma.JsonValue, firstAt: e.firstAt }),
       countAs: e.patterns, related: related.map((r) => ({ id: r.id, word: r.headword })), articles,
       chosen: e.examples.map((x) => ({ exampleId: x.id, at: numberOf(e, x.senseId), from: KIND_LABEL[x.kind], date: toJstDateOnly(x.at ? new Date(x.at) : null), title: x.title, text: x.text.slice(0, 160) })),
       found: { total: found.length, page: i.page, items: shown.map((o) => ({ key: keyOf(o), from: SOURCE_LABEL[o.src], date: toJstDateOnly(o.at ? new Date(o.at) : null), title: o.title, text: o.text.slice(0, 160) })) },
